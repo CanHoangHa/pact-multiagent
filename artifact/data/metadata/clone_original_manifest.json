@@ -1,0 +1,19 @@
+{
+  "checkout_mode": "detached at resolved full commit",
+  "clone_mode": "original repository; full history; no depth; no blob filter",
+  "clone_version": "pact.original-full-clone/v1",
+  "failed": 0,
+  "failures": [],
+  "free_space_safety_floor_gib": 20,
+  "generated_at": "2026-09-01T16:56:36.138748+00:00",
+  "note": "SWE-Smith mirrors are not accepted as Git-history sources because they squash the original base history.",
+  "plan_path": "data/curated/swe_smith_python_clone_plan.parquet",
+  "plan_sha256": "06ccdb24e8606a1dafccaa97e31a374969fa775a9de93079e4042987b543655e",
+  "requested": 131,
+  "results_path": "data/metadata/resolved_python_original_repositories.parquet",
+  "results_sha256": "c5495504856b1fcb76d8e30801c65f14cbe4bc828f280bb01481623ca6c05e16",
+  "schema": "pact.clone-manifest/v1",
+  "successful": 131,
+  "total_git_bytes": 3821199156,
+  "workers": 3
+}

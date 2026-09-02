@@ -1,0 +1,238 @@
+{
+  "generated_at": "2026-09-01T16:10:46.267927+00:00",
+  "normalization_version": "pact.normalization/v1",
+  "outputs": [
+    {
+      "bytes": 108237014,
+      "eligible_rows": 59136,
+      "excluded_rows": 0,
+      "path": "data/normalized/swe_smith_instances.parquet",
+      "rows": 59136,
+      "schema": {
+        "base_commit_short": "string",
+        "eligible": "bool",
+        "exclusion_reason": "string",
+        "fail_to_pass": "list<item: string>",
+        "image_name": "string",
+        "instance_id": "string",
+        "label_version": "string",
+        "language": "string",
+        "pass_to_pass": "list<item: string>",
+        "patch": "string",
+        "problem_statement": "string",
+        "repo_source": "string",
+        "repository_id": "string",
+        "repository_name": "string",
+        "repository_owner": "string",
+        "repository_size_stratum": "string",
+        "source_dataset": "string",
+        "source_record_id": "string",
+        "source_version": "string",
+        "target_file_count": "int32",
+        "target_files": "list<item: string>",
+        "test_files": "list<item: string>"
+      },
+      "sha256": "d0bedea95a4253e4e24956990517b3d74bcd4fa2bd5c850515e46b40f7b225ef"
+    },
+    {
+      "bytes": 8517552,
+      "distinct_content_rows": 12069,
+      "duplicate_rows": 262,
+      "normalization_eligible_rows": 12317,
+      "path": "data/normalized/merge_bench_cases.parquet",
+      "replay_eligible_rows": 0,
+      "rows": 12331,
+      "schema": {
+        "answer": "string",
+        "case_id": "string",
+        "conflict_marker_count": "int32",
+        "conflict_snippet": "string",
+        "conflicted_file": "string",
+        "content_hash": "string",
+        "dataset_family": "string",
+        "duplicate_count": "int32",
+        "exclusion_reason": "string",
+        "label_version": "string",
+        "language": "string",
+        "merge_commit": "string",
+        "normalization_eligible": "bool",
+        "other_side_ref": "string",
+        "prompt_json": "string",
+        "question": "string",
+        "replay_eligible": "bool",
+        "repository_id": "string",
+        "source_dataset": "string",
+        "source_member": "string",
+        "source_record_id": "string",
+        "source_row_index": "int64",
+        "source_version": "string",
+        "split": "string"
+      },
+      "sha256": "764af0d50d240249f24cbdda71758b00dbfa548816eb60c64360fac99dbd5523"
+    },
+    {
+      "bytes": 104403416,
+      "eligible_rows": 3878783,
+      "excluded_rows": 3209,
+      "path": "data/normalized/travis_jobs.parquet",
+      "rows": 3881992,
+      "schema": {
+        "branch": "string",
+        "build_id": "string",
+        "build_started_at": "string",
+        "build_year": "int16",
+        "built_commit_count": "int64",
+        "duration_seconds": "double",
+        "eligible": "bool",
+        "era": "string",
+        "exclusion_reason": "string",
+        "is_pull_request": "bool",
+        "job_id": "string",
+        "label_version": "string",
+        "language": "string",
+        "log_build_duration_seconds": "double",
+        "log_status": "string",
+        "project": "string",
+        "pull_request_number": "int64",
+        "repository_commit_count": "int64",
+        "repository_sloc": "double",
+        "setup_duration_seconds": "double",
+        "source_churn": "double",
+        "source_dataset": "string",
+        "source_record_id": "string",
+        "source_row_id": "int64",
+        "source_version": "string",
+        "status": "string",
+        "test_churn": "double",
+        "test_duration_seconds": "double",
+        "trigger_commit": "string"
+      },
+      "sha256": "d29b416ece9078a912df6293166ba0e788c2e7a1b5e3ef8c2de3ff13e5df272c"
+    },
+    {
+      "bytes": 17935837,
+      "duration_rule": "max tr_duration across eligible job rows sharing tr_build_id",
+      "path": "data/normalized/travis_builds.parquet",
+      "rows": 925400,
+      "schema": {
+        "build_id": "string",
+        "build_started_at": "string",
+        "build_year": "int16",
+        "duration_seconds_max": "double",
+        "duration_seconds_sum": "double",
+        "eligible": "bool",
+        "era": "string",
+        "exclusion_reason": "string",
+        "job_count": "int32",
+        "label_version": "string",
+        "language": "string",
+        "project": "string",
+        "project_size_stratum": "string",
+        "source_dataset": "string",
+        "source_version": "string",
+        "status": "string"
+      },
+      "sha256": "96a10100c99ee45d47d7eea4b0dd3ea1c9e3939e8aff7955d1d30f3bd8c2fdde"
+    },
+    {
+      "bytes": 34268,
+      "path": "data/normalized/travis_projects.parquet",
+      "rows": 948,
+      "schema": {
+        "eligible_job_rows": "int64",
+        "first_build_year": "int16",
+        "job_rows": "int64",
+        "label_version": "string",
+        "language": "string",
+        "last_build_year": "int16",
+        "mean_duration_seconds": "double",
+        "project": "string",
+        "project_size_stratum": "string",
+        "repository_commit_count_max": "int64",
+        "source_dataset": "string",
+        "source_version": "string"
+      },
+      "sha256": "bf7fcd4fcb8e29f4931693a05e05421c39e5b75e278d029012850987e1fedc18",
+      "size_thresholds_repository_commit_count": [
+        642,
+        2249
+      ]
+    },
+    {
+      "bytes": 40898,
+      "path": "data/normalized/repositories.parquet",
+      "rows": 1155,
+      "schema": {
+        "eligibility": "string",
+        "label_version": "string",
+        "languages": "list<item: string>",
+        "repository_id": "string",
+        "repository_name": "string",
+        "repository_owner": "string",
+        "required_commits": "list<item: string>",
+        "required_for_clone": "bool",
+        "source_datasets": "list<item: string>",
+        "source_record_count": "int64"
+      },
+      "sha256": "db055395c927a51a9079ac597feab1715ae000ee0a97f4e4b87fa573fb22326b"
+    },
+    {
+      "bytes": 7234,
+      "path": "data/normalized/required_commits.parquet",
+      "rows": 222,
+      "schema": {
+        "commitish": "string",
+        "commitish_kind": "string",
+        "label_version": "string",
+        "repository_id": "string",
+        "resolution_status": "string",
+        "source_dataset": "string",
+        "source_record_count": "int64"
+      },
+      "sha256": "1f97b16076b6a3da4476a80774cbc681d35dcaa7dcdbff79619383406dbfe17b"
+    }
+  ],
+  "rules": {
+    "merge_bench_replay_eligibility": "false when release lacks repository/file/merge provenance",
+    "swe_smith_eligibility": "repository + short base commit + target files + FAIL_TO_PASS",
+    "swe_smith_target_files": "b-side paths from diff --git headers",
+    "travis_build_duration": "maximum tr_duration across eligible rows sharing tr_build_id",
+    "travis_era": "early<=2014, middle=2015, late>=2016",
+    "travis_job_eligibility": "non-missing project and tr_duration",
+    "travis_project_size": "tertiles of maximum gh_repo_num_commits"
+  },
+  "runtime": {
+    "pyarrow": "25.0.1",
+    "python": "3.14.6"
+  },
+  "schema": "pact.normalization-manifest/v1",
+  "sources": [
+    {
+      "dataset_id": "SWE-bench/SWE-smith",
+      "key": "swe_smith",
+      "manifest_path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/manifest.json",
+      "manifest_sha256": "ef07dbe9043d6ddb8fc7a6bb994a18eda488bd297d9cafec956633320ee47eac",
+      "version": "ea6d7173829c7ec8fa16c22055699ff2e9188091"
+    },
+    {
+      "dataset_id": "github:benedikt-schesch/Merge-Bench",
+      "key": "merge_bench",
+      "manifest_path": "data/raw/merge_bench/release-271864749/manifest.json",
+      "manifest_sha256": "e60b7fff9ab963bc2861e33d5bd8ed74e5df199f7dea0154decf6a1a82f5e313",
+      "version": "release-271864749"
+    },
+    {
+      "dataset_id": "figshare:19314170",
+      "key": "travis_torrent",
+      "manifest_path": "data/raw/travis_torrent/article-19314170-v1/manifest.json",
+      "manifest_sha256": "a5618af0edb36bdadaa8b4554ecb32659c0c71eaaa4799fa082ccb1cdde2e598",
+      "version": "article-19314170-v1"
+    }
+  ],
+  "warnings": [
+    "SWE-Smith contains short commit identifiers encoded in repo/image names, not a base_commit column.",
+    "Repository-size strata for SWE-Smith remain pending until Git repositories are cloned.",
+    "Merge-Bench release records cannot support historical replay without rebuilding provenance.",
+    "Travis build aggregation is derived; job-level rows remain the lossless normalized source."
+  ]
+}

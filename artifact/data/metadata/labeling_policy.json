@@ -1,0 +1,39 @@
+{
+  "schema": "pact.labeling-policy/v1",
+  "principles": [
+    "Raw source files are immutable and never relabeled in place.",
+    "Source-provided fields are preserved separately from derived labels.",
+    "Unknown values remain unknown; no label is inferred without a documented rule.",
+    "Every curated row retains dataset_id, source_version, source_record_id and derivation_version."
+  ],
+  "dataset_level_labels": {
+    "dataset_role": [
+      "primary_scheduling_instances",
+      "historical_merge_replay",
+      "ci_delay_calibration"
+    ],
+    "raw_status": ["unfiltered", "eligible", "excluded"],
+    "proposal_scope": [
+      "ConcurrentSWE-Bench",
+      "historically_real_overlap_replay",
+      "affine_delay_and_capacity_calibration"
+    ]
+  },
+  "future_instance_labels": {
+    "SWE-smith": {
+      "eligibility": "known repository, base commit, target files and tests",
+      "stratum": "repository-size quantile",
+      "verification_status": "unverified|oracle_pass|full_suite_pass|verified|failed"
+    },
+    "Merge-Bench": {
+      "eligibility": "repository has at least 3 concurrent-conflict-eligible pull requests",
+      "ground_truth": "developer_committed_resolution",
+      "overlap_class": "file|symbol|dependency|none"
+    },
+    "TravisTorrent": {
+      "eligibility": "non-missing tr_duration and project identifier",
+      "strata": ["project_size", "build_era"],
+      "split": "calibration|held_out_validation"
+    }
+  }
+}
