@@ -1,0 +1,10 @@
+{
+  "all_checks_pass": true,
+  "clone_mode": "full original repository history; no shallow clone; no blob filter",
+  "created_at": "2026-09-01T17:04:47.222790+00:00",
+  "failed": 0,
+  "failures": [],
+  "manifest_schema": "pact.dataset-manifest/v1",
+  "passed": 131,
+  "repositories_checked": 131
+}

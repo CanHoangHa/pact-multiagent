@@ -1,0 +1,173 @@
+{
+  "all_checks_pass": true,
+  "checks": [
+    {
+      "expected": 59136,
+      "name": "swe_smith_instances.parquet:row_count",
+      "observed": 59136,
+      "passed": true
+    },
+    {
+      "expected": "d0bedea95a4253e4e24956990517b3d74bcd4fa2bd5c850515e46b40f7b225ef",
+      "name": "swe_smith_instances.parquet:sha256",
+      "observed": "d0bedea95a4253e4e24956990517b3d74bcd4fa2bd5c850515e46b40f7b225ef",
+      "passed": true
+    },
+    {
+      "expected": 12331,
+      "name": "merge_bench_cases.parquet:row_count",
+      "observed": 12331,
+      "passed": true
+    },
+    {
+      "expected": "764af0d50d240249f24cbdda71758b00dbfa548816eb60c64360fac99dbd5523",
+      "name": "merge_bench_cases.parquet:sha256",
+      "observed": "764af0d50d240249f24cbdda71758b00dbfa548816eb60c64360fac99dbd5523",
+      "passed": true
+    },
+    {
+      "expected": 3881992,
+      "name": "travis_jobs.parquet:row_count",
+      "observed": 3881992,
+      "passed": true
+    },
+    {
+      "expected": "d29b416ece9078a912df6293166ba0e788c2e7a1b5e3ef8c2de3ff13e5df272c",
+      "name": "travis_jobs.parquet:sha256",
+      "observed": "d29b416ece9078a912df6293166ba0e788c2e7a1b5e3ef8c2de3ff13e5df272c",
+      "passed": true
+    },
+    {
+      "expected": 925400,
+      "name": "travis_builds.parquet:row_count",
+      "observed": 925400,
+      "passed": true
+    },
+    {
+      "expected": "96a10100c99ee45d47d7eea4b0dd3ea1c9e3939e8aff7955d1d30f3bd8c2fdde",
+      "name": "travis_builds.parquet:sha256",
+      "observed": "96a10100c99ee45d47d7eea4b0dd3ea1c9e3939e8aff7955d1d30f3bd8c2fdde",
+      "passed": true
+    },
+    {
+      "expected": 948,
+      "name": "travis_projects.parquet:row_count",
+      "observed": 948,
+      "passed": true
+    },
+    {
+      "expected": "bf7fcd4fcb8e29f4931693a05e05421c39e5b75e278d029012850987e1fedc18",
+      "name": "travis_projects.parquet:sha256",
+      "observed": "bf7fcd4fcb8e29f4931693a05e05421c39e5b75e278d029012850987e1fedc18",
+      "passed": true
+    },
+    {
+      "expected": 1155,
+      "name": "repositories.parquet:row_count",
+      "observed": 1155,
+      "passed": true
+    },
+    {
+      "expected": "db055395c927a51a9079ac597feab1715ae000ee0a97f4e4b87fa573fb22326b",
+      "name": "repositories.parquet:sha256",
+      "observed": "db055395c927a51a9079ac597feab1715ae000ee0a97f4e4b87fa573fb22326b",
+      "passed": true
+    },
+    {
+      "expected": 222,
+      "name": "required_commits.parquet:row_count",
+      "observed": 222,
+      "passed": true
+    },
+    {
+      "expected": "1f97b16076b6a3da4476a80774cbc681d35dcaa7dcdbff79619383406dbfe17b",
+      "name": "required_commits.parquet:sha256",
+      "observed": "1f97b16076b6a3da4476a80774cbc681d35dcaa7dcdbff79619383406dbfe17b",
+      "passed": true
+    },
+    {
+      "expected": 59136,
+      "name": "swe_smith_instances.parquet:instance_id_unique",
+      "observed": 59136,
+      "passed": true
+    },
+    {
+      "expected": 12331,
+      "name": "merge_bench_cases.parquet:case_id_unique",
+      "observed": 12331,
+      "passed": true
+    },
+    {
+      "expected": 3881992,
+      "name": "travis_jobs.parquet:source_row_id_unique",
+      "observed": 3881992,
+      "passed": true
+    },
+    {
+      "expected": 925400,
+      "name": "travis_builds.parquet:build_id_unique",
+      "observed": 925400,
+      "passed": true
+    },
+    {
+      "expected": 1155,
+      "name": "repositories:repository_id_unique",
+      "observed": 1155,
+      "passed": true
+    },
+    {
+      "expected": 222,
+      "name": "required_commits:compound_key_unique",
+      "observed": 222,
+      "passed": true
+    },
+    {
+      "name": "required_commits:repository_foreign_key",
+      "passed": true
+    }
+  ],
+  "generated_at": "2026-09-01T16:13:53.375955+00:00",
+  "normalization_manifest": "data/metadata/normalization_manifest.json",
+  "normalization_manifest_sha256": "2316d5afe70479da02285454c390254551141cb586c794d9718a3ab4415dedd5",
+  "schema": "pact.normalization-audit/v1",
+  "summaries": {
+    "merge_bench": {
+      "exclusion_reasons": {
+        "release_omits_repository_file_and_merge_provenance": 12331
+      },
+      "languages": {
+        "c": 630,
+        "cpp": 787,
+        "csharp": 889,
+        "go": 676,
+        "java": 5087,
+        "javascript": 759,
+        "php": 574,
+        "python": 761,
+        "ruby": 653,
+        "rust": 716,
+        "typescript": 799
+      },
+      "normalization_eligible": 12317,
+      "replay_eligible": 0,
+      "splits": {
+        "test": 8907,
+        "train": 3424
+      }
+    },
+    "repository_registry": {
+      "required_commits": 222,
+      "required_for_clone": 222,
+      "rows": 1155
+    },
+    "travis_projects": {
+      "first_year": 2011,
+      "last_year": 2016,
+      "size_strata": {
+        "large": 315,
+        "medium": 316,
+        "small": 317
+      }
+    }
+  }
+}

@@ -1,0 +1,414 @@
+{
+  "all_datasets_valid": true,
+  "datasets": [
+    {
+      "content": {
+        "distinct_images": 222,
+        "distinct_repositories": 222,
+        "format": "parquet",
+        "label_readiness": {
+          "base_commit": false,
+          "instance": true,
+          "patch": true,
+          "repository": true,
+          "tests": true
+        },
+        "repository_examples": [
+          "swesmith/Cog-Creators__Red-DiscordBot.33e0eac7",
+          "swesmith/ContentSquare__chproxy.a9364c8b",
+          "swesmith/HDT3213__godis.8a81b911",
+          "swesmith/HDT3213__rdb.087190b9",
+          "swesmith/HIPS__autograd.ac044f0d",
+          "swesmith/Instagram__MonkeyType.70c3acf6",
+          "swesmith/Knio__dominate.9082227e",
+          "swesmith/Masterminds__squirrel.1ded5784",
+          "swesmith/Mimino666__langdetect.a1598f1a",
+          "swesmith/Project-MONAI__MONAI.a09c1f08"
+        ],
+        "rows": 59136,
+        "rows_by_shard": {
+          "train-00000-of-00011.parquet": 3696,
+          "train-00001-of-00011.parquet": 3696,
+          "train-00002-of-00011.parquet": 3696,
+          "train-00003-of-00011.parquet": 3696,
+          "train-00004-of-00011.parquet": 3696,
+          "train-00005-of-00011.parquet": 3696,
+          "train-00006-of-00011.parquet": 7392,
+          "train-00007-of-00011.parquet": 7392,
+          "train-00008-of-00011.parquet": 7392,
+          "train-00009-of-00011.parquet": 7392,
+          "train-00010-of-00011.parquet": 7392
+        },
+        "schema": {
+          "FAIL_TO_PASS": "list<element: string>",
+          "PASS_TO_PASS": "list<element: string>",
+          "image_name": "string",
+          "instance_id": "string",
+          "patch": "string",
+          "problem_statement": "string",
+          "repo": "string"
+        },
+        "shards": 11
+      },
+      "curation": {
+        "planned_repository_count": 64,
+        "planned_sample_size": 3000,
+        "required_labels": [
+          "repository",
+          "target_files",
+          "tests",
+          "base_commit"
+        ],
+        "sampling": "stratified_by_repository_size",
+        "verification": "instance oracle and full repository suite must both pass"
+      },
+      "dataset_id": "SWE-bench/SWE-smith",
+      "integrity": {
+        "all_files_valid": true,
+        "files": [
+          {
+            "exists": true,
+            "expected_bytes": 2461,
+            "expected_sha256": "e7a120ab07b1bc5b486be249e9fc6c83d59448d0093e1dfebe95d1566d9cafc0",
+            "observed_bytes": 2461,
+            "observed_sha256": "e7a120ab07b1bc5b486be249e9fc6c83d59448d0093e1dfebe95d1566d9cafc0",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/.gitattributes",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 1821,
+            "expected_sha256": "fb6e25bf688afc41e30c918a9c938b4dac01d2de01cdaa7b1c6a4ffe1dfff11e",
+            "observed_bytes": 1821,
+            "observed_sha256": "fb6e25bf688afc41e30c918a9c938b4dac01d2de01cdaa7b1c6a4ffe1dfff11e",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/README.md",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 7879557,
+            "expected_sha256": "c9078e71de617fcb1c6e2719b79f09890e93c3e88a61c5ee9cd7bb79850d714d",
+            "observed_bytes": 7879557,
+            "observed_sha256": "c9078e71de617fcb1c6e2719b79f09890e93c3e88a61c5ee9cd7bb79850d714d",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00000-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 12372587,
+            "expected_sha256": "3e8af6d9125bfbc5835386e8f992f054de6cda6f57bf0cb7ac3a038f0e11502e",
+            "observed_bytes": 12372587,
+            "observed_sha256": "3e8af6d9125bfbc5835386e8f992f054de6cda6f57bf0cb7ac3a038f0e11502e",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00001-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 4122704,
+            "expected_sha256": "e17367bdd0fc87fe3bede13f64f0f74c79d71a61a90ff4b444b201ab21d50f5a",
+            "observed_bytes": 4122704,
+            "observed_sha256": "e17367bdd0fc87fe3bede13f64f0f74c79d71a61a90ff4b444b201ab21d50f5a",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00002-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 10410972,
+            "expected_sha256": "dc8d53b2452eb970fde590546a11f830afee293a7cb8a908ca2c6b93d9a445b4",
+            "observed_bytes": 10410972,
+            "observed_sha256": "dc8d53b2452eb970fde590546a11f830afee293a7cb8a908ca2c6b93d9a445b4",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00003-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 115987159,
+            "expected_sha256": "b6e9c84aaf149e11a417bb25e66ffccf6f793596bbd6f706fb2ae5a88fd7b360",
+            "observed_bytes": 115987159,
+            "observed_sha256": "b6e9c84aaf149e11a417bb25e66ffccf6f793596bbd6f706fb2ae5a88fd7b360",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00004-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 8833644,
+            "expected_sha256": "e9e3025562ae112f6fb80d53c83971e8d418b271641481ca8715881c9cb274f1",
+            "observed_bytes": 8833644,
+            "observed_sha256": "e9e3025562ae112f6fb80d53c83971e8d418b271641481ca8715881c9cb274f1",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00005-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 11834513,
+            "expected_sha256": "78dba1970cbd3c466466043e83ed1d0505b45e0e3f1cad0234d40cbbce6fedbd",
+            "observed_bytes": 11834513,
+            "observed_sha256": "78dba1970cbd3c466466043e83ed1d0505b45e0e3f1cad0234d40cbbce6fedbd",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00006-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 16168489,
+            "expected_sha256": "27aa219993d814884296b4798a19bbf8ddbf636e3c0b47578cbaa1fb780a74c2",
+            "observed_bytes": 16168489,
+            "observed_sha256": "27aa219993d814884296b4798a19bbf8ddbf636e3c0b47578cbaa1fb780a74c2",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00007-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 69004755,
+            "expected_sha256": "e3cd42eae5ba5e0543341cf1a4a3f5ea1b0647408883709c6ee5725d20b3ae73",
+            "observed_bytes": 69004755,
+            "observed_sha256": "e3cd42eae5ba5e0543341cf1a4a3f5ea1b0647408883709c6ee5725d20b3ae73",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00008-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 13742636,
+            "expected_sha256": "74dcce80661ef5bbb700709f05e1b23f5934fbd9fece160201c6aa0a86aa9d61",
+            "observed_bytes": 13742636,
+            "observed_sha256": "74dcce80661ef5bbb700709f05e1b23f5934fbd9fece160201c6aa0a86aa9d61",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00009-of-00011.parquet",
+            "sha256_ok": true
+          },
+          {
+            "exists": true,
+            "expected_bytes": 7410190,
+            "expected_sha256": "360c6b5b058dd7404c874d5691482a9be86a77e889008a71a51f55eaee6d3086",
+            "observed_bytes": 7410190,
+            "observed_sha256": "360c6b5b058dd7404c874d5691482a9be86a77e889008a71a51f55eaee6d3086",
+            "path": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/data/train-00010-of-00011.parquet",
+            "sha256_ok": true
+          }
+        ],
+        "manifest": "data/raw/swe_smith/ea6d7173829c7ec8fa16c22055699ff2e9188091/manifest.json"
+      },
+      "labels": {
+        "dataset_role": "primary_scheduling_instances",
+        "proposal_scope": "ConcurrentSWE-Bench",
+        "raw_status": "unfiltered",
+        "task_family": "repository_level_software_repair"
+      },
+      "version": {
+        "immutable": true,
+        "kind": "huggingface_git_revision",
+        "requested_ref": "main",
+        "revision": "ea6d7173829c7ec8fa16c22055699ff2e9188091"
+      }
+    },
+    {
+      "content": {
+        "archive_files": 84,
+        "format": "tar.gz",
+        "member_examples": [
+          "merges/repos_reaper_php/dataset/dataset_dict.json",
+          "merges/repos_reaper_php/dataset/train/state.json",
+          "merges/repos_reaper_php/dataset/train/dataset_info.json",
+          "merges/repos_reaper_php/dataset/train/data-00000-of-00001.arrow",
+          "merges/repos_reaper_php/dataset/test/state.json",
+          "merges/repos_reaper_php/dataset/test/dataset_info.json",
+          "merges/repos_reaper_php/dataset/test/data-00000-of-00001.arrow",
+          "merges/repos_github_rust/dataset/dataset_dict.json",
+          "merges/repos_github_rust/dataset/train/state.json",
+          "merges/repos_github_rust/dataset/train/dataset_info.json",
+          "merges/repos_github_rust/dataset/train/data-00000-of-00001.arrow",
+          "merges/repos_github_rust/dataset/test/state.json",
+          "merges/repos_github_rust/dataset/test/dataset_info.json",
+          "merges/repos_github_rust/dataset/test/data-00000-of-00001.arrow",
+          "merges/repos_github_javascript/dataset/dataset_dict.json",
+          "merges/repos_github_javascript/dataset/train/state.json",
+          "merges/repos_github_javascript/dataset/train/dataset_info.json",
+          "merges/repos_github_javascript/dataset/train/data-00000-of-00001.arrow",
+          "merges/repos_github_javascript/dataset/test/state.json",
+          "merges/repos_github_javascript/dataset/test/dataset_info.json",
+          "merges/repos_github_javascript/dataset/test/data-00000-of-00001.arrow",
+          "merges/repos_reaper_java/dataset/dataset_dict.json",
+          "merges/repos_reaper_java/dataset/train/state.json",
+          "merges/repos_reaper_java/dataset/train/dataset_info.json",
+          "merges/repos_reaper_java/dataset/train/data-00000-of-00001.arrow"
+        ],
+        "suffix_counts": {
+          ".arrow": 24,
+          ".json": 60
+        },
+        "top_level_counts": {
+          "merges": 84
+        },
+        "unpacked_bytes": 35771884,
+        "unsafe_member_count": 0,
+        "unsafe_member_examples": []
+      },
+      "curation": {
+        "eligibility": "repositories with at least 3 concurrent-conflict-eligible pull requests",
+        "ground_truth": "developer_committed_resolution",
+        "required_labels": [
+          "repository",
+          "merge_commit",
+          "parents",
+          "conflicted_file",
+          "language"
+        ]
+      },
+      "dataset_id": "github:benedikt-schesch/Merge-Bench",
+      "integrity": {
+        "all_files_valid": true,
+        "files": [
+          {
+            "exists": true,
+            "expected_bytes": 5481728,
+            "expected_sha256": "4f0b63409776c7d987b808dd85959c40a09160c6f155381b66a9ed8356ea6ff8",
+            "observed_bytes": 5481728,
+            "observed_sha256": "4f0b63409776c7d987b808dd85959c40a09160c6f155381b66a9ed8356ea6ff8",
+            "path": "data/raw/merge_bench/release-271864749/merges.tar.gz",
+            "sha256_ok": true
+          }
+        ],
+        "manifest": "data/raw/merge_bench/release-271864749/manifest.json"
+      },
+      "labels": {
+        "dataset_role": "historical_merge_replay",
+        "proposal_scope": "historically_real_overlap_replay",
+        "raw_status": "unfiltered",
+        "task_family": "merge_conflict_resolution"
+      },
+      "version": {
+        "immutable_identity": "release-id:271864749",
+        "kind": "github_release",
+        "published_at": "2025-12-19T20:13:12Z",
+        "release_id": 271864749,
+        "tag": "main",
+        "target_commitish": "main"
+      }
+    },
+    {
+      "content": {
+        "column_count": 66,
+        "columns": [
+          "tr_build_id",
+          "gh_project_name",
+          "gh_is_pr",
+          "gh_pr_created_at",
+          "gh_pull_req_num",
+          "gh_lang",
+          "git_merged_with",
+          "git_branch",
+          "gh_num_commits_in_push",
+          "gh_commits_in_push",
+          "git_prev_commit_resolution_status",
+          "git_prev_built_commit",
+          "tr_prev_build",
+          "gh_first_commit_created_at",
+          "gh_team_size",
+          "git_all_built_commits",
+          "git_num_all_built_commits",
+          "git_trigger_commit",
+          "tr_virtual_merged_into",
+          "gh_num_issue_comments",
+          "gh_num_commit_comments",
+          "gh_num_pr_comments",
+          "git_diff_src_churn",
+          "git_diff_test_churn",
+          "gh_diff_files_added",
+          "gh_diff_files_deleted",
+          "gh_diff_files_modified",
+          "gh_diff_tests_added",
+          "gh_diff_tests_deleted",
+          "gh_diff_src_files",
+          "gh_diff_doc_files",
+          "gh_diff_other_files",
+          "gh_num_commits_on_files_touched",
+          "gh_sloc",
+          "gh_test_lines_per_kloc",
+          "gh_test_cases_per_kloc",
+          "gh_asserts_cases_per_kloc",
+          "gh_by_core_team_member",
+          "gh_description_complexity",
+          "gh_pushed_at",
+          "gh_build_started_at",
+          "gh_repo_age",
+          "gh_repo_num_commits",
+          "tr_job_id",
+          "tr_build_number",
+          "tr_log_lan",
+          "tr_log_status",
+          "tr_log_setup_time",
+          "tr_log_analyzer",
+          "tr_log_frameworks",
+          "tr_log_bool_tests_ran",
+          "tr_log_bool_tests_failed",
+          "tr_log_num_tests_ok",
+          "tr_log_num_tests_failed",
+          "tr_log_num_tests_run",
+          "tr_log_num_tests_skipped",
+          "tr_log_num_test_suites_run",
+          "tr_log_num_test_suites_ok",
+          "tr_log_num_test_suites_failed",
+          "tr_log_tests_failed",
+          "tr_log_testduration",
+          "tr_log_buildduration",
+          "tr_original_commit",
+          "tr_duration",
+          "tr_status",
+          "tr_jobs"
+        ],
+        "distinct_projects": 948,
+        "duration_column": "tr_duration",
+        "eligible_duration_rows": 3878783,
+        "format": "csv.gz",
+        "malformed_rows": 0,
+        "missing_duration_fraction": 0.0008266374582946075,
+        "missing_duration_rows": 3209,
+        "rows": 3881992
+      },
+      "curation": {
+        "calibration_targets": [
+          "alpha_r",
+          "beta_r",
+          "C_max",
+          "SD_d"
+        ],
+        "exclusion": "discard builds with missing duration fields",
+        "expected_population_builds": 2640825,
+        "planned_sample_size": 50000,
+        "sampling": "stratified_by_project_size_and_era"
+      },
+      "dataset_id": "figshare:19314170",
+      "integrity": {
+        "all_files_valid": true,
+        "files": [
+          {
+            "exists": true,
+            "expected_bytes": 264607174,
+            "expected_sha256": "d04ad99ddfb2220ca8d7e7fdae63820a853d2b4a022705d46550691471fee0dc",
+            "observed_bytes": 264607174,
+            "observed_sha256": "d04ad99ddfb2220ca8d7e7fdae63820a853d2b4a022705d46550691471fee0dc",
+            "path": "data/raw/travis_torrent/article-19314170-v1/final-2017-01-25.csv.gz",
+            "sha256_ok": true,
+            "source_md5_ok": true
+          }
+        ],
+        "manifest": "data/raw/travis_torrent/article-19314170-v1/manifest.json"
+      },
+      "labels": {
+        "dataset_role": "ci_delay_calibration",
+        "proposal_scope": "affine_delay_and_capacity_calibration",
+        "raw_status": "unfiltered",
+        "task_family": "continuous_integration_build_jobs"
+      },
+      "version": {
+        "article_id": 19314170,
+        "doi": "10.6084/m9.figshare.19314170.v1",
+        "file_id": 34303124,
+        "kind": "figshare_article_version",
+        "modified_at": "2022-03-06T18:16:45Z",
+        "version": 1
+      }
+    }
+  ],
+  "generated_at": "2026-09-01T15:43:36.200412+00:00",
+  "raw_root": "data/raw",
+  "schema": "pact.raw-data-audit/v1"
+}

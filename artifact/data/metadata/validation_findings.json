@@ -1,0 +1,30 @@
+{
+  "schema": "pact.validation-findings/v1",
+  "status": "requires_manuscript_reconciliation",
+  "findings": [
+    {
+      "dataset_id": "SWE-bench/SWE-smith",
+      "severity": "material",
+      "proposal_claim": "50,000 instances across 128 repositories",
+      "observed_snapshot": "59,136 rows across 222 repository/image identifiers",
+      "snapshot_revision": "ea6d7173829c7ec8fa16c22055699ff2e9188091",
+      "action": "Use the observed pinned population for sampling, or explicitly resolve and pin the historical 50k/128 release before experiments. Do not mix counts."
+    },
+    {
+      "dataset_id": "figshare:19314170",
+      "severity": "material",
+      "proposal_claim": "2,640,825 builds",
+      "observed_snapshot": "3,881,992 build-job rows, 925,897 distinct non-empty tr_build_id values, and 948 distinct project identifiers",
+      "snapshot_revision": "doi:10.6084/m9.figshare.19314170.v1; file-id:34303124",
+      "action": "Define the sampling unit as build job or build before selecting 50,000 observations, and update the manuscript corpus-size statement to match that unit and pinned file."
+    },
+    {
+      "dataset_id": "github:benedikt-schesch/Merge-Bench",
+      "severity": "informational",
+      "proposal_claim": "7,938 conflict hunks across 1,439 repositories",
+      "observed_snapshot": "Release downloaded and checksum-verified; record/repository counts require reading the 24 Arrow split files during normalization.",
+      "snapshot_revision": "github-release-id:271864749; asset-id:330779294",
+      "action": "Verify published counts during normalization before using them in generated manuscript metadata."
+    }
+  ]
+}

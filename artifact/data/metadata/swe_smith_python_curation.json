@@ -1,0 +1,36 @@
+{
+  "curation_version": "pact.swesmith-python/v1",
+  "generated_at": "2026-09-01T16:35:53.046481+00:00",
+  "observed_population": {
+    "python_instances": 50902,
+    "repositories": 131,
+    "repository_commits": 131
+  },
+  "outputs": [
+    {
+      "bytes": 198655794,
+      "path": "data/curated/swe_smith_python_instances.parquet",
+      "rows": 50902,
+      "sha256": "3642ac606fb56cb23fa41bd46431e85ecaa1797c156faec34fd71d96ca9d08c0"
+    },
+    {
+      "bytes": 13609,
+      "path": "data/curated/swe_smith_python_clone_plan.parquet",
+      "rows": 131,
+      "sha256": "06ccdb24e8606a1dafccaa97e31a374969fa775a9de93079e4042987b543655e"
+    }
+  ],
+  "proposal_reconciliation": {
+    "decision": "accept_as_matching_python_population",
+    "observed": "50902 instances / 131 repositories",
+    "proposal_approximation": "approximately 50,000 instances / 128 repositories"
+  },
+  "rule": "language == python, where language is derived from patch target-file extensions",
+  "schema": "pact.curation-manifest/v1",
+  "source": {
+    "normalization_version": "pact.normalization/v1",
+    "path": "data/normalized/swe_smith_instances.parquet",
+    "rows": 59136,
+    "sha256": "d0bedea95a4253e4e24956990517b3d74bcd4fa2bd5c850515e46b40f7b225ef"
+  }
+}
