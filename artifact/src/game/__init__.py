@@ -12,7 +12,14 @@ from .cost import (
     system_cost,
     untolled_potential,
 )
-from .dynamics import BestResponseDecision, best_response
+from .dynamics import (
+    BestResponseDecision,
+    CandidateProbability,
+    LogLinearDecision,
+    best_response,
+    log_linear_distribution,
+    log_linear_response,
+)
 from .pricing import (
     PricedCostBreakdown,
     conflict_price,
@@ -29,11 +36,13 @@ __all__ = [
     "Allocation",
     "BestResponseDecision",
     "Bundle",
+    "CandidateProbability",
     "CandidateSet",
     "CostBreakdown",
     "DelayProvider",
     "GameConfig",
     "InteractionGraph",
+    "LogLinearDecision",
     "PricedCostBreakdown",
     "ResourceId",
     "TaskId",
@@ -42,6 +51,8 @@ __all__ = [
     "congestion_only_potential",
     "congestion_toll",
     "interaction_weight",
+    "log_linear_distribution",
+    "log_linear_response",
     "occupancy",
     "pair_conflict",
     "priced_cost",

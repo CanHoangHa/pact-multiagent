@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+import random
 from dataclasses import dataclass
 
 from .contracts import DelayProvider, InteractionGraph
@@ -28,6 +30,52 @@ class BestResponseDecision:
         return self.best_cost < self.current_cost - self.epsilon
 
 
+@dataclass(frozen=True)
+class CandidateProbability:
+    bundle: Bundle
+    cost: float
+    probability: float
+
+
+@dataclass(frozen=True)
+class LogLinearDecision:
+    """An unfiltered log-linear draw, which need not improve the current cost."""
+
+    agent: AgentId
+    current_bundle: Bundle
+    selected_bundle: Bundle
+    current_cost: float
+    selected_cost: float
+    temperature: float
+    distribution: tuple[CandidateProbability, ...]
+
+
+def _priced_candidate_costs(
+    agent: AgentId,
+    allocation: Allocation,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+) -> tuple[tuple[float, Bundle], ...]:
+    return tuple(
+        (
+            _validate_nonnegative_finite(
+                priced_cost(
+                    agent,
+                    allocation.with_bundle(agent, candidate),
+                    graph,
+                    delays,
+                    gamma,
+                ),
+                "priced candidate cost",
+            ),
+            candidate,
+        )
+        for candidate in candidates
+    )
+
+
 def best_response(
     agent: AgentId,
     allocation: Allocation,
@@ -44,22 +92,7 @@ def best_response(
     if current_bundle not in candidates:
         raise ValueError("the agent's current bundle must belong to its CandidateSet")
 
-    scored = tuple(
-        (
-            _validate_nonnegative_finite(
-                priced_cost(
-                    agent,
-                    allocation.with_bundle(agent, candidate),
-                    graph,
-                    delays,
-                    gamma,
-                ),
-                "priced candidate cost",
-            ),
-            candidate,
-        )
-        for candidate in candidates
-    )
+    scored = _priced_candidate_costs(agent, allocation, candidates, graph, delays, gamma)
     best_cost, best_bundle = min(scored, key=lambda item: (item[0], item[1].sort_key))
     current_cost = next(cost for cost, candidate in scored if candidate == current_bundle)
     return BestResponseDecision(
@@ -69,4 +102,77 @@ def best_response(
         current_cost=current_cost,
         best_cost=best_cost,
         epsilon=epsilon,
+    )
+
+
+def log_linear_distribution(
+    agent: AgentId,
+    allocation: Allocation,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+    temperature: float,
+) -> tuple[CandidateProbability, ...]:
+    """Return the Gibbs distribution from Algorithm 1's ``T > 0`` branch."""
+
+    temperature = _validate_nonnegative_finite(temperature, "temperature")
+    if temperature == 0:
+        raise ValueError("temperature must be positive for log-linear response")
+    current_bundle = allocation.bundle_of(agent)
+    if current_bundle not in candidates:
+        raise ValueError("the agent's current bundle must belong to its CandidateSet")
+
+    scored = _priced_candidate_costs(agent, allocation, candidates, graph, delays, gamma)
+    minimum_cost = min(cost for cost, _ in scored)
+    weights = tuple(math.exp(-(cost - minimum_cost) / temperature) for cost, _ in scored)
+    total_weight = math.fsum(weights)
+    return tuple(
+        CandidateProbability(bundle=candidate, cost=cost, probability=weight / total_weight)
+        for (cost, candidate), weight in zip(scored, weights, strict=True)
+    )
+
+
+def log_linear_response(
+    agent: AgentId,
+    allocation: Allocation,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+    temperature: float,
+    rng: random.Random,
+) -> LogLinearDecision:
+    """Sample an unfiltered response using caller-owned randomness."""
+
+    distribution = log_linear_distribution(
+        agent,
+        allocation,
+        candidates,
+        graph,
+        delays,
+        gamma,
+        temperature,
+    )
+    draw = rng.random()
+    cumulative = 0.0
+    selected = distribution[-1]
+    for candidate in distribution:
+        cumulative += candidate.probability
+        if draw < cumulative:
+            selected = candidate
+            break
+
+    current_bundle = allocation.bundle_of(agent)
+    current_cost = next(
+        candidate.cost for candidate in distribution if candidate.bundle == current_bundle
+    )
+    return LogLinearDecision(
+        agent=agent,
+        current_bundle=current_bundle,
+        selected_bundle=selected.bundle,
+        current_cost=current_cost,
+        selected_cost=selected.cost,
+        temperature=temperature,
+        distribution=distribution,
     )
