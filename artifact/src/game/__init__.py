@@ -12,6 +12,7 @@ from .cost import (
     system_cost,
     untolled_potential,
 )
+from .dynamics import BestResponseDecision, best_response
 from .pricing import (
     PricedCostBreakdown,
     conflict_price,
@@ -26,6 +27,7 @@ from .types import AgentId, Allocation, Bundle, CandidateSet, ResourceId, TaskId
 __all__ = [
     "AgentId",
     "Allocation",
+    "BestResponseDecision",
     "Bundle",
     "CandidateSet",
     "CostBreakdown",
@@ -35,6 +37,7 @@ __all__ = [
     "PricedCostBreakdown",
     "ResourceId",
     "TaskId",
+    "best_response",
     "conflict_price",
     "congestion_only_potential",
     "congestion_toll",
