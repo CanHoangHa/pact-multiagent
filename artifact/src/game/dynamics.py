@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .contracts import DelayProvider, InteractionGraph
 from .cost import _validate_nonnegative_finite
+from .ledger import LedgerSnapshot, snapshot_priced_candidate_costs
 from .pricing import priced_cost
 from .types import AgentId, Allocation, Bundle, CandidateSet
 
@@ -76,6 +77,24 @@ def _priced_candidate_costs(
     )
 
 
+def _best_response_from_scored(
+    agent: AgentId,
+    current_bundle: Bundle,
+    scored: tuple[tuple[float, Bundle], ...],
+    epsilon: float,
+) -> BestResponseDecision:
+    best_cost, best_bundle = min(scored, key=lambda item: (item[0], item[1].sort_key))
+    current_cost = next(cost for cost, candidate in scored if candidate == current_bundle)
+    return BestResponseDecision(
+        agent=agent,
+        current_bundle=current_bundle,
+        best_bundle=best_bundle,
+        current_cost=current_cost,
+        best_cost=best_cost,
+        epsilon=epsilon,
+    )
+
+
 def best_response(
     agent: AgentId,
     allocation: Allocation,
@@ -93,15 +112,40 @@ def best_response(
         raise ValueError("the agent's current bundle must belong to its CandidateSet")
 
     scored = _priced_candidate_costs(agent, allocation, candidates, graph, delays, gamma)
-    best_cost, best_bundle = min(scored, key=lambda item: (item[0], item[1].sort_key))
-    current_cost = next(cost for cost, candidate in scored if candidate == current_bundle)
-    return BestResponseDecision(
-        agent=agent,
-        current_bundle=current_bundle,
-        best_bundle=best_bundle,
-        current_cost=current_cost,
-        best_cost=best_cost,
-        epsilon=epsilon,
+    return _best_response_from_scored(agent, current_bundle, scored, epsilon)
+
+
+def best_response_from_snapshot(
+    snapshot: LedgerSnapshot,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+    epsilon: float = 0.0,
+) -> BestResponseDecision:
+    """Evaluate a best response without reading the joint allocation."""
+
+    epsilon = _validate_nonnegative_finite(epsilon, "epsilon")
+    scored = snapshot_priced_candidate_costs(
+        snapshot, candidates, graph, delays, gamma
+    )
+    return _best_response_from_scored(
+        snapshot.agent,
+        snapshot.current_bundle,
+        scored,
+        epsilon,
+    )
+
+
+def _log_linear_distribution_from_scored(
+    scored: tuple[tuple[float, Bundle], ...], temperature: float
+) -> tuple[CandidateProbability, ...]:
+    minimum_cost = min(cost for cost, _ in scored)
+    weights = tuple(math.exp(-(cost - minimum_cost) / temperature) for cost, _ in scored)
+    total_weight = math.fsum(weights)
+    return tuple(
+        CandidateProbability(bundle=candidate, cost=cost, probability=weight / total_weight)
+        for (cost, candidate), weight in zip(scored, weights, strict=True)
     )
 
 
@@ -124,12 +168,55 @@ def log_linear_distribution(
         raise ValueError("the agent's current bundle must belong to its CandidateSet")
 
     scored = _priced_candidate_costs(agent, allocation, candidates, graph, delays, gamma)
-    minimum_cost = min(cost for cost, _ in scored)
-    weights = tuple(math.exp(-(cost - minimum_cost) / temperature) for cost, _ in scored)
-    total_weight = math.fsum(weights)
-    return tuple(
-        CandidateProbability(bundle=candidate, cost=cost, probability=weight / total_weight)
-        for (cost, candidate), weight in zip(scored, weights, strict=True)
+    return _log_linear_distribution_from_scored(scored, temperature)
+
+
+def log_linear_distribution_from_snapshot(
+    snapshot: LedgerSnapshot,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+    temperature: float,
+) -> tuple[CandidateProbability, ...]:
+    """Return a Gibbs distribution scored only from the snapshot read set."""
+
+    temperature = _validate_nonnegative_finite(temperature, "temperature")
+    if temperature == 0:
+        raise ValueError("temperature must be positive for log-linear response")
+    scored = snapshot_priced_candidate_costs(
+        snapshot, candidates, graph, delays, gamma
+    )
+    return _log_linear_distribution_from_scored(scored, temperature)
+
+
+def _sample_log_linear_response(
+    agent: AgentId,
+    current_bundle: Bundle,
+    distribution: tuple[CandidateProbability, ...],
+    temperature: float,
+    rng: random.Random,
+) -> LogLinearDecision:
+    draw = rng.random()
+    cumulative = 0.0
+    selected = distribution[-1]
+    for candidate in distribution:
+        cumulative += candidate.probability
+        if draw < cumulative:
+            selected = candidate
+            break
+
+    current_cost = next(
+        candidate.cost for candidate in distribution if candidate.bundle == current_bundle
+    )
+    return LogLinearDecision(
+        agent=agent,
+        current_bundle=current_bundle,
+        selected_bundle=selected.bundle,
+        current_cost=current_cost,
+        selected_cost=selected.cost,
+        temperature=temperature,
+        distribution=distribution,
     )
 
 
@@ -154,25 +241,39 @@ def log_linear_response(
         gamma,
         temperature,
     )
-    draw = rng.random()
-    cumulative = 0.0
-    selected = distribution[-1]
-    for candidate in distribution:
-        cumulative += candidate.probability
-        if draw < cumulative:
-            selected = candidate
-            break
-
     current_bundle = allocation.bundle_of(agent)
-    current_cost = next(
-        candidate.cost for candidate in distribution if candidate.bundle == current_bundle
+    return _sample_log_linear_response(
+        agent,
+        current_bundle,
+        distribution,
+        temperature,
+        rng,
     )
-    return LogLinearDecision(
-        agent=agent,
-        current_bundle=current_bundle,
-        selected_bundle=selected.bundle,
-        current_cost=current_cost,
-        selected_cost=selected.cost,
-        temperature=temperature,
-        distribution=distribution,
+
+
+def log_linear_response_from_snapshot(
+    snapshot: LedgerSnapshot,
+    candidates: CandidateSet,
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+    temperature: float,
+    rng: random.Random,
+) -> LogLinearDecision:
+    """Sample an unfiltered response without reading the joint allocation."""
+
+    distribution = log_linear_distribution_from_snapshot(
+        snapshot,
+        candidates,
+        graph,
+        delays,
+        gamma,
+        temperature,
+    )
+    return _sample_log_linear_response(
+        snapshot.agent,
+        snapshot.current_bundle,
+        distribution,
+        temperature,
+        rng,
     )
