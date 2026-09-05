@@ -1,1 +1,0 @@
-"""STORM coordinator package."""

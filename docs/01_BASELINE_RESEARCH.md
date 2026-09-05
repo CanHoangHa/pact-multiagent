@@ -668,7 +668,7 @@ Phase 4:
 ## 8.5 Suggested package structure
 
 ```text
-coordinators/coagent/
+coordinators/baselines/coagent/
 ├── coordinator.py
 ├── mtpo.py
 ├── trajectory.py

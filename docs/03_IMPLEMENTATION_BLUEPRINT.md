@@ -125,24 +125,29 @@ pact/
 │       │       └── tests.py
 │       │
 │       ├── coordinators/
-│       │   ├── no_coord.py
-│       │   ├── fifo.py
-│       │   ├── conflict_serialize.py
-│       │   ├── worktree.py
-│       │   ├── storm/
-│       │   │   ├── coordinator.py
-│       │   │   ├── versions.py
-│       │   │   ├── snapshots.py
-│       │   │   └── validation.py
-│       │   ├── coagent/
-│       │   │   ├── coordinator.py
-│       │   │   ├── mtpo.py
-│       │   │   ├── trajectory.py
-│       │   │   ├── footprints.py
-│       │   │   ├── invalidation.py
-│       │   │   ├── notification.py
-│       │   │   ├── repair.py
-│       │   │   └── inverse.py
+│       │   ├── baselines/
+│       │   │   ├── no_coord/
+│       │   │   │   └── coordinator.py
+│       │   │   ├── fifo/
+│       │   │   │   └── coordinator.py
+│       │   │   ├── conflict_serialize/
+│       │   │   │   └── coordinator.py
+│       │   │   ├── worktree/
+│       │   │   │   └── coordinator.py
+│       │   │   ├── storm/
+│       │   │   │   ├── coordinator.py
+│       │   │   │   ├── versions.py
+│       │   │   │   ├── snapshots.py
+│       │   │   │   └── validation.py
+│       │   │   └── coagent/
+│       │   │       ├── coordinator.py
+│       │   │       ├── mtpo.py
+│       │   │       ├── trajectory.py
+│       │   │       ├── footprints.py
+│       │   │       ├── invalidation.py
+│       │   │       ├── notification.py
+│       │   │       ├── repair.py
+│       │   │       └── inverse.py
 │       │   └── pact/
 │       │       ├── coordinator.py
 │       │       ├── allocation.py
@@ -578,7 +583,7 @@ worktree:
 File:
 
 ```text
-src/pact/coordinators/no_coord.py
+src/pact/coordinators/baselines/no_coord/coordinator.py
 ```
 
 Initial implementation:
@@ -605,7 +610,7 @@ Definition of done:
 File:
 
 ```text
-src/pact/coordinators/fifo.py
+src/pact/coordinators/baselines/fifo/coordinator.py
 ```
 
 State:
@@ -636,6 +641,7 @@ Definition of done:
 Package:
 
 ```text
+src/pact/coordinators/baselines/conflict_serialize/
 src/pact/predictors/conflict/
 ```
 
@@ -692,6 +698,7 @@ Definition of done:
 Workspace:
 
 ```text
+src/pact/coordinators/baselines/worktree/
 src/pact/workspace/git_worktree.py
 ```
 
@@ -741,7 +748,7 @@ Definition of done:
 Package:
 
 ```text
-src/pact/coordinators/storm/
+src/pact/coordinators/baselines/storm/
 ```
 
 State model:

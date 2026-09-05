@@ -1,1 +1,0 @@
-"""CoAgent coordinator package."""
