@@ -3,7 +3,14 @@ from __future__ import annotations
 import unittest
 from dataclasses import FrozenInstanceError
 
-from src.game import AgentId, Allocation, Bundle, CandidateSet, GameConfig, ResourceId, TaskId
+from src.game import (
+    AgentId,
+    Allocation,
+    Bundle,
+    CandidateSet,
+    ResourceId,
+    TaskId,
+)
 
 
 class IdentifierTests(unittest.TestCase):
@@ -37,7 +44,7 @@ class BundleAndCandidateTests(unittest.TestCase):
             CandidateSet([])
 
 
-class AllocationAndConfigTests(unittest.TestCase):
+class AllocationTests(unittest.TestCase):
     def test_allocation_lookup_order_and_unilateral_copy(self) -> None:
         first, second = AgentId("a1"), AgentId("a2")
         old, new = Bundle([ResourceId("old")]), Bundle([ResourceId("new")])
@@ -47,13 +54,6 @@ class AllocationAndConfigTests(unittest.TestCase):
         self.assertEqual(allocation.bundle_of(first), old)
         self.assertEqual(changed.bundle_of(first), new)
         self.assertEqual(changed.bundle_of(second), old)
-
-    def test_gamma_must_be_finite_and_nonnegative(self) -> None:
-        self.assertEqual(GameConfig(gamma=0).gamma, 0)
-        for value in (-1.0, float("nan"), float("inf")):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    GameConfig(gamma=value)
 
 
 if __name__ == "__main__":

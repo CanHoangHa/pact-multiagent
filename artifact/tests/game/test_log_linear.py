@@ -4,7 +4,7 @@ import math
 import random
 import unittest
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
 from src.game import (
     AgentId,
     Allocation,
@@ -136,6 +136,17 @@ class LogLinearDistributionTests(unittest.TestCase):
         agent = AgentId("agent")
         allocation = Allocation({agent: bundle})
 
+        for temperature in (True, "1.0"):
+            with self.subTest(temperature=temperature), self.assertRaises(TypeError):
+                log_linear_distribution(
+                    agent,
+                    allocation,
+                    CandidateSet([bundle]),
+                    InMemoryInteractionGraph(),
+                    LinearDelayProvider(1.0),
+                    gamma=0.0,
+                    temperature=temperature,  # type: ignore[arg-type]
+                )
         for temperature in (0.0, -1.0, math.inf, math.nan):
             with self.subTest(temperature=temperature), self.assertRaises(ValueError):
                 log_linear_distribution(

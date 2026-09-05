@@ -6,7 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
 from src.game import (
     ActivationPolicy,
     AgentId,
@@ -42,6 +42,35 @@ class SynchronizingDelayProvider:
 
 
 class PactEngineTests(unittest.TestCase):
+    def test_rejects_invalid_candidate_and_initial_allocation_boundaries(
+        self,
+    ) -> None:
+        resource, other = ResourceId("r"), ResourceId("other")
+        agent, unexpected = AgentId("agent"), AgentId("unexpected")
+        bundle = Bundle([resource])
+        graph = InMemoryInteractionGraph()
+        delays = LinearDelayProvider(1.0)
+        game_config = GameConfig()
+
+        with self.assertRaises(ValueError):
+            PactEngine({}, graph, delays, game_config)
+        with self.assertRaises(ValueError):
+            PactEngine(
+                {agent: CandidateSet([bundle])},
+                graph,
+                delays,
+                game_config,
+                Allocation({unexpected: bundle}),
+            )
+        with self.assertRaises(ValueError):
+            PactEngine(
+                {agent: CandidateSet([bundle])},
+                graph,
+                delays,
+                game_config,
+                Allocation({agent: Bundle([other])}),
+            )
+
     def test_initializes_each_agent_with_the_smallest_deterministic_bundle(self) -> None:
         a, b = ResourceId("a"), ResourceId("b")
         agent = AgentId("agent")

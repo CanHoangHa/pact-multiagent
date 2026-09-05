@@ -3,13 +3,13 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .scenarios import GameFixture, interacting_game
 from src.game import (
     AgentId,
     Allocation,
     Bundle,
     CandidateSet,
-    DelayProvider,
     ResourceId,
     congestion_only_potential,
     congestion_toll,
@@ -20,28 +20,7 @@ from src.game import (
 )
 
 
-GameFixture = tuple[
-    tuple[AgentId, ...],
-    dict[AgentId, CandidateSet],
-    InMemoryInteractionGraph,
-    DelayProvider,
-    float,
-]
-
-
 def toy_games() -> tuple[GameFixture, ...]:
-    a, b, c = ResourceId("a"), ResourceId("b"), ResourceId("c")
-    agents = AgentId("1"), AgentId("2"), AgentId("3")
-    candidates = {
-        agents[0]: CandidateSet([Bundle([a]), Bundle([b]), Bundle([a, c])]),
-        agents[1]: CandidateSet([Bundle([a]), Bundle([c])]),
-        agents[2]: CandidateSet([Bundle([b]), Bundle([b, c])]),
-    }
-    graph = InMemoryInteractionGraph(
-        edges={(a, b): 1.25, (b, a): 1.25, (b, c): 0.75, (c, b): 0.75},
-        collisions={a: 2.0, b: 1.5, c: 0.5},
-    )
-
     w, x, y, z = (ResourceId(value) for value in ("w", "x", "y", "z"))
     other_agents = AgentId("left"), AgentId("right")
     other_candidates = {
@@ -59,7 +38,7 @@ def toy_games() -> tuple[GameFixture, ...]:
         z: (0.0, 0.75, 2.0),
     })
     return (
-        (agents, candidates, graph, LinearDelayProvider(2.0, 1.0), 0.4),
+        interacting_game(),
         (other_agents, other_candidates, other_graph, other_delays, 1.3),
     )
 

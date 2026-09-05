@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations
 
+from ._validation import _validate_nonnegative_finite
 from .contracts import DelayProvider, InteractionGraph
 from .types import AgentId, Allocation, Bundle, ResourceId
 
@@ -19,16 +20,6 @@ class CostBreakdown:
     @property
     def total(self) -> float:
         return self.delay + self.conflict
-
-
-def _validate_nonnegative_finite(value: float, label: str) -> float:
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError) as exc:
-        raise TypeError(f"{label} must be numeric") from exc
-    if not math.isfinite(numeric) or numeric < 0:
-        raise ValueError(f"{label} must be finite and non-negative")
-    return numeric
 
 
 def _validate_gamma(gamma: float) -> float:

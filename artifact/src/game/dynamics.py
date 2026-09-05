@@ -4,8 +4,8 @@ import math
 import random
 from dataclasses import dataclass
 
+from ._validation import _validate_nonnegative_finite
 from .contracts import DelayProvider, InteractionGraph
-from .cost import _validate_nonnegative_finite
 from .ledger import LedgerSnapshot, snapshot_priced_candidate_costs
 from .pricing import priced_cost
 from .types import AgentId, Allocation, Bundle, CandidateSet

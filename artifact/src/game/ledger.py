@@ -94,6 +94,8 @@ class LedgerSnapshot:
 
 
 class OccupancyLedger:
+    """Serializes bundle transitions over versioned per-resource occupancy."""
+
     def __init__(self, allocation: Allocation) -> None:
         self._bundles = dict(allocation.items())
         self._occupancies = occupancy(allocation)

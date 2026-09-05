@@ -6,12 +6,12 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ._validation import _validate_nonnegative_finite
 from .contracts import DelayProvider, InteractionGraph
 from .cost import (
     _delay_value,
     _total_pair_conflict,
     _validate_gamma,
-    _validate_nonnegative_finite,
     interaction_weight,
     occupancy,
 )

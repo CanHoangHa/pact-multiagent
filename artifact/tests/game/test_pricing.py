@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
 from src.game import (
     AgentId,
     Allocation,

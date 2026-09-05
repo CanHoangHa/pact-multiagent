@@ -4,7 +4,8 @@ import itertools
 import math
 import unittest
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
+from .scenarios import interacting_game
 from src.game import (
     AgentId,
     Allocation,
@@ -103,6 +104,17 @@ class BestResponseTests(unittest.TestCase):
         graph = InMemoryInteractionGraph()
         delays = LinearDelayProvider(1.0)
 
+        for epsilon in (True, "0.1"):
+            with self.subTest(epsilon=epsilon), self.assertRaises(TypeError):
+                best_response(
+                    agent,
+                    allocation,
+                    CandidateSet([Bundle([resource])]),
+                    graph,
+                    delays,
+                    gamma=0.0,
+                    epsilon=epsilon,  # type: ignore[arg-type]
+                )
         for epsilon in (-1.0, math.inf, math.nan):
             with self.subTest(epsilon=epsilon), self.assertRaises(ValueError):
                 best_response(
@@ -128,19 +140,13 @@ class BestResponseTests(unittest.TestCase):
 
 class BestResponseInvariantTests(unittest.TestCase):
     def setUp(self) -> None:
-        a, b, c = ResourceId("a"), ResourceId("b"), ResourceId("c")
-        self.agents = AgentId("1"), AgentId("2"), AgentId("3")
-        self.candidates = {
-            self.agents[0]: CandidateSet([Bundle([a]), Bundle([b]), Bundle([a, c])]),
-            self.agents[1]: CandidateSet([Bundle([a]), Bundle([c])]),
-            self.agents[2]: CandidateSet([Bundle([b]), Bundle([b, c])]),
-        }
-        self.graph = InMemoryInteractionGraph(
-            edges={(a, b): 1.25, (b, a): 1.25, (b, c): 0.75, (c, b): 0.75},
-            collisions={a: 2.0, b: 1.5, c: 0.5},
-        )
-        self.delays = LinearDelayProvider(2.0, 1.0)
-        self.gamma = 0.4
+        (
+            self.agents,
+            self.candidates,
+            self.graph,
+            self.delays,
+            self.gamma,
+        ) = interacting_game()
 
     def allocations(self) -> list[Allocation]:
         return [

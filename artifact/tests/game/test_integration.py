@@ -5,7 +5,8 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider
+from .scenarios import interacting_game
 from src.game import (
     ActivationEvent,
     ActivationPolicy,
@@ -20,7 +21,6 @@ from src.game import (
     PactRunConfig,
     ResourceId,
     best_response,
-    occupancy,
     priced_cost,
     priced_potential,
     system_cost,
@@ -30,37 +30,30 @@ from src.game import (
 class FirstEvaluationBarrierDelay:
     def __init__(self, parties: int) -> None:
         self._barrier = threading.Barrier(parties)
-        self._local = threading.local()
+        self._remaining = parties
+        self._lock = threading.Lock()
 
     def delay(self, resource: ResourceId, load: int) -> float:
-        if not getattr(self._local, "synchronized", False):
-            self._local.synchronized = True
+        with self._lock:
+            synchronize = self._remaining > 0
+            if synchronize:
+                self._remaining -= 1
+        if synchronize:
             self._barrier.wait(timeout=5.0)
         return float(load)
 
 
 class PactIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
-        a, b, c = ResourceId("a"), ResourceId("b"), ResourceId("c")
-        self.agents = AgentId("1"), AgentId("2"), AgentId("3")
-        self.candidates = {
-            self.agents[0]: CandidateSet(
-                [Bundle([a]), Bundle([b]), Bundle([a, c])]
-            ),
-            self.agents[1]: CandidateSet([Bundle([a]), Bundle([c])]),
-            self.agents[2]: CandidateSet([Bundle([b]), Bundle([b, c])]),
-        }
-        self.graph = InMemoryInteractionGraph(
-            edges={
-                (a, b): 1.25,
-                (b, a): 1.25,
-                (b, c): 0.75,
-                (c, b): 0.75,
-            },
-            collisions={a: 2.0, b: 1.5, c: 0.5},
-        )
-        self.delays = LinearDelayProvider(2.0, 1.0)
-        self.game_config = GameConfig(gamma=0.4)
+        (
+            self.agents,
+            self.candidates,
+            self.graph,
+            self.delays,
+            gamma,
+        ) = interacting_game()
+        self.game_config = GameConfig(gamma=gamma)
+        b, c = ResourceId("b"), ResourceId("c")
         self.initial = Allocation(
             {
                 self.agents[0]: Bundle([b]),
@@ -231,10 +224,12 @@ class PactIntegrationTests(unittest.TestCase):
         agents = tuple(AgentId(str(index)) for index in range(4))
         bundle_a, bundle_b = Bundle([a]), Bundle([b])
         candidates = CandidateSet([bundle_a, bundle_b])
+        graph = InMemoryInteractionGraph()
+        delays = FirstEvaluationBarrierDelay(len(agents))
         engine = PactEngine(
             {agent: candidates for agent in agents},
-            InMemoryInteractionGraph(),
-            FirstEvaluationBarrierDelay(len(agents)),
+            graph,
+            delays,
             GameConfig(gamma=0.0),
             Allocation({agent: bundle_a for agent in agents}),
         )
@@ -256,10 +251,20 @@ class PactIntegrationTests(unittest.TestCase):
         self.assertTrue(
             all(allocation.bundle_of(agent) == bundle_b for agent in agents)
         )
-        expected_loads = occupancy(allocation)
-        snapshot = engine._ledger.snapshot(agents[0], [a, b])
-        self.assertEqual(snapshot.occupancy_of(a), expected_loads.get(a, 0))
-        self.assertEqual(snapshot.occupancy_of(b), expected_loads.get(b, 0))
+        settled_config = PactRunConfig(max_activations=1, epsilon=100.0)
+        for agent in agents:
+            reference = best_response(
+                agent,
+                allocation,
+                candidates,
+                graph,
+                delays,
+                gamma=0.0,
+                epsilon=settled_config.epsilon,
+            )
+            actual = engine.activate(agent, settled_config)
+            self.assertEqual(actual.commit_mode, CommitMode.NONE)
+            self.assertEqual(actual.decision, reference)
 
 
 if __name__ == "__main__":

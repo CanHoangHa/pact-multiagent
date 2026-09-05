@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import math
 import random
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
 from typing import Mapping
 
+from ._validation import _validate_nonnegative_finite
 from .config import GameConfig
 from .contracts import DelayProvider, InteractionGraph
 from .dynamics import (
@@ -50,8 +50,7 @@ class PactRunConfig:
             (self.epsilon, "epsilon"),
             (self.temperature, "temperature"),
         ):
-            if not math.isfinite(value) or value < 0:
-                raise ValueError(f"{label} must be finite and non-negative")
+            _validate_nonnegative_finite(value, label)
         if not isinstance(self.activation_policy, ActivationPolicy):
             raise TypeError("activation_policy must be an ActivationPolicy")
 
@@ -93,6 +92,12 @@ class PactRunResult:
 
 
 class PactEngine:
+    """Owns the shared ledger; ``run`` is serial and ``activate`` is concurrent-safe.
+
+    Concurrent callers must use graph, delay, and RNG implementations that are
+    safe for their chosen execution model.
+    """
+
     def __init__(
         self,
         candidates: Mapping[AgentId, CandidateSet],
@@ -296,6 +301,7 @@ class PactEngine:
         else:
             selected_cost = decision.selected_cost
         scored_delta = selected_cost - decision.current_cost
+        # Exact-potential identity: aligned CAS has Δc_i^π = ΔΦπ = ΔCost.
         if result.commit_mode is CommitMode.TICKET:
             potential_delta = None
         elif result.commit_mode is CommitMode.NONE:

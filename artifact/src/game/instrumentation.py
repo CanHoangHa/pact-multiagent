@@ -18,7 +18,13 @@ class CommitMode(Enum):
 
 @dataclass(frozen=True)
 class ActivationEvent:
-    """Potential/system deltas are unknown for stale ticket commits."""
+    """One activation observed by ``PactEngine.run``.
+
+    ``scored_current_bundle`` belongs to the scoring snapshot. For successful
+    commits, ``committed_from_bundle`` is the bundle actually replaced; for no
+    commit, it equals the scored bundle. The two may differ under stale ticket
+    fallback, whose potential/system deltas are therefore unknown.
+    """
 
     activation: int
     agent: AgentId

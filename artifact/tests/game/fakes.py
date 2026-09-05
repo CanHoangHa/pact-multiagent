@@ -1,4 +1,4 @@
-"""Small storage-free providers used by Core PACT unit tests."""
+"""Storage-free providers used by Core PACT tests."""
 
 from __future__ import annotations
 

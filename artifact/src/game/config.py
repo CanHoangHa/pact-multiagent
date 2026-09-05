@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
+
+from ._validation import _validate_nonnegative_finite
 
 
 @dataclass(frozen=True)
@@ -11,5 +12,4 @@ class GameConfig:
     gamma: float = 1.0
 
     def __post_init__(self) -> None:
-        if not math.isfinite(self.gamma) or self.gamma < 0:
-            raise ValueError("gamma must be finite and non-negative")
+        _validate_nonnegative_finite(self.gamma, "gamma")

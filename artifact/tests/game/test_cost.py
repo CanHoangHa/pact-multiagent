@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from game_fakes import InMemoryInteractionGraph, LinearDelayProvider
+from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
 from src.game import (
     AgentId,
     Allocation,
@@ -75,6 +75,13 @@ class CostTests(unittest.TestCase):
                         LinearDelayProvider(0.0, delay),
                         gamma=0,
                     )
+        with self.assertRaises(TypeError):
+            system_cost(
+                allocation,
+                graph,
+                TableDelayProvider({resource: (0.0, True)}),
+                gamma=0,
+            )
 
     def test_private_and_system_cost_have_expected_pair_counting(self) -> None:
         shared = ResourceId("shared")
