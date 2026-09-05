@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .contracts import DelayProvider, InteractionGraph
@@ -10,10 +11,11 @@ from .cost import (
     _delay_value,
     _total_pair_conflict,
     _validate_gamma,
+    _validate_nonnegative_finite,
+    interaction_weight,
     occupancy,
-    pair_conflict,
 )
-from .types import AgentId, Allocation, ResourceId
+from .types import AgentId, Allocation, Bundle, ResourceId
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,86 @@ class PricedCostBreakdown:
             + self.private_conflict
             + self.conflict_toll
         )
+
+
+def _graph_neighbors(
+    resource: ResourceId, graph: InteractionGraph
+) -> tuple[ResourceId, ...]:
+    neighbors = set(graph.neighbors(resource))
+    if not all(isinstance(neighbor, ResourceId) for neighbor in neighbors):
+        raise TypeError("graph neighbors must be ResourceId values")
+    if resource in neighbors:
+        raise ValueError("graph neighbors must contain only cross-resource edges")
+    return tuple(sorted(neighbors))
+
+
+def _other_load(
+    other_loads: Mapping[ResourceId, int], resource: ResourceId
+) -> int:
+    load = other_loads.get(resource, 0)
+    if not isinstance(load, int) or isinstance(load, bool):
+        raise TypeError("other-agent occupancies must be integers")
+    if load < 0:
+        raise ValueError("other-agent occupancies must be non-negative")
+    return load
+
+
+def _bundle_conflict_from_other_loads(
+    bundle: Bundle,
+    other_loads: Mapping[ResourceId, int],
+    graph: InteractionGraph,
+) -> float:
+    return math.fsum(
+        interaction_weight(resource, resource, graph)
+        * _other_load(other_loads, resource)
+        + math.fsum(
+            interaction_weight(resource, neighbor, graph)
+            * _other_load(other_loads, neighbor)
+            for neighbor in _graph_neighbors(resource, graph)
+        )
+        for resource in bundle
+    )
+
+
+def _priced_bundle_cost_breakdown_from_other_loads(
+    bundle: Bundle,
+    other_loads: Mapping[ResourceId, int],
+    graph: InteractionGraph,
+    delays: DelayProvider,
+    gamma: float,
+) -> PricedCostBreakdown:
+    gamma = _validate_gamma(gamma)
+    candidate_loads = {
+        resource: _other_load(other_loads, resource) + 1 for resource in bundle
+    }
+    base_delay = math.fsum(
+        _delay_value(delays, resource, candidate_loads[resource])
+        for resource in bundle
+    )
+    toll = math.fsum(
+        congestion_toll(resource, candidate_loads[resource], delays)
+        for resource in bundle
+    )
+    private_conflict = _validate_nonnegative_finite(
+        gamma * _bundle_conflict_from_other_loads(bundle, other_loads, graph),
+        "private conflict cost",
+    )
+    return PricedCostBreakdown(
+        base_delay=base_delay,
+        congestion_toll=toll,
+        private_conflict=private_conflict,
+        conflict_toll=private_conflict,
+    )
+
+
+def _allocation_other_loads(
+    agent: AgentId, allocation: Allocation
+) -> tuple[Bundle, dict[ResourceId, int]]:
+    bundle = allocation.bundle_of(agent)
+    loads = occupancy(allocation)
+    return bundle, {
+        resource: load - int(resource in bundle) for resource, load in loads.items()
+    }
 
 
 def congestion_toll(
@@ -60,11 +142,10 @@ def conflict_price(
     """Conflict externality ``sigma_i(a) = gamma sum_{j!=i} c_ij``."""
 
     gamma = _validate_gamma(gamma)
-    bundle = allocation.bundle_of(agent)
-    return gamma * math.fsum(
-        pair_conflict(bundle, allocation.bundle_of(other), graph)
-        for other in allocation.agents
-        if other != agent
+    bundle, other_loads = _allocation_other_loads(agent, allocation)
+    return _validate_nonnegative_finite(
+        gamma * _bundle_conflict_from_other_loads(bundle, other_loads, graph),
+        "conflict price",
     )
 
 
@@ -75,17 +156,9 @@ def priced_cost_breakdown(
     delays: DelayProvider,
     gamma: float,
 ) -> PricedCostBreakdown:
-    gamma = _validate_gamma(gamma)
-    loads = occupancy(allocation)
-    bundle = allocation.bundle_of(agent)
-    base_delay = math.fsum(_delay_value(delays, resource, loads[resource]) for resource in bundle)
-    toll = math.fsum(congestion_toll(resource, loads[resource], delays) for resource in bundle)
-    private_conflict = conflict_price(agent, allocation, graph, gamma)
-    return PricedCostBreakdown(
-        base_delay=base_delay,
-        congestion_toll=toll,
-        private_conflict=private_conflict,
-        conflict_toll=private_conflict,
+    bundle, other_loads = _allocation_other_loads(agent, allocation)
+    return _priced_bundle_cost_breakdown_from_other_loads(
+        bundle, other_loads, graph, delays, gamma
     )
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import random
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from typing import cast
 
 from game_fakes import InMemoryInteractionGraph, LinearDelayProvider
@@ -96,6 +97,133 @@ class LedgerSnapshotTests(unittest.TestCase):
 
         self.assertEqual(snapshot.resources, (candidate, neighbor))
         self.assertNotIn(unrelated, snapshot.occupancies)
+
+
+class LedgerCommitTests(unittest.TestCase):
+    def test_commit_updates_bundle_occupancies_and_changed_versions(self) -> None:
+        a, b, retained = ResourceId("a"), ResourceId("b"), ResourceId("retained")
+        agent, other = AgentId("agent"), AgentId("other")
+        current = Bundle([a, retained])
+        replacement = Bundle([b, retained])
+        candidates = CandidateSet([current, replacement])
+        ledger = OccupancyLedger(
+            Allocation({agent: current, other: Bundle([a])})
+        )
+
+        snapshot = ledger.snapshot_for_candidates(
+            agent, candidates, InMemoryInteractionGraph()
+        )
+        committed = ledger.try_commit(snapshot, replacement)
+        updated = ledger.snapshot(agent, [a, b, retained])
+
+        self.assertTrue(committed)
+        self.assertEqual(updated.current_bundle, replacement)
+        self.assertEqual(updated.occupancy_of(a), 1)
+        self.assertEqual(updated.occupancy_of(b), 1)
+        self.assertEqual(updated.occupancy_of(retained), 1)
+        self.assertEqual(updated.version_of(a), 1)
+        self.assertEqual(updated.version_of(b), 1)
+        self.assertEqual(updated.version_of(retained), 0)
+
+    def test_stale_decision_is_rejected_and_recomputed_from_fresh_snapshot(self) -> None:
+        a, b = ResourceId("a"), ResourceId("b")
+        first, second = AgentId("first"), AgentId("second")
+        bundle_a, bundle_b = Bundle([a]), Bundle([b])
+        candidates = CandidateSet([bundle_a, bundle_b])
+        graph = InMemoryInteractionGraph()
+        delays = LinearDelayProvider(1.0)
+        ledger = OccupancyLedger(
+            Allocation({first: bundle_a, second: bundle_a})
+        )
+        stale = ledger.snapshot_for_candidates(first, candidates, graph)
+        concurrent = ledger.snapshot_for_candidates(second, candidates, graph)
+        stale_decision = best_response_from_snapshot(
+            stale, candidates, graph, delays, gamma=0.0
+        )
+
+        self.assertEqual(stale_decision.best_bundle, bundle_b)
+        self.assertTrue(ledger.try_commit(concurrent, bundle_b))
+        self.assertFalse(ledger.try_commit(stale, stale_decision.best_bundle))
+
+        fresh = ledger.snapshot_for_candidates(first, candidates, graph)
+        fresh_decision = best_response_from_snapshot(
+            fresh, candidates, graph, delays, gamma=0.0
+        )
+        self.assertEqual(fresh.current_bundle, bundle_a)
+        self.assertEqual(fresh_decision.best_bundle, bundle_a)
+        self.assertFalse(fresh_decision.should_move)
+
+    def test_competing_commits_from_same_versions_are_atomic(self) -> None:
+        a, b = ResourceId("a"), ResourceId("b")
+        first, second = AgentId("first"), AgentId("second")
+        bundle_a, bundle_b = Bundle([a]), Bundle([b])
+        candidates = CandidateSet([bundle_a, bundle_b])
+        graph = InMemoryInteractionGraph()
+        ledger = OccupancyLedger(
+            Allocation({first: bundle_a, second: bundle_a})
+        )
+        snapshots = (
+            ledger.snapshot_for_candidates(first, candidates, graph),
+            ledger.snapshot_for_candidates(second, candidates, graph),
+        )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = tuple(
+                executor.map(
+                    lambda snapshot: ledger.try_commit(snapshot, bundle_b),
+                    snapshots,
+                )
+            )
+
+        self.assertEqual(sorted(results), [False, True])
+        state = ledger.snapshot(first, [a, b])
+        self.assertEqual(state.occupancy_of(a), 1)
+        self.assertEqual(state.occupancy_of(b), 1)
+        self.assertEqual(state.version_of(a), 1)
+        self.assertEqual(state.version_of(b), 1)
+
+    def test_neighbor_version_invalidates_a_candidate_snapshot(self) -> None:
+        candidate, alternative, neighbor, unrelated = (
+            ResourceId(value)
+            for value in ("candidate", "alternative", "neighbor", "unrelated")
+        )
+        first, second = AgentId("first"), AgentId("second")
+        first_candidates = CandidateSet(
+            [Bundle([candidate]), Bundle([alternative])]
+        )
+        second_candidates = CandidateSet(
+            [Bundle([unrelated]), Bundle([neighbor])]
+        )
+        graph = InMemoryInteractionGraph(
+            edges={(candidate, neighbor): 2.0, (neighbor, candidate): 2.0}
+        )
+        ledger = OccupancyLedger(
+            Allocation(
+                {
+                    first: Bundle([candidate]),
+                    second: Bundle([unrelated]),
+                }
+            )
+        )
+        stale = ledger.snapshot_for_candidates(first, first_candidates, graph)
+        concurrent = ledger.snapshot_for_candidates(second, second_candidates, graph)
+
+        self.assertTrue(ledger.try_commit(concurrent, Bundle([neighbor])))
+        self.assertFalse(ledger.try_commit(stale, Bundle([alternative])))
+
+    def test_commit_rejects_foreign_and_incomplete_snapshots(self) -> None:
+        a, b = ResourceId("a"), ResourceId("b")
+        agent = AgentId("agent")
+        bundle_a, bundle_b = Bundle([a]), Bundle([b])
+        allocation = Allocation({agent: bundle_a})
+        ledger = OccupancyLedger(allocation)
+        foreign = OccupancyLedger(allocation).snapshot(agent, [a, b])
+        incomplete = ledger.snapshot(agent, [a])
+
+        with self.assertRaises(ValueError):
+            ledger.try_commit(foreign, bundle_b)
+        with self.assertRaises(ValueError):
+            ledger.try_commit(incomplete, bundle_b)
 
 
 class SnapshotScoringTests(unittest.TestCase):

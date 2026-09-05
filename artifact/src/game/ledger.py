@@ -1,31 +1,17 @@
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from threading import Lock
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
 from .contracts import DelayProvider, InteractionGraph
-from .cost import (
-    _delay_value,
-    _validate_gamma,
-    _validate_nonnegative_finite,
-    interaction_weight,
-    occupancy,
+from .cost import occupancy
+from .pricing import (
+    _graph_neighbors,
+    _priced_bundle_cost_breakdown_from_other_loads,
 )
-from .pricing import congestion_toll
 from .types import AgentId, Allocation, Bundle, CandidateSet, ResourceId
-
-
-def _graph_neighbors(
-    resource: ResourceId, graph: InteractionGraph
-) -> tuple[ResourceId, ...]:
-    neighbors = set(graph.neighbors(resource))
-    if not all(isinstance(neighbor, ResourceId) for neighbor in neighbors):
-        raise TypeError("graph neighbors must be ResourceId values")
-    if resource in neighbors:
-        raise ValueError("graph neighbors must contain only cross-resource edges")
-    return tuple(sorted(neighbors))
 
 
 def candidate_read_set(
@@ -52,6 +38,7 @@ class LedgerSnapshot:
     current_bundle: Bundle
     occupancies: Mapping[ResourceId, int]
     versions: Mapping[ResourceId, int]
+    _ledger_token: object | None = field(repr=False, compare=False)
 
     def __init__(
         self,
@@ -59,6 +46,7 @@ class LedgerSnapshot:
         current_bundle: Bundle,
         occupancies: Mapping[ResourceId, int],
         versions: Mapping[ResourceId, int],
+        _ledger_token: object | None = None,
     ) -> None:
         copied_occupancies = dict(occupancies)
         copied_versions = dict(versions)
@@ -92,6 +80,7 @@ class LedgerSnapshot:
             "versions",
             MappingProxyType(dict(sorted(copied_versions.items()))),
         )
+        object.__setattr__(self, "_ledger_token", _ledger_token)
 
     @property
     def resources(self) -> tuple[ResourceId, ...]:
@@ -109,6 +98,8 @@ class OccupancyLedger:
         self._bundles = dict(allocation.items())
         self._occupancies = occupancy(allocation)
         self._versions: dict[ResourceId, int] = {}
+        self._token = object()
+        self._lock = Lock()
 
     def snapshot(
         self, agent: AgentId, resources: Iterable[ResourceId]
@@ -116,12 +107,22 @@ class OccupancyLedger:
         requested = frozenset(resources)
         if not all(isinstance(resource, ResourceId) for resource in requested):
             raise TypeError("snapshot resources must be ResourceId values")
-        current_bundle = self._bundles[agent]
-        occupancies = {
-            resource: self._occupancies.get(resource, 0) for resource in requested
-        }
-        versions = {resource: self._versions.get(resource, 0) for resource in requested}
-        return LedgerSnapshot(agent, current_bundle, occupancies, versions)
+        with self._lock:
+            current_bundle = self._bundles[agent]
+            occupancies = {
+                resource: self._occupancies.get(resource, 0)
+                for resource in requested
+            }
+            versions = {
+                resource: self._versions.get(resource, 0) for resource in requested
+            }
+        return LedgerSnapshot(
+            agent,
+            current_bundle,
+            occupancies,
+            versions,
+            self._token,
+        )
 
     def snapshot_for_candidates(
         self,
@@ -129,10 +130,50 @@ class OccupancyLedger:
         candidates: CandidateSet,
         graph: InteractionGraph,
     ) -> LedgerSnapshot:
-        current_bundle = self._bundles[agent]
-        if current_bundle not in candidates:
+        snapshot = self.snapshot(agent, candidate_read_set(candidates, graph))
+        if snapshot.current_bundle not in candidates:
             raise ValueError("the agent's current bundle must belong to its CandidateSet")
-        return self.snapshot(agent, candidate_read_set(candidates, graph))
+        return snapshot
+
+    def try_commit(self, snapshot: LedgerSnapshot, new_bundle: Bundle) -> bool:
+        """Atomically commit iff the current action and every read version still match."""
+
+        if not isinstance(snapshot, LedgerSnapshot):
+            raise TypeError("snapshot must be a LedgerSnapshot")
+        if not isinstance(new_bundle, Bundle):
+            raise TypeError("new_bundle must be a Bundle")
+        if snapshot._ledger_token is not self._token:
+            raise ValueError("snapshot was not produced by this ledger")
+        if not (snapshot.current_bundle.resources | new_bundle.resources).issubset(
+            snapshot.occupancies
+        ):
+            raise ValueError("snapshot does not cover the committed bundles")
+
+        with self._lock:
+            current_bundle = self._bundles[snapshot.agent]
+            if current_bundle != snapshot.current_bundle:
+                return False
+            if any(
+                self._versions.get(resource, 0) != version
+                for resource, version in snapshot.versions.items()
+            ):
+                return False
+
+            removed = current_bundle.resources - new_bundle.resources
+            added = new_bundle.resources - current_bundle.resources
+            for resource in removed:
+                load = self._occupancies[resource] - 1
+                if load:
+                    self._occupancies[resource] = load
+                else:
+                    del self._occupancies[resource]
+            for resource in added:
+                self._occupancies[resource] = self._occupancies.get(resource, 0) + 1
+
+            self._bundles[snapshot.agent] = new_bundle
+            for resource in removed | added:
+                self._versions[resource] = self._versions.get(resource, 0) + 1
+            return True
 
 
 def _other_occupancy(snapshot: LedgerSnapshot, resource: ResourceId) -> int:
@@ -151,40 +192,21 @@ def snapshot_priced_candidate_costs(
 ) -> tuple[tuple[float, Bundle], ...]:
     """Score ``A_i`` from aggregate local occupancies in ``O(K B Delta_R)`` time."""
 
-    gamma = _validate_gamma(gamma)
     if snapshot.current_bundle not in candidates:
         raise ValueError("the agent's current bundle must belong to its CandidateSet")
     required = candidate_read_set(candidates, graph)
     if not required.issubset(snapshot.occupancies):
         raise ValueError("snapshot does not cover the candidate read set")
 
-    candidate_resources = frozenset(
-        resource for bundle in candidates for resource in bundle
-    )
-    neighbors = {
-        resource: _graph_neighbors(resource, graph) for resource in candidate_resources
-    }
     other_loads = {
         resource: _other_occupancy(snapshot, resource) for resource in required
     }
-    scored: list[tuple[float, Bundle]] = []
-    for candidate in candidates:
-        delay_cost = math.fsum(
-            _delay_value(delays, resource, other_loads[resource] + 1)
-            + congestion_toll(resource, other_loads[resource] + 1, delays)
-            for resource in candidate
+    return tuple(
+        (
+            _priced_bundle_cost_breakdown_from_other_loads(
+                candidate, other_loads, graph, delays, gamma
+            ).total,
+            candidate,
         )
-        conflict = math.fsum(
-            interaction_weight(resource, resource, graph) * other_loads[resource]
-            + math.fsum(
-                interaction_weight(resource, neighbor, graph) * other_loads[neighbor]
-                for neighbor in neighbors[resource]
-            )
-            for resource in candidate
-        )
-        total = _validate_nonnegative_finite(
-            delay_cost + 2.0 * gamma * conflict,
-            "snapshot-priced candidate cost",
-        )
-        scored.append((total, candidate))
-    return tuple(scored)
+        for candidate in candidates
+    )
