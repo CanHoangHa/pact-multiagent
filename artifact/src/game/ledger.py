@@ -138,6 +138,10 @@ class OccupancyLedger:
             raise ValueError("the agent's current bundle must belong to its CandidateSet")
         return snapshot
 
+    def allocation(self) -> Allocation:
+        with self._lock:
+            return Allocation(self._bundles)
+
     def try_commit(self, snapshot: LedgerSnapshot, new_bundle: Bundle) -> bool:
         """Atomically commit iff the current action and every read version still match."""
 
@@ -164,7 +168,7 @@ class OccupancyLedger:
 
     def commit_with_ticket(
         self, snapshot: LedgerSnapshot, new_bundle: Bundle
-    ) -> None:
+    ) -> Bundle:
         """Commit in per-resource ticket order without stale-version validation."""
 
         self._validate_commit_request(snapshot, new_bundle)
@@ -197,6 +201,7 @@ class OccupancyLedger:
                 for resource, ticket in assigned.items():
                     self._serving_ticket[resource] = ticket + 1
                 self._tickets.notify_all()
+            return current_bundle
 
     def _validate_commit_request(
         self, snapshot: LedgerSnapshot, new_bundle: Bundle

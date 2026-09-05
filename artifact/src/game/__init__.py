@@ -23,6 +23,14 @@ from .dynamics import (
     log_linear_response,
     log_linear_response_from_snapshot,
 )
+from .engine import (
+    ActivationPolicy,
+    ActivationResult,
+    CommitMode,
+    PactEngine,
+    PactRunConfig,
+    PactRunResult,
+)
 from .ledger import (
     LedgerSnapshot,
     OccupancyLedger,
@@ -43,17 +51,23 @@ from .types import AgentId, Allocation, Bundle, CandidateSet, ResourceId, TaskId
 __all__ = [
     "AgentId",
     "Allocation",
+    "ActivationPolicy",
+    "ActivationResult",
     "BestResponseDecision",
     "Bundle",
     "CandidateProbability",
     "CandidateSet",
     "CostBreakdown",
+    "CommitMode",
     "DelayProvider",
     "GameConfig",
     "InteractionGraph",
     "LedgerSnapshot",
     "LogLinearDecision",
     "OccupancyLedger",
+    "PactEngine",
+    "PactRunConfig",
+    "PactRunResult",
     "PricedCostBreakdown",
     "ResourceId",
     "TaskId",
