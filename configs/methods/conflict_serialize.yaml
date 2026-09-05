@@ -1,0 +1,7 @@
+method:
+  name: conflict_serialize
+
+conflict_predictor:
+  checkpoint: artifacts/conflict_predictor/model.pkl
+  threshold: 0.65
+  mode: predicted

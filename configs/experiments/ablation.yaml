@@ -1,0 +1,7 @@
+experiment:
+  name: ablation
+
+methods:
+  - pact
+  - pact_no_congestion_price
+  - pact_no_conflict_price
