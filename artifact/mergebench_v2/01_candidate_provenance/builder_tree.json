@@ -1,0 +1,402 @@
+{
+  "sha": "75efa749a7afb9612d0689dd4abe88a037de140d",
+  "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/75efa749a7afb9612d0689dd4abe88a037de140d",
+  "tree": [
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "02fe046f87c28107e8f834e89e6c8432f9147912",
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/02fe046f87c28107e8f834e89e6c8432f9147912"
+    },
+    {
+      "path": ".github/workflows",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "094f897428a0686eaf844c34c13d77951d0aa3af",
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/094f897428a0686eaf844c34c13d77951d0aa3af"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c19bcf7b00943171e0ab8dcf1f5eef651333403a",
+      "size": 513,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/c19bcf7b00943171e0ab8dcf1f5eef651333403a"
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4416a089ebefc9b98201e17637e91172d761d31",
+      "size": 1231,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/f4416a089ebefc9b98201e17637e91172d761d31"
+    },
+    {
+      "path": ".pre-commit-config.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dfefe6201c0df6718d50ab0f953313bc6b05c7d4",
+      "size": 1688,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/dfefe6201c0df6718d50ab0f953313bc6b05c7d4"
+    },
+    {
+      "path": ".pylintrc",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "658e1dff7a83345f89360c26d6d268a8b300d4c0",
+      "size": 108,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/658e1dff7a83345f89360c26d6d268a8b300d4c0"
+    },
+    {
+      "path": ".python-version",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e4fba2183587225f216eeada4c78dfab6b2e65f5",
+      "size": 5,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/e4fba2183587225f216eeada4c78dfab6b2e65f5"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e60ff1a39d1c8af8ccf041aed1e0cc11a56b91a",
+      "size": 1077,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/2e60ff1a39d1c8af8ccf041aed1e0cc11a56b91a"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "08f9a4ca6a585ee2b7df3ee7da7a6de4e2c19481",
+      "size": 5003,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/08f9a4ca6a585ee2b7df3ee7da7a6de4e2c19481"
+    },
+    {
+      "path": "dataset_build_scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "8919236e27dc9eec146e11f7cd5418422ae20a87",
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/8919236e27dc9eec146e11f7cd5418422ae20a87"
+    },
+    {
+      "path": "dataset_build_scripts/build_all_datasets.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "de1594005503a827d66a827e31d5e3be48c402b4",
+      "size": 4280,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/de1594005503a827d66a827e31d5e3be48c402b4"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e28766a9802483f04b9d46ab942ac81a5ac09ec2",
+      "size": 3642,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/e28766a9802483f04b9d46ab942ac81a5ac09ec2"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_c.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "4cd89323bbd3d28095a1cb7cd549c505908c792a",
+      "size": 272,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/4cd89323bbd3d28095a1cb7cd549c505908c792a"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_cpp.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "88c7d972f19c92a0436f9072dc60cb3e8d2204e9",
+      "size": 280,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/88c7d972f19c92a0436f9072dc60cb3e8d2204e9"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_csharp.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2be523eb603d3cb2eb61eeb369319e7ba9291c9d",
+      "size": 287,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/2be523eb603d3cb2eb61eeb369319e7ba9291c9d"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_go.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "91c10b044ddb7e0a3be6d6f00a727efd90bb792e",
+      "size": 286,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/91c10b044ddb7e0a3be6d6f00a727efd90bb792e"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_javascript.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e9b0a9313d43f9f5c7f7b34073fb15e463c42888",
+      "size": 319,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/e9b0a9313d43f9f5c7f7b34073fb15e463c42888"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_php.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "7f0149e0c6ea92e836db3f921fc457a4a74d7baa",
+      "size": 280,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/7f0149e0c6ea92e836db3f921fc457a4a74d7baa"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_python.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "9efb87a4ac82fbb6252fb92c44033d8173a718d3",
+      "size": 291,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/9efb87a4ac82fbb6252fb92c44033d8173a718d3"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_reaper_java.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "41a5ddb921f3336852edabd76129ab2f9e70a9e9",
+      "size": 213,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/41a5ddb921f3336852edabd76129ab2f9e70a9e9"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_reaper_java_train.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "5fb80cf4274337d0dd92a60bd1d845d8c52325dc",
+      "size": 215,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/5fb80cf4274337d0dd92a60bd1d845d8c52325dc"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_ruby.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "d283662fe0c72c6abeb0b0cb7ab4ba2b2d5ca128",
+      "size": 285,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/d283662fe0c72c6abeb0b0cb7ab4ba2b2d5ca128"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_rust.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "836c1fcb75926fbb1744cc79e600fb73e638d036",
+      "size": 294,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/836c1fcb75926fbb1744cc79e600fb73e638d036"
+    },
+    {
+      "path": "dataset_build_scripts/build_dataset_typescript.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "4a2c3aa7ad5ba8bc09ca9e18083ba05d0d811444",
+      "size": 318,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/4a2c3aa7ad5ba8bc09ca9e18083ba05d0d811444"
+    },
+    {
+      "path": "input_data",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "df06c673d581a727f04d5566d9ff8e5f7d048cbd",
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/df06c673d581a727f04d5566d9ff8e5f7d048cbd"
+    },
+    {
+      "path": "input_data/repos_github_Go_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2651f19f37d44533ebe749492e5f46d55069ed72",
+      "size": 293500,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/2651f19f37d44533ebe749492e5f46d55069ed72"
+    },
+    {
+      "path": "input_data/repos_github_Javascript_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3afc4fa0db5479a9f404e7459bc2c2c3c7aef622",
+      "size": 310239,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/3afc4fa0db5479a9f404e7459bc2c2c3c7aef622"
+    },
+    {
+      "path": "input_data/repos_github_Rust_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4542cf54a6b030b259857e2ecec7e912eeea21f6",
+      "size": 283939,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/4542cf54a6b030b259857e2ecec7e912eeea21f6"
+    },
+    {
+      "path": "input_data/repos_github_Typescript_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "45a390cb2512028598518f9a04f5ce8519c56f43",
+      "size": 315784,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/45a390cb2512028598518f9a04f5ce8519c56f43"
+    },
+    {
+      "path": "input_data/repos_reaper_C#_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8b5a4ee5c715e3527d5211e94832815a6e58b76c",
+      "size": 96582,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/8b5a4ee5c715e3527d5211e94832815a6e58b76c"
+    },
+    {
+      "path": "input_data/repos_reaper_C++_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e01f42e2ebecaa26d63dc666d2a67d28395205a4",
+      "size": 95237,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/e01f42e2ebecaa26d63dc666d2a67d28395205a4"
+    },
+    {
+      "path": "input_data/repos_reaper_C_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "29dff08137b96e6f991196ecc00f20086c6c70c1",
+      "size": 91732,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/29dff08137b96e6f991196ecc00f20086c6c70c1"
+    },
+    {
+      "path": "input_data/repos_reaper_Java_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3d9847081c82539dca32b4e42614cce8efe846ca",
+      "size": 98485,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/3d9847081c82539dca32b4e42614cce8efe846ca"
+    },
+    {
+      "path": "input_data/repos_reaper_Java_1000_1200.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5a3e7928d63b953e076f293a2d356be72845812b",
+      "size": 19542,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/5a3e7928d63b953e076f293a2d356be72845812b"
+    },
+    {
+      "path": "input_data/repos_reaper_PHP_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3198fdebe4addab4d10ff1122589bb66cbf32007",
+      "size": 96642,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/3198fdebe4addab4d10ff1122589bb66cbf32007"
+    },
+    {
+      "path": "input_data/repos_reaper_Python_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8325afb5b2082f867b1259a9f04d897c92f43aa7",
+      "size": 98821,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/8325afb5b2082f867b1259a9f04d897c92f43aa7"
+    },
+    {
+      "path": "input_data/repos_reaper_Ruby_0_1000.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "74034292624f2d0fe5091da2a639263dcebc8a56",
+      "size": 98252,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/74034292624f2d0fe5091da2a639263dcebc8a56"
+    },
+    {
+      "path": "pyproject.toml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6a116f55c01d0f9bc7a47fe42e5c4393168556e6",
+      "size": 1133,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/6a116f55c01d0f9bc7a47fe42e5c4393168556e6"
+    },
+    {
+      "path": "renovate.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5db72dd6a94fc07d18b0e6c0cf76e67ce982f1f9",
+      "size": 114,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/5db72dd6a94fc07d18b0e6c0cf76e67ce982f1f9"
+    },
+    {
+      "path": "src",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "304c8b2e509357b355545c85589757976d428e67",
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/trees/304c8b2e509357b355545c85589757976d428e67"
+    },
+    {
+      "path": "src/build_dataset.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d16318ea75700abc47f34e1720168ad7f935eb8e",
+      "size": 4044,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/d16318ea75700abc47f34e1720168ad7f935eb8e"
+    },
+    {
+      "path": "src/download_github_repos.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b5350d283dde3adb029ac9cfffcbc058f2accc8a",
+      "size": 8227,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/b5350d283dde3adb029ac9cfffcbc058f2accc8a"
+    },
+    {
+      "path": "src/download_reaper_dataset.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e3a6bbfd1d726b6f876e932dd3a961070ea3ff17",
+      "size": 1784,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/e3a6bbfd1d726b6f876e932dd3a961070ea3ff17"
+    },
+    {
+      "path": "src/extract_conflict_blocks.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "a1fb2616047d67a86e63c7a81db8455bda15607c",
+      "size": 16337,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/a1fb2616047d67a86e63c7a81db8455bda15607c"
+    },
+    {
+      "path": "src/find_merges.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c6731fdcc71b683ee19c2b3062114a4652679b1a",
+      "size": 17109,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/c6731fdcc71b683ee19c2b3062114a4652679b1a"
+    },
+    {
+      "path": "src/get_conflict_files.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "136ecf457bd5c141d1ca3b21c15f1ef827838fc2",
+      "size": 17874,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/136ecf457bd5c141d1ca3b21c15f1ef827838fc2"
+    },
+    {
+      "path": "src/metrics_conflict_blocks.py",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "ae0815702c016405318d435a8fd61cb31f507600",
+      "size": 19865,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/ae0815702c016405318d435a8fd61cb31f507600"
+    },
+    {
+      "path": "src/sample_reaper_repos.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "288fc4c811d3f7c74413366577c8d34ca408b1bc",
+      "size": 2048,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/288fc4c811d3f7c74413366577c8d34ca408b1bc"
+    },
+    {
+      "path": "src/utils.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2fa7d4b3afe10a5da61860f201fc32f595f4a52b",
+      "size": 6082,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/2fa7d4b3afe10a5da61860f201fc32f595f4a52b"
+    },
+    {
+      "path": "src/variables.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c8ec3a2e7eca5d54f909cc539c167b342cf32056",
+      "size": 1590,
+      "url": "https://api.github.com/repos/benedikt-schesch/Merge-Bench-Builder/git/blobs/c8ec3a2e7eca5d54f909cc539c167b342cf32056"
+    }
+  ],
+  "truncated": false
+}

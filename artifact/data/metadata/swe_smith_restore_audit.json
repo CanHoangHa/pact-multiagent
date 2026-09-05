@@ -1,0 +1,18 @@
+{
+  "dataset": "SWE-bench/SWE-smith",
+  "expected": {
+    "curated_repositories": 131,
+    "rows": 59136
+  },
+  "normalization_semantics": "existing src/data/swesmith.py unchanged",
+  "normalized": {
+    "bytes": 108237014,
+    "eligible_rows": 59136,
+    "path": "data/normalized/swe_smith_instances.parquet",
+    "rows": 59136,
+    "sha256": "d0bedea95a4253e4e24956990517b3d74bcd4fa2bd5c850515e46b40f7b225ef"
+  },
+  "raw_bytes": 277767206,
+  "raw_shards": 11,
+  "revision": "ea6d7173829c7ec8fa16c22055699ff2e9188091"
+}
