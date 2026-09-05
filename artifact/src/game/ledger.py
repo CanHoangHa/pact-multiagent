@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from threading import Lock
+from threading import Condition, Lock
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
@@ -100,6 +100,9 @@ class OccupancyLedger:
         self._versions: dict[ResourceId, int] = {}
         self._token = object()
         self._lock = Lock()
+        self._tickets = Condition(self._lock)
+        self._next_ticket: dict[ResourceId, int] = {}
+        self._serving_ticket: dict[ResourceId, int] = {}
 
     def snapshot(
         self, agent: AgentId, resources: Iterable[ResourceId]
@@ -138,6 +141,66 @@ class OccupancyLedger:
     def try_commit(self, snapshot: LedgerSnapshot, new_bundle: Bundle) -> bool:
         """Atomically commit iff the current action and every read version still match."""
 
+        self._validate_commit_request(snapshot, new_bundle)
+
+        with self._lock:
+            if any(
+                self._next_ticket.get(resource, 0)
+                != self._serving_ticket.get(resource, 0)
+                for resource in snapshot.resources
+            ):
+                return False
+            current_bundle = self._bundles[snapshot.agent]
+            if current_bundle != snapshot.current_bundle:
+                return False
+            if any(
+                self._versions.get(resource, 0) != version
+                for resource, version in snapshot.versions.items()
+            ):
+                return False
+
+            self._apply_bundle_change(snapshot.agent, new_bundle)
+            return True
+
+    def commit_with_ticket(
+        self, snapshot: LedgerSnapshot, new_bundle: Bundle
+    ) -> None:
+        """Commit in per-resource ticket order without stale-version validation."""
+
+        self._validate_commit_request(snapshot, new_bundle)
+        resources = snapshot.resources
+        with self._tickets:
+            assigned = {
+                resource: self._next_ticket.get(resource, 0)
+                for resource in resources
+            }
+            for resource, ticket in assigned.items():
+                self._next_ticket[resource] = ticket + 1
+
+        # Atomic ticket assignment gives overlapping read sets one consistent
+        # order, avoiding cycles between multi-resource fallback requests.
+        with self._tickets:
+            while any(
+                self._serving_ticket.get(resource, 0) != ticket
+                for resource, ticket in assigned.items()
+            ):
+                self._tickets.wait()
+
+            try:
+                current_bundle = self._bundles[snapshot.agent]
+                if not (
+                    current_bundle.resources | new_bundle.resources
+                ).issubset(snapshot.occupancies):
+                    raise ValueError("ticket does not cover the committed bundles")
+                self._apply_bundle_change(snapshot.agent, new_bundle)
+            finally:
+                for resource, ticket in assigned.items():
+                    self._serving_ticket[resource] = ticket + 1
+                self._tickets.notify_all()
+
+    def _validate_commit_request(
+        self, snapshot: LedgerSnapshot, new_bundle: Bundle
+    ) -> None:
         if not isinstance(snapshot, LedgerSnapshot):
             raise TypeError("snapshot must be a LedgerSnapshot")
         if not isinstance(new_bundle, Bundle):
@@ -149,31 +212,22 @@ class OccupancyLedger:
         ):
             raise ValueError("snapshot does not cover the committed bundles")
 
-        with self._lock:
-            current_bundle = self._bundles[snapshot.agent]
-            if current_bundle != snapshot.current_bundle:
-                return False
-            if any(
-                self._versions.get(resource, 0) != version
-                for resource, version in snapshot.versions.items()
-            ):
-                return False
+    def _apply_bundle_change(self, agent: AgentId, new_bundle: Bundle) -> None:
+        current_bundle = self._bundles[agent]
+        removed = current_bundle.resources - new_bundle.resources
+        added = new_bundle.resources - current_bundle.resources
+        for resource in removed:
+            load = self._occupancies[resource] - 1
+            if load:
+                self._occupancies[resource] = load
+            else:
+                del self._occupancies[resource]
+        for resource in added:
+            self._occupancies[resource] = self._occupancies.get(resource, 0) + 1
 
-            removed = current_bundle.resources - new_bundle.resources
-            added = new_bundle.resources - current_bundle.resources
-            for resource in removed:
-                load = self._occupancies[resource] - 1
-                if load:
-                    self._occupancies[resource] = load
-                else:
-                    del self._occupancies[resource]
-            for resource in added:
-                self._occupancies[resource] = self._occupancies.get(resource, 0) + 1
-
-            self._bundles[snapshot.agent] = new_bundle
-            for resource in removed | added:
-                self._versions[resource] = self._versions.get(resource, 0) + 1
-            return True
+        self._bundles[agent] = new_bundle
+        for resource in removed | added:
+            self._versions[resource] = self._versions.get(resource, 0) + 1
 
 
 def _other_occupancy(snapshot: LedgerSnapshot, resource: ResourceId) -> int:

@@ -226,6 +226,72 @@ class LedgerCommitTests(unittest.TestCase):
             ledger.try_commit(incomplete, bundle_b)
 
 
+class TicketFallbackTests(unittest.TestCase):
+    def test_ticket_fallback_commits_a_stale_non_improving_move(self) -> None:
+        a, b = ResourceId("a"), ResourceId("b")
+        first, second = AgentId("first"), AgentId("second")
+        bundle_a, bundle_b = Bundle([a]), Bundle([b])
+        candidates = CandidateSet([bundle_a, bundle_b])
+        graph = InMemoryInteractionGraph()
+        delays = LinearDelayProvider(1.0)
+        ledger = OccupancyLedger(
+            Allocation({first: bundle_a, second: bundle_a})
+        )
+        stale = ledger.snapshot_for_candidates(first, candidates, graph)
+        concurrent = ledger.snapshot_for_candidates(second, candidates, graph)
+        stale_decision = best_response_from_snapshot(
+            stale, candidates, graph, delays, gamma=0.0
+        )
+
+        self.assertEqual(stale_decision.best_bundle, bundle_b)
+        self.assertTrue(ledger.try_commit(concurrent, bundle_b))
+        fresh = ledger.snapshot_for_candidates(first, candidates, graph)
+        fresh_decision = best_response_from_snapshot(
+            fresh, candidates, graph, delays, gamma=0.0
+        )
+        self.assertFalse(fresh_decision.should_move)
+
+        ledger.commit_with_ticket(stale, stale_decision.best_bundle)
+        updated = ledger.snapshot(first, [a, b])
+
+        self.assertEqual(updated.current_bundle, bundle_b)
+        self.assertEqual(updated.occupancy_of(a), 0)
+        self.assertEqual(updated.occupancy_of(b), 2)
+        self.assertEqual(updated.version_of(a), 2)
+        self.assertEqual(updated.version_of(b), 2)
+
+    def test_overlapping_ticket_fallbacks_complete_without_partial_updates(self) -> None:
+        a, b = ResourceId("a"), ResourceId("b")
+        first, second = AgentId("first"), AgentId("second")
+        bundle_a, bundle_b = Bundle([a]), Bundle([b])
+        candidates = CandidateSet([bundle_a, bundle_b])
+        graph = InMemoryInteractionGraph()
+        ledger = OccupancyLedger(
+            Allocation({first: bundle_a, second: bundle_a})
+        )
+        snapshots = (
+            ledger.snapshot_for_candidates(first, candidates, graph),
+            ledger.snapshot_for_candidates(second, candidates, graph),
+        )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(ledger.commit_with_ticket, snapshot, bundle_b)
+                for snapshot in snapshots
+            ]
+            for future in futures:
+                future.result(timeout=2.0)
+
+        first_state = ledger.snapshot(first, [a, b])
+        second_state = ledger.snapshot(second, [a, b])
+        self.assertEqual(first_state.current_bundle, bundle_b)
+        self.assertEqual(second_state.current_bundle, bundle_b)
+        self.assertEqual(first_state.occupancy_of(a), 0)
+        self.assertEqual(first_state.occupancy_of(b), 2)
+        self.assertEqual(first_state.version_of(a), 2)
+        self.assertEqual(first_state.version_of(b), 2)
+
+
 class SnapshotScoringTests(unittest.TestCase):
     def setUp(self) -> None:
         a, b, c = ResourceId("a"), ResourceId("b"), ResourceId("c")
