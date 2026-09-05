@@ -26,10 +26,15 @@ from .dynamics import (
 from .engine import (
     ActivationPolicy,
     ActivationResult,
-    CommitMode,
     PactEngine,
     PactRunConfig,
     PactRunResult,
+)
+from .instrumentation import (
+    ActivationEvent,
+    ActivationSink,
+    CommitMode,
+    InMemoryActivationSink,
 )
 from .ledger import (
     LedgerSnapshot,
@@ -53,6 +58,8 @@ __all__ = [
     "Allocation",
     "ActivationPolicy",
     "ActivationResult",
+    "ActivationEvent",
+    "ActivationSink",
     "BestResponseDecision",
     "Bundle",
     "CandidateProbability",
@@ -62,6 +69,7 @@ __all__ = [
     "DelayProvider",
     "GameConfig",
     "InteractionGraph",
+    "InMemoryActivationSink",
     "LedgerSnapshot",
     "LogLinearDecision",
     "OccupancyLedger",

@@ -16,18 +16,13 @@ from .dynamics import (
     log_linear_response_from_snapshot,
 )
 from .ledger import LedgerSnapshot, OccupancyLedger
+from .instrumentation import ActivationEvent, ActivationSink, CommitMode
 from .types import AgentId, Allocation, Bundle, CandidateSet
 
 
 class ActivationPolicy(Enum):
     ROUND_ROBIN = "round_robin"
     UNIFORM_RANDOM = "uniform_random"
-
-
-class CommitMode(Enum):
-    NONE = "none"
-    CAS = "cas"
-    TICKET = "ticket"
 
 
 @dataclass(frozen=True)
@@ -202,6 +197,7 @@ class PactEngine:
         self,
         config: PactRunConfig,
         rng: random.Random | None = None,
+        event_sink: ActivationSink | None = None,
     ) -> PactRunResult:
         if not isinstance(config, PactRunConfig):
             raise TypeError("config must be a PactRunConfig")
@@ -231,6 +227,10 @@ class PactEngine:
             moves += int(result.moved)
             cas_failures += result.cas_failures
             fallback_commits += int(result.commit_mode is CommitMode.TICKET)
+            if event_sink is not None:
+                event_sink.record(
+                    self._activation_event(activations, result, config)
+                )
 
             if (
                 config.temperature == 0
@@ -283,3 +283,37 @@ class PactEngine:
         if isinstance(decision, BestResponseDecision):
             return decision.best_bundle
         return decision.selected_bundle
+
+    @staticmethod
+    def _activation_event(
+        activation: int,
+        result: ActivationResult,
+        config: PactRunConfig,
+    ) -> ActivationEvent:
+        decision = result.decision
+        if isinstance(decision, BestResponseDecision):
+            selected_cost = decision.best_cost
+        else:
+            selected_cost = decision.selected_cost
+        scored_delta = selected_cost - decision.current_cost
+        if result.commit_mode is CommitMode.TICKET:
+            potential_delta = None
+        elif result.commit_mode is CommitMode.NONE:
+            potential_delta = 0.0
+        else:
+            potential_delta = scored_delta
+        return ActivationEvent(
+            activation=activation,
+            agent=result.agent,
+            temperature=config.temperature,
+            epsilon=config.epsilon,
+            scored_current_bundle=decision.current_bundle,
+            committed_from_bundle=result.previous_bundle,
+            selected_bundle=result.selected_bundle,
+            commit_mode=result.commit_mode,
+            cas_failures=result.cas_failures,
+            scored_current_cost=decision.current_cost,
+            scored_selected_cost=selected_cost,
+            potential_delta=potential_delta,
+            system_cost_delta=potential_delta,
+        )
