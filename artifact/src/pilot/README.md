@@ -1,0 +1,148 @@
+# Pilot P0
+
+Pilot P0 kiểm tra tính khả thi của các **write-footprint** trước khi chạy benchmark E1. Một run là:
+
+```text
+task × write-footprint × seed
+```
+
+P0 trả lời câu hỏi: với cùng task, commit, model, budget và seed, việc thay đổi danh sách file được phép ghi có làm task trở nên bất khả thi không?
+
+P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/fail. Nó là bước kiểm tra dữ liệu/thực thi trước E1.
+
+## File chính
+
+| File | Dùng để làm gì |
+|---|---|
+| `p0.py` | Tạo kế hoạch run, gọi adapter, kiểm tra observation, ghi JSONL và tóm tắt. |
+| `p0_adapter.py` | Tạo Git snapshot cô lập, gọi driver patch, kiểm tra write-footprint và chạy test. |
+| `p0_types.py` | Type contract dùng chung giữa runner, adapter và driver. |
+| `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa gold patch. |
+| `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
+
+## Cài môi trường
+
+Từ thư mục gốc dự án:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+`p0.py` và `p0_adapter.py` chỉ dùng Python standard library; môi trường trên còn phục vụ test toàn bộ evaluation pipeline.
+
+## Chạy demo an toàn
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --demo --mock --output p0_demo.jsonl
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize --input p0_demo.jsonl
+```
+
+Demo không mở repository, không chạy test và không gọi agent. File kết quả demo là synthetic plumbing check, không được dùng làm số liệu nghiên cứu.
+
+## Chuẩn bị một P0 thực: local Git
+
+Người làm dữ liệu/task cần cung cấp cho mỗi task:
+
+1. Repository held-out, `repo_path` tuyệt đối và `base_commit` là full Git SHA.
+2. Prompt task.
+3. `task_test_command`: test trực tiếp cho task. Nó phải fail ở `base_commit`.
+4. `full_test_command`: regression suite.
+5. `environment_id` để adapter tái tạo setup.
+6. Tối thiểu hai footprint, mỗi footprint có `allowed_write_paths` và lý do chọn.
+
+Tạo hai template:
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 sample --output real_p0.json
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0_adapter sample --output adapter_config.json
+```
+
+Chỉnh `real_p0.json` để thay placeholder bằng task thật. Chỉnh `adapter_config.json` để chỉ đến:
+
+- `artifacts_root` nằm ngoài repository nguồn;
+- `driver_command`, là chương trình driver của nhóm;
+- setup, biến môi trường và `protected_paths` cho từng `environment_id`.
+
+Driver nhận JSON qua stdin và phải trả đúng một JSON patch-only qua stdout:
+
+```json
+{
+  "status": "completed",
+  "edits": [{"path": "src/calc.py", "content": "..."}],
+  "tokens_used": 500,
+  "tool_calls": 3
+}
+```
+
+Driver tự chọn model/prompt/seed và đo token usage. Chỉ adapter áp patch vào snapshot; driver không nhận đường dẫn source workspace.
+
+## Validate và chạy thật
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 validate --config real_p0.json
+$env:P0_ADAPTER_CONFIG = (Resolve-Path .\adapter_config.json)
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --config real_p0.json --adapter artifact\src\pilot\p0_adapter.py --output results\p0.jsonl
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize --input results\p0.jsonl --output results\p0_summary.json
+```
+
+Các lệnh trên dùng `p0_adapter.py`, nên chỉ áp dụng cho task `local_git` có `repo_path`, `base_commit` và hai test command.
+
+## Chuẩn bị manifest từ SWE-smith
+
+Tải hoặc export dataset về máy trước. Importer không tải dataset, không chạy container và không gọi agent.
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.swe_smith inspect `
+  --input SWE-smith.parquet --dataset-revision <revision> --split train
+
+.\.venv\Scripts\python.exe -m artifact.src.pilot.swe_smith build-config `
+  --input SWE-smith.parquet --footprints footprints.json --template study.json `
+  --dataset-revision <revision> --split train --output p0_swe_smith.json
+```
+
+`study.json` chứa các field P0 chung: `schema_version`, `study_id`, `data_kind`, `agent`, `budget`, `seeds`. `footprints.json` là map từ `instance_id` sang `reference_footprint_id` và ít nhất hai candidate footprint. Importer chỉ ghi `gold_patch_paths`, không ghi nội dung `patch` vàng.
+
+`p0_adapter.py` sẽ từ chối manifest SWE-smith. Để chạy thật, nhóm cần cung cấp native SWE-smith adapter: nó phải materialize instance từ `image_name`, dùng native harness cho `FAIL_TO_PASS`/`PASS_TO_PASS`, rồi trả observation P0 chuẩn. Điều này tránh giả vờ rằng một local Git checkout có thể tái tạo môi trường SWE-smith.
+
+Mỗi run sẽ:
+
+1. Tạo Git snapshot mới tại `base_commit`.
+2. Chạy baseline task test để xác nhận task chưa được giải.
+3. Gọi driver để nhận patch proposal.
+4. Từ chối patch ngoài allowlist hoặc sửa test/evaluation file.
+5. Chạy task test và full suite trong hai bản copy độc lập.
+6. Ghi result JSONL cùng patch, log và test report vào artifact directory.
+
+## Đọc kết quả
+
+Một observation có `status`, `actual_write_paths`, hai kết quả test, token/tool usage và đường dẫn artifact. `p0.py` đánh giá thành:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `success` hợp lệ | Patch nằm trong footprint và cả task test/full suite đều pass. |
+| Task failure hợp lệ | Patch đúng footprint nhưng test fail, hoặc agent timeout sau khi footprint compliance đã biết. |
+| Invalid/infrastructure | Lỗi setup, test launch, output adapter sai, vượt budget hoặc footprint violation. Các run này bị loại khỏi success rate và được đếm riêng. |
+
+`summarize` chỉ ghép so sánh các run cùng `task_id` và `seed` giữa footprint với footprint tham chiếu. Sau khi review summary và artifacts, nhóm ghi quyết định `supported` hoặc `rescoped` trước E1.
+
+## Type contract
+
+Không dùng `Any` cho logic P0. Dữ liệu JSON ở ranh giới nhận dưới dạng `object`, được validate, rồi chuyển sang `TypedDict` trong `p0_types.py`, ví dụ `Task`, `Footprint`, `RunRequest`, `Observation`, `AdapterConfig` và `DriverResponse`.
+
+Điều này giữ JSON protocol không đổi nhưng giúp IDE và reviewer thấy chính xác field bắt buộc của từng object.
+
+## Kiểm tra
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest artifact.tests.pilot.test_p0 artifact.tests.pilot.test_p0_adapter -v
+```
+
+## Giới hạn an toàn và khoa học
+
+- Adapter là patch-only bridge, không phải OS sandbox. Driver, setup command và test repository phải đáng tin; source/agent không đáng tin phải chạy trong container hoặc VM bên ngoài.
+- Giữ model, prompt version, budget, read/tool policy và seed set như nhau giữa các footprint.
+- `--resume` chỉ dùng khi giữ nguyên config, runner, adapter và adapter config đã fingerprint.
+- P0 không tự tính significance, power hay equivalence; nó chỉ cung cấp bằng chứng mô tả để quyết định phạm vi E1.
+
+Xem [DESIGN.md](DESIGN.md) để biết contract và luồng đầy đủ.
