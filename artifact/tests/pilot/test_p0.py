@@ -30,7 +30,17 @@ class P0RunnerTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 p0.run_study(self.arguments(output=output, resume=True))
             self.assertEqual(output.read_bytes(), original)
-            self.assertIn("SYNTHETIC", p0.summarize(output)["interpretation"])
+            summary = p0.summarize(output)
+            self.assertIn("SYNTHETIC", summary["interpretation"])
+            self.assertTrue(all("realized_file_count_mean" in group for group in summary["groups"]))
+            self.assertTrue(all("larger_scope_success_gain_count" in pair
+                                for pair in summary["paired_by_task"]))
+
+    def test_rejects_footprints_that_do_not_vary_a_single_size_ladder(self):
+        config = p0.demo_config()
+        config["tasks"][0]["footprints"][1]["allowed_write_paths"] = ["src/other.py"]
+        with self.assertRaisesRegex(p0.P0Error, "strictly nested size ladder"):
+            p0.validate_config(config)
 
     def test_adapter_config_bytes_are_part_of_resume_fingerprint(self):
         with tempfile.TemporaryDirectory(prefix="p0-adapter-hash-test-") as temporary:

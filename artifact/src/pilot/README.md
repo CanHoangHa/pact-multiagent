@@ -124,7 +124,7 @@ Một observation có `status`, `actual_write_paths`, hai kết quả test, toke
 | Task failure hợp lệ | Patch đúng footprint nhưng test fail, hoặc agent timeout sau khi footprint compliance đã biết. |
 | Invalid/infrastructure | Lỗi setup, test launch, output adapter sai, vượt budget hoặc footprint violation. Các run này bị loại khỏi success rate và được đếm riêng. |
 
-`summarize` chỉ ghép so sánh các run cùng `task_id` và `seed` giữa footprint với footprint tham chiếu. Sau khi review summary và artifacts, nhóm ghi quyết định `supported` hoặc `rescoped` trước E1.
+`summarize` chỉ ghép so sánh các run cùng `task_id` và `seed`. Mỗi task phải dùng một ladder write-footprint lồng nhau, ví dụ `F1 ⊂ F2 ⊂ F3`; như vậy thay đổi giữa các điều kiện là độ rộng write scope, không phải một tập file khác. Summary báo cả `allocated_file_count` (số file được phép sửa) và `realized_file_count_*` (số file agent thực sự sửa trong các run hợp lệ). Với từng cặp scope nhỏ/lớn, nó báo số seed chỉ thành công ở scope lớn và chênh lệch success paired. Đây là bằng chứng để review Assumption 3.1: nếu scope lớn thường xuyên tạo thêm success, phải `rescope` trước E1. Code không tự gắn nhãn pass/fail.
 
 ## Type contract
 

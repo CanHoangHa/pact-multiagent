@@ -212,8 +212,8 @@ def validate_swe_smith_source(source: object) -> SWEsmithSource:
     return source
 
 
-def validate_config(config: object) -> P0Config:
-    """Xác thực config P0 cho local Git hoặc SWE-smith và trả contract đã kiểm tra."""
+def validate_config(config: object, require_footprint_ladder: bool = True) -> P0Config:
+    """Xác thực config P0; run thật yêu cầu ladder, adapter đơn lẻ thì không."""
     fields(config, {"schema_version", "study_id", "data_kind", "agent", "budget", "seeds", "tasks"}, "config")
     config = cast(P0Config, config)
     check(type(config["schema_version"]) is int and config["schema_version"] == VERSION,
@@ -281,6 +281,14 @@ def validate_config(config: object) -> P0Config:
             paths = frozenset(footprint["allowed_write_paths"])
             check(paths not in seen_sets, "Two footprints within a task cannot have identical file sets")
             seen_sets.add(paths)
+        # P0 varies one treatment: the available write scope.  Disjoint alternatives
+        # would also change *which* code may be touched, so they cannot test whether
+        # success changes as the footprint grows.  Require a strict ladder F1 ⊂ F2 ...
+        # and retain the actual paths separately for the realised-size analysis.
+        if require_footprint_ladder:
+            ordered_sets = sorted(seen_sets, key=lambda paths: len(paths))
+            check(all(smaller < larger for smaller, larger in zip(ordered_sets, ordered_sets[1:])),
+                  f"{task['task_id']}: P0 footprints must form a strictly nested size ladder")
         check(task["reference_footprint_id"] in seen_ids, "reference_footprint_id does not exist")
     return config
 
@@ -292,7 +300,7 @@ def validate_run_request(request: object) -> RunRequest:
     validate_config({"schema_version": VERSION, "study_id": "adapter_request",
                      "data_kind": request["data_kind"], "agent": request["agent"],
                      "budget": request["budget"], "seeds": [request["seed"]],
-                     "tasks": [request["task"]]})
+                     "tasks": [request["task"]]}, require_footprint_ladder=False)
     check(request["footprint"] in request["task"]["footprints"],
           "Requested footprint is not in task")
     check(nonempty(request["run_id"]), "run_id is required")
@@ -545,12 +553,13 @@ def run_study(args: argparse.Namespace) -> None:
 
 
 def summarize(path: str | Path) -> dict[str, object]:
-    """Tính tỉ lệ mô tả và chênh lệch paired theo seed giữa các footprint."""
+    """Báo cáo success theo footprint cấp phát và footprint thực tế, ghép theo seed."""
     rows = read_records(path)
     check(rows, "No observations to summarize")
     groups = defaultdict(list)
     by_task = defaultdict(dict)
     references = {}
+    footprint_sets: dict[tuple[str, str], dict[str, frozenset[str]]] = defaultdict(dict)
     for row in rows:
         task_key = (row["repo_id"], row["task_id"])
         reference = row["reference_footprint_id"]
@@ -559,20 +568,31 @@ def summarize(path: str | Path) -> dict[str, object]:
         references[task_key] = reference
         groups[(*task_key, row["footprint_id"])].append(row)
         by_task[task_key].setdefault(row["footprint_id"], {})[row["seed"]] = row
+        paths = frozenset(row["allowed_write_paths"])
+        known_paths = footprint_sets[task_key].get(row["footprint_id"])
+        check(known_paths is None or known_paths == paths,
+              "Inconsistent allowed files within a footprint")
+        footprint_sets[task_key][row["footprint_id"]] = paths
     summaries = []
     for (repo_id, task_id, footprint_id), observations in sorted(groups.items()):
-        check(len({tuple(sorted(r["allowed_write_paths"])) for r in observations}) == 1,
-              "Inconsistent allowed files within a footprint")
         valid = [r for r in observations if r["assessment"]["valid_for_analysis"]]
         successes = sum(r["assessment"]["task_success"] is True for r in valid)
+        realized_counts = [len(cast(list[str], r["observation"]["actual_write_paths"])) for r in valid]
         summaries.append({"repo_id": repo_id, "task_id": task_id, "footprint_id": footprint_id,
                           "allocated_file_count": len(observations[0]["allowed_write_paths"]),
+                          "realized_file_count_min": min(realized_counts) if realized_counts else None,
+                          "realized_file_count_max": max(realized_counts) if realized_counts else None,
+                          "realized_file_count_mean": sum(realized_counts) / len(realized_counts)
+                                                      if realized_counts else None,
                           "recorded_runs": len(observations), "valid_runs": len(valid),
                           "invalid_runs": len(observations) - len(valid), "successes": successes,
                           "success_rate": successes / len(valid) if valid else None,
                           "status_counts": dict(Counter(r["assessment"]["status"] for r in observations))})
     pairs = []
     for task_key, footprints in sorted(by_task.items()):
+        ordered = sorted(footprint_sets[task_key].items(), key=lambda item: len(item[1]))
+        check(all(smaller[1] < larger[1] for smaller, larger in zip(ordered, ordered[1:])),
+              f"{task_key[1]}: recorded footprints are not a strict nested size ladder")
         reference_id = references[task_key]
         reference = footprints.get(reference_id, {})
         for alternative_id, alternative in sorted(footprints.items()):
@@ -583,18 +603,47 @@ def summarize(path: str | Path) -> dict[str, object]:
                      and alternative[s]["assessment"]["valid_for_analysis"]]
             delta = sum(int(alternative[s]["assessment"]["task_success"])
                         - int(reference[s]["assessment"]["task_success"]) for s in seeds)
+            reference_paths = footprint_sets[task_key][reference_id]
+            alternative_paths = footprint_sets[task_key][alternative_id]
+            smaller_id, larger_id = ((reference_id, alternative_id)
+                                     if len(reference_paths) < len(alternative_paths)
+                                     else (alternative_id, reference_id))
+            smaller, larger = footprints[smaller_id], footprints[larger_id]
+            larger_success_only = sum(
+                larger[seed]["assessment"]["task_success"] is True
+                and smaller[seed]["assessment"]["task_success"] is False for seed in seeds)
+            smaller_success_only = sum(
+                smaller[seed]["assessment"]["task_success"] is True
+                and larger[seed]["assessment"]["task_success"] is False for seed in seeds)
+            paired_realized_counts = {
+                footprint_id: [len(cast(list[str], footprints[footprint_id][seed]["observation"]["actual_write_paths"]))
+                               for seed in seeds]
+                for footprint_id in (smaller_id, larger_id)
+            }
             pairs.append({"repo_id": task_key[0], "task_id": task_key[1],
                           "reference_footprint_id": reference_id, "alternative_footprint_id": alternative_id,
+                          "smaller_footprint_id": smaller_id, "larger_footprint_id": larger_id,
+                          "smaller_allocated_file_count": len(footprint_sets[task_key][smaller_id]),
+                          "larger_allocated_file_count": len(footprint_sets[task_key][larger_id]),
                           "valid_paired_runs": len(seeds), "paired_seeds": seeds,
                           "unpaired_or_invalid_seeds": sorted((set(reference) | set(alternative)) - set(seeds)),
-                          "success_difference_percentage_points": 100 * delta / len(seeds) if seeds else None})
+                          "success_difference_percentage_points": 100 * delta / len(seeds) if seeds else None,
+                          "larger_scope_success_gain_count": larger_success_only,
+                          "smaller_scope_success_gain_count": smaller_success_only,
+                          "larger_scope_success_difference_percentage_points": (
+                              100 * (larger_success_only - smaller_success_only) / len(seeds) if seeds else None),
+                          "smaller_realized_file_count_mean": (
+                              sum(paired_realized_counts[smaller_id]) / len(seeds) if seeds else None),
+                          "larger_realized_file_count_mean": (
+                              sum(paired_realized_counts[larger_id]) / len(seeds) if seeds else None)})
     return {"study_id": rows[0]["study_id"], "data_kind": rows[0]["data_kind"],
             "recorded_runs": len(rows), "groups": summaries, "paired_by_task": pairs,
             "interpretation": "SYNTHETIC: plumbing check only; no evidence for P0." if rows[0]["data_kind"] == "synthetic"
-            else "Descriptive results only; no claim that progress invariance holds.",
+            else "Review paired larger-vs-smaller footprint evidence manually; no automatic claim that progress invariance holds.",
             "limitations": ["Recorded runs may be a partial study; compare with the planned configuration.",
                             "Invalid runs are excluded from rates and reported separately; missingness can bias comparisons.",
                             "No cross-repository inference, confidence intervals, or equivalence tests are implemented.",
+                            "A recurring larger-scope success advantage is evidence against Assumption 3.1, not an automatic decision.",
                             "Candidate feasibility, held-out splits, and real adapter isolation require independent validation."]}
 
 

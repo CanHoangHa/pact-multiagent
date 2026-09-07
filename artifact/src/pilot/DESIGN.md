@@ -184,7 +184,7 @@ Thêm `--resume` chỉ khi muốn tiếp tục journal cũ. P0 chỉ bỏ qua ru
 
 ## 8. Đọc kết quả và quyết định sau P0
 
-`summarize` báo số run hợp lệ/invalid theo task và footprint, tỉ lệ thành công, timeout/failure và so sánh cặp seed hợp lệ giữa footprint với footprint tham chiếu. So sánh chỉ ghép các run có cùng `task_id` và `seed` để không nhầm khác biệt do ngẫu nhiên thành khác biệt do footprint.
+`summarize` báo số run hợp lệ/invalid theo task và footprint, tỉ lệ thành công, timeout/failure, số file được cấp quyền sửa và số file thực tế agent sửa. Footprint của từng task phải tạo thành ladder lồng nhau theo kích thước; nếu không, khác biệt giữa hai điều kiện bị lẫn với khác biệt về loại file. So sánh chỉ ghép các run có cùng `task_id` và `seed`, rồi báo số seed chỉ thành công ở scope lớn, số seed chỉ thành công ở scope nhỏ và chênh lệch paired. Nếu scope lớn thường xuyên tạo thêm success, đó là bằng chứng chống lại Assumption 3.1 và cần `rescope` trước E1.
 
 P0 scaffold hiện không tính p-value, power, equivalence và không tự gắn nhãn pass/fail. Nhóm cần đọc summary cùng patch/log/test report rồi ghi một quyết định review:
 
