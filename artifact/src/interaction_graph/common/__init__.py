@@ -1,0 +1,1 @@
+"""Shared Interaction Graph utilities."""

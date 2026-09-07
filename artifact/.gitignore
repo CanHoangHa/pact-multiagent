@@ -3,4 +3,10 @@ data/raw/**
 *.part
 __pycache__/
 *.pyc
-
+pact-multiagent\artifact\interaction_graph_v1\git_history_fullrefs_non_authoritative_20260906
+pact-multiagent\artifact\interaction_graph_v1\git_history_fullrefs_non_authoritative_20260906
+artifact/mergebench_v2/cache/git/
+artifact/mergebench_v2/cache/worktrees/
+artifact/interaction_graph_v1/repo_cache/
+artifact/interaction_graph_v1/git_history/_work/
+artifact/interaction_graph_v1/_smoke_git_history/
