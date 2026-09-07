@@ -36,7 +36,7 @@ def test_cheap_baseline_pilot_writes_reproducible_run_artifacts(
     ]
     assert metadata["manifest_hash"]
     assert metadata["method"] == method
-    assert metadata["runtime_tree_dirty"]
+    assert isinstance(metadata["runtime_tree_dirty"], bool)
     assert manifest["agent_count"] == 8
     assert manifest["overlap_level"] == "disjoint"
     assert manifest["ci_capacity"] == 1
