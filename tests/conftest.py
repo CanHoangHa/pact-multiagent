@@ -10,6 +10,7 @@ def synthetic_repo(tmp_path: Path) -> tuple[Path, str]:
     root.mkdir()
     (root / "a.py").write_text("VALUE = 0\n", encoding="utf-8")
     (root / "b.py").write_text("VALUE = 0\n", encoding="utf-8")
+    (root / "counter.txt").write_text("0", encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(
         ["git", "config", "user.email", "tests@example.invalid"],
@@ -19,7 +20,9 @@ def synthetic_repo(tmp_path: Path) -> tuple[Path, str]:
     subprocess.run(
         ["git", "config", "user.name", "PACT Tests"], cwd=root, check=True
     )
-    subprocess.run(["git", "add", "a.py", "b.py"], cwd=root, check=True)
+    subprocess.run(
+        ["git", "add", "a.py", "b.py", "counter.txt"], cwd=root, check=True
+    )
     subprocess.run(
         ["git", "commit", "-q", "-m", "synthetic base"],
         cwd=root,

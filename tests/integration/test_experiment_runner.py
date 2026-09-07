@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from pact.agents.model_client import FakeModelClient
+from pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
 from pact.core.coordinator import Coordinator
 from pact.core.types import Admission, EpisodeSpec, TaskSpec
 from pact.logging.event_logger import JsonlEventLogger
@@ -167,3 +168,52 @@ def test_runner_rejects_ci_capacity_mismatch(
 
     with pytest.raises(ValueError, match="CI capacity"):
         asyncio.run(runner.run(episode))
+
+
+def test_runner_releases_fifo_slot_when_worker_is_cancelled(
+    tmp_path, synthetic_repo: tuple[Path, str]
+) -> None:
+    root, base_commit = synthetic_repo
+    trace_path = tmp_path / "cancelled" / "events.jsonl"
+    episode = EpisodeSpec(
+        episode_id="synthetic-cancelled",
+        repository="synthetic",
+        base_commit=base_commit,
+        tasks=(TaskSpec("task-a", 0, "synthetic", base_commit, "a.py"),),
+        agent_count=1,
+        overlap_level="low",
+        ci_capacity=1,
+        seed=7,
+    )
+    coordinator = FIFOCoordinator(max_active=1)
+    worker_started = asyncio.Event()
+
+    async def agent_worker(task, tools, model_client):
+        del task, tools, model_client
+        worker_started.set()
+        await asyncio.Event().wait()
+
+    runner = ExperimentRunner(
+        run_id="run-cancelled",
+        method="fifo",
+        coordinator=coordinator,
+        workspace=SharedWorkspace(root),
+        ci_resource=CIResource(capacity=1),
+        model_client=FakeModelClient(lambda request: request),
+        event_logger=JsonlEventLogger(trace_path),
+        agent_worker=agent_worker,
+    )
+
+    async def scenario() -> None:
+        run = asyncio.create_task(runner.run(episode))
+        await worker_started.wait()
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        await coordinator.on_episode_finish()
+
+    asyncio.run(scenario())
+
+    records = [json.loads(line) for line in trace_path.read_text().splitlines()]
+    assert records[-2]["metadata"]["status"] == "cancelled"
+    assert records[-1]["event_type"] == "episode_finished"

@@ -23,6 +23,25 @@ def test_shared_workspace_exposes_writes_to_every_agent(tmp_path) -> None:
     asyncio.run(scenario())
 
 
+def test_shared_workspace_detects_conflict_atomically(tmp_path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "counter.txt").write_text("0", encoding="utf-8")
+    workspace = SharedWorkspace(root)
+
+    async def scenario() -> None:
+        assert await workspace.read_text(0, "counter.txt") == "0"
+        assert await workspace.read_text(1, "counter.txt") == "0"
+
+        first = await workspace.write_text(0, "counter.txt", "1")
+        second = await workspace.write_text(1, "counter.txt", "1")
+
+        assert not first.conflict
+        assert second.conflict
+
+    asyncio.run(scenario())
+
+
 def test_shared_workspace_rejects_paths_outside_root(tmp_path) -> None:
     root = tmp_path / "repo"
     root.mkdir()

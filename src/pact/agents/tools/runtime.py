@@ -99,6 +99,16 @@ class ToolMiddleware:
             resource_id=path,
             duration_ms=(perf_counter() - started) * 1000,
         )
+        if result.conflict:
+            await self._emit(
+                "conflict_detected",
+                resource_type="file",
+                resource_id=path,
+                metadata={
+                    "observed_hash": result.observed_hash,
+                    "current_hash": result.current_hash,
+                },
+            )
         await self.coordinator.after_write(self.context, path, result)
         return decision
 

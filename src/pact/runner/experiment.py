@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from time import time
+from time import perf_counter, time
 from typing import Any
 
 from pact.agents.tools.runtime import AgentContext, ToolMiddleware
@@ -51,6 +51,7 @@ class ExperimentRunner:
         *,
         agent_id: int | None = None,
         task_id: str | None = None,
+        duration_ms: float | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         await self.event_logger.emit(
@@ -65,7 +66,7 @@ class ExperimentRunner:
                 task_id=task_id,
                 resource_type="agent" if agent_id is not None else None,
                 resource_id=str(agent_id) if agent_id is not None else None,
-                duration_ms=None,
+                duration_ms=duration_ms,
                 metadata=metadata or {},
             )
         )
@@ -74,7 +75,9 @@ class ExperimentRunner:
         await self._emit(
             episode, "agent_ready", agent_id=task.agent_id, task_id=task.task_id
         )
+        requested_at = perf_counter()
         admission = await self.coordinator.on_agent_ready(task.agent_id)
+        wait_ms = (perf_counter() - requested_at) * 1000
         if not admission.granted:
             outcome = {"status": "blocked", "reason": admission.reason}
             await self._emit(
@@ -82,14 +85,27 @@ class ExperimentRunner:
                 "agent_blocked",
                 agent_id=task.agent_id,
                 task_id=task.task_id,
+                duration_ms=wait_ms,
                 metadata={"reason": admission.reason},
             )
-        else:
+            await self.coordinator.on_agent_finish(task.agent_id, outcome)
+            await self._emit(
+                episode,
+                "agent_finished",
+                agent_id=task.agent_id,
+                task_id=task.task_id,
+                metadata={"status": "blocked"},
+            )
+            return outcome
+
+        outcome: Any = {"status": "cancelled"}
+        try:
             await self._emit(
                 episode,
                 "agent_admitted",
                 agent_id=task.agent_id,
                 task_id=task.task_id,
+                duration_ms=wait_ms,
             )
             tools = ToolMiddleware(
                 AgentContext(
@@ -112,19 +128,19 @@ class ExperimentRunner:
                     "status": "crashed",
                     "error": type(error).__name__,
                 }
-
-        await self.coordinator.on_agent_finish(task.agent_id, outcome)
-        await self._emit(
-            episode,
-            "agent_finished",
-            agent_id=task.agent_id,
-            task_id=task.task_id,
-            metadata={
-                "status": outcome.get("status", "completed")
-                if isinstance(outcome, dict)
-                else "completed"
-            },
-        )
+        finally:
+            await self.coordinator.on_agent_finish(task.agent_id, outcome)
+            await self._emit(
+                episode,
+                "agent_finished",
+                agent_id=task.agent_id,
+                task_id=task.task_id,
+                metadata={
+                    "status": outcome.get("status", "completed")
+                    if isinstance(outcome, dict)
+                    else "completed"
+                },
+            )
         return outcome
 
     async def run(self, episode: EpisodeSpec) -> EpisodeResult:
@@ -135,10 +151,18 @@ class ExperimentRunner:
             )
         await self._emit(episode, "episode_started")
         await self.coordinator.on_episode_start(episode)
-        outcomes = await asyncio.gather(
-            *(self._run_task(episode, task) for task in episode.tasks)
-        )
-        final_state = await self.workspace.finalize()
-        await self.coordinator.on_episode_finish()
-        await self._emit(episode, "episode_finished")
+        status = "completed"
+        try:
+            outcomes = await asyncio.gather(
+                *(self._run_task(episode, task) for task in episode.tasks)
+            )
+            final_state = await self.workspace.finalize()
+        except asyncio.CancelledError:
+            status = "cancelled"
+            raise
+        finally:
+            await self.coordinator.on_episode_finish()
+            await self._emit(
+                episode, "episode_finished", metadata={"status": status}
+            )
         return EpisodeResult(tuple(outcomes), final_state)

@@ -1,5 +1,13 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any
+
+
+@dataclass(frozen=True)
+class WorkspaceWriteResult:
+    conflict: bool
+    observed_hash: str | None
+    current_hash: str | None
 
 
 class Workspace(ABC):
@@ -8,7 +16,9 @@ class Workspace(ABC):
         pass
 
     @abstractmethod
-    async def write_text(self, agent_id: int, path: str, content: str) -> None:
+    async def write_text(
+        self, agent_id: int, path: str, content: str
+    ) -> WorkspaceWriteResult:
         pass
 
     @abstractmethod
