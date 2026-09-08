@@ -35,12 +35,12 @@ class SWEsmithManifestTests(unittest.TestCase):
             ]),
         }
 
-    def test_builds_valid_source_aware_p0_config_without_gold_patch(self):
+    def test_builds_valid_source_aware_p0_config_without_bug_patch(self):
         config = swe_smith.config_from_rows([self.row], self.template, self.footprints,
                                             "SWE-bench/SWE-smith", "revision-123", "train")
         task = config["tasks"][0]
         self.assertEqual(task["source"]["kind"], "swe_smith")
-        self.assertEqual(task["source"]["gold_patch_paths"], ["src/calc.py"])
+        self.assertEqual(task["source"]["bug_patch_paths"], ["src/calc.py"])
         self.assertEqual(len(p0.run_plan(config)), 4)
         serialized = json.dumps(config)
         self.assertNotIn("index 111..222", serialized)
@@ -51,13 +51,33 @@ class SWEsmithManifestTests(unittest.TestCase):
                                             "SWE-bench/SWE-smith", "revision-123", "train")
         request = p0.run_plan(config)[0]
         adapter_config = p0_adapter.validate_adapter_config(p0_adapter.sample_config(), Path.cwd())
-        with self.assertRaisesRegex(p0_adapter.AdapterError, "native SWE-smith adapter"):
+        with self.assertRaisesRegex(p0_adapter.AdapterError, "swe_smith_adapter.py"):
             p0_adapter.execute(request, adapter_config)
 
     def test_requires_a_footprint_plan_for_every_selected_instance(self):
         with self.assertRaisesRegex(p0.P0Error, "Missing footprint plan"):
             swe_smith.config_from_rows([self.row], self.template, {},
                                        "SWE-bench/SWE-smith", "revision-123", "train")
+
+    def test_inspect_counts_rows_without_problem_statements_as_ineligible(self):
+        incomplete = dict(self.row, instance_id="demo_repo.combine_file__missing", problem_statement="")
+
+        summary = swe_smith.inspect_rows(
+            [incomplete, self.row], "SWE-bench/SWE-smith-py", "revision-123", "train")
+
+        self.assertEqual(summary["rows"], 2)
+        self.assertEqual(summary["eligible_rows"], 1)
+        self.assertEqual(summary["excluded_rows"], 1)
+        self.assertEqual(summary["excluded_by_reason"], {"missing_problem_statement": 1})
+        self.assertEqual(summary["excluded_sample_instance_ids"], [incomplete["instance_id"]])
+        self.assertEqual(summary["sample"][0]["instance_id"], self.row["instance_id"])
+
+    def test_build_config_still_rejects_rows_without_problem_statements(self):
+        incomplete = dict(self.row, problem_statement="")
+
+        with self.assertRaisesRegex(p0.P0Error, "problem_statement must be a nonempty string"):
+            swe_smith.config_from_rows([incomplete], self.template, self.footprints,
+                                       "SWE-bench/SWE-smith-py", "revision-123", "train")
 
 
 if __name__ == "__main__":

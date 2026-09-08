@@ -37,7 +37,7 @@ task test must fail first; inspect its report to distinguish a task assertion
 failure from an import/dependency failure before accepting research results.
 
 This adapter intentionally rejects ``source.kind='swe_smith'``. That source must
-be materialized and evaluated by a native SWE-smith harness adapter. This is a
+be handled by the bundled ``swe_smith_adapter.py``. This is a
 patch-only integration bridge, NOT an OS security sandbox. Driver,
 setup commands and repository tests must be trusted; they run with the current
 user's permissions. For untrusted agents/repos, wrap the entire process in an
@@ -413,16 +413,18 @@ def protected(path: str, environment: AdapterEnvironment, task: Task) -> bool:
                 "package.json", "package-lock.json", "jest.config.js", "jest.config.ts"):
         return True
     explicit = [value.casefold() for value in environment["protected_paths"]]
-    for key in ("task_test_command", "full_test_command"):
-        explicit.extend(value.replace("\\", "/").removeprefix("./").casefold()
-                        for value in task[key][1:] if not value.startswith("-"))
+    if "source" not in task:
+        local_task = cast(LocalGitTask, task)
+        for key in ("task_test_command", "full_test_command"):
+            explicit.extend(value.replace("\\", "/").removeprefix("./").casefold()
+                            for value in local_task[key][1:] if not value.startswith("-"))
     return any(path.casefold() == item or path.casefold().startswith(item + "/") for item in explicit)
 
 
 def local_git_task(task: Task) -> LocalGitTask:
     """Ép task về local Git hoặc báo rõ phải dùng native adapter cho SWE-smith."""
     require("source" not in task,
-            "p0_adapter only supports local_git tasks; use a native SWE-smith adapter for source.kind='swe_smith'")
+            "p0_adapter only supports local_git tasks; use swe_smith_adapter.py for source.kind='swe_smith'")
     return cast(LocalGitTask, task)
 
 
@@ -669,6 +671,8 @@ def main(argv_: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="strict")
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="strict")
     raise SystemExit(main())

@@ -29,7 +29,7 @@ requested seed/model/budget, enforce the exact allowed-write-file list (includin
 resolved/symlink paths), track created/modified/deleted files, and run both task
 and regression evaluation independently after execution. The bundled local-Git
 adapter materializes task.base_commit and reproduces task.environment_id; a native
-SWE-smith adapter must use the instance image and harness instead. Evaluation tests
+SWE-smith adapter uses the instance image and test metadata instead. Evaluation tests
 are not restricted by the agent footprint. Read access/tool policy must be kept
 constant across footprints. Never edit the source checkout. Real evaluation must
 use held-out repositories.
@@ -195,20 +195,20 @@ def demo_config() -> P0Config:
 
 
 def validate_swe_smith_source(source: object) -> SWEsmithSource:
-    """Xác thực metadata SWE-smith; tuyệt đối không nhận hay lưu nội dung gold patch."""
+    """Xác thực metadata SWE-smith; không nhận hay lưu nội dung patch tạo bug."""
     keys = {"kind", "dataset", "dataset_revision", "split", "instance_id", "repo", "image_name",
-            "fail_to_pass", "pass_to_pass", "gold_patch_paths"}
+            "fail_to_pass", "pass_to_pass", "bug_patch_paths"}
     fields(source, keys, "swe_smith source")
     source = cast(SWEsmithSource, source)
     check(source["kind"] == "swe_smith", "Unsupported task source kind")
     for key in ("dataset", "dataset_revision", "split", "instance_id", "repo", "image_name"):
         check(nonempty(source[key]), f"swe_smith source.{key} must be a nonempty string")
-    for key, allow_empty in (("fail_to_pass", False), ("pass_to_pass", True), ("gold_patch_paths", False)):
+    for key, allow_empty in (("fail_to_pass", False), ("pass_to_pass", True), ("bug_patch_paths", False)):
         values = source[key]
         check(isinstance(values, list) and (allow_empty or bool(values)) and all(nonempty(value) for value in values),
               f"swe_smith source.{key} must be a {'possibly empty' if allow_empty else 'nonempty'} string list")
         check(len(values) == len(set(values)), f"swe_smith source.{key} has duplicates")
-    file_list(source["gold_patch_paths"], "swe_smith source.gold_patch_paths")
+    file_list(source["bug_patch_paths"], "swe_smith source.bug_patch_paths")
     return source
 
 
@@ -472,7 +472,9 @@ def emit(value: object, output: str | Path | None = None) -> None:
     """In JSON đẹp ra stdout hoặc tạo một file output mới, không ghi đè file cũ."""
     text = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     if output:
-        with Path(output).open("x", encoding="utf-8", newline="\n") as target:
+        target_path = Path(output)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        with target_path.open("x", encoding="utf-8", newline="\n") as target:
             target.write(text)
     else:
         print(text, end="")
@@ -502,6 +504,7 @@ def run_study(args: argparse.Namespace) -> None:
     jobs = run_plan(config)
     expected = {job["run_id"]: job for job in jobs}
     output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     previous: list[ResultRecord] = []
     if output.exists():
         check(args.resume, f"{output} already exists; use --resume or choose a new output path")

@@ -56,7 +56,7 @@ class LocalGitTask(TaskCore):
 
 
 class SWEsmithSource(TypedDict):
-    """Dataset metadata only; it deliberately excludes the gold patch text."""
+    """Dataset metadata only; it deliberately excludes the bug-generating patch text."""
 
     kind: Literal["swe_smith"]
     dataset: str
@@ -67,7 +67,7 @@ class SWEsmithSource(TypedDict):
     image_name: str
     fail_to_pass: list[str]
     pass_to_pass: list[str]
-    gold_patch_paths: list[str]
+    bug_patch_paths: list[str]
 
 
 class SWEsmithTask(TaskCore):
@@ -161,6 +161,31 @@ class AdapterConfig(TypedDict):
     max_snapshot_bytes: int
     max_driver_output_bytes: int
     environments: dict[str, AdapterEnvironment]
+
+
+class SWEsmithRepositoryConfig(TypedDict):
+    """How to invoke the native test runner for one SWE-smith repository image."""
+
+    test_command: list[str]
+    test_failure_exit_codes: list[int]
+
+
+class SWEsmithAdapterConfig(TypedDict):
+    """Configuration for the Docker-backed SWE-smith P0 adapter."""
+
+    schema_version: int
+    artifacts_root: str
+    dataset_path: str
+    dataset_sha256: str
+    docker_command: list[str]
+    driver_command: list[str]
+    docker_setup_timeout_seconds: int | float
+    test_timeout_seconds: int | float
+    max_snapshot_bytes: int
+    max_driver_output_bytes: int
+    allowed_image_prefixes: list[str]
+    context_paths: dict[str, list[str]]
+    repositories: dict[str, SWEsmithRepositoryConfig]
 
 
 class DriverEdit(TypedDict):

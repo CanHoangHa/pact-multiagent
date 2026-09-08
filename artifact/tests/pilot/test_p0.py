@@ -20,7 +20,7 @@ class P0RunnerTests(unittest.TestCase):
 
     def test_mock_journal_is_synthetic_and_resumes_without_replaying(self):
         with tempfile.TemporaryDirectory(prefix="p0-runner-test-") as temporary:
-            output = Path(temporary) / "p0.jsonl"
+            output = Path(temporary) / "nested" / "p0.jsonl"
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 p0.run_study(self.arguments(output=output))
             rows = p0.read_records(output)

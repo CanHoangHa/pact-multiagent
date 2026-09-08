@@ -40,10 +40,10 @@ class OllamaDriverTests(unittest.TestCase):
         self.settings = ollama_driver.Settings(
             "http://127.0.0.1:11434/api/generate", 0.2, 32768, 256, 100000, "5m")
 
-    def api_response(self, edits=None, prompt_tokens=100, output_tokens=20):
+    def api_response(self, patches=None, prompt_tokens=100, output_tokens=20):
         return {
             "model": "qwen2.5-coder:7b", "created_at": "2026-01-01T00:00:00Z",
-            "response": json.dumps({"edits": edits or []}), "done": True,
+            "response": json.dumps({"patches": patches or []}), "done": True,
             "done_reason": "stop", "context": [], "total_duration": 1, "load_duration": 1,
             "prompt_eval_count": prompt_tokens, "prompt_eval_duration": 1,
             "eval_count": output_tokens, "eval_duration": 1,
@@ -52,7 +52,7 @@ class OllamaDriverTests(unittest.TestCase):
     @patch("artifact.src.pilot.ollama_driver.urlopen")
     def test_translates_request_and_structured_patch(self, mocked_urlopen):
         mocked_urlopen.return_value = FakeResponse(self.api_response([
-            {"path": "calc.py", "content": "def add(a, b): return a + b\n"}]))
+            {"path": "calc.py", "search": "return a - b", "replace": "return a + b"}]))
         parsed = ollama_driver.parse_input(self.input)
         result = ollama_driver.call_ollama(parsed, self.settings)
         self.assertEqual(result["status"], "completed")
@@ -70,7 +70,8 @@ class OllamaDriverTests(unittest.TestCase):
     @patch("artifact.src.pilot.ollama_driver.urlopen")
     def test_rejects_patch_when_total_tokens_exceed_budget(self, mocked_urlopen):
         mocked_urlopen.return_value = FakeResponse(self.api_response(
-            [{"path": "calc.py", "content": "fixed"}], prompt_tokens=480, output_tokens=30))
+            [{"path": "calc.py", "search": "return a - b", "replace": "return a + b"}],
+            prompt_tokens=480, output_tokens=30))
         result = ollama_driver.call_ollama(ollama_driver.parse_input(self.input), self.settings)
         self.assertEqual(result["status"], "budget_exceeded")
         self.assertEqual(result["tokens_used"], 510)
@@ -87,6 +88,12 @@ class OllamaDriverTests(unittest.TestCase):
             self.settings.url, 0.2, 32768, 256, 10, "5m")
         with self.assertRaisesRegex(ollama_driver.DriverError, "above --max-prompt-bytes"):
             ollama_driver.call_ollama(ollama_driver.parse_input(self.input), settings)
+
+    def test_rejects_ambiguous_search_hunk(self):
+        plan = {"patches": [{"path": "calc.py", "search": "a", "replace": "x"}]}
+        with self.assertRaisesRegex(ollama_driver.DriverError, "exactly once"):
+            ollama_driver.materialize_edits(ollama_driver.validate_plan(plan),
+                                            ollama_driver.parse_input(self.input))
 
 
 if __name__ == "__main__":

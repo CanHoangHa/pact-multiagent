@@ -16,9 +16,10 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 |---|---|
 | `p0.py` | Tạo kế hoạch run, gọi adapter, kiểm tra observation, ghi JSONL và tóm tắt. |
 | `p0_adapter.py` | Tạo Git snapshot cô lập, gọi driver patch, kiểm tra write-footprint và chạy test. |
+| `swe_smith_adapter.py` | Tái tạo SWE-smith instance trong Docker, gọi driver và chạy hai nhóm test độc lập. |
 | `ollama_driver.py` | Gọi Ollama local và đổi structured output thành patch proposal chuẩn của adapter. |
 | `p0_types.py` | Type contract dùng chung giữa runner, adapter và driver. |
-| `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa gold patch. |
+| `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa patch tạo bug. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
 
 ## Cài môi trường
@@ -27,10 +28,11 @@ Từ thư mục gốc dự án:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install pyarrow
 ```
 
-`p0.py` và `p0_adapter.py` chỉ dùng Python standard library; môi trường trên còn phục vụ test toàn bộ evaluation pipeline.
+`p0.py` và `p0_adapter.py` chỉ dùng Python standard library. Importer và adapter
+SWE-smith cần `pyarrow` để đọc Parquet; chạy thật còn cần Docker và Ollama.
 
 ## Chạy demo an toàn
 
@@ -96,10 +98,11 @@ Cài model trước bằng `ollama pull qwen2.5-coder:7b`, sau đó đặt `driv
 
 Driver gọi `http://127.0.0.1:11434/api/generate` mặc định. Model lấy từ
 `agent.model`, seed lấy từ từng run, và tổng `prompt_eval_count + eval_count`
-được báo thành `tokens_used`. Driver gửi cùng toàn bộ source text cho mọi
-footprint để giữ read policy cố định; `--max-prompt-bytes` từ chối repository quá
-lớn thay vì âm thầm cắt context. `tool_calls=0` vì driver này thực hiện đúng một
-lượt sinh patch và không cung cấp vòng lặp tool-use cho model.
+được báo thành `tokens_used`. Driver gửi mọi file text do adapter cung cấp; adapter
+phải giữ tập đó giống nhau giữa các footprint. `--max-prompt-bytes` từ chối prompt
+quá lớn thay vì âm thầm cắt context. Ollama sinh search/replace hunk nhỏ; driver
+kiểm tra hunk khớp duy nhất rồi materialize thành full-file edit cho adapter.
+`tool_calls=0` vì driver thực hiện đúng một lượt sinh và không có vòng lặp tool-use.
 
 ## Validate và chạy thật
 
@@ -125,11 +128,43 @@ Tải hoặc export dataset về máy trước. Importer không tải dataset, k
   --dataset-revision <revision> --split train --output p0_swe_smith.json
 ```
 
-`study.json` chứa các field P0 chung: `schema_version`, `study_id`, `data_kind`, `agent`, `budget`, `seeds`. `footprints.json` là map từ `instance_id` sang `reference_footprint_id` và ít nhất hai candidate footprint. Importer chỉ ghi `gold_patch_paths`, không ghi nội dung `patch` vàng.
+`study.json` chứa các field P0 chung: `schema_version`, `study_id`, `data_kind`, `agent`, `budget`, `seeds`. `footprints.json` là map từ `instance_id` sang `reference_footprint_id` và ít nhất hai candidate footprint. Importer chỉ ghi `bug_patch_paths`, không ghi nội dung patch tạo bug.
 
-`p0_adapter.py` sẽ từ chối manifest SWE-smith. Để chạy thật, nhóm cần cung cấp native SWE-smith adapter: nó phải materialize instance từ `image_name`, dùng native harness cho `FAIL_TO_PASS`/`PASS_TO_PASS`, rồi trả observation P0 chuẩn. Điều này tránh giả vờ rằng một local Git checkout có thể tái tạo môi trường SWE-smith.
+`p0_adapter.py` từ chối manifest SWE-smith; dùng `swe_smith_adapter.py` cho loại
+task này. Tạo config adapter mẫu:
 
-Mỗi run sẽ:
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.swe_smith_adapter sample `
+  --output swe_smith_adapter_config.json
+```
+
+Trong config adapter:
+
+- `dataset_path` trỏ đến đúng shard Parquet;
+- `dataset_sha256` là SHA-256 chữ thường của file; cùng digest phải được dùng làm
+  `dataset_revision` trong manifest;
+- `repositories[repo].test_command` trỏ đến test runner trong image;
+- `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
+  mọi `allowed_write_paths` trong ladder;
+- `driver_command` trỏ đến `ollama_driver.py` cùng tham số Ollama cố định.
+
+Chạy SWE-smith P0:
+
+```powershell
+$env:P0_ADAPTER_CONFIG = (Resolve-Path .\swe_smith_adapter_config.json)
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run `
+  --config p0_swe_smith.json `
+  --adapter artifact\src\pilot\swe_smith_adapter.py `
+  --adapter-timeout 900 `
+  --output results\p0_swe_smith.jsonl
+```
+
+Mỗi SWE-smith run xác minh checksum/row, tạo container không mạng, checkout
+commit `Bug Patch`, xác nhận FAIL_TO_PASS đang fail và PASS_TO_PASS đang pass,
+gọi driver, rồi chạy hai nhóm test trong hai container mới. `full_suite_passed`
+trong observation SWE-smith biểu diễn nhóm regression `PASS_TO_PASS`.
+
+Mỗi local-Git run sẽ:
 
 1. Tạo Git snapshot mới tại `base_commit`.
 2. Chạy baseline task test để xác nhận task chưa được giải.

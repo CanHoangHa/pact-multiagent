@@ -1,4 +1,4 @@
-"""Build P0 task manifests from local SWE-smith exports without exposing gold patches.
+"""Build P0 task manifests from local SWE-smith exports without exposing bug patches.
 
 This module reads an already downloaded SWE-smith JSON/JSONL/Parquet export. It
 does not download the dataset, start containers, call an agent, or run tests.
@@ -9,9 +9,9 @@ Examples:
         --footprints footprints.json --template study.json \
         --dataset-revision <revision> --split train --output p0_swe_smith.json
 
-The footprint map is deliberately supplied separately. The dataset patch is used
-only to record changed paths as provenance; neither patch text nor a generated
-solution is written to the output manifest.
+The footprint map is deliberately supplied separately. The dataset patch creates
+the synthetic bug; it is used only to record changed paths as provenance. Neither
+its text nor a generated solution is written to the output manifest.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def rows_from_file(path: str | Path) -> list[object]:
 
 
 def patch_paths(patch: str) -> list[str]:
-    """Rút path đã đổi từ unified diff mà không giữ lại nội dung gold patch."""
+    """Rút path đã đổi từ unified diff mà không giữ lại nội dung patch tạo bug."""
     paths: set[str] = set()
     for line in patch.splitlines():
         match = re.fullmatch(r"diff --git a/(.+) b/(.+)", line)
@@ -99,7 +99,7 @@ def source_from_row(row: object, dataset: str, revision: str, split: str) -> tup
         "instance_id": cast(str, instance_id), "repo": cast(str, repo), "image_name": cast(str, image_name),
         "fail_to_pass": string_list(row["FAIL_TO_PASS"], "FAIL_TO_PASS", allow_empty=False),
         "pass_to_pass": string_list(row["PASS_TO_PASS"], "PASS_TO_PASS", allow_empty=True),
-        "gold_patch_paths": patch_paths(cast(str, patch)),
+        "bug_patch_paths": patch_paths(cast(str, patch)),
     }
     return p0.validate_swe_smith_source(source), cast(str, prompt)
 
@@ -148,16 +148,32 @@ def config_from_rows(rows: list[object], template: object, footprints: dict[str,
 
 
 def inspect_rows(rows: list[object], dataset: str, revision: str, split: str) -> dict[str, object]:
-    """Tóm tắt source metadata để xem schema mà không in prompt hay gold patch."""
-    sources = [source_from_row(row, dataset, revision, split)[0] for row in rows]
-    return {"dataset": dataset, "dataset_revision": revision, "split": split, "rows": len(sources),
+    """Tóm tắt row dùng được và đếm row thiếu đề bài mà không lộ patch tạo bug."""
+    sources: list[SWEsmithSource] = []
+    missing_problem_statement: list[str] = []
+    for index, row in enumerate(rows):
+        p0.check(isinstance(row, dict), f"SWE-smith row {index} must be an object")
+        typed_row = cast(dict[str, object], row)
+        p0.check(REQUIRED_ROW_KEYS.issubset(typed_row),
+                 f"SWE-smith row {index} is missing required fields "
+                 f"{sorted(REQUIRED_ROW_KEYS - set(typed_row))}")
+        if not p0.nonempty(typed_row["problem_statement"]):
+            instance_id = typed_row["instance_id"]
+            missing_problem_statement.append(
+                cast(str, instance_id) if isinstance(instance_id, str) and instance_id else f"row-{index}")
+            continue
+        sources.append(source_from_row(typed_row, dataset, revision, split)[0])
+    return {"dataset": dataset, "dataset_revision": revision, "split": split, "rows": len(rows),
+            "eligible_rows": len(sources), "excluded_rows": len(missing_problem_statement),
+            "excluded_by_reason": {"missing_problem_statement": len(missing_problem_statement)},
+            "excluded_sample_instance_ids": missing_problem_statement[:10],
             "repositories": len({source["repo"] for source in sources}),
             "sample": [{"instance_id": source["instance_id"], "repo": source["repo"],
                         "image_name": source["image_name"], "fail_to_pass_count": len(source["fail_to_pass"]),
                         "pass_to_pass_count": len(source["pass_to_pass"]),
-                        "gold_patch_paths": source["gold_patch_paths"]}
+                        "bug_patch_paths": source["bug_patch_paths"]}
                        for source in sources[:3]],
-            "note": "Gold patch text is intentionally not emitted."}
+            "note": "The bug-generating patch text is intentionally not emitted."}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
