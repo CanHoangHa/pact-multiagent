@@ -4,10 +4,14 @@ import shutil
 from pathlib import Path
 
 from pact.agents.model_client import FakeModelClient
+from pact.coordinators.baselines.conflict_serialize.coordinator import (
+    ConflictSerializeCoordinator,
+)
 from pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
 from pact.coordinators.baselines.no_coord.coordinator import NoCoordCoordinator
 from pact.core.types import EpisodeSpec, TaskSpec
 from pact.logging.event_logger import JsonlEventLogger
+from pact.predictors.conflict.oracle import OracleConflictPredictor
 from pact.resources.ci import CIResource
 from pact.runner.experiment import ExperimentRunner
 from pact.workspace.shared import SharedWorkspace
@@ -66,9 +70,17 @@ def test_cheap_baselines_share_harness_but_change_contention(
             "no_coord", NoCoordCoordinator()
         )
         fifo_value, fifo_trace = await run("fifo", FIFOCoordinator(max_active=1))
+        conflict_value, conflict_trace = await run(
+            "conflict_serialize",
+            ConflictSerializeCoordinator(
+                OracleConflictPredictor([("task-0", "task-1")]),
+                threshold=0.5,
+            ),
+        )
 
         assert no_coord_value == "1"
         assert fifo_value == "2"
+        assert conflict_value == "2"
         assert sum(
             event["event_type"] == "conflict_detected"
             for event in no_coord_trace
@@ -91,5 +103,31 @@ def test_cheap_baselines_share_harness_but_change_contention(
         ]
         assert [event["agent_id"] for event in fifo_admissions] == [0, 1]
         assert all(event["duration_ms"] is not None for event in fifo_admissions)
+        conflict_admissions = [
+            event
+            for event in conflict_trace
+            if event["event_type"] == "agent_admitted"
+        ]
+        task_1_admission = next(
+            event for event in conflict_admissions if event["agent_id"] == 1
+        )
+        assert task_1_admission["metadata"]["conflict_predictions"][0][
+            "serialized"
+        ] is True
+        predictions = [
+            event
+            for event in conflict_trace
+            if event["event_type"] == "conflict_prediction"
+        ]
+        assert len(predictions) == 1
+        assert predictions[0]["metadata"] == {
+            "left_agent_id": 0,
+            "left_task_id": "task-0",
+            "probability": 1.0,
+            "right_agent_id": 1,
+            "right_task_id": "task-1",
+            "serialized": True,
+            "threshold": 0.5,
+        }
 
     asyncio.run(scenario())

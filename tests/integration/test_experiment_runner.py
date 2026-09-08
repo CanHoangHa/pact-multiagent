@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 from pact.agents.model_client import FakeModelClient
+from pact.coordinators.baselines.conflict_serialize.coordinator import (
+    ConflictSerializeCoordinator,
+)
 from pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
 from pact.core.coordinator import Coordinator
 from pact.core.types import Admission, EpisodeSpec, TaskSpec
@@ -168,6 +171,43 @@ def test_runner_rejects_ci_capacity_mismatch(
 
     with pytest.raises(ValueError, match="CI capacity"):
         asyncio.run(runner.run(episode))
+
+
+def test_runner_closes_trace_when_coordinator_startup_fails(
+    tmp_path, synthetic_repo: tuple[Path, str]
+) -> None:
+    root, base_commit = synthetic_repo
+    trace_path = tmp_path / "startup-failure" / "events.jsonl"
+    tasks = (
+        TaskSpec("task-a", 0, "synthetic", base_commit, "a.py"),
+        TaskSpec("task-b", 1, "synthetic", base_commit, "b.py"),
+    )
+    episode = EpisodeSpec(
+        "startup-failure", "synthetic", base_commit, tasks, 2, "high", 1, 7
+    )
+    runner = ExperimentRunner(
+        run_id="startup-failure",
+        method="conflict_serialize",
+        coordinator=ConflictSerializeCoordinator(
+            lambda left, right: float("nan"),
+            threshold=0.5,
+        ),
+        workspace=SharedWorkspace(root),
+        ci_resource=CIResource(capacity=1),
+        model_client=FakeModelClient(lambda request: request),
+        event_logger=JsonlEventLogger(trace_path),
+        agent_worker=lambda task, tools, model: asyncio.sleep(0),
+    )
+
+    with pytest.raises(ValueError, match="probabilities"):
+        asyncio.run(runner.run(episode))
+
+    records = [json.loads(line) for line in trace_path.read_text().splitlines()]
+    assert [record["event_type"] for record in records] == [
+        "episode_started",
+        "episode_finished",
+    ]
+    assert records[-1]["metadata"]["status"] == "failed"
 
 
 def test_runner_releases_fifo_slot_when_worker_is_cancelled(

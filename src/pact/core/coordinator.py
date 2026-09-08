@@ -1,7 +1,14 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any
 
 from pact.core.types import Admission, EpisodeSpec, WriteDecision
+
+
+@dataclass(frozen=True)
+class CoordinatorEvent:
+    event_type: str
+    metadata: dict[str, Any]
 
 
 class Coordinator(ABC):
@@ -35,3 +42,6 @@ class Coordinator(ABC):
 
     async def on_episode_finish(self) -> None:
         pass
+
+    def episode_start_events(self) -> tuple[CoordinatorEvent, ...]:
+        return ()

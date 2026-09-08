@@ -101,7 +101,7 @@ class ExperimentRunner:
                 agent_id=task.agent_id,
                 task_id=task.task_id,
                 duration_ms=wait_ms,
-                metadata={"reason": admission.reason},
+                metadata={**admission.metadata, "reason": admission.reason},
             )
             await self.coordinator.on_agent_finish(task.agent_id, outcome)
             await self._emit(
@@ -121,6 +121,7 @@ class ExperimentRunner:
                 agent_id=task.agent_id,
                 task_id=task.task_id,
                 duration_ms=wait_ms,
+                metadata=admission.metadata,
             )
             tools = ToolMiddleware(
                 AgentContext(
@@ -165,10 +166,16 @@ class ExperimentRunner:
                 f"{self.ci_resource.capacity} != {episode.ci_capacity}"
             )
         await self._emit(episode, "episode_started")
-        await self.coordinator.on_episode_start(episode)
         status = "completed"
         verification: Mapping[str, bool] | None = None
         try:
+            await self.coordinator.on_episode_start(episode)
+            for event in self.coordinator.episode_start_events():
+                await self._emit(
+                    episode,
+                    event.event_type,
+                    metadata=event.metadata,
+                )
             outcomes = await asyncio.gather(
                 *(self._run_task(episode, task) for task in episode.tasks)
             )
@@ -226,8 +233,10 @@ class ExperimentRunner:
             status = "failed"
             raise
         finally:
-            await self.coordinator.on_episode_finish()
-            await self._emit(
-                episode, "episode_finished", metadata={"status": status}
-            )
+            try:
+                await self.coordinator.on_episode_finish()
+            finally:
+                await self._emit(
+                    episode, "episode_finished", metadata={"status": status}
+                )
         return EpisodeResult(tuple(outcomes), final_state, verification)
