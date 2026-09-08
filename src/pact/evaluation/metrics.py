@@ -31,6 +31,9 @@ def evaluate_episode(
     conflicts = sum(
         event["event_type"] == "conflict_detected" for event in records
     )
+    merge_conflicts = sum(
+        event["event_type"] == "merge_conflict" for event in records
+    )
     ready_at = {
         event["task_id"]: event["timestamp"]
         for event in records
@@ -67,6 +70,7 @@ def evaluate_episode(
         "conflicts_per_100_tasks": (
             100 * conflicts / tasks_total if tasks_total else 0.0
         ),
+        "merge_conflicts": merge_conflicts,
         "p95_completion_time": p95_completion_time,
         "wasted_ci_minutes": wasted_ci_minutes,
     }

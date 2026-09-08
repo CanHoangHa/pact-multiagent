@@ -39,6 +39,7 @@ def test_evaluate_episode_computes_common_metrics() -> None:
             "task_id": "task-2",
         },
         {**identity, "timestamp": 110.0, "event_type": "conflict_detected"},
+        {**identity, "timestamp": 115.0, "event_type": "merge_conflict"},
         {
             **identity,
             "timestamp": 120.0,
@@ -66,6 +67,7 @@ def test_evaluate_episode_computes_common_metrics() -> None:
         "verified_throughput": 4.0,
         "conflicts": 1,
         "conflicts_per_100_tasks": 100 / 3,
+        "merge_conflicts": 1,
         "p95_completion_time": 40.0,
         "wasted_ci_minutes": 1.0,
     }

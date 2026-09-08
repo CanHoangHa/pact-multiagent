@@ -6,7 +6,7 @@ import pact.cli.pilot as pilot_module
 from pact.cli.pilot import run_pilot
 
 
-@pytest.mark.parametrize("method", ["no_coord", "fifo"])
+@pytest.mark.parametrize("method", ["no_coord", "fifo", "worktree"])
 def test_cheap_baseline_pilot_writes_reproducible_run_artifacts(
     tmp_path, method: str
 ) -> None:
@@ -45,16 +45,36 @@ def test_cheap_baseline_pilot_writes_reproducible_run_artifacts(
     assert "queue_length_history" in diagnostics
     assert events[0]["event_type"] == "episode_started"
     assert events[-1]["event_type"] == "episode_finished"
+    assert events[-2]["event_type"] == "verification_finished"
+    assert events[-2]["metadata"]["all_passed"] is True
+    if method == "worktree":
+        merges = [
+            event for event in events
+            if event["event_type"] == "merge_finished"
+        ]
+        assert [event["agent_id"] for event in merges] == list(
+            range(manifest["agent_count"])
+        )
+        assert all(event["duration_ms"] is not None for event in merges)
+        assert all(event["metadata"]["status"] == "merged" for event in merges)
+        assert diagnostics["worktree_merge_order"] == list(
+            range(manifest["agent_count"])
+        )
+        assert diagnostics["merge_conflicts"] == 0
+        assert metrics["merge_conflicts"] == 0
 
 
 def test_cheap_baseline_pilots_use_identical_manifests(tmp_path) -> None:
     no_coord = run_pilot("no_coord", tmp_path / "no_coord", allow_dirty=True)
     fifo = run_pilot("fifo", tmp_path / "fifo", allow_dirty=True)
+    worktree = run_pilot("worktree", tmp_path / "worktree", allow_dirty=True)
 
     no_coord_metadata = json.loads((no_coord / "metadata.json").read_text())
     fifo_metadata = json.loads((fifo / "metadata.json").read_text())
+    worktree_metadata = json.loads((worktree / "metadata.json").read_text())
 
     assert no_coord_metadata["manifest_hash"] == fifo_metadata["manifest_hash"]
+    assert no_coord_metadata["manifest_hash"] == worktree_metadata["manifest_hash"]
 
 
 def test_pilot_rejects_dirty_runtime_tree(tmp_path, monkeypatch) -> None:

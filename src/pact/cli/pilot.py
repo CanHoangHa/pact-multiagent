@@ -21,6 +21,7 @@ from pact.logging.event_logger import JsonlEventLogger
 from pact.resources.ci import CIResource
 from pact.runner.experiment import ExperimentRunner
 from pact.workspace.shared import SharedWorkspace
+from pact.workspace.git_worktree import GitWorktreeWorkspace
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -103,9 +104,23 @@ async def _execute_pilot(
         seed=seed,
     )
     coordinator = (
-        NoCoordCoordinator()
-        if method == "no_coord"
-        else FIFOCoordinator(max_active=method_config["fifo"]["max_active"])
+        FIFOCoordinator(max_active=method_config["fifo"]["max_active"])
+        if method == "fifo"
+        else NoCoordCoordinator()
+    )
+    if method == "worktree" and method_config["worktree"] != {
+        "merge_order": "agent_id",
+        "unresolved_conflict_policy": "fail",
+    }:
+        raise ValueError("worktree pilot requires agent_id merge order and fail policy")
+    workspace = (
+        GitWorktreeWorkspace(
+            repository,
+            base_commit=base_commit,
+            worktree_root=run_dir / "artifacts" / "worktrees",
+        )
+        if method == "worktree"
+        else SharedWorkspace(repository)
     )
     model = FakeModelClient(lambda request: str(request["value"]))
 
@@ -122,21 +137,30 @@ async def _execute_pilot(
         )
         return {"verified": True}
 
+    async def final_verifier(episode, final_state):
+        del final_state
+        return {
+            task.task_id: (
+                repository / task.prompt
+            ).read_text(encoding="utf-8") == "1"
+            for task in episode.tasks
+        }
+
     runner = ExperimentRunner(
         run_id=run_dir.name,
         method=method,
         coordinator=coordinator,
-        workspace=SharedWorkspace(repository),
+        workspace=workspace,
         ci_resource=CIResource(capacity=episode.ci_capacity),
         model_client=model,
         event_logger=JsonlEventLogger(run_dir / "events.jsonl"),
         agent_worker=worker,
+        final_verifier=final_verifier,
     )
     result = await runner.run(episode)
-    verification = {
-        task.task_id: (repository / task.prompt).read_text(encoding="utf-8") == "1"
-        for task in tasks
-    }
+    if result.verification is None:
+        raise RuntimeError("pilot final verification did not run")
+    verification = dict(result.verification)
     return episode, result.outcomes, verification
 
 
@@ -146,7 +170,7 @@ def run_pilot(
     *,
     allow_dirty: bool = False,
 ) -> Path:
-    if method not in {"no_coord", "fifo"}:
+    if method not in {"no_coord", "fifo", "worktree"}:
         raise ValueError(f"unsupported cheap baseline: {method}")
     runtime_status = _git(
         "status",
@@ -237,6 +261,14 @@ def run_pilot(
             "environment_conflicts": sum(
                 event["event_type"] == "conflict_detected" for event in events
             ),
+            "worktree_merge_order": [
+                event["agent_id"]
+                for event in events
+                if event["event_type"] == "merge_started"
+            ],
+            "merge_conflicts": sum(
+                event["event_type"] == "merge_conflict" for event in events
+            ),
             "queue_length_history": queue_length_history,
             "schema_errors": schema_errors,
         },
@@ -260,7 +292,9 @@ def run_pilot(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run an offline cheap-baseline pilot")
-    parser.add_argument("--method", choices=("no_coord", "fifo"), required=True)
+    parser.add_argument(
+        "--method", choices=("no_coord", "fifo", "worktree"), required=True
+    )
     parser.add_argument("--output-root", type=Path, default=Path("runs/raw"))
     args = parser.parse_args()
     run_id = f"synthetic-pilot-{args.method}-{time_ns()}"
