@@ -1,12 +1,36 @@
+# Downloaded and generated dataset payloads.
 data/raw/**
 !data/raw/.gitkeep
+data/curated/**
+!data/curated/.gitignore
+data/normalized/**
+!data/normalized/.gitignore
+data/repos/**
+!data/repos/.gitignore
+data/metadata/*.parquet
+
+# Generated graph, audit, benchmark and repository-cache outputs.
+interaction_graph_v1/**
+audits/**
+mergebench_v2/00_source/**
+mergebench_v2/01_candidate_provenance/**
+# Keep the builder source and its small config; ignore generated inputs/outputs.
+!mergebench_v2/01_candidate_provenance/**/
+!mergebench_v2/01_candidate_provenance/*.py
+!mergebench_v2/01_candidate_provenance/builder_tree.json
+!mergebench_v2/01_candidate_provenance/.gitkeep
+mergebench_v2/audits/**
+mergebench_v2/cache/**
+mergebench_v2/completed/**
+mergebench_v2/failed/**
+mergebench_v2/final/**
+mergebench_v2/logs/**
+mergebench_v2/manifests/**
+mergebench_v2/staging/**
+!mergebench_v2/cache/**/
+!mergebench_v2/cache/**/.gitkeep
+
+# Local temporary files and Python build artefacts.
 *.part
 __pycache__/
 *.pyc
-pact-multiagent\artifact\interaction_graph_v1\git_history_fullrefs_non_authoritative_20260906
-pact-multiagent\artifact\interaction_graph_v1\git_history_fullrefs_non_authoritative_20260906
-artifact/mergebench_v2/cache/git/
-artifact/mergebench_v2/cache/worktrees/
-artifact/interaction_graph_v1/repo_cache/
-artifact/interaction_graph_v1/git_history/_work/
-artifact/interaction_graph_v1/_smoke_git_history/
