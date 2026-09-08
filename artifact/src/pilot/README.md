@@ -16,6 +16,7 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 |---|---|
 | `p0.py` | Tạo kế hoạch run, gọi adapter, kiểm tra observation, ghi JSONL và tóm tắt. |
 | `p0_adapter.py` | Tạo Git snapshot cô lập, gọi driver patch, kiểm tra write-footprint và chạy test. |
+| `ollama_driver.py` | Gọi Ollama local và đổi structured output thành patch proposal chuẩn của adapter. |
 | `p0_types.py` | Type contract dùng chung giữa runner, adapter và driver. |
 | `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa gold patch. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
@@ -77,6 +78,29 @@ Driver nhận JSON qua stdin và phải trả đúng một JSON patch-only qua s
 
 Driver tự chọn model/prompt/seed và đo token usage. Chỉ adapter áp patch vào snapshot; driver không nhận đường dẫn source workspace.
 
+### Dùng Ollama local
+
+Cài model trước bằng `ollama pull qwen2.5-coder:7b`, sau đó đặt `driver_command` trong
+`adapter_config.json` (dùng đường dẫn tuyệt đối trên máy chạy):
+
+```json
+{
+  "driver_command": [
+    "python",
+    "A:/workspace/pact-multiagent/artifact/src/pilot/ollama_driver.py",
+    "--temperature", "0.2",
+    "--num-ctx", "32768"
+  ]
+}
+```
+
+Driver gọi `http://127.0.0.1:11434/api/generate` mặc định. Model lấy từ
+`agent.model`, seed lấy từ từng run, và tổng `prompt_eval_count + eval_count`
+được báo thành `tokens_used`. Driver gửi cùng toàn bộ source text cho mọi
+footprint để giữ read policy cố định; `--max-prompt-bytes` từ chối repository quá
+lớn thay vì âm thầm cắt context. `tool_calls=0` vì driver này thực hiện đúng một
+lượt sinh patch và không cung cấp vòng lặp tool-use cho model.
+
 ## Validate và chạy thật
 
 ```powershell
@@ -135,7 +159,7 @@ Không dùng `Any` cho logic P0. Dữ liệu JSON ở ranh giới nhận dưới
 ## Kiểm tra
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m unittest artifact.tests.pilot.test_p0 artifact.tests.pilot.test_p0_adapter -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s artifact\tests -v
 ```
 
 ## Giới hạn an toàn và khoa học

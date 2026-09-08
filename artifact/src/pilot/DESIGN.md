@@ -170,6 +170,8 @@ Demo chỉ tạo observation tổng hợp. Nó không mở repository, không ch
 
 `adapter_config.json` khai báo `artifacts_root`, `driver_command`, Git command và mapping của từng `environment_id` sang setup command, environment variables và `protected_paths`.
 
+Repository có sẵn `ollama_driver.py` cho Ollama local. Driver nhận model và seed từ request P0, gọi API generate một lần với structured JSON, rồi trả danh sách edit đầy đủ cho adapter. Nó không phải agent tool-loop: model không tự mở file, chạy test hay sửa workspace; adapter vẫn là thành phần duy nhất áp patch và chạy evaluation. Vì vậy driver này phù hợp với P0 local nhỏ, còn thí nghiệm bằng SWE-agent/OpenHands cần driver hoặc native adapter tương ứng.
+
 ### Chạy thật
 
 ```powershell
