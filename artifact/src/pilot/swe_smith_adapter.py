@@ -159,7 +159,9 @@ def sample_config() -> SWEsmithAdapterConfig:
             "swesmith/cknd__stackprinter.219fcc52": {
                 "test_command": ["/opt/miniconda3/envs/testbed/bin/python", "-m", "pytest",
                                  "-q", "--tb=no"],
-                "test_failure_exit_codes": [1],
+                # Pytest codes 1..5 are completed test-runner outcomes. A patch
+                # may itself cause collection, usage, or internal test errors.
+                "test_failure_exit_codes": [1, 2, 3, 4, 5],
             }
         },
     }

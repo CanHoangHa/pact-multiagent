@@ -104,6 +104,25 @@ class SWEsmithAdapterTests(unittest.TestCase):
         self.assertIn("json.dump", swe_smith_adapter.SNAPSHOT_SCRIPT)
         self.assertIn("ref[:-1]", swe_smith_adapter.SNAPSHOT_SCRIPT)
 
+    def test_pytest_collection_error_is_a_completed_test_failure(self):
+        repository = {"test_command": ["python", "-m", "pytest"],
+                      "test_failure_exit_codes": [1, 2, 3, 4, 5]}
+        result = {"command": ["python", "-m", "pytest"], "timeout_seconds": 10,
+                  "exit_code": 4, "timed_out": False, "launch_error": None,
+                  "stdout_path": "stdout", "stderr_path": "stderr", "duration_seconds": 0.1}
+
+        self.assertFalse(swe_smith_adapter.completed_test(result, repository, "FAIL_TO_PASS"))
+
+    def test_docker_or_process_exit_remains_an_infrastructure_error(self):
+        repository = {"test_command": ["python", "-m", "pytest"],
+                      "test_failure_exit_codes": [1, 2, 3, 4, 5]}
+        result = {"command": ["python", "-m", "pytest"], "timeout_seconds": 10,
+                  "exit_code": 70, "timed_out": False, "launch_error": None,
+                  "stdout_path": "stdout", "stderr_path": "stderr", "duration_seconds": 0.1}
+
+        with self.assertRaisesRegex(p0_adapter.AdapterError, "unsupported exit code 70"):
+            swe_smith_adapter.completed_test(result, repository, "FAIL_TO_PASS")
+
 
 if __name__ == "__main__":
     unittest.main()

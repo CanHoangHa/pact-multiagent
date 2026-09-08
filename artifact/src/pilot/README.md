@@ -144,6 +144,9 @@ Trong config adapter:
 - `dataset_sha256` là SHA-256 chữ thường của file; cùng digest phải được dùng làm
   `dataset_revision` trong manifest;
 - `repositories[repo].test_command` trỏ đến test runner trong image;
+- `repositories[repo].test_failure_exit_codes` liệt kê các exit code do test
+  runner trả về sau khi thực sự chạy; với pytest dùng `1..5` để collection hoặc
+  syntax error do candidate patch vẫn được tính là task failure;
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
 - `driver_command` trỏ đến `ollama_driver.py` cùng tham số Ollama cố định.
@@ -163,6 +166,11 @@ Mỗi SWE-smith run xác minh checksum/row, tạo container không mạng, check
 commit `Bug Patch`, xác nhận FAIL_TO_PASS đang fail và PASS_TO_PASS đang pass,
 gọi driver, rồi chạy hai nhóm test trong hai container mới. `full_suite_passed`
 trong observation SWE-smith biểu diễn nhóm regression `PASS_TO_PASS`.
+
+Nếu Ollama trả về một edit plan hoàn chỉnh nhưng hunk không áp dụng được, driver
+chuyển nó thành no-op có ghi chẩn đoán. Adapter vẫn chạy test trên checkout không
+đổi và ghi một task failure hợp lệ. Lỗi kết nối Ollama, Docker, timeout hạ tầng và
+test process không khởi động được vẫn là invalid/infrastructure run.
 
 Mỗi local-Git run sẽ:
 

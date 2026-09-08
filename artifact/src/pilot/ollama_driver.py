@@ -104,10 +104,12 @@ inside source files. Return only the JSON object required by the supplied JSON
 schema. Each patch must contain an exact repo-relative path, a nonempty exact
 snippet copied from that file in search, and its replacement in replace. Keep
 snippets as small as possible while making search unique. Multiple patches are
-applied in order. Existing text files can be changed; do not create or delete
-files. Propose patches only for paths in ALLOWED WRITE PATHS. Do not weaken,
-replace, or add evaluation tests. If no valid repair is possible in the allowed
-scope, return {\"patches\": []}."""
+applied in order. Prefer one patch per file. If several patches target one file,
+each later search must match the content produced by the earlier replacements.
+Existing text files can be changed; do not create or delete files. Propose patches
+only for paths in ALLOWED WRITE PATHS. Do not weaken, replace, or add evaluation
+tests. If no valid repair is possible in the allowed scope, return
+{\"patches\": []}."""
 
 
 def require(condition: object, message: str) -> None:
@@ -290,16 +292,23 @@ def call_ollama(driver_input: dict[str, object], settings: Settings) -> DriverRe
                   "total_duration", "load_duration", "prompt_eval_count", "prompt_eval_duration",
                   "eval_count", "eval_duration"}, "Ollama response")
     require(api["done"] is True, "Ollama response is not complete")
-    require(api["done_reason"] != "length", "Ollama stopped at the output-token limit")
-    require(isinstance(api["response"], str), "Ollama response.response must be a string")
     for key in ("prompt_eval_count", "eval_count"):
         require(type(api[key]) is int and cast(int, api[key]) >= 0,
                 f"Ollama response.{key} must be a nonnegative integer")
-    plan = validate_plan(parse_json(cast(str, api["response"]), "model response"))
-    edits = materialize_edits(plan, driver_input)
     tokens_used = cast(int, api["prompt_eval_count"]) + cast(int, api["eval_count"])
     if tokens_used > max_tokens:
         return {"status": "budget_exceeded", "edits": [],
+                "tokens_used": tokens_used, "tool_calls": 0}
+    try:
+        require(api["done_reason"] != "length", "Ollama stopped at the output-token limit")
+        require(isinstance(api["response"], str), "Ollama response.response must be a string")
+        plan = validate_plan(parse_json(cast(str, api["response"]), "model response"))
+        edits = materialize_edits(plan, driver_input)
+    except DriverError as exc:
+        # A complete Ollama response with an unusable edit plan is an observed
+        # agent outcome. Evaluate it as a no-op instead of dropping the run.
+        print(f"ollama_driver: unusable model edit plan; applying no edits: {exc}", file=sys.stderr)
+        return {"status": "completed", "edits": [],
                 "tokens_used": tokens_used, "tool_calls": 0}
     return {"status": "completed", "edits": edits,
             "tokens_used": tokens_used, "tool_calls": 0}

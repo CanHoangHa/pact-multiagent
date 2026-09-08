@@ -77,6 +77,16 @@ class OllamaDriverTests(unittest.TestCase):
         self.assertEqual(result["tokens_used"], 510)
         self.assertEqual(result["edits"], [])
 
+    @patch("artifact.src.pilot.ollama_driver.urlopen")
+    def test_maps_unusable_model_patch_to_completed_noop(self, mocked_urlopen):
+        mocked_urlopen.return_value = FakeResponse(self.api_response([
+            {"path": "calc.py", "search": "text that is absent", "replace": "replacement"}]))
+
+        result = ollama_driver.call_ollama(ollama_driver.parse_input(self.input), self.settings)
+
+        self.assertEqual(result, {"status": "completed", "edits": [],
+                                  "tokens_used": 120, "tool_calls": 0})
+
     @patch("artifact.src.pilot.ollama_driver.urlopen", side_effect=TimeoutError())
     def test_maps_http_timeout_to_driver_timeout(self, _):
         result = ollama_driver.call_ollama(ollama_driver.parse_input(self.input), self.settings)

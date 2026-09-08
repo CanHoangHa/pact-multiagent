@@ -144,6 +144,8 @@ Adapter trả về dạng sau:
 |---|---|
 | `completed`, cả task test và full suite pass, patch đúng footprint | `success` hợp lệ. |
 | `completed`, một trong hai test fail, patch đúng footprint | task failure hợp lệ. |
+| Model trả edit plan không áp dụng được | chạy như no-op và tính task failure hợp lệ. |
+| Candidate patch làm pytest collection/syntax fail | task failure hợp lệ nếu exit code đã đăng ký. |
 | `timeout`, footprint đã biết là hợp lệ | task failure hợp lệ. |
 | Sửa ngoài footprint, vượt token, observation sai schema | invalid run, loại khỏi tỉ lệ và đếm riêng. |
 | Lỗi snapshot/setup/test launch hoặc hết `--adapter-timeout` | infrastructure/invalid run, loại khỏi tỉ lệ và đếm riêng. |
