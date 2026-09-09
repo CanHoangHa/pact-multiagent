@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -120,6 +121,18 @@ class CodexDriverTests(unittest.TestCase):
         ])
         usage = codex_driver.parse_event_stream(events)
         self.assertEqual(usage, codex_driver.CodexUsage(tokens_used=37, tool_calls=1))
+
+    @patch("artifact.src.pilot.codex_driver.shutil.which", return_value=None)
+    def test_discovers_versioned_codex_desktop_executable(self, _mocked_which):
+        with self.subTest("Codex Desktop fallback"):
+            from tempfile import TemporaryDirectory
+            with TemporaryDirectory() as temporary:
+                executable = Path(temporary) / "OpenAI" / "Codex" / "bin" / "version" / "codex.exe"
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(b"")
+                with patch.dict(os.environ, {"LOCALAPPDATA": temporary}):
+                    self.assertEqual(codex_driver.discover_codex_command(None),
+                                     str(executable.resolve()))
 
 
 if __name__ == "__main__":

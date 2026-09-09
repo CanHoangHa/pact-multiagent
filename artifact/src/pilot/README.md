@@ -110,9 +110,12 @@ kiểm tra hunk khớp duy nhất rồi materialize thành full-file edit cho ad
 Đăng nhập bằng ChatGPT, không dùng API key:
 
 ```powershell
-codex login
+python artifact/src/pilot/codex_driver.py --login
 python artifact/src/pilot/codex_driver.py --check
 ```
+
+Hai lệnh này tự tìm `codex.exe` trong `PATH` hoặc thư mục cài đặt có version của
+Codex Desktop trên Windows.
 
 Đặt `agent.model` thành `gpt-5.6-luna`, rồi trỏ `driver_command` đến driver:
 

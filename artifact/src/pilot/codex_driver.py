@@ -24,6 +24,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,7 @@ class Settings:
     max_prompt_bytes: int
     auth_check_timeout_seconds: float
     check_only: bool = False
+    login_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,39 @@ def child_environment() -> dict[str, str]:
     environment = os.environ.copy()
     environment.pop("OPENAI_API_KEY", None)
     return environment
+
+
+def discover_codex_command(requested: str | None) -> str:
+    """Resolve Codex from PATH or the versioned Codex Desktop installation."""
+    if requested:
+        direct = Path(requested).expanduser()
+        if direct.is_file():
+            return str(direct.resolve())
+        on_path = shutil.which(requested)
+        require(on_path is not None, f"Cannot find Codex executable: {requested}")
+        return cast(str, on_path)
+
+    on_path = shutil.which("codex")
+    if on_path is not None:
+        return on_path
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        root = Path(local_app_data) / "OpenAI" / "Codex" / "bin"
+        candidates = [path for path in root.glob("*/codex.exe") if path.is_file()]
+        if candidates:
+            return str(max(candidates, key=lambda path: path.stat().st_mtime).resolve())
+    raise CodexDriverError(
+        "Cannot find Codex CLI in PATH or the Codex Desktop installation")
+
+
+def login_with_chatgpt(settings: Settings) -> None:
+    """Launch Codex's interactive browser login using the discovered executable."""
+    try:
+        completed = subprocess.run(
+            [settings.codex_command, "login"], env=child_environment(), check=False)
+    except OSError as exc:
+        raise CodexDriverError(f"Cannot launch Codex CLI login: {exc}") from exc
+    require(completed.returncode == 0, "Codex CLI login did not complete successfully")
 
 
 def check_chatgpt_login(settings: Settings, environment: dict[str, str], timeout: float) -> None:
@@ -252,25 +287,33 @@ def parse_settings(argv: Sequence[str] | None) -> Settings:
     """Parse Codex settings that must stay fixed throughout the P0 study."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--codex-command", default="codex")
+    parser.add_argument("--codex-command",
+                        help="Executable path/name; auto-detected when omitted")
     parser.add_argument("--reasoning-effort", choices=("minimal", "low", "medium", "high", "xhigh"),
                         default="medium")
     parser.add_argument("--max-prompt-bytes", type=int, default=100000)
     parser.add_argument("--auth-check-timeout-seconds", type=float, default=15)
-    parser.add_argument("--check", action="store_true",
-                        help="Check ChatGPT authentication and exit without reading stdin")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="Check ChatGPT authentication and exit without reading stdin")
+    mode.add_argument("--login", action="store_true",
+                      help="Open the interactive ChatGPT login and exit")
     args = parser.parse_args(argv)
-    require(bool(args.codex_command) and args.max_prompt_bytes > 0
-            and args.auth_check_timeout_seconds > 0,
-            "Codex command, prompt limit, and auth timeout must be positive/nonempty")
-    return Settings(args.codex_command, cast(ReasoningEffort, args.reasoning_effort),
-                    args.max_prompt_bytes, args.auth_check_timeout_seconds, args.check)
+    require(args.max_prompt_bytes > 0 and args.auth_check_timeout_seconds > 0,
+            "Prompt limit and auth timeout must be positive")
+    command = discover_codex_command(args.codex_command)
+    return Settings(command, cast(ReasoningEffort, args.reasoning_effort),
+                    args.max_prompt_bytes, args.auth_check_timeout_seconds,
+                    args.check, args.login)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point: check auth or translate DriverInput to DriverResponse."""
     try:
         settings = parse_settings(argv)
+        if settings.login_only:
+            login_with_chatgpt(settings)
+            return 0
         if settings.check_only:
             check_chatgpt_login(settings, child_environment(),
                                 settings.auth_check_timeout_seconds)
