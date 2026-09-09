@@ -187,6 +187,9 @@ Trong config adapter:
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
 - `driver_command` trỏ đến `ollama_driver.py` hoặc `codex_driver.py` cùng tham số provider cố định.
+- `max_repair_attempts` giới hạn số lần adapter gọi lại driver khi
+  `FAIL_TO_PASS` còn fail. Token và thời gian của mọi attempt dùng chung budget
+  của run.
 
 Chạy SWE-smith P0:
 
@@ -195,14 +198,18 @@ $env:P0_ADAPTER_CONFIG = (Resolve-Path .\swe_smith_adapter_config.json)
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run `
   --config p0_swe_smith.json `
   --adapter artifact\src\pilot\swe_smith_adapter.py `
-  --adapter-timeout 900 `
+  --adapter-timeout 1800 `
   --output results\p0_swe_smith.jsonl
 ```
 
 Mỗi SWE-smith run xác minh checksum/row, tạo container không mạng, checkout
 commit `Bug Patch`, xác nhận FAIL_TO_PASS đang fail và PASS_TO_PASS đang pass,
-gọi driver, rồi chạy hai nhóm test trong hai container mới. `full_suite_passed`
-trong observation SWE-smith biểu diễn nhóm regression `PASS_TO_PASS`.
+rồi gọi driver. Adapter công khai tên hai nhóm test trong prompt. Nếu
+`FAIL_TO_PASS` còn fail, adapter có thể gọi driver lại trên trạng thái file sau
+lần sửa trước; chỉ tên test và trạng thái fail được gửi, còn stdout/stderr chi
+tiết vẫn nằm cục bộ trong artifact. Cuối cùng adapter chạy PASS_TO_PASS độc lập.
+`full_suite_passed` trong observation SWE-smith biểu diễn nhóm regression
+`PASS_TO_PASS`.
 
 Nếu Ollama trả về một edit plan hoàn chỉnh nhưng hunk không áp dụng được, driver
 chuyển nó thành no-op có ghi chẩn đoán. Adapter vẫn chạy test trên checkout không

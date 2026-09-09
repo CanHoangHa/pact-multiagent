@@ -52,6 +52,12 @@ class SWEsmithAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(p0_adapter.AdapterError, "Invalid file path"):
             swe_smith_adapter.validate_config(config, self.root)
 
+    def test_rejects_invalid_repair_attempt_count(self):
+        config = dict(self.config, max_repair_attempts=0)
+
+        with self.assertRaisesRegex(p0_adapter.AdapterError, "max_repair_attempts"):
+            swe_smith_adapter.validate_config(config, self.root)
+
     def test_instance_ref_targets_parent_of_hidden_test_branch_tip(self):
         self.assertEqual(
             swe_smith_adapter.instance_ref(self.row["instance_id"]),
@@ -112,6 +118,37 @@ class SWEsmithAdapterTests(unittest.TestCase):
                   "stdout_path": "stdout", "stderr_path": "stderr", "duration_seconds": 0.1}
 
         self.assertFalse(swe_smith_adapter.completed_test(result, repository, "FAIL_TO_PASS"))
+
+    def test_repair_prompt_exposes_targets_and_marks_retry(self):
+        source, prompt = swe_smith.source_from_row(
+            self.row, "SWE-bench/SWE-smith-py", self.digest, "train")
+        task = {
+            "task_id": source["instance_id"], "repo_id": source["repo"], "prompt": prompt,
+            "reference_footprint_id": "narrow",
+            "footprints": [{"footprint_id": "narrow",
+                            "allowed_write_paths": ["src/calc.py"], "rationale": "one file"}],
+            "source": source,
+        }
+
+        first = swe_smith_adapter.repair_prompt(task, 1)
+        second = swe_smith_adapter.repair_prompt(task, 2)
+
+        self.assertIn("tests/test_calc.py::test_add", first)
+        self.assertIn("tests/test_calc.py::test_subtract", first)
+        self.assertNotIn("REPAIR FEEDBACK", first)
+        self.assertIn("REPAIR FEEDBACK", second)
+
+    def test_cumulative_edits_are_relative_to_original_snapshot(self):
+        edits = swe_smith_adapter.cumulative_edits(
+            {"src/a.py": "old\n", "src/b.py": "keep\n"},
+            {"src/a.py": "new\n"},
+            ["src/a.py", "src/b.py"],
+        )
+
+        self.assertEqual(edits, [
+            {"path": "src/a.py", "content": "new\n"},
+            {"path": "src/b.py", "content": None},
+        ])
 
     def test_docker_or_process_exit_remains_an_infrastructure_error(self):
         repository = {"test_command": ["python", "-m", "pytest"],

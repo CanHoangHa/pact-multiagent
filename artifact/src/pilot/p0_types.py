@@ -181,6 +181,7 @@ class SWEsmithAdapterConfig(TypedDict):
     driver_command: list[str]
     docker_setup_timeout_seconds: int | float
     test_timeout_seconds: int | float
+    max_repair_attempts: int
     max_snapshot_bytes: int
     max_driver_output_bytes: int
     allowed_image_prefixes: list[str]

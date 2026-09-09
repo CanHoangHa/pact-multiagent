@@ -13,10 +13,13 @@ It verifies those commit subjects, verifies the local Parquet checksum and binds
 all task metadata back to the selected dataset row before calling the agent.
 
 The agent driver runs on the host and receives a text snapshot plus the same read
-context for every footprint.  Only this adapter applies validated edits inside
-ephemeral containers.  FAIL_TO_PASS and PASS_TO_PASS run independently.  Docker
-networking is disabled, no host directory is mounted, and stale containers with
-the deterministic run/stage name are removed before and after each command.
+context for every footprint.  The adapter may request a bounded second repair
+after a failed FAIL_TO_PASS check; it exposes public test names and pass/fail
+state, while detailed test output remains local.  Token and agent-time budgets
+are cumulative across attempts.  Only this adapter applies validated edits
+inside ephemeral containers.  FAIL_TO_PASS and PASS_TO_PASS run independently.
+Docker networking is disabled, no host directory is mounted, and stale
+containers with the deterministic run/stage name are removed around each command.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ if __package__:
     from .p0_types import (
         AdapterEnvironment,
         CommandResult,
+        DriverEdit,
         DriverInput,
         DriverResponse,
         Observation,
@@ -50,6 +54,7 @@ else:  # ``p0.py`` invokes adapters by file path in a separate Python process.
     from pilot.p0_types import (
         AdapterEnvironment,
         CommandResult,
+        DriverEdit,
         DriverInput,
         DriverResponse,
         Observation,
@@ -143,6 +148,7 @@ def sample_config() -> SWEsmithAdapterConfig:
         "driver_command": [sys.executable, "/absolute/path/to/ollama_driver.py"],
         "docker_setup_timeout_seconds": 60,
         "test_timeout_seconds": 120,
+        "max_repair_attempts": 2,
         "max_snapshot_bytes": 33554432,
         "max_driver_output_bytes": 16777216,
         "allowed_image_prefixes": ["swebench/swesmith.x86_64."],
@@ -158,7 +164,7 @@ def sample_config() -> SWEsmithAdapterConfig:
         "repositories": {
             "swesmith/cknd__stackprinter.219fcc52": {
                 "test_command": ["/opt/miniconda3/envs/testbed/bin/python", "-m", "pytest",
-                                 "-q", "--tb=no"],
+                                 "-q", "--tb=short"],
                 # Pytest codes 1..5 are completed test-runner outcomes. A patch
                 # may itself cause collection, usage, or internal test errors.
                 "test_failure_exit_codes": [1, 2, 3, 4, 5],
@@ -180,6 +186,9 @@ def validate_config(config: object, base_directory: Path) -> SWEsmithAdapterConf
         p0_adapter.argv(config[key], key)
     for key in ("docker_setup_timeout_seconds", "test_timeout_seconds"):
         p0_adapter.positive(config[key], key)
+    p0_adapter.require(type(config["max_repair_attempts"]) is int
+                       and 1 <= config["max_repair_attempts"] <= 5,
+                       "max_repair_attempts must be an integer between 1 and 5")
     for key in ("max_snapshot_bytes", "max_driver_output_bytes"):
         p0_adapter.require(type(config[key]) is int and config[key] > 0,
                            f"{key} must be a positive integer")
@@ -393,6 +402,41 @@ def completed_test(result: CommandResult | None, repository: SWEsmithRepositoryC
     return code == 0
 
 
+def repair_prompt(task: SWEsmithTask, attempt: int) -> str:
+    """Add public evaluation targets and a bounded retry instruction to the issue text."""
+    source = task["source"]
+    sections = [
+        task["prompt"],
+        "P0 EVALUATION CONTRACT\n"
+        "The repair succeeds only when every FAIL_TO_PASS test passes while all "
+        "PASS_TO_PASS tests continue to pass. Inspect all supplied test and source files; "
+        "do not fix one symptom by regressing another supported behavior.\n"
+        "FAIL_TO_PASS:\n" + "\n".join(f"- {name}" for name in source["fail_to_pass"]) +
+        "\nPASS_TO_PASS:\n" +
+        ("\n".join(f"- {name}" for name in source["pass_to_pass"]) or "- (none)"),
+    ]
+    if attempt > 1:
+        sections.append(
+            "REPAIR FEEDBACK\n"
+            "The previous repair did not make every listed FAIL_TO_PASS test pass. "
+            "The repository files below already contain that repair. Re-check the complete "
+            "control flow and return corrected file contents without regressing behavior."
+        )
+    return "\n\n".join(sections)
+
+
+def cumulative_edits(original_files: dict[str, str], current_files: dict[str, str],
+                     allowed_paths: list[str]) -> list[DriverEdit]:
+    """Describe the current repair as full-file edits relative to the Bug Patch tree."""
+    edits: list[DriverEdit] = []
+    for path in allowed_paths:
+        before = original_files.get(path)
+        after = current_files.get(path)
+        if before != after:
+            edits.append({"path": path, "content": after})
+    return edits
+
+
 def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
     """Execute one complete SWE-smith task/footprint/seed observation."""
     request = p0.validate_run_request(request_)
@@ -405,7 +449,8 @@ def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
     log: list[dict[str, object]] = []
     report: dict[str, object] = {
         "data_kind": request["data_kind"], "baseline_task": None, "baseline_regression": None,
-        "task": None, "regression": None, "observation_status": "environment_error",
+        "repair_attempts": [], "task": None, "regression": None,
+        "observation_status": "environment_error",
     }
     obs = p0.observation("environment_error")
     obs["artifacts"] = {
@@ -453,66 +498,111 @@ def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
         p0_adapter.require(completed_test(baseline_regression, repository, "baseline PASS_TO_PASS"),
                            "Baseline PASS_TO_PASS tests fail; task environment is invalid")
 
-        driver_request: DriverInput = {
-            "protocol_version": 1,
-            "request": {
-                "run_id": request["run_id"], "seed": request["seed"],
-                "data_kind": request["data_kind"],
-                "task": {"task_id": task["task_id"], "repo_id": task["repo_id"],
-                         "base_commit": commit, "prompt": task["prompt"]},
-                "footprint": request["footprint"], "agent": request["agent"],
-                "budget": request["budget"],
-            },
-            "files": files,
-            "binary_files": binary_files,
-        }
         driver_env = os.environ.copy()
         driver_env["P0_RUN_SEED"] = str(request["seed"])
         driver_env["PYTHONHASHSEED"] = str(request["seed"] % 4294967296)
-        driver = p0_adapter.run_command(
-            config["driver_command"], artifact_dir, driver_env, request["budget"]["timeout_seconds"],
-            artifact_dir / "driver-call", json.dumps(driver_request, ensure_ascii=False).encode("utf-8"))
-        log.append(dict(stage="driver", **driver))
-        obs["actual_write_paths"] = []
-        if driver["timed_out"]:
-            obs.update(status="timeout", error="Driver wall-time budget expired before edits were applied")
-            return obs
-        p0_adapter.require(not driver["launch_error"] and driver["exit_code"] == 0,
-                           "Agent driver failed; see logs", "agent_error")
-        stdout = Path(driver["stdout_path"])
-        p0_adapter.require(stdout.stat().st_size <= config["max_driver_output_bytes"],
-                           "Driver output exceeds max_driver_output_bytes", "agent_error")
-        try:
-            response = p0.parse_json(stdout.read_text(encoding="utf-8"), "driver stdout")
-        except (p0.P0Error, UnicodeError) as exc:
-            raise p0_adapter.AdapterError(f"Invalid driver JSON: {exc}", "agent_error") from exc
         environment: AdapterEnvironment = {
             "setup_commands": [], "setup_timeout_seconds": config["docker_setup_timeout_seconds"],
             "test_timeout_seconds": config["test_timeout_seconds"], "env": {},
             "protected_paths": ["tests"],
         }
-        edits = p0_adapter.validate_edits(response, request, snapshot, environment)
-        typed_response = cast(DriverResponse, response)
-        obs["tokens_used"], obs["tool_calls"] = (typed_response["tokens_used"],
-                                                  typed_response["tool_calls"])
-        if (typed_response["tokens_used"] > request["budget"]["max_tokens"]
-                or typed_response["status"] == "budget_exceeded"):
-            obs.update(status="budget_exceeded", error="Driver reported exceeding total token budget")
-            return obs
-        if typed_response["status"] == "timeout":
-            obs.update(status="timeout", error="Driver reported its agent deadline expired")
-            return obs
-        (artifact_dir / "edits.json").write_text(json.dumps(edits, ensure_ascii=False, indent=2),
-                                                  encoding="utf-8")
-        (artifact_dir / "patch.diff").write_text(p0_adapter.patch_text(snapshot, edits),
-                                                  encoding="utf-8", newline="")
-        wire_edits = cast(list[dict[str, object]], edits)
-        task_result = evaluate(config, request, image, ref, repository, source["fail_to_pass"], wire_edits,
-                               "task", artifact_dir, log)
+        current_files = dict(files)
+        agent_snapshot = artifact_dir / "agent-source"
+        agent_snapshot.mkdir()
+        for path, content in current_files.items():
+            target = agent_snapshot.joinpath(*path.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8", newline="")
+        allowed_paths = request["footprint"]["allowed_write_paths"]
+        total_tokens = 0
+        total_tool_calls = 0
+        agent_seconds = 0.0
+        final_edits: list[DriverEdit] = []
+        task_result: CommandResult | None = None
+        repair_reports = cast(list[dict[str, object]], report["repair_attempts"])
+        obs["actual_write_paths"] = []
+        for attempt in range(1, config["max_repair_attempts"] + 1):
+            remaining_tokens = request["budget"]["max_tokens"] - total_tokens
+            remaining_seconds = request["budget"]["timeout_seconds"] - agent_seconds
+            if remaining_tokens <= 0:
+                obs.update(status="budget_exceeded", error="Agent exhausted the total token budget")
+                return obs
+            if remaining_seconds <= 0:
+                obs.update(status="timeout", error="Agent exhausted the total wall-time budget")
+                return obs
+            driver_request: DriverInput = {
+                "protocol_version": 1,
+                "request": {
+                    "run_id": request["run_id"], "seed": request["seed"],
+                    "data_kind": request["data_kind"],
+                    "task": {"task_id": task["task_id"], "repo_id": task["repo_id"],
+                             "base_commit": commit, "prompt": repair_prompt(task, attempt)},
+                    "footprint": request["footprint"], "agent": request["agent"],
+                    "budget": {"timeout_seconds": max(1, int(remaining_seconds)),
+                               "max_tokens": remaining_tokens},
+                },
+                "files": current_files,
+                "binary_files": binary_files,
+            }
+            driver = p0_adapter.run_command(
+                config["driver_command"], artifact_dir, driver_env, remaining_seconds,
+                artifact_dir / f"driver-call-{attempt}",
+                json.dumps(driver_request, ensure_ascii=False).encode("utf-8"))
+            agent_seconds += driver["duration_seconds"]
+            log.append(dict(stage=f"driver-{attempt}", **driver))
+            if driver["timed_out"]:
+                obs.update(status="timeout", error="Driver wall-time budget expired")
+                return obs
+            p0_adapter.require(not driver["launch_error"] and driver["exit_code"] == 0,
+                               "Agent driver failed; see logs", "agent_error")
+            stdout = Path(driver["stdout_path"])
+            p0_adapter.require(stdout.stat().st_size <= config["max_driver_output_bytes"],
+                               "Driver output exceeds max_driver_output_bytes", "agent_error")
+            try:
+                response = p0.parse_json(stdout.read_text(encoding="utf-8"), "driver stdout")
+            except (p0.P0Error, UnicodeError) as exc:
+                raise p0_adapter.AdapterError(f"Invalid driver JSON: {exc}", "agent_error") from exc
+            edits = p0_adapter.validate_edits(response, request, agent_snapshot, environment)
+            typed_response = cast(DriverResponse, response)
+            total_tokens += typed_response["tokens_used"]
+            total_tool_calls += typed_response["tool_calls"]
+            obs["tokens_used"], obs["tool_calls"] = total_tokens, total_tool_calls
+            if (total_tokens > request["budget"]["max_tokens"]
+                    or typed_response["status"] == "budget_exceeded"):
+                obs.update(status="budget_exceeded", error="Driver reported exceeding total token budget")
+                return obs
+            if typed_response["status"] == "timeout":
+                obs.update(status="timeout", error="Driver reported its agent deadline expired")
+                return obs
+            p0_adapter.apply_edits(agent_snapshot, edits)
+            for edit in edits:
+                if edit["content"] is None:
+                    current_files.pop(edit["path"], None)
+                else:
+                    current_files[edit["path"]] = edit["content"]
+            final_edits = cumulative_edits(files, current_files, allowed_paths)
+            obs["actual_write_paths"] = sorted(edit["path"] for edit in final_edits)
+            (artifact_dir / "edits.json").write_text(
+                json.dumps(final_edits, ensure_ascii=False, indent=2), encoding="utf-8")
+            (artifact_dir / "patch.diff").write_text(
+                p0_adapter.patch_text(snapshot, final_edits), encoding="utf-8", newline="")
+            (artifact_dir / f"edits-attempt-{attempt}.json").write_text(
+                json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
+            task_result = evaluate(
+                config, request, image, ref, repository, source["fail_to_pass"], final_edits,
+                f"task-attempt-{attempt}", artifact_dir, log)
+            attempt_passed = completed_test(task_result, repository, "FAIL_TO_PASS")
+            repair_reports.append({"attempt": attempt, "driver": driver,
+                                   "task": task_result, "task_test_passed": attempt_passed})
+            report["task"] = task_result
+            obs["task_test_passed"] = attempt_passed
+            if attempt_passed:
+                break
+
         regression_result = evaluate(config, request, image, ref, repository, source["pass_to_pass"],
-                                     wire_edits, "regression", artifact_dir, log)
+                                     final_edits, "regression", artifact_dir, log)
         report["task"], report["regression"] = task_result, regression_result
-        obs["actual_write_paths"] = sorted(edit["path"] for edit in edits)
+        obs["actual_write_paths"] = sorted(cast(str, edit["path"]) for edit in final_edits)
         obs["task_test_passed"] = completed_test(task_result, repository, "FAIL_TO_PASS")
         obs["full_suite_passed"] = completed_test(regression_result, repository, "PASS_TO_PASS")
         obs.update(status="completed", error=None)
