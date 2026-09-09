@@ -14,7 +14,8 @@ from artifact.src.pilot import p0
 class P0RunnerTests(unittest.TestCase):
     def arguments(self, **changes):
         values = {"demo": True, "config": None, "mock": True, "adapter": None,
-                  "adapter_timeout": 10, "output": None, "resume": False}
+                  "adapter_timeout": 10, "output": None, "resume": False,
+                  "continue_on_invalid": False}
         values.update(changes)
         return argparse.Namespace(**values)
 
@@ -47,7 +48,7 @@ class P0RunnerTests(unittest.TestCase):
             root = Path(temporary)
             adapter = root / "adapter.py"
             adapter.write_text(
-                "import json\nprint(json.dumps({'status':'completed','actual_write_paths':['src/a.py',],"
+                "import json\nprint(json.dumps({'status':'completed','actual_write_paths':['src/calc.py',],"
                 "'task_test_passed':True,'full_suite_passed':True,'tokens_used':1,'tool_calls':1,"
                 "'artifacts':{'patch_path':None,'log_path':None,'test_report_path':None},'error':None}))\n",
                 encoding="utf-8",
@@ -75,6 +76,37 @@ class P0RunnerTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaisesRegex(p0.P0Error, "changed"):
                     p0.run_study(args)
+
+    def test_stops_after_first_invalid_adapter_run(self):
+        with tempfile.TemporaryDirectory(prefix="p0-fail-fast-test-") as temporary:
+            root = Path(temporary)
+            adapter = root / "adapter.py"
+            adapter.write_text(
+                "import json\nprint(json.dumps({'status':'environment_error',"
+                "'actual_write_paths':None,'task_test_passed':None,'full_suite_passed':None,"
+                "'tokens_used':None,'tool_calls':None,'artifacts':{'patch_path':None,"
+                "'log_path':None,'test_report_path':None},'error':'docker unavailable'}))\n",
+                encoding="utf-8",
+            )
+            adapter_config = root / "adapter-config.json"
+            adapter_config.write_text('{"driver":"fixture"}', encoding="utf-8")
+            config = p0.demo_config()
+            config.update(data_kind="real", study_id="invalid-fixture")
+            config["agent"] = {"name": "fixture", "model": "fixture", "prompt_version": "v1"}
+            task = config["tasks"][0]
+            task.update(repo_path=str(root), base_commit="0" * 40, environment_id="fixture")
+            config_path = root / "real.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            output = root / "results.jsonl"
+            args = self.arguments(demo=False, config=str(config_path), mock=False,
+                                  adapter=str(adapter), adapter_timeout=120, output=output)
+            with patch.dict(os.environ, {"P0_ADAPTER_CONFIG": str(adapter_config)}, clear=False), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(p0.P0Error, "Stopped after invalid run"):
+                    p0.run_study(args)
+            rows = p0.read_records(output)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["assessment"]["status"], "environment_error")
 
 
 if __name__ == "__main__":

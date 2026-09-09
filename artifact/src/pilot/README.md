@@ -209,6 +209,11 @@ chuyển nó thành no-op có ghi chẩn đoán. Adapter vẫn chạy test trên
 đổi và ghi một task failure hợp lệ. Lỗi kết nối Ollama, Docker, timeout hạ tầng và
 test process không khởi động được vẫn là invalid/infrastructure run.
 
+Runner mặc định dừng ngay sau observation invalid đầu tiên, chẳng hạn Docker
+daemon tắt hoặc driver chưa đăng nhập. Điều này tránh lặp cùng lỗi cho toàn bộ
+ma trận. Sau khi sửa nguyên nhân, dùng một output mới. Chỉ thêm
+`--continue-on-invalid` khi chủ động cần thu thập mọi invalid run để chẩn đoán.
+
 Mỗi local-Git run sẽ:
 
 1. Tạo Git snapshot mới tại `base_commit`.

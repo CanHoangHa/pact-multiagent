@@ -496,11 +496,13 @@ def run_study(args: argparse.Namespace) -> None:
     adapter_config_path = os.environ.get("P0_ADAPTER_CONFIG") if adapter else None
     adapter_config_sha = (hashlib.sha256(Path(adapter_config_path).read_bytes()).hexdigest()
                           if adapter_config_path else None)
+    continue_on_invalid = bool(getattr(args, "continue_on_invalid", False))
     execution_sha = digest({"config": config, "backend": backend,
                             "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                             "adapter_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest() if adapter else None,
                             "adapter_timeout": args.adapter_timeout if adapter else None,
-                            "adapter_config_sha256": adapter_config_sha})
+                            "adapter_config_sha256": adapter_config_sha,
+                            "continue_on_invalid": continue_on_invalid})
     jobs = run_plan(config)
     expected = {job["run_id"]: job for job in jobs}
     output = Path(args.output)
@@ -517,6 +519,9 @@ def run_study(args: argparse.Namespace) -> None:
                   and row["reference_footprint_id"] == job["task"]["reference_footprint_id"]
                   and row["allowed_write_paths"] == job["footprint"]["allowed_write_paths"]
                   and row["max_tokens"] == config["budget"]["max_tokens"], "Resume metadata mismatch")
+        check(args.mock or continue_on_invalid
+              or all(row["assessment"]["valid_for_analysis"] for row in previous),
+              "Cannot resume past an invalid run by default; fix the cause and choose a new output path")
         # Reject even a valid JSON final row without a newline; appending would join two records.
         if output.stat().st_size:
             with output.open("rb") as existing:
@@ -526,6 +531,7 @@ def run_study(args: argparse.Namespace) -> None:
     if args.mock:   
         print("SYNTHETIC DEMO: no agent, repository, or tests are executed.", file=sys.stderr)
     added = 0
+    stop_reason: str | None = None
     with output.open("a" if output.exists() else "x", encoding="utf-8", newline="\n") as journal:
         for job in jobs:
             if job["run_id"] in done:
@@ -550,9 +556,18 @@ def run_study(args: argparse.Namespace) -> None:
             added += 1
             print(f"[{len(done) + added}/{len(jobs)}] {row['task_id']} / {row['footprint_id']} / "
                   f"seed={row['seed']}: {assessment['status']}", file=sys.stderr)
+            if not args.mock and not assessment["valid_for_analysis"] and not continue_on_invalid:
+                stop_reason = (f"Stopped after invalid run {row['run_id']} "
+                               f"({assessment['status']}): {obs['error'] or 'no error detail'}")
+                break
     emit({"output": str(output.resolve()), "data_kind": config["data_kind"], "planned_runs": len(jobs),
           "previous_runs": len(done), "new_runs": added,
-          "note": "Resume skips every recorded run, including errors. No automatic retries."})
+          "stopped_early": stop_reason is not None,
+          "note": ("Stopped at the first invalid run; fix its cause and use a new output path."
+                   if stop_reason else
+                   "Resume skips every recorded run, including errors. No automatic retries.")})
+    if stop_reason:
+        raise P0Error(stop_reason)
 
 
 def summarize(path: str | Path) -> dict[str, object]:
@@ -668,6 +683,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--adapter-timeout", type=int, default=600, help="Infrastructure deadline in seconds")
     run.add_argument("--output", required=True, help="Incremental JSONL results journal")
     run.add_argument("--resume", action="store_true", help="Skip already recorded runs with identical configuration/code")
+    run.add_argument("--continue-on-invalid", action="store_true",
+                     help="Keep running after invalid/infrastructure observations (default: stop after the first)")
     summary = commands.add_parser("summarize", help="Report descriptive rates and within-task paired differences")
     summary.add_argument("--input", required=True)
     summary.add_argument("--output", help="Save summary as a new JSON file instead of printing it")
