@@ -174,6 +174,12 @@ Demo chỉ tạo observation tổng hợp. Nó không mở repository, không ch
 
 Repository có sẵn `ollama_driver.py` cho Ollama local. Driver nhận model và seed từ request P0, gọi API generate một lần với structured JSON, rồi trả danh sách edit đầy đủ cho adapter. Nó không phải agent tool-loop: model không tự mở file, chạy test hay sửa workspace; adapter vẫn là thành phần duy nhất áp patch và chạy evaluation. Vì vậy driver này phù hợp với P0 local nhỏ, còn thí nghiệm bằng SWE-agent/OpenHands cần driver hoặc native adapter tương ứng.
 
+`codex_driver.py` cung cấp cùng patch protocol qua `codex exec` và bắt buộc
+ChatGPT authentication để tránh API-key billing. Driver chạy read-only,
+ephemeral, dùng JSON Schema và lấy token usage từ JSONL event stream. Codex CLI
+không cung cấp sampling seed, nên seed chỉ được đưa vào prompt như nhãn blocking;
+đây là giới hạn tái lập phải ghi cùng kết quả P0.
+
 ### Chạy thật
 
 ```powershell

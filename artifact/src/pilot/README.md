@@ -18,6 +18,7 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 | `p0_adapter.py` | Tạo Git snapshot cô lập, gọi driver patch, kiểm tra write-footprint và chạy test. |
 | `swe_smith_adapter.py` | Tái tạo SWE-smith instance trong Docker, gọi driver và chạy hai nhóm test độc lập. |
 | `ollama_driver.py` | Gọi Ollama local và đổi structured output thành patch proposal chuẩn của adapter. |
+| `codex_driver.py` | Gọi Codex CLI bằng ChatGPT login và đổi structured output thành patch proposal chuẩn. |
 | `p0_types.py` | Type contract dùng chung giữa runner, adapter và driver. |
 | `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa patch tạo bug. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
@@ -104,6 +105,39 @@ quá lớn thay vì âm thầm cắt context. Ollama sinh search/replace hunk nh
 kiểm tra hunk khớp duy nhất rồi materialize thành full-file edit cho adapter.
 `tool_calls=0` vì driver thực hiện đúng một lượt sinh và không có vòng lặp tool-use.
 
+### Dùng Codex CLI với quota ChatGPT
+
+Đăng nhập bằng ChatGPT, không dùng API key:
+
+```powershell
+codex login
+python artifact/src/pilot/codex_driver.py --check
+```
+
+Đặt `agent.model` thành `gpt-5.6-luna`, rồi trỏ `driver_command` đến driver:
+
+```json
+{
+  "driver_command": [
+    "python",
+    "A:/workspace/pact-multiagent/artifact/src/pilot/codex_driver.py",
+    "--reasoning-effort", "medium",
+    "--max-prompt-bytes", "100000"
+  ]
+}
+```
+
+Driver yêu cầu `codex login status` xác nhận đăng nhập bằng ChatGPT và loại
+`OPENAI_API_KEY` khỏi tiến trình con. Vì vậy lượt chạy dùng hạn mức/credit của
+gói ChatGPT, không âm thầm chuyển sang hóa đơn API. Nó chạy `codex exec` ở chế
+độ read-only, ephemeral và schema-constrained; adapter vẫn là thành phần duy
+nhất áp patch và chạy test trong Docker.
+
+Codex CLI hiện không có tham số sampling seed. Driver đưa seed P0 vào prompt như
+một nhãn ghép cặp ổn định, nhưng provider không đảm bảo tái lập bit-for-bit.
+Token được lấy từ event `turn.completed`; nếu tổng input + output vượt
+`budget.max_tokens`, driver trả `budget_exceeded` và bỏ patch.
+
 ## Validate và chạy thật
 
 ```powershell
@@ -149,7 +183,7 @@ Trong config adapter:
   syntax error do candidate patch vẫn được tính là task failure;
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
-- `driver_command` trỏ đến `ollama_driver.py` cùng tham số Ollama cố định.
+- `driver_command` trỏ đến `ollama_driver.py` hoặc `codex_driver.py` cùng tham số provider cố định.
 
 Chạy SWE-smith P0:
 
