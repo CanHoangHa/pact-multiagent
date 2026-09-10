@@ -194,10 +194,19 @@ def validate_config(config: object, base_directory: Path) -> SWEsmithAdapterConf
                            f"{key} must be a positive integer")
     root = Path(config["artifacts_root"])
     dataset = Path(config["dataset_path"])
+    driver_command = list(config["driver_command"])
+    # A tracked adapter config should be portable between clones. Resolve a
+    # relative Python driver path from the config directory, not from the
+    # per-run artifact directory used as the driver's working directory.
+    if len(driver_command) >= 2 and driver_command[1].lower().endswith(".py"):
+        driver_script = Path(driver_command[1])
+        if not driver_script.is_absolute():
+            driver_command[1] = str((base_directory / driver_script).resolve())
     config = cast(SWEsmithAdapterConfig, dict(
         config,
         artifacts_root=str((base_directory / root).resolve()),
         dataset_path=str((base_directory / dataset).resolve()),
+        driver_command=driver_command,
     ))
     p0_adapter.require(Path(config["dataset_path"]).is_file(), "dataset_path must be an existing file")
     p0_adapter.require(re.fullmatch(r"[0-9a-f]{64}", config["dataset_sha256"]) is not None,

@@ -23,6 +23,22 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 | `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa patch tạo bug. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
 
+Config có thể tái lập được lưu riêng khỏi source code và data tải về:
+
+```text
+artifact/configs/pilot/
+├── studies/
+│   ├── stackprinter_codex_1task_3footprint_6seed.json
+│   └── stackprinter_ollama_smoke.json
+└── adapters/
+    └── stackprinter_swe_smith_codex.json
+```
+
+`studies/` mô tả task, footprint, seed, model và budget. `adapters/` mô tả
+dataset, Docker, read context, test command và driver. Dataset Parquet vẫn nằm
+trong `data/`, còn output và artifact nằm trong `results/`; hai thư mục này
+không được commit.
+
 ## Cài môi trường
 
 Từ thư mục gốc dự án:
@@ -33,7 +49,8 @@ python -m venv .venv
 ```
 
 `p0.py` và `p0_adapter.py` chỉ dùng Python standard library. Importer và adapter
-SWE-smith cần `pyarrow` để đọc Parquet; chạy thật còn cần Docker và Ollama.
+SWE-smith cần `pyarrow` để đọc Parquet; chạy thật còn cần Docker và một driver
+model, hiện hỗ trợ Codex CLI hoặc Ollama.
 
 ## Chạy demo an toàn
 
@@ -130,6 +147,20 @@ Codex Desktop trên Windows.
 }
 ```
 
+Trong adapter config được commit, script driver có thể là path tương đối so với
+thư mục chứa config. Adapter sẽ chuẩn hóa path này trước khi tạo run, ví dụ:
+
+```json
+{
+  "driver_command": [
+    "python",
+    "../../../src/pilot/codex_driver.py",
+    "--reasoning-effort", "medium",
+    "--max-prompt-bytes", "100000"
+  ]
+}
+```
+
 Driver yêu cầu `codex login status` xác nhận đăng nhập bằng ChatGPT và loại
 `OPENAI_API_KEY` khỏi tiến trình con. Vì vậy lượt chạy dùng hạn mức/credit của
 gói ChatGPT, không âm thầm chuyển sang hóa đơn API. Nó chạy `codex exec` ở chế
@@ -191,15 +222,120 @@ Trong config adapter:
   `FAIL_TO_PASS` còn fail. Token và thời gian của mọi attempt dùng chung budget
   của run.
 
-Chạy SWE-smith P0:
+## Chạy lại study Stackprinter có sẵn
+
+Study được commit dùng một SWE-smith task, ba footprint và sáu seed, tổng cộng
+18 run. Từ thư mục gốc repository, đặt dataset đúng vị trí:
+
+```text
+data/swe-smith-py/train-00000-of-00011.parquet
+```
+
+Nếu chưa có file, tải đúng shard bằng PowerShell:
 
 ```powershell
-$env:P0_ADAPTER_CONFIG = (Resolve-Path .\swe_smith_adapter_config.json)
+New-Item -ItemType Directory -Force .\data\swe-smith-py | Out-Null
+curl.exe -L "https://huggingface.co/datasets/SWE-bench/SWE-smith-py/resolve/main/data/train-00000-of-00011.parquet?download=true" `
+  -o .\data\swe-smith-py\train-00000-of-00011.parquet
+```
+
+File phải có SHA-256:
+
+```text
+302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d
+```
+
+Kiểm tra checksum bằng PowerShell:
+
+```powershell
+(Get-FileHash .\data\swe-smith-py\train-00000-of-00011.parquet -Algorithm SHA256).Hash.ToLower()
+```
+
+Chuẩn bị Docker image và kiểm tra đăng nhập Codex:
+
+```powershell
+docker pull swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52
+.\.venv\Scripts\python.exe artifact\src\pilot\codex_driver.py --check
+```
+
+Validate để xác nhận config tạo đúng 18 run:
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 validate `
+  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json
+```
+
+Chạy bằng PowerShell:
+
+```powershell
+$env:P0_ADAPTER_CONFIG = (Resolve-Path `
+  .\artifact\configs\pilot\adapters\stackprinter_swe_smith_codex.json)
+
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run `
-  --config p0_swe_smith.json `
+  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json `
   --adapter artifact\src\pilot\swe_smith_adapter.py `
-  --adapter-timeout 1800 `
-  --output results\p0_swe_smith.jsonl
+  --adapter-timeout 1200 `
+  --output results\stackprinter_codex.jsonl
+```
+
+Chạy bằng `cmd.exe`:
+
+```bat
+set P0_ADAPTER_CONFIG=%CD%\artifact\configs\pilot\adapters\stackprinter_swe_smith_codex.json
+
+python -m artifact.src.pilot.p0 run ^
+  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json ^
+  --adapter artifact\src\pilot\swe_smith_adapter.py ^
+  --adapter-timeout 1200 ^
+  --output results\stackprinter_codex.jsonl
+```
+
+Mỗi study mới nên dùng một output mới. Nếu tiến trình bị ngắt và code/config
+không đổi, thêm `--resume` vào lệnh `run`. Sau khi đủ 18 run, tạo summary:
+
+```powershell
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize `
+  --input results\stackprinter_codex.jsonl `
+  --output results\stackprinter_codex_summary.json
+```
+
+### Sequence diagram của một lượt chạy Pilot P0
+
+```mermaid
+sequenceDiagram
+    participant U as Người chạy
+    participant P as p0.py
+    participant A as SWE-smith adapter
+    participant D as Docker
+    participant C as Codex/Ollama driver
+    participant J as JSONL results
+
+    U->>P: Chạy p0 run
+    P->>P: Validate config và tạo run plan
+    loop Mỗi task × footprint × seed
+        P->>A: RunRequest JSON qua stdin
+        A->>A: Kiểm tra adapter config, dataset row và checksum
+        A->>D: Snapshot commit Bug Patch
+        D-->>A: Source files trong context đã đăng ký
+        A->>D: Chạy baseline FAIL_TO_PASS và PASS_TO_PASS
+        D-->>A: Xác nhận bug tái hiện và regression ban đầu pass
+        A->>C: DriverInput gồm task, context, footprint và budget
+        C-->>A: DriverResponse gồm structured file edits
+        A->>A: Kiểm tra write-footprint, protected paths và budget
+        A->>D: Áp patch trong container sạch và chạy FAIL_TO_PASS
+        alt FAIL_TO_PASS còn fail và vẫn còn repair attempt
+            A->>C: Gửi trạng thái file hiện tại và feedback retry
+            C-->>A: Trả patch sửa tiếp
+            A->>D: Chạy lại FAIL_TO_PASS
+        end
+        A->>D: Chạy PASS_TO_PASS độc lập
+        A-->>P: Observation JSON qua stdout
+        P->>P: Assess success, failure hoặc invalid
+        P->>J: Append một ResultRecord và fsync
+    end
+    U->>P: Chạy p0 summarize
+    P->>J: Đọc và validate các record
+    P-->>U: Success rate và paired footprint comparison
 ```
 
 Mỗi SWE-smith run xác minh checksum/row, tạo container không mạng, checkout

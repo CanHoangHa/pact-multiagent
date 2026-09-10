@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "study_id": "p0-swesmith-stackprinter-1task-3footprint-6seed-v1",
+  "data_kind": "real",
+  "agent": {
+    "name": "codex-cli-chatgpt",
+    "model": "gpt-5.6-luna",
+    "prompt_version": "p0-codex-cli-json-v1"
+  },
+  "budget": {
+    "timeout_seconds": 300,
+    "max_tokens": 60000
+  },
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66
+  ],
+  "tasks": [
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__em6pyfo8",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "**Issue Text**\n\nIncorrect frame reference when calling stackprinter.format() with no arguments\n\n**Describe the bug**\nWhen calling `stackprinter.format()` without any arguments, it's not correctly capturing the current frame. This causes incorrect output when trying to format the current stack frame.\n\n**To Reproduce**\n\nCreate a simple script that uses stackprinter to format the current frame:\n\n```python\nimport stackprinter\n\ndef my_function():\n    # This should show information about the current frame\n    result = stackprinter.format()\n    print(result)\n\nmy_function()\n```\n\n**Expected behavior**\nThe output should correctly show the current frame information, including the line where `stackprinter.format()` was called.\n\n**Actual behavior**\nThe output shows incorrect frame information, as if it's referencing a different frame than the one where the call was made.\n\n**Environment info**\n- Python version: 3.10\n- stackprinter version: latest\n\n**Additional context**\nThis only happens when calling `stackprinter.format()` with no arguments. When explicitly passing an exception or frame object, it works as expected.",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py",
+            "stackprinter/formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus the directly related formatting implementation."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py",
+            "stackprinter/formatting.py",
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus the frame-formatting implementation."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__em6pyfo8",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/__init__.py"
+        ]
+      }
+    }
+  ]
+}

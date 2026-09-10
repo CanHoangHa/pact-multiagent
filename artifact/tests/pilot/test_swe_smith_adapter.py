@@ -39,6 +39,8 @@ class SWEsmithAdapterTests(unittest.TestCase):
 
         self.assertEqual(validated["dataset_path"], str(self.dataset.resolve()))
         self.assertEqual(validated["dataset_sha256"], self.digest)
+        self.assertEqual(validated["driver_command"],
+                         ["python", str((self.root / "driver.py").resolve())])
 
     def test_rejects_placeholder_dataset_digest(self):
         config = dict(self.config, dataset_sha256="local-download")

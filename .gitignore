@@ -8,3 +8,5 @@ p0_artifacts/
 adapter_config.json
 real*.json
 .pytest_cache/
+
+data/
