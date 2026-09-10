@@ -11,8 +11,32 @@ artifact/
   src/coordination/  # Shared method runner contract
   src/pilot/         # Pilot P0 runner and adapters
   tests/             # Component verification
-Proposal/       # project plan
+src/pact/              # Event-driven experiment harness and baselines
+tests/                 # Baseline unit and integration tests
+configs/               # Dataset, method, model and experiment configs
+docs/                  # Baseline research and implementation notes
+Proposal/              # Project plan
 ```
+
+## Baseline harness
+
+The event-driven harness currently includes NoCoord, FIFO,
+ConflictSerialize and Git-worktree execution paths. Install its lightweight
+development dependencies with:
+
+```powershell
+python -m pip install -e ".[test]"
+python -m pip install -r artifact/requirements-data.txt
+```
+
+Run both the baseline suite and the existing artifact suites from the
+repository root:
+
+```powershell
+python -m pytest tests artifact/tests
+```
+
+## Pilot P0
 
 Pilot P0 is the feasibility check that runs before the full benchmark. It varies
 task, allowed write-footprint and seed without modifying the source checkout.

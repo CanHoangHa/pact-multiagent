@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pact-multiagent"
+version = "0.1.0"
+description = "Experimental harness for PACT multi-agent coordination"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+pythonpath = ["src", "artifact", "artifact/tests", "artifact/src"]
+testpaths = ["tests", "artifact/tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pact"]
