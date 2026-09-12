@@ -180,12 +180,12 @@ ephemeral, dùng JSON Schema và lấy token usage từ JSONL event stream. Code
 không cung cấp sampling seed, nên seed chỉ được đưa vào prompt như nhãn blocking;
 đây là giới hạn tái lập phải ghi cùng kết quả P0.
 
-Với SWE-smith, `max_repair_attempts` cho phép adapter thực hiện một số attempt
-hữu hạn. Sau mỗi attempt, adapter tự chạy FAIL_TO_PASS trong container sạch.
-Attempt kế tiếp nhận nội dung file đã sửa, danh sách test công khai và trạng thái
-thất bại; log test chi tiết không được gửi cho provider. Token usage và thời gian
-driver được cộng dồn vào cùng budget của run. Patch cuối vẫn phải qua kiểm tra
-footprint và PASS_TO_PASS vẫn được chạy độc lập.
+Với SWE-smith, `max_repair_attempts` là một tham số protocol phải được đăng ký
+trước và giữ cố định giữa mọi footprint. Study Stackprinter chính thức đặt giá
+trị này bằng `1`: mỗi task-footprint-seed chỉ gọi driver và sinh patch một lần.
+Adapter vẫn hỗ trợ giá trị lớn hơn cho một ablation riêng; kết quả đó không được
+trộn với one-shot P0. Patch luôn phải qua kiểm tra footprint, FAIL_TO_PASS và
+PASS_TO_PASS độc lập.
 
 ### Chạy thật
 
@@ -197,9 +197,9 @@ $env:P0_ADAPTER_CONFIG = (Resolve-Path .\adapter_config.json)
 
 Thêm `--resume` chỉ khi muốn tiếp tục journal cũ. P0 chỉ bỏ qua run đã tồn tại nếu fingerprint của config, code `p0.py`, adapter và cấu hình adapter khớp với record cũ.
 
-`budget.timeout_seconds` giới hạn tổng thời gian agent qua mọi repair attempt.
-`--adapter-timeout` là deadline hạ tầng rộng hơn, gồm snapshot, baseline, các lần
-chạy FAIL_TO_PASS và PASS_TO_PASS cuối; cần đặt lớn hơn tổng deadline của các bước đó.
+`budget.timeout_seconds` giới hạn thời gian agent của run. `--adapter-timeout` là
+deadline hạ tầng rộng hơn, gồm snapshot, baseline, lần chạy FAIL_TO_PASS và
+PASS_TO_PASS cuối; cần đặt lớn hơn tổng deadline của các bước đó.
 
 ## 8. Đọc kết quả và quyết định sau P0
 

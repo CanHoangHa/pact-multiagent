@@ -39,6 +39,7 @@ class SWEsmithAdapterTests(unittest.TestCase):
 
         self.assertEqual(validated["dataset_path"], str(self.dataset.resolve()))
         self.assertEqual(validated["dataset_sha256"], self.digest)
+        self.assertEqual(validated["max_repair_attempts"], 1)
         self.assertEqual(validated["driver_command"],
                          ["python", str((self.root / "driver.py").resolve())])
 

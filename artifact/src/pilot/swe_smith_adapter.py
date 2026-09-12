@@ -13,11 +13,10 @@ It verifies those commit subjects, verifies the local Parquet checksum and binds
 all task metadata back to the selected dataset row before calling the agent.
 
 The agent driver runs on the host and receives a text snapshot plus the same read
-context for every footprint.  The adapter may request a bounded second repair
-after a failed FAIL_TO_PASS check; it exposes public test names and pass/fail
-state, while detailed test output remains local.  Token and agent-time budgets
-are cumulative across attempts.  Only this adapter applies validated edits
-inside ephemeral containers.  FAIL_TO_PASS and PASS_TO_PASS run independently.
+context for every footprint.  The tracked P0 configuration uses one repair
+attempt per task/footprint/seed; the adapter retains an explicit bounded-attempt
+setting for later ablations.  Only this adapter applies validated edits inside
+ephemeral containers.  FAIL_TO_PASS and PASS_TO_PASS run independently.
 Docker networking is disabled, no host directory is mounted, and stale
 containers with the deterministic run/stage name are removed around each command.
 """
@@ -148,7 +147,7 @@ def sample_config() -> SWEsmithAdapterConfig:
         "driver_command": [sys.executable, "/absolute/path/to/ollama_driver.py"],
         "docker_setup_timeout_seconds": 60,
         "test_timeout_seconds": 120,
-        "max_repair_attempts": 2,
+        "max_repair_attempts": 1,
         "max_snapshot_bytes": 33554432,
         "max_driver_output_bytes": 16777216,
         "allowed_image_prefixes": ["swebench/swesmith.x86_64."],

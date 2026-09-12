@@ -218,9 +218,9 @@ Trong config adapter:
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
 - `driver_command` trỏ đến `ollama_driver.py` hoặc `codex_driver.py` cùng tham số provider cố định.
-- `max_repair_attempts` giới hạn số lần adapter gọi lại driver khi
-  `FAIL_TO_PASS` còn fail. Token và thời gian của mọi attempt dùng chung budget
-  của run.
+- `max_repair_attempts` là số lần model được đề xuất patch trong một run. Study
+  Stackprinter được khóa ở `1`: mỗi task-footprint-seed chỉ sinh patch một lần.
+  Thay đổi giá trị này tạo ra một protocol khác và phải dùng output mới.
 
 ## Chạy lại study Stackprinter có sẵn
 
@@ -275,7 +275,7 @@ $env:P0_ADAPTER_CONFIG = (Resolve-Path `
   --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json `
   --adapter artifact\src\pilot\swe_smith_adapter.py `
   --adapter-timeout 1200 `
-  --output results\stackprinter_codex.jsonl
+  --output results\stackprinter_codex_one_attempt.jsonl
 ```
 
 Chạy bằng `cmd.exe`:
@@ -287,7 +287,7 @@ python -m artifact.src.pilot.p0 run ^
   --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json ^
   --adapter artifact\src\pilot\swe_smith_adapter.py ^
   --adapter-timeout 1200 ^
-  --output results\stackprinter_codex.jsonl
+  --output results\stackprinter_codex_one_attempt.jsonl
 ```
 
 Mỗi study mới nên dùng một output mới. Nếu tiến trình bị ngắt và code/config
@@ -295,8 +295,8 @@ không đổi, thêm `--resume` vào lệnh `run`. Sau khi đủ 18 run, tạo s
 
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize `
-  --input results\stackprinter_codex.jsonl `
-  --output results\stackprinter_codex_summary.json
+  --input results\stackprinter_codex_one_attempt.jsonl `
+  --output results\stackprinter_codex_one_attempt_summary.json
 ```
 
 ### Sequence diagram của một lượt chạy Pilot P0
@@ -323,11 +323,6 @@ sequenceDiagram
         C-->>A: DriverResponse gồm structured file edits
         A->>A: Kiểm tra write-footprint, protected paths và budget
         A->>D: Áp patch trong container sạch và chạy FAIL_TO_PASS
-        alt FAIL_TO_PASS còn fail và vẫn còn repair attempt
-            A->>C: Gửi trạng thái file hiện tại và feedback retry
-            C-->>A: Trả patch sửa tiếp
-            A->>D: Chạy lại FAIL_TO_PASS
-        end
         A->>D: Chạy PASS_TO_PASS độc lập
         A-->>P: Observation JSON qua stdout
         P->>P: Assess success, failure hoặc invalid
@@ -340,10 +335,9 @@ sequenceDiagram
 
 Mỗi SWE-smith run xác minh checksum/row, tạo container không mạng, checkout
 commit `Bug Patch`, xác nhận FAIL_TO_PASS đang fail và PASS_TO_PASS đang pass,
-rồi gọi driver. Adapter công khai tên hai nhóm test trong prompt. Nếu
-`FAIL_TO_PASS` còn fail, adapter có thể gọi driver lại trên trạng thái file sau
-lần sửa trước; chỉ tên test và trạng thái fail được gửi, còn stdout/stderr chi
-tiết vẫn nằm cục bộ trong artifact. Cuối cùng adapter chạy PASS_TO_PASS độc lập.
+rồi gọi driver đúng một lần theo config đã đăng ký. Adapter công khai tên hai
+nhóm test trong prompt nhưng giữ stdout/stderr chi tiết ở artifact cục bộ. Sau
+khi đánh giá FAIL_TO_PASS, adapter chạy PASS_TO_PASS độc lập.
 `full_suite_passed` trong observation SWE-smith biểu diễn nhóm regression
 `PASS_TO_PASS`.
 
