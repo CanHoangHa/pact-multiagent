@@ -39,6 +39,7 @@ Config có thể tái lập được lưu riêng khỏi source code và data t�
 artifact/configs/pilot/
 ├── studies/
 │   ├── stackprinter_codex_1task_3footprint_6seed.json
+│   ├── stackprinter_codex_5task_3footprint_6seed.json
 │   └── stackprinter_ollama_smoke.json
 └── adapters/
     └── stackprinter_swe_smith_codex.json
@@ -234,8 +235,9 @@ Trong config adapter:
 
 ## Chạy lại study Stackprinter có sẵn
 
-Study được commit dùng một SWE-smith task, ba footprint và sáu seed, tổng cộng
-18 run. Từ thư mục gốc repository, đặt dataset đúng vị trí:
+Study mở rộng dùng năm SWE-smith task trong cùng repository, ba footprint cho
+mỗi task và sáu seed, tổng cộng 90 run. Config một task/18 run vẫn được giữ để
+tái lập kết quả thử trước. Từ thư mục gốc repository, đặt dataset đúng vị trí:
 
 ```text
 data/swe-smith-py/train-00000-of-00011.parquet
@@ -268,11 +270,11 @@ docker pull swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52
 .\.venv\Scripts\python.exe artifact\src\pilot\drivers\codex.py --check
 ```
 
-Validate để xác nhận config tạo đúng 18 run:
+Validate để xác nhận config tạo đúng 90 run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 validate `
-  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json
+  --config artifact\configs\pilot\studies\stackprinter_codex_5task_3footprint_6seed.json
 ```
 
 Chạy bằng PowerShell:
@@ -282,10 +284,10 @@ $env:P0_ADAPTER_CONFIG = (Resolve-Path `
   .\artifact\configs\pilot\adapters\stackprinter_swe_smith_codex.json)
 
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run `
-  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json `
+  --config artifact\configs\pilot\studies\stackprinter_codex_5task_3footprint_6seed.json `
   --adapter artifact\src\pilot\adapters\swe_smith.py `
   --adapter-timeout 1200 `
-  --output results\stackprinter_codex_one_attempt.jsonl
+  --output results\stackprinter_codex_5task_one_attempt.jsonl
 ```
 
 Chạy bằng `cmd.exe`:
@@ -294,19 +296,19 @@ Chạy bằng `cmd.exe`:
 set P0_ADAPTER_CONFIG=%CD%\artifact\configs\pilot\adapters\stackprinter_swe_smith_codex.json
 
 python -m artifact.src.pilot.p0 run ^
-  --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json ^
+  --config artifact\configs\pilot\studies\stackprinter_codex_5task_3footprint_6seed.json ^
   --adapter artifact\src\pilot\adapters\swe_smith.py ^
   --adapter-timeout 1200 ^
-  --output results\stackprinter_codex_one_attempt.jsonl
+  --output results\stackprinter_codex_5task_one_attempt.jsonl
 ```
 
 Mỗi study mới nên dùng một output mới. Nếu tiến trình bị ngắt và code/config
-không đổi, thêm `--resume` vào lệnh `run`. Sau khi đủ 18 run, tạo summary:
+không đổi, thêm `--resume` vào lệnh `run`. Sau khi đủ 90 run, tạo summary:
 
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize `
-  --input results\stackprinter_codex_one_attempt.jsonl `
-  --output results\stackprinter_codex_one_attempt_summary.json
+  --input results\stackprinter_codex_5task_one_attempt.jsonl `
+  --output results\stackprinter_codex_5task_one_attempt_summary.json
 ```
 
 ### Sequence diagram của một lượt chạy Pilot P0
