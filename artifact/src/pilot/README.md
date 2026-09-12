@@ -37,11 +37,16 @@ Config có thể tái lập được lưu riêng khỏi source code và data t�
 
 ```text
 artifact/configs/pilot/
+├── held_out_repositories.json
 ├── studies/
+│   ├── heldout_codex_smoke_3repo_3task_3footprint_2seed.json
+│   ├── iniconfig_codex_smoke_1task_3footprint_2seed.json
 │   ├── stackprinter_codex_1task_3footprint_6seed.json
 │   ├── stackprinter_codex_5task_3footprint_6seed.json
 │   └── stackprinter_ollama_smoke.json
 └── adapters/
+    ├── heldout_swe_smith_codex.json
+    ├── iniconfig_swe_smith_codex.json
     └── stackprinter_swe_smith_codex.json
 ```
 
@@ -229,8 +234,9 @@ Trong config adapter:
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
 - `driver_command` trỏ đến `drivers/ollama.py` hoặc `drivers/codex.py` cùng tham số provider cố định.
-- `max_repair_attempts` là số lần model được đề xuất patch trong một run. Study
-  Stackprinter được khóa ở `1`: mỗi task-footprint-seed chỉ sinh patch một lần.
+- `max_repair_attempts` là số lần model được đề xuất patch trong một run. Attempt
+  sau nhận source đã sửa và phần đuôi output FAIL_TO_PASS của attempt trước.
+  Study Stackprinter được khóa ở `1`; smoke study ba repository được khóa ở `2`.
   Thay đổi giá trị này tạo ra một protocol khác và phải dùng output mới.
 
 ## Chạy lại study Stackprinter có sẵn
@@ -309,6 +315,45 @@ không đổi, thêm `--resume` vào lệnh `run`. Sau khi đủ 90 run, tạo s
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize `
   --input results\stackprinter_codex_5task_one_attempt.jsonl `
   --output results\stackprinter_codex_5task_one_attempt_summary.json
+```
+
+## Chạy smoke study trên ba repository held-out
+
+Study này khóa ba task thuộc Tenacity, PDFMiner và OAuthlib, ba footprint lồng
+nhau, hai seed và hai repair attempt tối đa, tổng cộng 18 run. Danh sách repository đã đăng ký nằm trong
+`artifact/configs/pilot/held_out_repositories.json`; không dùng ba repository
+này để tinh chỉnh prompt hoặc footprint sau khi đã có kết quả hợp lệ.
+
+Chuẩn bị ba image:
+
+```bat
+docker pull swebench/swesmith.x86_64.jd_1776_tenacity.0d40e76f
+docker pull swebench/swesmith.x86_64.pdfminer_1776_pdfminer.six.1a8bd2f7
+docker pull swebench/swesmith.x86_64.oauthlib_1776_oauthlib.1fd52536
+```
+
+Validate và chạy từ `cmd.exe`:
+
+```bat
+python -m artifact.src.pilot.p0 validate ^
+  --config artifact\configs\pilot\studies\heldout_codex_smoke_3repo_3task_3footprint_2seed.json
+
+set P0_ADAPTER_CONFIG=%CD%\artifact\configs\pilot\adapters\heldout_swe_smith_codex.json
+
+python -m artifact.src.pilot.p0 run ^
+  --config artifact\configs\pilot\studies\heldout_codex_smoke_3repo_3task_3footprint_2seed.json ^
+  --adapter artifact\src\pilot\adapters\swe_smith.py ^
+  --adapter-timeout 1800 ^
+  --output results\heldout_3repo_smoke_two_attempt_v3.jsonl
+```
+
+Không resume các file `heldout_3repo_smoke_one_attempt*.jsonl`: chúng thuộc
+protocol một attempt hoặc chứa run lỗi của task cũ. Khi đủ 18 run, tạo summary mới:
+
+```bat
+python -m artifact.src.pilot.p0 summarize ^
+  --input results\heldout_3repo_smoke_two_attempt_v3.jsonl ^
+  --output results\heldout_3repo_smoke_two_attempt_v3_summary.json
 ```
 
 ### Sequence diagram của một lượt chạy Pilot P0

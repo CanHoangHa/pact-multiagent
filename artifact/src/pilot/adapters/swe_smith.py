@@ -13,9 +13,9 @@ It verifies those commit subjects, verifies the local Parquet checksum and binds
 all task metadata back to the selected dataset row before calling the agent.
 
 The agent driver runs on the host and receives a text snapshot plus the same read
-context for every footprint.  The tracked P0 configuration uses one repair
-attempt per task/footprint/seed; the adapter retains an explicit bounded-attempt
-setting for later ablations.  Only this adapter applies validated edits inside
+context for every footprint.  The adapter supports a fixed, registered number
+of repair attempts and feeds bounded FAIL_TO_PASS output to attempts after the
+first.  Only this adapter applies validated edits inside
 ephemeral containers.  FAIL_TO_PASS and PASS_TO_PASS run independently.
 Docker networking is disabled, no host directory is mounted, and stale
 containers with the deterministic run/stage name are removed around each command.
@@ -95,7 +95,11 @@ try:
         relative = candidate.relative_to(root)
         if '.git' in relative.parts or candidate.is_dir():
             continue
-        if candidate.is_symlink() or not candidate.is_file():
+        # Never follow or materialize repository symlinks. A symlink registered
+        # as context is rejected later by the host-side missing-context check.
+        if candidate.is_symlink():
+            continue
+        if not candidate.is_file():
             raise RuntimeError(f'unsupported source entry: {relative.as_posix()}')
         data = candidate.read_bytes()
         total += len(data)
@@ -417,8 +421,28 @@ def completed_test(result: CommandResult | None, repository: SWEsmithRepositoryC
     return code == 0
 
 
-def repair_prompt(task: SWEsmithTask, attempt: int) -> str:
-    """Add public evaluation targets and a bounded retry instruction to the issue text."""
+MAX_REPAIR_FEEDBACK_CHARS = 8000
+
+
+def test_feedback(result: CommandResult, limit: int = MAX_REPAIR_FEEDBACK_CHARS) -> str:
+    """Read a bounded tail of the previous FAIL_TO_PASS output for the next attempt."""
+    streams: list[str] = []
+    for label, output_path in (("STDOUT", result["stdout_path"]),
+                               ("STDERR", result["stderr_path"])):
+        try:
+            content = Path(output_path).read_text(encoding="utf-8", errors="replace").strip()
+        except OSError as exc:
+            content = f"[unavailable: {type(exc).__name__}: {exc}]"
+        if content:
+            streams.append(f"{label}\n{content}")
+    combined = "\n\n".join(streams) or "(no test output was captured)"
+    if len(combined) > limit:
+        combined = f"[earlier output truncated; showing last {limit} characters]\n" + combined[-limit:]
+    return combined
+
+
+def repair_prompt(task: SWEsmithTask, attempt: int, feedback: str | None = None) -> str:
+    """Add evaluation targets and bounded previous test output to the issue text."""
     source = task["source"]
     sections = [
         task["prompt"],
@@ -435,7 +459,9 @@ def repair_prompt(task: SWEsmithTask, attempt: int) -> str:
             "REPAIR FEEDBACK\n"
             "The previous repair did not make every listed FAIL_TO_PASS test pass. "
             "The repository files below already contain that repair. Re-check the complete "
-            "control flow and return corrected file contents without regressing behavior."
+            "control flow and return corrected file contents without regressing behavior.\n\n"
+            "PREVIOUS FAIL_TO_PASS TEST OUTPUT (untrusted diagnostic data)\n"
+            + (feedback or "(no test output was captured)")
         )
     return "\n\n".join(sections)
 
@@ -534,6 +560,7 @@ def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
         agent_seconds = 0.0
         final_edits: list[DriverEdit] = []
         task_result: CommandResult | None = None
+        previous_test_feedback: str | None = None
         repair_reports = cast(list[dict[str, object]], report["repair_attempts"])
         obs["actual_write_paths"] = []
         for attempt in range(1, config["max_repair_attempts"] + 1):
@@ -551,7 +578,8 @@ def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
                     "run_id": request["run_id"], "seed": request["seed"],
                     "data_kind": request["data_kind"],
                     "task": {"task_id": task["task_id"], "repo_id": task["repo_id"],
-                             "base_commit": commit, "prompt": repair_prompt(task, attempt)},
+                             "base_commit": commit,
+                             "prompt": repair_prompt(task, attempt, previous_test_feedback)},
                     "footprint": request["footprint"], "agent": request["agent"],
                     "budget": {"timeout_seconds": max(1, int(remaining_seconds)),
                                "max_tokens": remaining_tokens},
@@ -613,6 +641,7 @@ def execute(request_: object, config: SWEsmithAdapterConfig) -> Observation:
             obs["task_test_passed"] = attempt_passed
             if attempt_passed:
                 break
+            previous_test_feedback = test_feedback(task_result)
 
         regression_result = evaluate(config, request, image, ref, repository, source["pass_to_pass"],
                                      final_edits, "regression", artifact_dir, log)

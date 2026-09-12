@@ -136,12 +136,30 @@ class SWEsmithAdapterTests(unittest.TestCase):
         }
 
         first = swe_smith_adapter.repair_prompt(task, 1)
-        second = swe_smith_adapter.repair_prompt(task, 2)
+        second = swe_smith_adapter.repair_prompt(task, 2, "STDOUT\nassert 2 == 3")
 
         self.assertIn("tests/test_calc.py::test_add", first)
         self.assertIn("tests/test_calc.py::test_subtract", first)
         self.assertNotIn("REPAIR FEEDBACK", first)
         self.assertIn("REPAIR FEEDBACK", second)
+        self.assertIn("assert 2 == 3", second)
+
+    def test_retry_feedback_keeps_the_bounded_output_tail(self):
+        stdout = self.root / "task.stdout"
+        stderr = self.root / "task.stderr"
+        stdout.write_text("old-prefix\n" + "x" * 20 + "\nFAILED final assertion\n",
+                          encoding="utf-8")
+        stderr.write_text("container diagnostic\n", encoding="utf-8")
+        result = {"command": ["pytest"], "timeout_seconds": 10,
+                  "exit_code": 1, "timed_out": False, "launch_error": None,
+                  "stdout_path": str(stdout), "stderr_path": str(stderr),
+                  "duration_seconds": 0.1}
+
+        feedback = swe_smith_adapter.test_feedback(result, limit=45)
+
+        self.assertIn("earlier output truncated", feedback)
+        self.assertIn("container diagnostic", feedback)
+        self.assertNotIn("old-prefix", feedback)
 
     def test_cumulative_edits_are_relative_to_original_snapshot(self):
         edits = swe_smith_adapter.cumulative_edits(

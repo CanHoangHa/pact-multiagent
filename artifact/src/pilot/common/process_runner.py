@@ -14,6 +14,9 @@ from ..p0_types import CommandResult
 from .validation import AdapterError, argv, positive, require
 
 
+TERMINATION_GRACE_SECONDS = 5.0
+
+
 class WindowsJob:
     """Keep descendants in a kill-on-close job, also if the adapter is killed."""
 
@@ -123,8 +126,18 @@ def run_command(command: list[str], cwd: Path, env: Mapping[str, str], timeout: 
                     pass
             if process.poll() is None:
                 process.kill()
-            process.wait()
-            result["exit_code"] = process.returncode
+            try:
+                process.wait(timeout=TERMINATION_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                # A Docker/CLI process can occasionally remain unwaitable on
+                # Windows even after its kill-on-close job is terminated. Do
+                # not let that cleanup defect consume the adapter's outer
+                # deadline and erase the diagnostic observation.
+                result["launch_error"] = (
+                    f"Process did not exit within {TERMINATION_GRACE_SECONDS:g}s "
+                    "after forced termination"
+                )
+            result["exit_code"] = process.poll()
             if process.stdin and not process.stdin.closed:
                 process.stdin.close()
         job.close()
