@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 import unittest
 
-from artifact.src.pilot import p0, p0_adapter, swe_smith
+from artifact.src.pilot import p0, swe_smith
+from artifact.src.pilot.adapters import local_git as p0_adapter
 
 
 class SWEsmithManifestTests(unittest.TestCase):

@@ -32,7 +32,7 @@ P0 **không** chứng minh PACT tốt hơn baseline, không tự đưa ra kết 
 | `artifact/tests/pilot/test_p0.py` | Kiểm tra schema, resume, assessment và luồng mock của `p0.py`. |
 | `artifact/tests/pilot/test_p0_adapter.py` | Kiểm tra adapter với repository Git mẫu, allowlist và hai tầng test. |
 
-`p0.py` là bộ điều phối và kiểm tra báo cáo. Nó không phải sandbox, không gọi LLM trực tiếp và không tự tạo agent. Adapter là lớp thực thi patch; driver thực tế được khai báo trong cấu hình adapter. Bốn file entry point cũ ở thư mục `pilot/` được giữ làm wrapper tương thích, còn code mới dùng trực tiếp các package `adapters/`, `drivers/` và `common/`.
+`p0.py` là bộ điều phối và kiểm tra báo cáo. Nó không phải sandbox, không gọi LLM trực tiếp và không tự tạo agent. Adapter là lớp thực thi patch; driver thực tế được khai báo trong cấu hình adapter. Code dùng trực tiếp các package `adapters/`, `drivers/` và `common/`.
 
 ### Type trong code được dùng như thế nào?
 

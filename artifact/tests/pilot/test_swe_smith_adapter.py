@@ -3,7 +3,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from artifact.src.pilot import p0, p0_adapter, swe_smith, swe_smith_adapter
+from artifact.src.pilot import p0, swe_smith
+from artifact.src.pilot.adapters import local_git as p0_adapter
+from artifact.src.pilot.adapters import swe_smith as swe_smith_adapter
 
 
 class SWEsmithAdapterTests(unittest.TestCase):

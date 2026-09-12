@@ -11,7 +11,8 @@ import tempfile
 import time
 import unittest
 
-from artifact.src.pilot import p0, p0_adapter
+from artifact.src.pilot import p0
+from artifact.src.pilot.adapters import local_git as p0_adapter
 
 
 @unittest.skipUnless(shutil.which("git"), "Git is needed for adapter integration tests")

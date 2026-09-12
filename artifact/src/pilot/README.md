@@ -29,11 +29,9 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 | `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa patch tạo bug. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
 
-Bốn file cũ `p0_adapter.py`, `swe_smith_adapter.py`, `ollama_driver.py` và
-`codex_driver.py` chỉ còn là wrapper tương thích. Lệnh mới và config mới nên trỏ
-thẳng vào `adapters/` hoặc `drivers/`. Nhờ vậy, Codex không phụ thuộc Ollama và
-SWE-smith không phụ thuộc local-Git; mỗi implementation chỉ dùng interface,
-protocol và utility chung.
+Mọi lệnh và config trỏ thẳng vào `adapters/` hoặc `drivers/`. Codex không phụ
+thuộc Ollama và SWE-smith không phụ thuộc local-Git; mỗi implementation chỉ dùng
+interface, protocol và utility chung.
 
 Config có thể tái lập được lưu riêng khỏi source code và data tải về:
 
