@@ -1,0 +1,39 @@
+{
+  "allocation": {
+    "large|early_through_2014": 15712,
+    "large|late_2016_plus": 9214,
+    "large|middle_2015": 11697,
+    "medium|early_through_2014": 4244,
+    "medium|late_2016_plus": 2880,
+    "medium|middle_2015": 3591,
+    "small|early_through_2014": 938,
+    "small|late_2016_plus": 791,
+    "small|middle_2015": 933
+  },
+  "fold_rule": "project-level SHA256 bucket: train <80, validation <90, test otherwise",
+  "generated_at": "2026-09-10T18:20:58.055371+00:00",
+  "population_by_stratum": {
+    "large|early_through_2014": 290797,
+    "large|late_2016_plus": 170534,
+    "large|middle_2015": 216476,
+    "medium|early_through_2014": 78548,
+    "medium|late_2016_plus": 53306,
+    "medium|middle_2015": 66464,
+    "small|early_through_2014": 17357,
+    "small|late_2016_plus": 14645,
+    "small|middle_2015": 17273
+  },
+  "sample": {
+    "path": "data/normalized/travis_delay_sample.parquet",
+    "rows": 50000,
+    "seed": "travistorrent-delay-v1",
+    "sha256": "0a620d7f91a8a78c7a0a1d177c7eb1af8dcf96aefe219757c524adce8ecd7ed7"
+  },
+  "schema": "pact.travistorrent.sample/v1",
+  "source_builds": {
+    "path": "data/normalized/travis_builds.parquet",
+    "rows": 925400,
+    "sha256": "96a10100c99ee45d47d7eea4b0dd3ea1c9e3939e8aff7955d1d30f3bd8c2fdde"
+  },
+  "weight_rule": "inverse inclusion probability within project_size_stratum x era"
+}

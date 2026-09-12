@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ...normalize_common import LABEL_VERSION, manifest_file_paths, output_record, version_label, write_rows
+from .schema import NORMALIZATION_VERSION, RAW_COLUMNS, validate_header
 
 
 JOB_SCHEMA = pa.schema([
@@ -50,6 +51,12 @@ PROJECT_SCHEMA = pa.schema([
     ("mean_duration_seconds", pa.float64()), ("project_size_stratum", pa.string()),
     ("label_version", pa.string()),
 ])
+
+SOURCE_SCHEMA = pa.schema(
+    [("source_row_id", pa.int64()), ("source_dataset", pa.string()),
+     ("source_version", pa.string())]
+    + [(column, pa.string()) for column in RAW_COLUMNS]
+)
 
 
 MISSING = {"", "na", "nan", "null", "none", "\\n"}
@@ -114,8 +121,10 @@ def era_of(year: int | None) -> str:
 
 def iter_csv(path: Path) -> Iterator[dict[str, str]]:
     csv.field_size_limit(min(sys.maxsize, 16 * 1024 * 1024))
-    with gzip.open(path, "rt", encoding="utf-8-sig", errors="replace", newline="") as stream:
-        yield from csv.DictReader(stream)
+    with gzip.open(path, "rt", encoding="utf-8-sig", errors="strict", newline="") as stream:
+        reader = csv.DictReader(stream)
+        validate_header(reader.fieldnames or [])
+        yield from reader
 
 
 def quantile_thresholds(values: list[int]) -> tuple[int, int]:
@@ -164,7 +173,8 @@ def _project_pass(csv_path: Path) -> dict[str, dict[str, Any]]:
 
 
 def normalize(
-    manifest: dict[str, Any], jobs_output: Path, builds_output: Path, projects_output: Path
+    manifest: dict[str, Any], jobs_output: Path, builds_output: Path, projects_output: Path,
+    source_output: Path | None = None,
 ) -> list[dict[str, Any]]:
     csv_path = manifest_file_paths(manifest, ".csv.gz")[0]
     source_version = version_label(manifest)
@@ -179,7 +189,12 @@ def normalize(
 
     jobs_output.parent.mkdir(parents=True, exist_ok=True)
     writer = pq.ParquetWriter(jobs_output, JOB_SCHEMA, compression="zstd")
+    source_writer = (
+        pq.ParquetWriter(source_output, SOURCE_SCHEMA, compression="zstd")
+        if source_output is not None else None
+    )
     batch: list[dict[str, Any]] = []
+    source_batch: list[dict[str, Any]] = []
     build_acc: dict[str, dict[str, Any]] = {}
     rows = eligible_rows = 0
     try:
@@ -189,8 +204,14 @@ def normalize(
             reasons = []
             if not project:
                 reasons.append("missing_project")
+            if not clean(row.get("tr_build_id")):
+                reasons.append("missing_build_id")
+            if not clean(row.get("tr_job_id")):
+                reasons.append("missing_job_id")
             if duration is None:
                 reasons.append("missing_duration")
+            elif duration <= 0:
+                reasons.append("non_positive_duration")
             year = year_of(row.get("gh_build_started_at"))
             build_id = clean(row.get("tr_build_id"))
             normalized = {
@@ -215,9 +236,16 @@ def normalize(
                 "label_version": LABEL_VERSION,
             }
             batch.append(normalized)
+            if source_writer is not None:
+                source_batch.append({
+                    "source_row_id": source_row_id,
+                    "source_dataset": "figshare:19314170",
+                    "source_version": source_version,
+                    **{column: row.get(column) for column in RAW_COLUMNS},
+                })
             rows += 1
             eligible_rows += int(not reasons)
-            if build_id and project and duration is not None:
+            if build_id and clean(row.get("tr_job_id")) and project and duration is not None and duration > 0:
                 item = build_acc.setdefault(build_id, {
                     "project": project, "language": normalized["language"],
                     "started": normalized["build_started_at"], "year": year, "era": normalized["era"],
@@ -229,10 +257,17 @@ def normalize(
             if len(batch) >= 25_000:
                 writer.write_table(pa.Table.from_pylist(batch, schema=JOB_SCHEMA))
                 batch.clear()
+            if source_writer is not None and len(source_batch) >= 25_000:
+                source_writer.write_table(pa.Table.from_pylist(source_batch, schema=SOURCE_SCHEMA))
+                source_batch.clear()
         if batch:
             writer.write_table(pa.Table.from_pylist(batch, schema=JOB_SCHEMA))
+        if source_writer is not None and source_batch:
+            source_writer.write_table(pa.Table.from_pylist(source_batch, schema=SOURCE_SCHEMA))
     finally:
         writer.close()
+        if source_writer is not None:
+            source_writer.close()
 
     project_rows = []
     for project, item in sorted(project_stats.items()):
@@ -276,5 +311,8 @@ def normalize(
     builds_record["duration_rule"] = "max tr_duration across eligible job rows sharing tr_build_id"
     projects_record = output_record(projects_output, len(project_rows), PROJECT_SCHEMA)
     projects_record["size_thresholds_repository_commit_count"] = list(thresholds)
-    return [jobs_record, builds_record, projects_record]
+    records = [jobs_record, builds_record, projects_record]
+    if source_output is not None:
+        records.append(output_record(source_output, rows, SOURCE_SCHEMA))
+    return records
 

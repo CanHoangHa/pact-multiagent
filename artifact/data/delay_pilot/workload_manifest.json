@@ -1,0 +1,40 @@
+{
+  "schema": "pact.delay_calibration.workload-manifest/v1",
+  "status": "phase0_candidates_selected_from_local_frozen64_bare_caches",
+  "selection_note": "Two candidates are selected from the existing frozen-64/SWE-smith cache inventory after tree/config audit. Execution uses offline compileall and request-scoped clone-local materialization; no repository is cloned from the network.",
+  "repository_source": "artifact/interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+  "repository_locator_mode": "bare_cache_to_clone_local",
+  "selection_seed": 20260911,
+  "workloads": [
+    {
+      "workload_id": "termcolor_termcolor_phase0",
+      "repository_id": "termcolor/termcolor",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/termcolor__termcolor",
+      "locator_mode": "bare_cache",
+      "repository_commit": "3a42086feb35647bc5aa5f1065b0327200da6b9b",
+      "command": ["python", "-m", "compileall", "-q", "."],
+      "timeout_seconds": 120,
+      "size_stratum": "small",
+      "runtime_class": "short",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "environment": {}
+    },
+    {
+      "workload_id": "chardet_chardet_phase0",
+      "repository_id": "chardet/chardet",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/chardet__chardet",
+      "locator_mode": "bare_cache",
+      "repository_commit": "9630f2382faa50b81be2f96fd3dfab5f6739a0ef",
+      "command": ["python", "-m", "compileall", "-q", "."],
+      "timeout_seconds": 120,
+      "size_stratum": "medium",
+      "runtime_class": "medium",
+      "fold": "held_out",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "environment": {}
+    }
+  ]
+}

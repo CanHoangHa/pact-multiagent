@@ -9,24 +9,38 @@ from ...common import base_manifest, download_file, http_json, require_fields, w
 ARTICLE_ID = 19314170
 API_URL = f"https://api.figshare.com/v2/articles/{ARTICLE_ID}"
 SOURCE_URL = f"https://figshare.com/articles/dataset/TravisTorrent/{ARTICLE_ID}"
-PREFERRED_FILE = "travistorrent_8_2_2017.csv.gz"
+ARTICLE_VERSION = 1
+FIGSHARE_FILE_ID = 34303124
+PREFERRED_FILE = "final-2017-01-25.csv.gz"
+EXPECTED_BYTES = 264607174
+EXPECTED_SHA256 = "d04ad99ddfb2220ca8d7e7fdae63820a853d2b4a022705d46550691471fee0dc"
 
 
 def _select_csv(files: list[dict]) -> dict:
-    exact = [item for item in files if item.get("name") == PREFERRED_FILE]
+    exact = [
+        item for item in files
+        if item.get("id") == FIGSHARE_FILE_ID and item.get("name") == PREFERRED_FILE
+    ]
     if exact:
         return exact[0]
-    candidates = [item for item in files if item.get("name", "").lower().endswith(".csv.gz")]
-    if not candidates:
-        raise RuntimeError("Figshare article contains no .csv.gz TravisTorrent dump")
-    return max(candidates, key=lambda item: int(item.get("size", 0)))
+    raise RuntimeError(
+        f"Figshare article does not contain the pinned TravisTorrent file "
+        f"id={FIGSHARE_FILE_ID}, name={PREFERRED_FILE!r}"
+    )
 
 
 def fetch(output_root: Path, *, force: bool = False, metadata_only: bool = False) -> Path:
     article = http_json(API_URL)
     require_fields(article, ("id", "title", "version", "modified_date"), API_URL)
+    if int(article["id"]) != ARTICLE_ID or int(article["version"]) != ARTICLE_VERSION:
+        raise RuntimeError(
+            f"Expected immutable Figshare article {ARTICLE_ID} v{ARTICLE_VERSION}; "
+            f"received article {article.get('id')} v{article.get('version')}"
+        )
     selected = _select_csv(article.get("files", []))
     require_fields(selected, ("id", "name", "download_url", "size"), API_URL)
+    if int(selected["size"]) != EXPECTED_BYTES:
+        raise RuntimeError(f"Pinned TravisTorrent file size changed: {selected['size']} != {EXPECTED_BYTES}")
 
     version = str(article["version"])
     destination = output_root / "travis_torrent" / f"article-{ARTICLE_ID}-v{version}"
@@ -70,6 +84,7 @@ def fetch(output_root: Path, *, force: bool = False, metadata_only: bool = False
             force=force,
             expected_size=int(selected["size"]),
             expected_md5=selected.get("supplied_md5") or selected.get("computed_md5"),
+            expected_sha256=EXPECTED_SHA256,
         )
         record["figshare_file_id"] = selected["id"]
         manifest["files"].append(record)
