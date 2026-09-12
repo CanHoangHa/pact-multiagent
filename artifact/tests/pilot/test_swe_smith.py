@@ -51,7 +51,7 @@ class SWEsmithManifestTests(unittest.TestCase):
                                             "SWE-bench/SWE-smith", "revision-123", "train")
         request = p0.run_plan(config)[0]
         adapter_config = p0_adapter.validate_adapter_config(p0_adapter.sample_config(), Path.cwd())
-        with self.assertRaisesRegex(p0_adapter.AdapterError, "swe_smith_adapter.py"):
+        with self.assertRaisesRegex(p0_adapter.AdapterError, "adapters/swe_smith.py"):
             p0_adapter.execute(request, adapter_config)
 
     def test_requires_a_footprint_plan_for_every_selected_instance(self):

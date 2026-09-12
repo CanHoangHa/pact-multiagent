@@ -8,7 +8,7 @@
   ],
   "driver_command": [
     "python",
-    "../../../src/pilot/codex_driver.py",
+    "../../../src/pilot/drivers/codex.py",
     "--reasoning-effort",
     "medium",
     "--max-prompt-bytes",

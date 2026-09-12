@@ -21,12 +21,18 @@ P0 **không** chứng minh PACT tốt hơn baseline, không tự đưa ra kết 
 | File | Vai trò |
 |---|---|
 | `p0.py` | Lập kế hoạch các run, gọi adapter, kiểm tra observation, ghi JSONL và tóm tắt kết quả. Chỉ dùng Python standard library. |
-| `p0_adapter.py` | Cầu nối thực thi cho một driver agent đáng tin cậy: tạo snapshot Git cô lập, kiểm tra patch, chạy test và trả observation. |
+| `adapters/interface.py` | Interface chung `ExecutionAdapter` cho các backend thực thi. |
+| `adapters/local_git.py` | Implementation tạo snapshot Git cô lập, kiểm tra patch, chạy test và trả observation. |
+| `adapters/swe_smith.py` | Implementation tái tạo và đánh giá task SWE-smith bằng Docker. |
+| `drivers/interface.py` | Interface chung `Driver` cho các model provider. |
+| `drivers/protocol.py` | JSON/patch protocol dùng chung, không phụ thuộc Codex hay Ollama. |
+| `drivers/codex.py`, `drivers/ollama.py` | Hai implementation model provider độc lập. |
+| `common/validation.py`, `common/process_runner.py`, `common/edits.py` | Validation, subprocess và edit policy dùng chung giữa adapter. |
 | `p0_types.py` | Các `TypedDict` mô tả contract JSON: cấu hình, task, footprint, request, observation, record kết quả, cấu hình adapter và driver patch. |
 | `artifact/tests/pilot/test_p0.py` | Kiểm tra schema, resume, assessment và luồng mock của `p0.py`. |
 | `artifact/tests/pilot/test_p0_adapter.py` | Kiểm tra adapter với repository Git mẫu, allowlist và hai tầng test. |
 
-`p0.py` là bộ điều phối và kiểm tra báo cáo. Nó không phải sandbox, không gọi LLM trực tiếp và không tự tạo agent. `p0_adapter.py` là lớp thực thi patch; driver thực tế của nhóm sẽ là chương trình riêng được khai báo trong cấu hình adapter.
+`p0.py` là bộ điều phối và kiểm tra báo cáo. Nó không phải sandbox, không gọi LLM trực tiếp và không tự tạo agent. Adapter là lớp thực thi patch; driver thực tế được khai báo trong cấu hình adapter. Bốn file entry point cũ ở thư mục `pilot/` được giữ làm wrapper tương thích, còn code mới dùng trực tiếp các package `adapters/`, `drivers/` và `common/`.
 
 ### Type trong code được dùng như thế nào?
 
@@ -94,7 +100,7 @@ Cấu hình gồm một `agent`, một `budget`, danh sách `seeds` và danh sá
 ```mermaid
 flowchart LR
   A[Config: task × footprint × seed] --> B[p0.py tạo request JSON]
-  B --> C[p0_adapter.py]
+  B --> C[ExecutionAdapter]
   C --> D[Git snapshot mới tại base_commit]
   D --> E[Baseline task test: phải fail]
   E --> F[Driver agent đề xuất patch]
@@ -167,14 +173,14 @@ Demo chỉ tạo observation tổng hợp. Nó không mở repository, không ch
 
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 validate --config real_p0.json
-.\.venv\Scripts\python.exe -m artifact.src.pilot.p0_adapter sample --output adapter_config.json
+.\.venv\Scripts\python.exe -m artifact.src.pilot.adapters.local_git sample --output adapter_config.json
 ```
 
 `adapter_config.json` khai báo `artifacts_root`, `driver_command`, Git command và mapping của từng `environment_id` sang setup command, environment variables và `protected_paths`.
 
-Repository có sẵn `ollama_driver.py` cho Ollama local. Driver nhận model và seed từ request P0, gọi API generate một lần với structured JSON, rồi trả danh sách edit đầy đủ cho adapter. Nó không phải agent tool-loop: model không tự mở file, chạy test hay sửa workspace; adapter vẫn là thành phần duy nhất áp patch và chạy evaluation. Vì vậy driver này phù hợp với P0 local nhỏ, còn thí nghiệm bằng SWE-agent/OpenHands cần driver hoặc native adapter tương ứng.
+Repository có sẵn `drivers/ollama.py` cho Ollama local. Driver nhận model và seed từ request P0, gọi API generate một lần với structured JSON, rồi trả danh sách edit đầy đủ cho adapter. Nó không phải agent tool-loop: model không tự mở file, chạy test hay sửa workspace; adapter vẫn là thành phần duy nhất áp patch và chạy evaluation. Vì vậy driver này phù hợp với P0 local nhỏ, còn thí nghiệm bằng SWE-agent/OpenHands cần driver hoặc native adapter tương ứng.
 
-`codex_driver.py` cung cấp cùng patch protocol qua `codex exec` và bắt buộc
+`drivers/codex.py` cung cấp cùng patch protocol qua `codex exec` và bắt buộc
 ChatGPT authentication để tránh API-key billing. Driver chạy read-only,
 ephemeral, dùng JSON Schema và lấy token usage từ JSONL event stream. Codex CLI
 không cung cấp sampling seed, nên seed chỉ được đưa vào prompt như nhãn blocking;
@@ -191,7 +197,7 @@ PASS_TO_PASS độc lập.
 
 ```powershell
 $env:P0_ADAPTER_CONFIG = (Resolve-Path .\adapter_config.json)
-.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --config real_p0.json --adapter artifact\src\pilot\p0_adapter.py --output results\p0.jsonl
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --config real_p0.json --adapter artifact\src\pilot\adapters\local_git.py --output results\p0.jsonl
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize --input results\p0.jsonl --output results\p0_summary.json
 ```
 
@@ -214,7 +220,7 @@ Chỉ sau khi quyết định này được ghi lại mới chạy benchmark E1 
 
 ## 9. Giới hạn cần biết khi chạy production
 
-- `p0_adapter.py` là patch-only bridge, không phải sandbox hệ điều hành. Agent/repository không tin cậy phải được chạy trong container hoặc VM bên ngoài với network và quyền phù hợp.
+- `adapters/local_git.py` là patch-only bridge, không phải sandbox hệ điều hành. Agent/repository không tin cậy phải được chạy trong container hoặc VM bên ngoài với network và quyền phù hợp.
 - Không có LLM driver hay credential được nhúng trong repository này. Nhóm phải cung cấp driver thật và giữ driver đó nhất quán giữa các footprint.
 - Thử nghiệm thật phải dùng held-out repository, commit bất biến, cùng policy đọc/tool, cùng model/prompt/budget và cùng seed set giữa các footprint.
 - Artifact được giữ lại để audit; code không tự xoá recursive các thư mục artifact.

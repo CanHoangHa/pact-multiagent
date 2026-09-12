@@ -15,13 +15,25 @@ P0 không đo PACT thắng baseline và không tự đưa ra kết luận pass/f
 | File | Dùng để làm gì |
 |---|---|
 | `p0.py` | Tạo kế hoạch run, gọi adapter, kiểm tra observation, ghi JSONL và tóm tắt. |
-| `p0_adapter.py` | Tạo Git snapshot cô lập, gọi driver patch, kiểm tra write-footprint và chạy test. |
-| `swe_smith_adapter.py` | Tái tạo SWE-smith instance trong Docker, gọi driver và chạy hai nhóm test độc lập. |
-| `ollama_driver.py` | Gọi Ollama local và đổi structured output thành patch proposal chuẩn của adapter. |
-| `codex_driver.py` | Gọi Codex CLI bằng ChatGPT login và đổi structured output thành patch proposal chuẩn. |
+| `adapters/interface.py` | Interface chung: mọi execution adapter phải có `execute(request) -> Observation`. |
+| `adapters/local_git.py` | Tạo Git snapshot cô lập, gọi driver, kiểm tra write-footprint và chạy test. |
+| `adapters/swe_smith.py` | Tái tạo SWE-smith instance trong Docker, gọi driver và chạy hai nhóm test độc lập. |
+| `drivers/interface.py` | Interface chung: mọi model driver phải có `generate(input) -> DriverResponse`. |
+| `drivers/protocol.py` | Validate JSON, tạo prompt và đổi search/replace plan thành full-file edits. |
+| `drivers/ollama.py` | Implementation gọi Ollama local. |
+| `drivers/codex.py` | Implementation gọi Codex CLI bằng ChatGPT login. |
+| `common/validation.py` | Validation/error dùng chung cho các adapter. |
+| `common/process_runner.py` | Chạy subprocess có timeout và dọn process tree. |
+| `common/edits.py` | Kiểm tra, áp edit và tạo patch audit dùng chung. |
 | `p0_types.py` | Type contract dùng chung giữa runner, adapter và driver. |
 | `swe_smith.py` | Đọc export SWE-smith cục bộ, giữ metadata cần thiết và tạo P0 config không chứa patch tạo bug. |
 | `DESIGN.md` | Tài liệu chi tiết về flow, dữ liệu đầu vào và cách diễn giải kết quả. |
+
+Bốn file cũ `p0_adapter.py`, `swe_smith_adapter.py`, `ollama_driver.py` và
+`codex_driver.py` chỉ còn là wrapper tương thích. Lệnh mới và config mới nên trỏ
+thẳng vào `adapters/` hoặc `drivers/`. Nhờ vậy, Codex không phụ thuộc Ollama và
+SWE-smith không phụ thuộc local-Git; mỗi implementation chỉ dùng interface,
+protocol và utility chung.
 
 Config có thể tái lập được lưu riêng khỏi source code và data tải về:
 
@@ -48,7 +60,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install pyarrow
 ```
 
-`p0.py` và `p0_adapter.py` chỉ dùng Python standard library. Importer và adapter
+`p0.py` và `adapters/local_git.py` chỉ dùng Python standard library. Importer và adapter
 SWE-smith cần `pyarrow` để đọc Parquet; chạy thật còn cần Docker và một driver
 model, hiện hỗ trợ Codex CLI hoặc Ollama.
 
@@ -76,7 +88,7 @@ Tạo hai template:
 
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 sample --output real_p0.json
-.\.venv\Scripts\python.exe -m artifact.src.pilot.p0_adapter sample --output adapter_config.json
+.\.venv\Scripts\python.exe -m artifact.src.pilot.adapters.local_git sample --output adapter_config.json
 ```
 
 Chỉnh `real_p0.json` để thay placeholder bằng task thật. Chỉnh `adapter_config.json` để chỉ đến:
@@ -107,7 +119,7 @@ Cài model trước bằng `ollama pull qwen2.5-coder:7b`, sau đó đặt `driv
 {
   "driver_command": [
     "python",
-    "A:/workspace/pact-multiagent/artifact/src/pilot/ollama_driver.py",
+    "A:/workspace/pact-multiagent/artifact/src/pilot/drivers/ollama.py",
     "--temperature", "0.2",
     "--num-ctx", "32768"
   ]
@@ -127,8 +139,8 @@ kiểm tra hunk khớp duy nhất rồi materialize thành full-file edit cho ad
 Đăng nhập bằng ChatGPT, không dùng API key:
 
 ```powershell
-python artifact/src/pilot/codex_driver.py --login
-python artifact/src/pilot/codex_driver.py --check
+python artifact/src/pilot/drivers/codex.py --login
+python artifact/src/pilot/drivers/codex.py --check
 ```
 
 Hai lệnh này tự tìm `codex.exe` trong `PATH` hoặc thư mục cài đặt có version của
@@ -140,7 +152,7 @@ Codex Desktop trên Windows.
 {
   "driver_command": [
     "python",
-    "A:/workspace/pact-multiagent/artifact/src/pilot/codex_driver.py",
+    "A:/workspace/pact-multiagent/artifact/src/pilot/drivers/codex.py",
     "--reasoning-effort", "medium",
     "--max-prompt-bytes", "100000"
   ]
@@ -154,7 +166,7 @@ thư mục chứa config. Adapter sẽ chuẩn hóa path này trước khi tạo
 {
   "driver_command": [
     "python",
-    "../../../src/pilot/codex_driver.py",
+    "../../../src/pilot/drivers/codex.py",
     "--reasoning-effort", "medium",
     "--max-prompt-bytes", "100000"
   ]
@@ -177,11 +189,11 @@ Token được lấy từ event `turn.completed`; nếu tổng input + output v�
 ```powershell
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 validate --config real_p0.json
 $env:P0_ADAPTER_CONFIG = (Resolve-Path .\adapter_config.json)
-.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --config real_p0.json --adapter artifact\src\pilot\p0_adapter.py --output results\p0.jsonl
+.\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run --config real_p0.json --adapter artifact\src\pilot\adapters\local_git.py --output results\p0.jsonl
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 summarize --input results\p0.jsonl --output results\p0_summary.json
 ```
 
-Các lệnh trên dùng `p0_adapter.py`, nên chỉ áp dụng cho task `local_git` có `repo_path`, `base_commit` và hai test command.
+Các lệnh trên dùng `adapters/local_git.py`, nên chỉ áp dụng cho task `local_git` có `repo_path`, `base_commit` và hai test command.
 
 ## Chuẩn bị manifest từ SWE-smith
 
@@ -198,11 +210,11 @@ Tải hoặc export dataset về máy trước. Importer không tải dataset, k
 
 `study.json` chứa các field P0 chung: `schema_version`, `study_id`, `data_kind`, `agent`, `budget`, `seeds`. `footprints.json` là map từ `instance_id` sang `reference_footprint_id` và ít nhất hai candidate footprint. Importer chỉ ghi `bug_patch_paths`, không ghi nội dung patch tạo bug.
 
-`p0_adapter.py` từ chối manifest SWE-smith; dùng `swe_smith_adapter.py` cho loại
+`adapters/local_git.py` từ chối manifest SWE-smith; dùng `adapters/swe_smith.py` cho loại
 task này. Tạo config adapter mẫu:
 
 ```powershell
-.\.venv\Scripts\python.exe -m artifact.src.pilot.swe_smith_adapter sample `
+.\.venv\Scripts\python.exe -m artifact.src.pilot.adapters.swe_smith sample `
   --output swe_smith_adapter_config.json
 ```
 
@@ -217,7 +229,7 @@ Trong config adapter:
   syntax error do candidate patch vẫn được tính là task failure;
 - `context_paths[instance_id]` là read context đăng ký trước và phải chứa hợp của
   mọi `allowed_write_paths` trong ladder;
-- `driver_command` trỏ đến `ollama_driver.py` hoặc `codex_driver.py` cùng tham số provider cố định.
+- `driver_command` trỏ đến `drivers/ollama.py` hoặc `drivers/codex.py` cùng tham số provider cố định.
 - `max_repair_attempts` là số lần model được đề xuất patch trong một run. Study
   Stackprinter được khóa ở `1`: mỗi task-footprint-seed chỉ sinh patch một lần.
   Thay đổi giá trị này tạo ra một protocol khác và phải dùng output mới.
@@ -255,7 +267,7 @@ Chuẩn bị Docker image và kiểm tra đăng nhập Codex:
 
 ```powershell
 docker pull swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52
-.\.venv\Scripts\python.exe artifact\src\pilot\codex_driver.py --check
+.\.venv\Scripts\python.exe artifact\src\pilot\drivers\codex.py --check
 ```
 
 Validate để xác nhận config tạo đúng 18 run:
@@ -273,7 +285,7 @@ $env:P0_ADAPTER_CONFIG = (Resolve-Path `
 
 .\.venv\Scripts\python.exe -m artifact.src.pilot.p0 run `
   --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json `
-  --adapter artifact\src\pilot\swe_smith_adapter.py `
+  --adapter artifact\src\pilot\adapters\swe_smith.py `
   --adapter-timeout 1200 `
   --output results\stackprinter_codex_one_attempt.jsonl
 ```
@@ -285,7 +297,7 @@ set P0_ADAPTER_CONFIG=%CD%\artifact\configs\pilot\adapters\stackprinter_swe_smit
 
 python -m artifact.src.pilot.p0 run ^
   --config artifact\configs\pilot\studies\stackprinter_codex_1task_3footprint_6seed.json ^
-  --adapter artifact\src\pilot\swe_smith_adapter.py ^
+  --adapter artifact\src\pilot\adapters\swe_smith.py ^
   --adapter-timeout 1200 ^
   --output results\stackprinter_codex_one_attempt.jsonl
 ```

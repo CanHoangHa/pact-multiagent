@@ -147,6 +147,19 @@ def digest(value: object) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def source_tree_digest(root: Path) -> str:
+    """Hash Python source paths and bytes so shared-module changes invalidate resume."""
+    checksum = hashlib.sha256()
+    for source in sorted(root.rglob("*.py"), key=lambda path: path.relative_to(root).as_posix()):
+        relative = source.relative_to(root).as_posix().encode("utf-8")
+        checksum.update(len(relative).to_bytes(4, "big"))
+        checksum.update(relative)
+        content = source.read_bytes()
+        checksum.update(len(content).to_bytes(8, "big"))
+        checksum.update(content)
+    return checksum.hexdigest()
+
+
 def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Dựng JSON object và từ chối key lặp thay vì âm thầm ghi đè."""
     result: dict[str, object] = {}
@@ -499,6 +512,8 @@ def run_study(args: argparse.Namespace) -> None:
     continue_on_invalid = bool(getattr(args, "continue_on_invalid", False))
     execution_sha = digest({"config": config, "backend": backend,
                             "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                            "pilot_source_sha256": source_tree_digest(Path(__file__).parent)
+                            if adapter else None,
                             "adapter_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest() if adapter else None,
                             "adapter_timeout": args.adapter_timeout if adapter else None,
                             "adapter_config_sha256": adapter_config_sha,
