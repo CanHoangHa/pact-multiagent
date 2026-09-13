@@ -94,6 +94,11 @@ class CoordinationResult:
     decisions: int
     termination: TerminationReason
     diagnostics: Mapping[str, DiagnosticValue] = field(default_factory=dict)
+    #: Optional decision trajectory.  A one-shot allocator leaves it empty and the
+    #: runner writes an outcome trace; PACT fills it and the runner writes the same
+    #: outcome trace plus the trajectory that produced it.  Either way the runner is
+    #: the only component that turns a transcript into JSONL.
+    transcript: "MethodTranscript" = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.final_allocation, Allocation):
@@ -104,6 +109,8 @@ class CoordinationResult:
             raise ValueError("decisions must be non-negative")
         if not isinstance(self.termination, TerminationReason):
             raise TypeError("termination must be a TerminationReason")
+        if not isinstance(self.transcript, tuple):
+            raise TypeError("transcript must be a tuple of DecisionRecord values")
 
         copied_diagnostics = dict(self.diagnostics)
         for key, value in copied_diagnostics.items():
@@ -154,6 +161,28 @@ def validate_coordination_result(
         raise ValueError("every final bundle must belong to its CandidateSet")
     if result.decisions > budget.max_decisions:
         raise ValueError("result exceeds the decision budget")
+    validate_transcript(instance, result.transcript)
+    committed = [
+        record for record in result.transcript if record.kind is DecisionKind.COMMITTED
+    ]
+    if committed:
+        # A trajectory that ends somewhere other than the reported allocation would
+        # make the trace and the result two different stories.
+        last: dict[str, tuple[str, ...]] = {}
+        for record in committed:
+            last[record.task_id] = tuple(sorted(record.resources))
+        for agent in result.final_allocation.agents:
+            final = tuple(
+                sorted(
+                    resource.value
+                    for resource in result.final_allocation.bundle_of(agent)
+                )
+            )
+            if agent.value in last and last[agent.value] != final:
+                raise ValueError(
+                    f"task {agent.value} ends its transcript on a different placement "
+                    "than the final allocation reports"
+                )
 
 
 def run_coordination(
@@ -175,3 +204,107 @@ def run_coordination(
     result = method.run(instance, budget)
     validate_coordination_result(instance, budget, result)
     return result
+
+
+class DecisionKind(Enum):
+    """What one entry of a :class:`MethodTranscript` records.
+
+    The vocabulary is deliberately small and maps one-to-one onto canonical event
+    types, so a method describes *what it did* and the runner decides *how it is
+    written*.  A method that wants a new kind is proposing a protocol change.
+    """
+
+    ACTIVATION = "activation"
+    CANDIDATE_SCORED = "candidate_scored"
+    COMMITTED = "committed"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class DecisionRecord:
+    """One immutable step of a method's decision trajectory.
+
+    ``CoordinationResult`` used to carry only a final allocation and scalar
+    diagnostics, which is enough for a one-shot allocator and not enough for PACT:
+    activation order, candidate scores, CAS aborts and ticket fallbacks are evidence
+    for the convergence and information-boundary claims, and a scalar count cannot be
+    audited.  A record is method-authored data; it is not a log line, and the method
+    never formats or writes anything.
+    """
+
+    index: int
+    kind: DecisionKind
+    task_id: str
+    action_id: str | None = None
+    resources: tuple[str, ...] = ()
+    cost: float | None = None
+    failure_code: str | None = None
+    detail: Mapping[str, DiagnosticValue] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.index, int) or isinstance(self.index, bool):
+            raise TypeError("index must be an integer")
+        if self.index < 0:
+            raise ValueError("index must be non-negative")
+        if not isinstance(self.kind, DecisionKind):
+            raise TypeError("kind must be a DecisionKind")
+        if not isinstance(self.task_id, str) or not self.task_id.strip():
+            raise ValueError("task_id must be a non-empty string")
+        if self.action_id is not None and (
+            not isinstance(self.action_id, str) or not self.action_id.strip()
+        ):
+            raise ValueError("action_id must be a non-empty string when present")
+        if not isinstance(self.resources, tuple) or not all(
+            isinstance(resource, str) and resource for resource in self.resources
+        ):
+            raise TypeError("resources must be a tuple of non-empty strings")
+        if self.cost is not None:
+            if isinstance(self.cost, bool) or not isinstance(self.cost, (int, float)):
+                raise TypeError("cost must be a real number when present")
+            if not math.isfinite(self.cost):
+                raise ValueError("cost must be finite")
+        if self.kind in {DecisionKind.COMMITTED, DecisionKind.CANDIDATE_SCORED} and (
+            self.action_id is None
+        ):
+            raise ValueError(f"{self.kind.value} records must name their action")
+        if self.kind is DecisionKind.COMMITTED and not self.resources:
+            raise ValueError(
+                "committed records must name the resources the action occupies; the "
+                "evaluator reconstructs the trajectory from them"
+            )
+
+        copied = dict(self.detail)
+        for key, value in copied.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("detail keys must be non-empty strings")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError("floating detail values must be finite")
+            if not isinstance(value, (bool, int, float, str)):
+                raise TypeError("detail values must be scalars")
+        object.__setattr__(self, "detail", MappingProxyType(copied))
+
+
+#: A method's decision trajectory, in the order the method took the steps.
+MethodTranscript = tuple[DecisionRecord, ...]
+
+
+def validate_transcript(
+    instance: CoordinationInstance, transcript: MethodTranscript
+) -> None:
+    """Structural checks a runner can rely on before writing any event."""
+
+    if not isinstance(transcript, tuple):
+        raise TypeError("transcript must be a tuple of DecisionRecord values")
+    known = {agent.value for agent in instance.initial_allocation.agents}
+    for position, record in enumerate(transcript):
+        if not isinstance(record, DecisionRecord):
+            raise TypeError("transcript entries must be DecisionRecord values")
+        if record.index != position:
+            raise ValueError(
+                f"transcript index {record.index} at position {position}; indices must "
+                "be dense and ordered so a trace can be replayed"
+            )
+        if record.task_id not in known:
+            raise ValueError(
+                f"transcript names task {record.task_id!r}, which is not in the instance"
+            )

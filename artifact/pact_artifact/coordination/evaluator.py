@@ -105,15 +105,23 @@ def _require(condition: bool, message: str) -> None:
 def reconstruct_allocation(
     events: Iterable[CanonicalEvent], episode: AdaptedEpisode
 ) -> tuple[Allocation, dict[str, CanonicalEvent]]:
-    """Rebuild the allocation from ``placement_committed`` events alone."""
+    """Rebuild the allocation from the settled ``placement_committed`` events.
+
+    A method with a trajectory (PACT) commits a task several times; exactly one commit
+    per task carries ``final: true`` and is the allocation under evaluation.  Earlier
+    commits are audit history for the convergence claims and are deliberately not
+    summed into any metric here.
+    """
 
     committed: dict[str, CanonicalEvent] = {}
     for event in events:
         if event.event_type != "placement_committed" or event.outcome != "ok":
             continue
+        if not event.metadata.get("final", False):
+            continue
         _require(
             event.task_id not in committed,
-            f"task {event.task_id} committed twice in one trace",
+            f"task {event.task_id} has more than one final commit in one trace",
         )
         committed[str(event.task_id)] = event
 
@@ -258,9 +266,7 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         termination=str(termination_event.metadata["termination"]),
         status=status,
         cost_reference_discrepancy=discrepancy,
-        evidence_class=str(
-            episode.manifest.notes.get("evidence_class", "unlabelled")
-        ),
+        evidence_class=episode.manifest.evidence_class,
     )
 
 

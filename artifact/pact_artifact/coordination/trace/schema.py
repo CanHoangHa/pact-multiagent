@@ -53,9 +53,12 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
     ),
     # The evaluator rebuilds the allocation from these events alone, so each one must
     # name the task, the action and the concrete resources the action occupies.
+    # ``final`` separates the settled allocation from trajectory commits: a method that
+    # moves several times leaves several commits per task, and exactly one of them --
+    # written by the runner after the trajectory -- is the allocation to be evaluated.
     "placement_committed": EventContract(
         required_fields=("task_id", "action_id"),
-        required_metadata=("decision_index", "workspace_id", "worker_id"),
+        required_metadata=("decision_index", "workspace_id", "worker_id", "final"),
         requires_canonical_resources=True,
     ),
     "placement_rejected": EventContract(

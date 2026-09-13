@@ -112,9 +112,15 @@ def bundle_key(bundle: Bundle) -> str:
 
 
 def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
-    """Build the shared instance every method runs against."""
+    """Build the shared instance every method runs against.
+
+    The manifest-to-parameters binding is checked here rather than only in a script, so
+    no caller can pair a frozen confirmatory workload with a parameter set it was not
+    frozen against.
+    """
 
     manifest.validate()
+    manifest.require_parameters_binding(parameters.checksum)
 
     candidates: dict[AgentId, CandidateSet] = {}
     initial: dict[AgentId, Bundle] = {}

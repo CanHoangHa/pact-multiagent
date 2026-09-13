@@ -33,6 +33,7 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 from pact_artifact.coordination import (  # noqa: E402
     METHODS,
     AllocationRunner,
+    TraceAlreadyExists,
     adapt,
     evaluate_trace,
     load_parameters,
@@ -75,11 +76,23 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     parameters = load_parameters(args.parameters, gamma=args.gamma)
-    runs_root = Path(args.runs_root)
-    rows = []
+    try:
+        return _run(args, names, parameters, runs_root=Path(args.runs_root))
+    except TraceAlreadyExists as error:
+        print(f"\n{error}", file=sys.stderr)
+        print(
+            "pass a different --run-id (derived CSV may be regenerated freely; raw "
+            "JSONL may not be replaced).",
+            file=sys.stderr,
+        )
+        return 3
 
+
+def _run(args, names, parameters, *, runs_root: Path) -> int:
+    rows = []
     for manifest_path in args.manifest:
         manifest = EpisodeManifest.from_path(manifest_path)
+        manifest.require_parameters_binding(parameters.checksum)
         episode = adapt(manifest, parameters)
         runner = AllocationRunner(episode, run_id=args.run_id)
 
@@ -92,8 +105,10 @@ def main(argv: list[str] | None = None) -> int:
                 / name
                 / "events.jsonl"
             )
-            if trace_path.exists():
-                trace_path.unlink()
+            # Raw traces are append-only evidence.  The runner refuses to overwrite
+            # one, and this script must not work around that by deleting it first: a
+            # repeated run gets a new --run-id, which is also what makes two runs
+            # comparable rather than one silently replacing the other.
             outcome = runner.run(method, trace_path)
             row = evaluate_trace(outcome.trace_path, episode)
             rows.append(row.as_dict())

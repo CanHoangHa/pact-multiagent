@@ -282,6 +282,41 @@ class EpisodeManifest:
     def checksum(self) -> str:
         return hashlib.sha256(self.serialize().encode("utf-8")).hexdigest()
 
+    @property
+    def evidence_class(self) -> str:
+        """What this manifest may be used to claim; unlabelled manifests claim nothing."""
+
+        return str(self.notes.get("evidence_class", "unlabelled"))
+
+    def require_parameters_binding(self, parameters_checksum: str) -> None:
+        """Enforce the manifest-to-parameters binding required of confirmatory runs.
+
+        A confirmatory episode must name the exact effective parameter set it was frozen
+        against; otherwise a run could pair a frozen workload with any delay curve or
+        exchange rate and the result would not be reproducible from the manifest alone.
+
+        Builder-smoke manifests are exempt because they are built before parameters are
+        chosen and may never be quoted as results.  The exemption is by declared
+        ``evidence_class``, never by silence: an unlabelled manifest is treated as
+        confirmatory and must carry the binding.
+        """
+
+        if self.parameters_checksum is None:
+            if self.evidence_class == "builder_smoke":
+                return
+            raise ValueError(
+                f"episode {self.episode_id} declares evidence_class "
+                f"{self.evidence_class!r} but names no parameters_checksum; only "
+                "builder_smoke manifests may run unbound"
+            )
+        if self.parameters_checksum != parameters_checksum:
+            raise ValueError(
+                f"episode {self.episode_id} was frozen against parameters "
+                f"{self.parameters_checksum[:12]}... but the run loaded "
+                f"{parameters_checksum[:12]}...; a frozen workload may not be paired "
+                "with a different effective parameter set"
+            )
+
 
 def _close(left: float, right: float) -> bool:
     return abs(left - right) <= 1e-9 * max(1.0, abs(left), abs(right))

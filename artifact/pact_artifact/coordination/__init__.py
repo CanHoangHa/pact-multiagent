@@ -4,18 +4,22 @@ from .contracts import (
     CoordinationInstance,
     CoordinationMethod,
     CoordinationResult,
+    DecisionKind,
+    DecisionRecord,
     DiagnosticValue,
+    MethodTranscript,
     RunBudget,
     TerminationReason,
     run_coordination,
     validate_coordination_result,
+    validate_transcript,
 )
 from .adapter import AdaptedEpisode, adapt, action_id
 from .evaluator import EPISODE_COLUMNS, EpisodeRow, evaluate_trace, rows_to_csv
 from .methods import METHODS, IndependentChoice
 from .pact import PactMethod, PactMethodConfig
 from .parameters import Parameters, load_parameters
-from .runner import AllocationRunner, RunOutcome
+from .runner import AllocationRunner, RunOutcome, TraceAlreadyExists
 
 __all__ = [
     "EPISODE_COLUMNS",
@@ -23,6 +27,9 @@ __all__ = [
     "AdaptedEpisode",
     "AllocationRunner",
     "CoordinationInstance",
+    "DecisionKind",
+    "DecisionRecord",
+    "MethodTranscript",
     "CoordinationMethod",
     "CoordinationResult",
     "DiagnosticValue",
@@ -32,6 +39,7 @@ __all__ = [
     "PactMethodConfig",
     "Parameters",
     "RunOutcome",
+    "TraceAlreadyExists",
     "RunBudget",
     "TerminationReason",
     "action_id",
@@ -40,5 +48,6 @@ __all__ = [
     "load_parameters",
     "rows_to_csv",
     "run_coordination",
+    "validate_transcript",
     "validate_coordination_result",
 ]

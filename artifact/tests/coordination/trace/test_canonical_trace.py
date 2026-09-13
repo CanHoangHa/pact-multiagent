@@ -64,7 +64,12 @@ def event(**overrides) -> CanonicalEvent:
         task_id="t1",
         action_id="w0/v1",
         resources=("repo:a.py@w0", "validation_worker[1]"),
-        metadata={"decision_index": 0, "workspace_id": 0, "worker_id": 1},
+        metadata={
+            "decision_index": 0,
+            "workspace_id": 0,
+            "worker_id": 1,
+            "final": True,
+        },
     )
     values.update(overrides)
     return CanonicalEvent(**values)
@@ -122,8 +127,14 @@ class TestPayloadContract:
             event(resources=("a.py", "validation_worker[1]"))
 
     def test_committed_placement_requires_recompute_metadata(self):
-        with pytest.raises(ValueError, match="requires metadata \\['workspace_id'\\]"):
-            event(metadata={"decision_index": 0, "worker_id": 1})
+        with pytest.raises(ValueError, match="workspace_id"):
+            event(metadata={"decision_index": 0, "worker_id": 1, "final": True})
+
+    def test_committed_placement_must_say_whether_it_is_the_settled_one(self):
+        # Without `final`, a trajectory commit and the settled allocation look alike,
+        # and the evaluator cannot tell which placement to score.
+        with pytest.raises(ValueError, match="'final'"):
+            event(metadata={"decision_index": 0, "workspace_id": 0, "worker_id": 1})
 
     def test_episode_started_requires_both_input_checksums_in_metadata(self):
         with pytest.raises(ValueError, match="requires metadata"):
@@ -170,7 +181,15 @@ class TestPayloadContract:
 
     def test_non_serializable_metadata_is_rejected(self):
         with pytest.raises(TypeError, match="JSON-serializable"):
-            event(metadata={"decision_index": 0, "workspace_id": 0, "worker_id": 1, "x": object()})
+            event(
+                metadata={
+                    "decision_index": 0,
+                    "workspace_id": 0,
+                    "worker_id": 1,
+                    "final": True,
+                    "x": object(),
+                }
+            )
 
     def test_canonical_resource_rule(self):
         assert is_canonical_resource("repo:pkg/a.py@w0")
@@ -201,7 +220,12 @@ class TestWriter:
                     task_id="t1",
                     action_id="w0/v0",
                     resources=("repo:a.py@w0", "validation_worker[0]"),
-                    metadata={"decision_index": 0, "workspace_id": 0, "worker_id": 0},
+                    metadata={
+                        "decision_index": 0,
+                        "workspace_id": 0,
+                        "worker_id": 0,
+                        "final": True,
+                    },
                 )
                 sink.emit(
                     "episode_finished",
