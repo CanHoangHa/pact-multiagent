@@ -1,5 +1,12 @@
 # PACT Experiment Implementation Blueprint
 
+> **2026-09-13 path migration:** `docs/PLAN.md` is the canonical submission plan.
+> In this blueprint, logical paths beginning with `src/`, `tests/`, `configs/`,
+> `data/`, `runs/`, `results/`, `scripts/`, or `docker/` are now rooted at
+> `artifact/`. Logical `figures/` paths are rooted at `manuscript/figures/`.
+> The milestone order and interface rules remain authoritative; the older root-level
+> tree shown below is retained to avoid obscuring implementation history.
+
 > Goal: practical repository architecture and minimum implementation contracts for Codex
 > Focus: one common harness, six coordinators, PACT, and an ILP oracle.
 
@@ -46,7 +53,7 @@ Common Evaluator
 
 ---
 
-# 2. Recommended repository layout
+# 2. Logical artifact layout
 
 ```text
 pact/

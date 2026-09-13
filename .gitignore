@@ -14,18 +14,18 @@ real*.json
 
 artifact/mergebench_v2/cache/
 
-data/raw/*
-data/processed/tasks/*
-data/processed/repositories/*
-data/processed/interaction_graphs/*
-data/processed/conflict_features/*
-runs/raw/*
-runs/failed/*
-results/episode_level/*
-results/aggregated/*
-results/statistics/*
-results/final/*
-figures/generated/*
+artifact/data/raw/*
+artifact/data/processed/tasks/*
+artifact/data/processed/repositories/*
+artifact/data/processed/interaction_graphs/*
+artifact/data/processed/conflict_features/*
+artifact/runs/raw/*
+artifact/runs/failed/*
+artifact/results/episode_level/*
+artifact/results/aggregated/*
+artifact/results/statistics/*
+artifact/results/final/*
+manuscript/figures/generated/*
 manuscript/generated/*
 
 !**/.gitkeep

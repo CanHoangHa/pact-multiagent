@@ -1,5 +1,12 @@
 # PACT Experiment Plan
 
+> **Scope amendment, 2026-09-13:** `docs/PLAN.md` is canonical for the FSE 2027
+> submission. It replaces absolute LOW/MEDIUM/HIGH overlap strata with continuous,
+> workload-size-conditioned interaction density and limits the confirmatory comparator
+> set. Paths for code, configs, data, runs and results are now rooted at `artifact/`;
+> figure outputs are rooted at `manuscript/figures/`. This document must be reconciled
+> and frozen before the first confirmatory run.
+
 > Purpose: executable experimental protocol for comparing PACT against six minimum baselines
 > This document should be frozen before the full benchmark run.
 

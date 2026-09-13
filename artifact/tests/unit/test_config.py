@@ -6,7 +6,7 @@ from pact.config import load_config
 
 
 def test_load_config_reads_yaml_mapping() -> None:
-    config = load_config(Path("configs/experiments/pilot.yaml"))
+    config = load_config(Path("artifact/configs/experiments/pilot.yaml"))
 
     assert config["experiment"]["name"] == "pilot"
     assert config["agent_counts"] == [4, 8]

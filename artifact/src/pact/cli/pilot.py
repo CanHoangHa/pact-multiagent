@@ -295,7 +295,7 @@ def main() -> None:
     parser.add_argument(
         "--method", choices=("no_coord", "fifo", "worktree"), required=True
     )
-    parser.add_argument("--output-root", type=Path, default=Path("runs/raw"))
+    parser.add_argument("--output-root", type=Path, default=Path("artifact/runs/raw"))
     args = parser.parse_args()
     run_id = f"synthetic-pilot-{args.method}-{time_ns()}"
     print(run_pilot(args.method, args.output_root / run_id))

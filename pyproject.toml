@@ -15,8 +15,8 @@ test = ["pytest>=8,<9"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
-pythonpath = ["src", "artifact", "artifact/tests", "artifact/src"]
-testpaths = ["tests", "artifact/tests"]
+pythonpath = ["artifact", "artifact/tests", "artifact/src"]
+testpaths = ["artifact/tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pact"]
+packages = ["artifact/src/pact"]

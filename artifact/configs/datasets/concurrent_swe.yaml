@@ -1,4 +1,4 @@
 dataset:
   name: concurrent_swe
   release: null
-  manifest_root: data/manifests
+  manifest_root: artifact/data/manifests

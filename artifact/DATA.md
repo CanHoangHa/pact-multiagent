@@ -1,7 +1,7 @@
 # Dataset provenance and labels
 
-The acquisition pipeline follows `Proposal/PLAN.md` section 2 and the registered design in
-`Proposal/main.pdf` section 5.1.
+The acquisition pipeline follows the active protocol in `docs/PLAN.md` and retains the
+original design in `docs/proposal/main.pdf` as historical provenance.
 
 ## Commands
 

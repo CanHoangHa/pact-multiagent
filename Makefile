@@ -4,4 +4,4 @@ test:
 	python -m pytest
 
 pilot:
-	PYTHONPATH=src python -m pact.cli.pilot --method $(METHOD)
+	PYTHONPATH=artifact/src python -m pact.cli.pilot --method $(METHOD) --output-root artifact/runs/raw
