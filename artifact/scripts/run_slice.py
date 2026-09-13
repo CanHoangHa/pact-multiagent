@@ -31,7 +31,9 @@ if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
 from pact_artifact.coordination import (  # noqa: E402
-    METHODS,
+    ABLATION_METHODS,
+    PRIMARY_METHODS,
+    RUNNABLE_METHODS,
     AllocationRunner,
     TraceAlreadyExists,
     adapt,
@@ -53,7 +55,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--methods",
         default="independent_choice",
-        help=f"comma-separated method names from {sorted(METHODS)}",
+        help=(
+            "comma-separated method names, or the alias 'primary'/'ablations'; "
+            f"available names: {sorted(RUNNABLE_METHODS)}"
+        ),
     )
     parser.add_argument(
         "--parameters",
@@ -75,10 +80,18 @@ def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    names = [name.strip() for name in args.methods.split(",") if name.strip()]
-    unknown = [name for name in names if name not in METHODS]
+    if args.methods == "primary":
+        names = list(PRIMARY_METHODS)
+    elif args.methods == "ablations":
+        names = list(ABLATION_METHODS)
+    else:
+        names = [name.strip() for name in args.methods.split(",") if name.strip()]
+    unknown = [name for name in names if name not in RUNNABLE_METHODS]
     if unknown:
-        print(f"unknown methods {unknown}; available: {sorted(METHODS)}", file=sys.stderr)
+        print(
+            f"unknown methods {unknown}; available: {sorted(RUNNABLE_METHODS)}",
+            file=sys.stderr,
+        )
         return 2
 
     parameters = load_parameters(args.parameters, gamma=args.gamma)
@@ -121,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     for manifest, episode, name, trace_path in planned:
         runner = AllocationRunner(episode, run_id=args.run_id)
         try:
-            outcome = runner.run(METHODS[name](), trace_path)
+            outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
         except TraceAlreadyExists as error:  # a concurrent writer beat us to it
             print(f"\n{error}", file=sys.stderr)
             return 3

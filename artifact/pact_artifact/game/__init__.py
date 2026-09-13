@@ -33,6 +33,7 @@ from .engine import (
 from .instrumentation import (
     ActivationEvent,
     ActivationSink,
+    CasAbort,
     CommitMode,
     InMemoryActivationSink,
 )
@@ -64,6 +65,7 @@ __all__ = [
     "Bundle",
     "CandidateProbability",
     "CandidateSet",
+    "CasAbort",
     "CostBreakdown",
     "CommitMode",
     "DelayProvider",

@@ -13,7 +13,7 @@ dependencies = ["PyYAML>=6,<7"]
 [project.optional-dependencies]
 # Unit and integration tests for the confirmatory path. Installs nothing heavy:
 # every module reachable from these tests must import without pandas or pyarrow.
-test = ["pytest>=8,<9"]
+test = ["pytest>=8,<9", "hypothesis>=6,<7"]
 
 # Workload preparation and the data-pipeline tests that read columnar snapshots.
 data = ["pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]

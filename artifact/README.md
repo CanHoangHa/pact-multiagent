@@ -28,6 +28,41 @@ python -m pytest                        # the Makefile's `make test`
 Data-pipeline tests carry `@pytest.mark.requires_data` and skip cleanly without the
 `data` extra rather than failing collection.
 
+## Confirmatory allocation run
+
+All six primary methods and all four additional RQ3 ablation arms are implemented. A
+teammate only needs to install the extras, obtain frozen manifests, choose a unique run
+ID, and run the common entry point:
+
+```powershell
+python artifact/scripts/run_slice.py `
+  --manifest <frozen-manifest.json> `
+  --methods primary `
+  --run-id <unique-run-id>
+```
+
+Use `--methods ablations` for the four additional RQ3 arms: `pact_no_prices`,
+`pact_congestion_only`, `pact_conflict_only`, and `pact_log_linear`. The deterministic
+`pact` control is already in `primary`. Raw JSONL is append-only; re-running requires a
+new run ID.
+
+Before assigning cells, each teammate verifies the local environment and frozen inputs:
+
+```powershell
+python artifact/scripts/check_setup.py --require-solver --manifest <frozen-manifest.json>
+```
+
+After merging episode CSV files:
+
+```powershell
+python artifact/scripts/analyze.py --input <episode.csv> --adjusted-model
+python artifact/scripts/render_results.py `
+  --input artifact/results/statistics/summary.json
+```
+
+Both stages refuse non-confirmatory evidence by default. The smoke-only override keeps
+the evidence label and never evaluates the confirmatory decision.
+
 ## Decision D1 workload construction (`pact_artifact/coordination/workload/`)
 
 The vertical slice of `docs/PLAN.md` section 3.1.1:

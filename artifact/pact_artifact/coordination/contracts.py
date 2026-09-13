@@ -28,6 +28,10 @@ class CoordinationInstance:
     graph: InteractionGraph
     delays: DelayProvider
     game_config: GameConfig
+    activation_order: tuple[AgentId, ...] | None = None
+    task_interactions: Mapping[tuple[AgentId, AgentId], float] = field(
+        default_factory=dict
+    )
 
     def __post_init__(self) -> None:
         copied_candidates = dict(self.candidates)
@@ -56,11 +60,68 @@ class CoordinationInstance:
             raise TypeError("delays must implement DelayProvider")
         if not isinstance(self.game_config, GameConfig):
             raise TypeError("game_config must be a GameConfig")
+
+        activation_order = (
+            tuple(sorted(copied_candidates))
+            if self.activation_order is None
+            else tuple(self.activation_order)
+        )
+        if not all(isinstance(agent, AgentId) for agent in activation_order):
+            raise TypeError("activation_order entries must be AgentId values")
+        if len(activation_order) != len(set(activation_order)):
+            raise ValueError("activation_order must not contain duplicate agents")
+        if set(activation_order) != set(copied_candidates):
+            raise ValueError("activation_order must be a permutation of candidate agents")
+
+        copied_interactions: dict[tuple[AgentId, AgentId], float] = {}
+        for pair, weight in self.task_interactions.items():
+            if (
+                not isinstance(pair, tuple)
+                or len(pair) != 2
+                or not all(isinstance(agent, AgentId) for agent in pair)
+            ):
+                raise TypeError(
+                    "task_interaction keys must be pairs of AgentId values"
+                )
+            left, right = pair
+            if left == right:
+                raise ValueError("task_interactions may not contain self-pairs")
+            if left not in copied_candidates or right not in copied_candidates:
+                raise ValueError("task_interactions may only name candidate agents")
+            if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+                raise TypeError("task interaction weights must be real numbers")
+            normalized_weight = float(weight)
+            if not math.isfinite(normalized_weight) or normalized_weight < 0:
+                raise ValueError(
+                    "task interaction weights must be finite and non-negative"
+                )
+            canonical = (left, right) if left < right else (right, left)
+            existing = copied_interactions.get(canonical)
+            if existing is not None and not math.isclose(
+                existing, normalized_weight, rel_tol=1e-12, abs_tol=1e-12
+            ):
+                raise ValueError(f"asymmetric task interaction supplied for {canonical}")
+            copied_interactions[canonical] = normalized_weight
+
         object.__setattr__(
             self,
             "candidates",
             MappingProxyType(copied_candidates),
         )
+        object.__setattr__(self, "activation_order", activation_order)
+        object.__setattr__(
+            self,
+            "task_interactions",
+            MappingProxyType(copied_interactions),
+        )
+
+    def task_interaction(self, left: AgentId, right: AgentId) -> float:
+        """Frozen abstract interaction weight ``c_ij`` between two tasks."""
+
+        if left == right:
+            return 0.0
+        pair = (left, right) if left < right else (right, left)
+        return self.task_interactions.get(pair, 0.0)
 
 
 @dataclass(frozen=True)

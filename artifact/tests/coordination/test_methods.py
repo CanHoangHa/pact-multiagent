@@ -7,9 +7,12 @@ out, no metric computed by the method, no file touched.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from pact_artifact.coordination import (
+    ABLATIONS,
     METHODS,
     AllocationRunner,
     CentralGreedy,
@@ -18,6 +21,10 @@ from pact_artifact.coordination import (
     IlpMethod,
     IndependentChoice,
     PactMethod,
+    PactConflictOnly,
+    PactCongestionOnly,
+    PactLogLinear,
+    PactNoPrices,
     RunBudget,
     adapt,
     evaluate_trace,
@@ -29,6 +36,7 @@ from pact_artifact.coordination.methods.ilp import (
     SolverUnavailable,
     enumerate_optimum,
 )
+from pact_artifact.coordination.methods.greedy import congestion_of, conflict_of
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import read_trace
 from pact_artifact.coordination.workload import (
@@ -38,7 +46,17 @@ from pact_artifact.coordination.workload import (
     TaskDemand,
     build_manifest,
 )
-from pact_artifact.game import system_cost
+from pact_artifact.coordination.workload.demand import action_id_for_resources
+from pact_artifact.coordination.pact import _TranscriptSink
+from pact_artifact.game import (
+    ActivationEvent,
+    AgentId,
+    Bundle,
+    CasAbort,
+    CommitMode,
+    ResourceId,
+    system_cost,
+)
 
 ALL_METHODS = [
     IndependentChoice,
@@ -140,6 +158,87 @@ class TestEveryMethodHonoursTheContract:
             second.final_allocation.bundle_of(agent)
             for agent in second.final_allocation.agents
         ]
+
+
+class TestFrozenMethodSemantics:
+    def test_independent_choice_ties_are_reproducible_and_task_local(self, episode):
+        instance = episode.instance
+        budget = RunBudget(seed=17, max_decisions=256)
+        first = IndependentChoice().run(instance, budget).final_allocation
+        second = IndependentChoice().run(instance, budget).final_allocation
+        assert [first.bundle_of(agent) for agent in first.agents] == [
+            second.bundle_of(agent) for agent in second.agents
+        ]
+        # Every candidate in this fixture has the same private cost.  A shared
+        # lexicographic tie would put all tasks on one placement; independent local
+        # draws must not recreate that artificial coordination for the frozen seed.
+        actions = {
+            action_id_for_resources(
+                resource.value for resource in first.bundle_of(agent)
+            )
+            for agent in first.agents
+        }
+        assert len(actions) > 1
+
+    @pytest.mark.parametrize("factory", [FixedOrderGreedy, ConflictAwareGreedy, PactMethod])
+    def test_manifest_activation_order_is_respected(self, parameters, factory):
+        manifest = make_manifest()
+        reversed_order = tuple(reversed(manifest.activation_order))
+        episode = adapt(replace(manifest, activation_order=reversed_order), parameters)
+        result = run_coordination(
+            factory(), episode.instance, RunBudget(seed=17, max_decisions=256)
+        )
+        activations = [
+            record.task_id
+            for record in result.transcript
+            if record.kind.value == "activation"
+        ]
+        assert activations[: len(reversed_order)] == list(reversed_order)
+
+    def test_congestion_helper_is_the_increment_of_n_times_delay(self, episode):
+        instance = episode.instance
+        agent = instance.activation_order[0]
+        bundle = instance.candidates[agent].bundles[0]
+        loads = {resource.value: 1 for resource in bundle}
+        expected = sum(
+            2 * instance.delays.delay(resource, 2)
+            - instance.delays.delay(resource, 1)
+            for resource in bundle
+        )
+        assert congestion_of(instance, bundle, loads) == pytest.approx(expected)
+
+    def test_conflict_aware_step_uses_the_two_gamma_system_convention(self, episode):
+        instance = episode.instance
+        left, right = instance.activation_order[:2]
+        placed = [instance.candidates[left].bundles[0]]
+        candidate = instance.candidates[right].bundles[0]
+        loads = {
+            resource.value: 1
+            for resource in instance.candidates[left].bundles[0]
+        }
+        congestion = congestion_of(instance, candidate, loads)
+        conflict = conflict_of(instance, candidate, placed)
+        scored = ConflictAwareGreedy().step_cost(
+            instance, candidate, loads, placed
+        )
+        assert scored == pytest.approx(
+            congestion + 2.0 * instance.game_config.gamma * conflict
+        )
+
+    def test_central_order_uses_task_pair_weights_not_resource_degree(self, episode):
+        instance = episode.instance
+        first, second, third = instance.activation_order
+        tailored = replace(
+            instance,
+            task_interactions={
+                (first, second): 1.0,
+                (first, third): 1.0,
+                (second, third): 10.0,
+            },
+        )
+        order = CentralGreedy().order(tailored)
+        assert order[:2] == tuple(sorted((second, third)))
+        assert order[-1] == first
 
 
 class TestGreedyFamily:
@@ -286,6 +385,7 @@ class TestPactTranscript:
         assert outcome.transcript_length > 0
         kinds = [event.event_type for event in read_trace(outcome.trace_path)]
         assert "activation_started" in kinds
+        assert kinds.count("candidate_scored") == kinds.count("activation_started")
         assert kinds.count("placement_committed") > len(episode.manifest.tasks), (
             "PACT commits along the way and again at the settled allocation"
         )
@@ -301,6 +401,49 @@ class TestPactTranscript:
         ]
         assert activations
         assert all("cas_failures" in event.metadata for event in activations)
+
+    def test_every_cas_abort_is_a_structured_rejection_before_ticket_fallback(self):
+        current = Bundle([ResourceId("repo:path@w0")])
+        selected = Bundle([ResourceId("repo:path@w1")])
+        sink = _TranscriptSink()
+        sink.record(
+            ActivationEvent(
+                activation=1,
+                agent=AgentId("task-0"),
+                temperature=0.0,
+                epsilon=0.0,
+                scored_current_bundle=current,
+                committed_from_bundle=current,
+                selected_bundle=selected,
+                commit_mode=CommitMode.TICKET,
+                cas_failures=2,
+                cas_aborts=(
+                    CasAbort(1, selected, 3.0),
+                    CasAbort(2, selected, 3.0),
+                ),
+                scored_current_cost=4.0,
+                scored_selected_cost=3.0,
+                potential_delta=None,
+                system_cost_delta=None,
+            )
+        )
+
+        rejected = [
+            record
+            for record in sink.records
+            if record.kind.value == "rejected"
+        ]
+        committed = [
+            record
+            for record in sink.records
+            if record.kind.value == "committed"
+        ]
+        assert [record.detail["cas_attempt"] for record in rejected] == [1, 2]
+        assert {
+            record.failure_code for record in rejected
+        } == {"cas_version_conflict"}
+        assert len(committed) == 1
+        assert committed[0].detail["commit_mode"] == "ticket"
 
     def test_settled_commits_match_the_final_allocation(self, tmp_path, episode):
         outcome = AllocationRunner(episode, run_id="pact-settled").run(
@@ -327,3 +470,45 @@ class TestPactTranscript:
         assert cost_of(instance, result.final_allocation) == pytest.approx(
             found[1], rel=1e-9
         )
+
+
+class TestPactAblations:
+    @pytest.mark.parametrize(
+        "factory",
+        [PactNoPrices, PactCongestionOnly, PactConflictOnly, PactLogLinear],
+    )
+    def test_ablation_is_registered_and_runs_through_the_common_boundary(
+        self, tmp_path, episode, factory
+    ):
+        method = factory()
+        assert ABLATIONS[method.name] is factory
+        outcome = AllocationRunner(episode, run_id=method.name).run(
+            method, tmp_path / f"{method.name}.jsonl"
+        )
+        row = evaluate_trace(outcome.trace_path, episode)
+        assert row.method == method.name
+        assert row.cost_reference_discrepancy == pytest.approx(0.0)
+
+    def test_all_five_predeclared_rq3_variants_are_named(self):
+        assert set(ABLATIONS) | {"pact"} == {
+            "pact_no_prices",
+            "pact_congestion_only",
+            "pact_conflict_only",
+            "pact",
+            "pact_log_linear",
+        }
+
+    def test_ablation_flags_match_their_names(self):
+        no_prices = PactNoPrices()._config._run_config(1)
+        congestion = PactCongestionOnly()._config._run_config(1)
+        conflict = PactConflictOnly()._config._run_config(1)
+        log_linear = PactLogLinear()._config._run_config(1)
+        assert not no_prices.congestion_price_enabled
+        assert not no_prices.conflict_price_enabled
+        assert congestion.congestion_price_enabled
+        assert not congestion.conflict_price_enabled
+        assert not conflict.congestion_price_enabled
+        assert conflict.conflict_price_enabled
+        assert log_linear.congestion_price_enabled
+        assert log_linear.conflict_price_enabled
+        assert log_linear.temperature == pytest.approx(PactLogLinear.TEMPERATURE)

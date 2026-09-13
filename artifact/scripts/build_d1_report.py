@@ -60,10 +60,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--workers", type=int, default=4, help="validation workers")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument(
-        "--history-commits",
+        "--demand-history-commits",
         type=int,
         default=600,
-        help="commits read for demands and co-change evidence",
+        help="most recent commits inspected for task demands",
+    )
+    parser.add_argument(
+        "--interaction-history-commits",
+        type=int,
+        default=600,
+        help="older, non-overlapping commits inspected for co-change evidence",
     )
     parser.add_argument(
         "--output",
@@ -81,10 +87,16 @@ def main(argv: list[str] | None = None) -> int:
     manifests_dir.mkdir(parents=True, exist_ok=True)
 
     revision = resolve_revision(repo, args.revision)
-    footprints = read_commit_footprints(
-        repo, revision, max_commits=args.history_commits
+    demand_footprints = read_commit_footprints(
+        repo, revision, max_commits=args.demand_history_commits
     )
-    demands = build_demands(footprints, limit=args.episodes * args.tasks)
+    interaction_footprints = read_commit_footprints(
+        repo,
+        revision,
+        max_commits=args.interaction_history_commits,
+        skip_commits=args.demand_history_commits,
+    )
+    demands = build_demands(demand_footprints, limit=args.episodes * args.tasks)
 
     if len(demands) < args.tasks:
         print(
@@ -112,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(window) < args.tasks:
             break
         resources = sorted({name for demand in window for name in demand.repo_resources})
-        interaction, diagnostics = build_interaction(footprints, resources)
+        interaction, diagnostics = build_interaction(interaction_footprints, resources)
 
         manifest = build_manifest(
             episode_id=f"{repo.name}-n{args.tasks}-e{index:03d}",
@@ -121,11 +133,17 @@ def main(argv: list[str] | None = None) -> int:
             demands=window,
             generation=generation,
             interaction=interaction,
-            interaction_provenance=f"git-cochange:{args.history_commits}-commits",
+            interaction_provenance=(
+                f"git-cochange:revision={revision}:skip={args.demand_history_commits}:"
+                f"count={args.interaction_history_commits}"
+            ),
             seed=args.seed + index,
             notes={
                 "evidence_class": "builder_smoke",
                 "task_source": "historical commit footprints, not verified instances",
+                "demand_window_commits": len(demand_footprints),
+                "interaction_window_commits": len(interaction_footprints),
+                "windows_overlap": False,
                 **diagnostics,
             },
         )
@@ -204,7 +222,10 @@ def main(argv: list[str] | None = None) -> int:
                 "satisfied": True,
                 "repository": str(repo).replace("\\", "/"),
                 "revision": revision,
-                "commits_read": len(footprints),
+                "demand_commits_read": len(demand_footprints),
+                "interaction_commits_read": len(interaction_footprints),
+                "interaction_skip_commits": args.demand_history_commits,
+                "windows_overlap": False,
                 "usable_footprints": len(demands),
             },
             "4_multi_candidate_fraction": {
@@ -249,7 +270,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     print(f"repository      : {repo} @ {revision[:12]}")
-    print(f"commits read    : {len(footprints)}")
+    print(f"demand commits  : {len(demand_footprints)}")
+    print(f"interaction commits: {len(interaction_footprints)} (older, non-overlapping)")
     print(f"usable demands  : {len(demands)}")
     print(f"episodes built  : {len(episodes)} x N={args.tasks}")
     print(f"topology        : {args.workspaces} workspaces x {args.workers} workers")

@@ -17,12 +17,21 @@ from .contracts import (
 from .adapter import AdaptedEpisode, adapt, action_id
 from .evaluator import EPISODE_COLUMNS, EpisodeRow, evaluate_trace, rows_to_csv
 from .methods import (
+    ABLATIONS,
+    ABLATION_METHODS,
     METHODS,
+    PRIMARY_METHODS,
+    RQ3_METHODS,
+    RUNNABLE_METHODS,
     CentralGreedy,
     ConflictAwareGreedy,
     FixedOrderGreedy,
     IlpMethod,
     IndependentChoice,
+    PactConflictOnly,
+    PactCongestionOnly,
+    PactLogLinear,
+    PactNoPrices,
 )
 from .pact import PactMethod, PactMethodConfig
 from .parameters import Parameters, load_parameters
@@ -36,6 +45,11 @@ from .runner import (
 __all__ = [
     "EPISODE_COLUMNS",
     "METHODS",
+    "ABLATIONS",
+    "RUNNABLE_METHODS",
+    "PRIMARY_METHODS",
+    "RQ3_METHODS",
+    "ABLATION_METHODS",
     "AdaptedEpisode",
     "AllocationRunner",
     "CoordinationInstance",
@@ -53,6 +67,10 @@ __all__ = [
     "IndependentChoice",
     "PactMethod",
     "PactMethodConfig",
+    "PactNoPrices",
+    "PactCongestionOnly",
+    "PactConflictOnly",
+    "PactLogLinear",
     "Parameters",
     "RunOutcome",
     "TraceAlreadyExists",

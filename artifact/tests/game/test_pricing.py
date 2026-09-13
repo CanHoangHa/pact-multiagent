@@ -54,6 +54,48 @@ class ConflictPriceTests(unittest.TestCase):
         self.assertEqual(breakdown.conflict_toll, 10.0)
         self.assertEqual(breakdown.total, 23.0)
 
+    def test_ablation_switches_remove_only_the_declared_externality_prices(self) -> None:
+        shared = ResourceId("shared")
+        first, second = AgentId("1"), AgentId("2")
+        allocation = Allocation({first: Bundle([shared]), second: Bundle([shared])})
+        graph = InMemoryInteractionGraph(collisions={shared: 1.0})
+        delays = LinearDelayProvider(1.0)
+
+        both = priced_cost_breakdown(first, allocation, graph, delays, gamma=1.0)
+        none = priced_cost_breakdown(
+            first,
+            allocation,
+            graph,
+            delays,
+            gamma=1.0,
+            congestion_price_enabled=False,
+            conflict_price_enabled=False,
+        )
+        congestion = priced_cost_breakdown(
+            first,
+            allocation,
+            graph,
+            delays,
+            gamma=1.0,
+            conflict_price_enabled=False,
+        )
+        conflict = priced_cost_breakdown(
+            first,
+            allocation,
+            graph,
+            delays,
+            gamma=1.0,
+            congestion_price_enabled=False,
+        )
+        self.assertEqual(none.base_delay, both.base_delay)
+        self.assertEqual(none.private_conflict, both.private_conflict)
+        self.assertEqual(none.congestion_toll, 0.0)
+        self.assertEqual(none.conflict_toll, 0.0)
+        self.assertEqual(congestion.congestion_toll, both.congestion_toll)
+        self.assertEqual(congestion.conflict_toll, 0.0)
+        self.assertEqual(conflict.congestion_toll, 0.0)
+        self.assertEqual(conflict.conflict_toll, both.conflict_toll)
+
 
 if __name__ == "__main__":
     unittest.main()

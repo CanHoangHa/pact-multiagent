@@ -13,9 +13,11 @@ Two rules the rest of the harness depends on:
   ``final: true``, exactly one per task, after any trajectory events.  The evaluator
   reads those and treats earlier commits as audit history.
 
-Determinism: given the same manifest, parameters, method and seed, the emitted bytes are
-identical.  The clock is injectable for that reason, and the runner never reads wall
-time by default.
+Determinism: given deterministic method output, the runner-generated event order and
+timestamps are byte-stable for the same manifest, parameters and seed.  Diagnostics
+that intentionally measure the outside world (for example solver runtime) are allowed
+to vary and are not part of that byte-stability claim.  The runner itself never reads
+wall time; its clock is injectable.
 """
 
 from __future__ import annotations

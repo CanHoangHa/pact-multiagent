@@ -40,6 +40,8 @@ EPISODE_COLUMNS = (
     "parameters_file_checksum",
     "gamma",
     "task_count",
+    "interaction_density",
+    "validation_capacity",
     "modeled_social_cost",
     "congestion_cost",
     "conflict_cost",
@@ -52,6 +54,10 @@ EPISODE_COLUMNS = (
     "mean_worker_occupancy",
     "peak_resource_occupancy",
     "decisions",
+    "activation_count",
+    "trajectory_commit_count",
+    "cas_abort_count",
+    "ticket_fallback_count",
     "termination",
     "status",
     "solver_status",
@@ -78,6 +84,8 @@ class EpisodeRow:
     parameters_file_checksum: str
     gamma: float
     task_count: int
+    interaction_density: float
+    validation_capacity: float
     modeled_social_cost: float
     congestion_cost: float
     conflict_cost: float
@@ -90,6 +98,10 @@ class EpisodeRow:
     mean_worker_occupancy: float
     peak_resource_occupancy: int
     decisions: int
+    activation_count: int
+    trajectory_commit_count: int
+    cas_abort_count: int
+    ticket_fallback_count: int
     termination: str
     status: str
     #: Present only for solver-backed methods.  An empty string means "this method has
@@ -253,8 +265,33 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         f"{path} must contain exactly one termination event",
     )
     termination_event = termination_events[0]
+    activation_count = sum(event.event_type == "activation_started" for event in events)
+    trajectory_commits = [
+        event
+        for event in events
+        if event.event_type == "placement_committed"
+        and not event.metadata.get("final", False)
+    ]
+    cas_abort_count = sum(
+        event.event_type == "placement_rejected"
+        and event.failure_code == "cas_version_conflict"
+        for event in events
+    )
+    ticket_fallback_count = sum(
+        event.metadata.get("commit_mode") == "ticket"
+        for event in trajectory_commits
+    )
 
     peak_worker, mean_worker, peak_resource = _occupancy(allocation)
+    pair_count = episode.manifest.task_count * (episode.manifest.task_count - 1) // 2
+    positive_pairs = sum(
+        weight > 0 for weight in episode.instance.task_interactions.values()
+    )
+    interaction_density = positive_pairs / pair_count if pair_count else 0.0
+    validation_capacity = (
+        episode.manifest.candidate_generation.topology.validation_workers
+        / episode.manifest.task_count
+    )
 
     return EpisodeRow(
         run_id=first.run_id,
@@ -268,6 +305,8 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         parameters_file_checksum=episode.parameters.file_checksum,
         gamma=gamma,
         task_count=episode.manifest.task_count,
+        interaction_density=interaction_density,
+        validation_capacity=validation_capacity,
         modeled_social_cost=total,
         congestion_cost=congestion_cost,
         conflict_cost=conflict_cost,
@@ -280,6 +319,10 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         mean_worker_occupancy=mean_worker,
         peak_resource_occupancy=peak_resource,
         decisions=int(termination_event.metadata["decisions"]),
+        activation_count=activation_count,
+        trajectory_commit_count=len(trajectory_commits),
+        cas_abort_count=cas_abort_count,
+        ticket_fallback_count=ticket_fallback_count,
         termination=str(termination_event.metadata["termination"]),
         status=status,
         solver_status=str(termination_event.metadata.get("solver_status", "")),

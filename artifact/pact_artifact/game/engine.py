@@ -16,7 +16,7 @@ from .dynamics import (
     log_linear_response_from_snapshot,
 )
 from .ledger import LedgerSnapshot, OccupancyLedger
-from .instrumentation import ActivationEvent, ActivationSink, CommitMode
+from .instrumentation import ActivationEvent, ActivationSink, CasAbort, CommitMode
 from .types import AgentId, Allocation, Bundle, CandidateSet
 
 
@@ -32,6 +32,8 @@ class PactRunConfig:
     temperature: float = 0.0
     max_cas_attempts: int = 3
     activation_policy: ActivationPolicy = ActivationPolicy.ROUND_ROBIN
+    congestion_price_enabled: bool = True
+    conflict_price_enabled: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.max_activations, int) or isinstance(
@@ -53,6 +55,12 @@ class PactRunConfig:
             _validate_nonnegative_finite(value, label)
         if not isinstance(self.activation_policy, ActivationPolicy):
             raise TypeError("activation_policy must be an ActivationPolicy")
+        for value, label in (
+            (self.congestion_price_enabled, "congestion_price_enabled"),
+            (self.conflict_price_enabled, "conflict_price_enabled"),
+        ):
+            if not isinstance(value, bool):
+                raise TypeError(f"{label} must be a boolean")
 
 
 Decision = BestResponseDecision | LogLinearDecision
@@ -65,6 +73,7 @@ class ActivationResult:
     previous_bundle: Bundle
     commit_mode: CommitMode
     cas_failures: int
+    cas_aborts: tuple[CasAbort, ...]
 
     @property
     def committed(self) -> bool:
@@ -105,6 +114,8 @@ class PactEngine:
         delays: DelayProvider,
         game_config: GameConfig,
         initial_allocation: Allocation | None = None,
+        *,
+        activation_order: tuple[AgentId, ...] | None = None,
     ) -> None:
         copied_candidates = dict(candidates)
         if not copied_candidates:
@@ -139,10 +150,23 @@ class PactEngine:
         ):
             raise ValueError("every initial bundle must belong to its CandidateSet")
 
+        normalized_order = (
+            tuple(sorted(copied_candidates))
+            if activation_order is None
+            else tuple(activation_order)
+        )
+        if not all(isinstance(agent, AgentId) for agent in normalized_order):
+            raise TypeError("activation_order entries must be AgentId values")
+        if len(normalized_order) != len(set(normalized_order)):
+            raise ValueError("activation_order must not contain duplicate agents")
+        if set(normalized_order) != set(copied_candidates):
+            raise ValueError("activation_order must be a permutation of candidate agents")
+
         self._candidates = MappingProxyType(copied_candidates)
         self._graph = graph
         self._delays = delays
         self._game_config = game_config
+        self._activation_order = normalized_order
         self._ledger = OccupancyLedger(initial_allocation)
 
     @property
@@ -160,6 +184,7 @@ class PactEngine:
         candidates = self._candidates[agent]
         last_snapshot = None
         last_decision: Decision | None = None
+        cas_aborts: list[CasAbort] = []
 
         for attempt in range(config.max_cas_attempts):
             snapshot = self._ledger.snapshot_for_candidates(
@@ -177,6 +202,7 @@ class PactEngine:
                     previous_bundle=snapshot.current_bundle,
                     commit_mode=CommitMode.NONE,
                     cas_failures=attempt,
+                    cas_aborts=tuple(cas_aborts),
                 )
             if self._ledger.try_commit(snapshot, selected):
                 return ActivationResult(
@@ -185,7 +211,15 @@ class PactEngine:
                     previous_bundle=snapshot.current_bundle,
                     commit_mode=CommitMode.CAS,
                     cas_failures=attempt,
+                    cas_aborts=tuple(cas_aborts),
                 )
+            cas_aborts.append(
+                CasAbort(
+                    attempt=attempt + 1,
+                    selected_bundle=selected,
+                    selected_cost=self._selected_cost(decision),
+                )
+            )
 
         assert last_snapshot is not None and last_decision is not None
         selected = self._selected_bundle(last_decision)
@@ -196,6 +230,7 @@ class PactEngine:
             previous_bundle=previous,
             commit_mode=CommitMode.TICKET,
             cas_failures=config.max_cas_attempts,
+            cas_aborts=tuple(cas_aborts),
         )
 
     def run(
@@ -206,7 +241,7 @@ class PactEngine:
     ) -> PactRunResult:
         if not isinstance(config, PactRunConfig):
             raise TypeError("config must be a PactRunConfig")
-        agents = tuple(sorted(self._candidates))
+        agents = self._activation_order
         needs_rng = (
             config.temperature > 0
             or config.activation_policy is ActivationPolicy.UNIFORM_RANDOM
@@ -270,6 +305,8 @@ class PactEngine:
                 self._delays,
                 self._game_config.gamma,
                 config.epsilon,
+                congestion_price_enabled=config.congestion_price_enabled,
+                conflict_price_enabled=config.conflict_price_enabled,
             )
         if rng is None:
             raise ValueError("rng is required for log-linear dynamics")
@@ -281,6 +318,8 @@ class PactEngine:
             self._game_config.gamma,
             config.temperature,
             rng,
+            congestion_price_enabled=config.congestion_price_enabled,
+            conflict_price_enabled=config.conflict_price_enabled,
         )
 
     @staticmethod
@@ -288,6 +327,12 @@ class PactEngine:
         if isinstance(decision, BestResponseDecision):
             return decision.best_bundle
         return decision.selected_bundle
+
+    @staticmethod
+    def _selected_cost(decision: Decision) -> float:
+        if isinstance(decision, BestResponseDecision):
+            return decision.best_cost
+        return decision.selected_cost
 
     @staticmethod
     def _activation_event(
@@ -318,6 +363,7 @@ class PactEngine:
             selected_bundle=result.selected_bundle,
             commit_mode=result.commit_mode,
             cas_failures=result.cas_failures,
+            cas_aborts=result.cas_aborts,
             scored_current_cost=decision.current_cost,
             scored_selected_cost=selected_cost,
             potential_delta=potential_delta,

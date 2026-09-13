@@ -12,9 +12,9 @@ discussion rather than in a docstring only:
   footprint, but it is not a SWE-Smith instance with a verified oracle.  Manifests built
   this way exercise the builder; they are not the frozen confirmatory workload.
 * co-change counts are the minimum evidence ``docs/PLAN.md`` section 6.1 allows for
-  ``G``, and they are computed over the same history the demands come from.  For a real
-  workload the two windows must be separated; :func:`build_interaction` takes explicit
-  windows so a caller cannot overlap them by accident.
+  ``G``. The D1 builder reads them from an older commit window disjoint from the recent
+  demand window; the explicit ``skip_commits`` boundary makes that separation
+  reproducible.
 """
 
 from __future__ import annotations

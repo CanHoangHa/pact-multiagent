@@ -12,7 +12,9 @@ read against.
 
 from __future__ import annotations
 
+import hashlib
 import math
+import random
 
 from ...game import Allocation, Bundle, ResourceId
 from ..contracts import (
@@ -45,7 +47,7 @@ class IndependentChoice:
                     termination=TerminationReason.BUDGET_EXHAUSTED,
                     diagnostics={"tasks_decided": len(chosen)},
                 )
-            chosen[agent] = self.best_bundle(instance, agent)
+            chosen[agent] = self.best_bundle(instance, agent, budget.seed)
             decisions += 1
 
         return CoordinationResult(
@@ -55,17 +57,31 @@ class IndependentChoice:
             diagnostics={"tasks_decided": len(chosen)},
         )
 
-    def best_bundle(self, instance: CoordinationInstance, agent) -> Bundle:
-        """Cheapest candidate in an empty world; ties break on the canonical order."""
+    def best_bundle(
+        self, instance: CoordinationInstance, agent, seed: int = 0
+    ) -> Bundle:
+        """Cheapest candidate with an independent manifest-seeded tie per task.
 
-        best_bundle = None
-        best_cost = math.inf
-        for candidate in instance.candidates[agent]:
-            cost = self.solo_cost(instance, candidate)
-            if cost < best_cost - 1e-12:
-                best_bundle, best_cost = candidate, cost
-        assert best_bundle is not None
-        return best_bundle
+        The local digest makes the draw independent of task iteration order and avoids
+        Python's process-randomized ``hash()``.  Consequently equal-cost tasks do not
+        all coordinate accidentally on replica zero, while a rerun remains exact.
+        """
+
+        scored = [
+            (self.solo_cost(instance, candidate), candidate)
+            for candidate in instance.candidates[agent]
+        ]
+        best_cost = min(cost for cost, _ in scored)
+        tied = [
+            candidate
+            for cost, candidate in scored
+            if math.isclose(cost, best_cost, rel_tol=1e-12, abs_tol=1e-12)
+        ]
+        if len(tied) == 1:
+            return tied[0]
+        material = f"{seed}\0{agent.value}".encode("utf-8")
+        local_seed = int.from_bytes(hashlib.sha256(material).digest(), "big")
+        return tied[random.Random(local_seed).randrange(len(tied))]
 
     @staticmethod
     def solo_cost(instance: CoordinationInstance, bundle: Bundle) -> float:

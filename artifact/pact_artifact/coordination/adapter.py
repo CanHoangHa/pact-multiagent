@@ -15,6 +15,7 @@ inputs onto the pure core, and every method receives the identical instance.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Iterable, Mapping
 
 from ..game import (
@@ -92,7 +93,7 @@ class AdaptedEpisode:
 
     @property
     def task_ids(self) -> tuple[str, ...]:
-        return tuple(agent.value for agent in self.instance.initial_allocation.agents)
+        return tuple(agent.value for agent in self.instance.activation_order)
 
     def action_id(self, placement: Placement) -> str:
         return action_id(placement)
@@ -142,12 +143,21 @@ def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
         initial[agent] = candidates[agent].bundles[0]
 
     graph = LiftedInteractionGraph(manifest.interaction, sorted(all_resources))
+    demands = manifest.demands()
+    task_interactions = {
+        (AgentId(left), AgentId(right)): manifest.interaction.pair_weight(
+            demands[left], demands[right]
+        )
+        for left, right in combinations(sorted(demands), 2)
+    }
     instance = CoordinationInstance(
         candidates=candidates,
         initial_allocation=Allocation(initial),
         graph=graph,
         delays=parameters.delay_provider(),
         game_config=GameConfig(gamma=parameters.gamma),
+        activation_order=tuple(AgentId(task_id) for task_id in manifest.activation_order),
+        task_interactions=task_interactions,
     )
     return AdaptedEpisode(
         instance=instance,

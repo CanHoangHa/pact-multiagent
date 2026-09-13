@@ -122,12 +122,21 @@ def best_response_from_snapshot(
     delays: DelayProvider,
     gamma: float,
     epsilon: float = 0.0,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> BestResponseDecision:
     """Evaluate a best response without reading the joint allocation."""
 
     epsilon = _validate_nonnegative_finite(epsilon, "epsilon")
     scored = snapshot_priced_candidate_costs(
-        snapshot, candidates, graph, delays, gamma
+        snapshot,
+        candidates,
+        graph,
+        delays,
+        gamma,
+        congestion_price_enabled=congestion_price_enabled,
+        conflict_price_enabled=conflict_price_enabled,
     )
     return _best_response_from_scored(
         snapshot.agent,
@@ -178,6 +187,9 @@ def log_linear_distribution_from_snapshot(
     delays: DelayProvider,
     gamma: float,
     temperature: float,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> tuple[CandidateProbability, ...]:
     """Return a Gibbs distribution scored only from the snapshot read set."""
 
@@ -185,7 +197,13 @@ def log_linear_distribution_from_snapshot(
     if temperature == 0:
         raise ValueError("temperature must be positive for log-linear response")
     scored = snapshot_priced_candidate_costs(
-        snapshot, candidates, graph, delays, gamma
+        snapshot,
+        candidates,
+        graph,
+        delays,
+        gamma,
+        congestion_price_enabled=congestion_price_enabled,
+        conflict_price_enabled=conflict_price_enabled,
     )
     return _log_linear_distribution_from_scored(scored, temperature)
 
@@ -259,6 +277,9 @@ def log_linear_response_from_snapshot(
     gamma: float,
     temperature: float,
     rng: random.Random,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> LogLinearDecision:
     """Sample an unfiltered response without reading the joint allocation."""
 
@@ -269,6 +290,8 @@ def log_linear_response_from_snapshot(
         delays,
         gamma,
         temperature,
+        congestion_price_enabled=congestion_price_enabled,
+        conflict_price_enabled=conflict_price_enabled,
     )
     return _sample_log_linear_response(
         snapshot.agent,

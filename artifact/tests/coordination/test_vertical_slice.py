@@ -196,9 +196,10 @@ class TestRunnerAndEvaluator:
     ):
         episode, outcome = self.run(tmp_path, manifest, parameters)
         row = evaluate_trace(outcome.trace_path, episode)
-        # IndependentChoice ignores externalities and puts every task in the cheapest
-        # workspace, so it realizes the maximum exposure: the comparator floor.
-        assert row.normalized_realized_exposure == pytest.approx(1.0)
+        # IndependentChoice ignores externalities, but equal-cost replicas are drawn
+        # independently per task.  It must therefore report the exposure it happened
+        # to realize rather than manufacturing coordination on workspace zero.
+        assert 0.0 <= row.normalized_realized_exposure <= 1.0
         assert row.max_exposure > 0
         # The frozen pairwise diagnostic cannot distinguish that from a perfect
         # allocation, which is why it is carried as a diagnostic and not an outcome.
@@ -456,6 +457,10 @@ class TestTranscript:
         row = evaluate_trace(outcome.trace_path, episode)
         assert row.cost_reference_discrepancy == pytest.approx(0.0, abs=1e-9)
         assert row.task_count == 3
+        assert row.activation_count == 3
+        assert row.trajectory_commit_count == 3
+        assert row.cas_abort_count == 3
+        assert row.ticket_fallback_count == 0
 
     def test_a_transcript_ending_elsewhere_than_the_allocation_is_rejected(
         self, manifest, parameters
@@ -773,17 +778,31 @@ class TestBatchPreflight:
     def test_a_clean_batch_runs_both_methods(
         self, tmp_path, manifest_path, monkeypatch
     ):
-        monkeypatch.setitem(METHODS, "second_choice", IndependentChoice)
+        monkeypatch.setitem(
+            run_slice.RUNNABLE_METHODS, "second_choice", IndependentChoice
+        )
         code = run_slice.main(
             self.plan(tmp_path, manifest_path, "independent_choice,second_choice", "r1")
         )
         assert code == 0
         assert (tmp_path / "episode.csv").exists()
 
+    def test_primary_alias_runs_exactly_the_six_confirmatory_methods(
+        self, tmp_path, manifest_path
+    ):
+        code = run_slice.main(
+            self.plan(tmp_path, manifest_path, "primary", "primary-alias")
+        )
+        assert code == 0
+        traces = list((tmp_path / "runs" / "primary-alias").rglob("events.jsonl"))
+        assert len(traces) == 6
+
     def test_one_existing_trace_stops_the_whole_batch(
         self, tmp_path, manifest_path, monkeypatch, manifest
     ):
-        monkeypatch.setitem(METHODS, "second_choice", IndependentChoice)
+        monkeypatch.setitem(
+            run_slice.RUNNABLE_METHODS, "second_choice", IndependentChoice
+        )
         runs_root = tmp_path / "runs"
         # Occupy only the SECOND method's destination.
         occupied = run_slice.trace_path_for(

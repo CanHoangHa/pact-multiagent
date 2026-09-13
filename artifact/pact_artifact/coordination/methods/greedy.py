@@ -39,12 +39,25 @@ def _occupancy(placed: dict[AgentId, Bundle]) -> dict[str, int]:
 def congestion_of(
     instance: CoordinationInstance, bundle: Bundle, loads: dict[str, int]
 ) -> float:
-    """Marginal delay of adding ``bundle`` to the current occupancy."""
+    """Marginal *system* congestion of adding ``bundle``.
 
-    return math.fsum(
-        instance.delays.delay(resource, loads.get(resource.value, 0) + 1)
-        for resource in bundle
-    )
+    The system term for resource ``r`` is ``n d_r(n)``.  Its increment is therefore
+    ``(n+1)d_r(n+1) - n d_r(n)``, not the arriving task's private delay
+    ``d_r(n+1)``.  Keeping this helper pure makes the greedy and ILP conventions easy
+    to compare on hand-computed instances.
+    """
+
+    increments = []
+    for resource in bundle:
+        current = loads.get(resource.value, 0)
+        after = current + 1
+        previous_cost = (
+            current * instance.delays.delay(resource, current) if current else 0.0
+        )
+        increments.append(
+            after * instance.delays.delay(resource, after) - previous_cost
+        )
+    return math.fsum(increments)
 
 
 def conflict_of(
@@ -52,9 +65,8 @@ def conflict_of(
 ) -> float:
     """Pairwise interaction between ``bundle`` and everything already placed.
 
-    Counted once per pair here: this is the marginal term a sequential allocator sees,
-    and the system-level factor of two (PLAN 3.2) is applied by the evaluator, not by a
-    method.
+    Counted once per task pair here.  ``step_cost`` applies the system-level ``2 gamma``
+    convention from PLAN 3.2 when conflict is part of the method's objective.
     """
 
     graph = instance.graph
@@ -82,7 +94,7 @@ class SequentialGreedy:
     def order(self, instance: CoordinationInstance) -> tuple[AgentId, ...]:
         """Visit order.  The base order is the manifest's canonical task order."""
 
-        return instance.initial_allocation.agents
+        return instance.activation_order
 
     def step_cost(
         self,
@@ -93,7 +105,11 @@ class SequentialGreedy:
     ) -> float:
         cost = congestion_of(instance, bundle, loads)
         if self.prices_conflict:
-            cost += instance.game_config.gamma * conflict_of(instance, bundle, placed)
+            cost += (
+                2.0
+                * instance.game_config.gamma
+                * conflict_of(instance, bundle, placed)
+            )
         return cost
 
     def run(
@@ -236,15 +252,10 @@ class CentralGreedy(ConflictAwareGreedy):
 
     def order(self, instance: CoordinationInstance) -> tuple[AgentId, ...]:
         def weight(agent: AgentId) -> float:
-            candidate = instance.candidates[agent].bundles[0]
             return math.fsum(
-                instance.graph.collision_weight(resource)
-                + math.fsum(
-                    instance.graph.weight(resource, neighbour)
-                    for neighbour in instance.graph.neighbors(resource)
-                )
-                for resource in candidate
-                if not resource.value.startswith("validation_worker[")
+                instance.task_interaction(agent, other)
+                for other in instance.candidates
+                if other != agent
             )
 
         return tuple(

@@ -166,6 +166,8 @@ class PactEngineTests(unittest.TestCase):
 
         self.assertEqual(result.commit_mode, CommitMode.TICKET)
         self.assertEqual(result.cas_failures, 2)
+        self.assertEqual([abort.attempt for abort in result.cas_aborts], [1, 2])
+        self.assertTrue(all(abort.selected_bundle == bundle_b for abort in result.cas_aborts))
         self.assertTrue(result.moved)
         self.assertEqual(engine.allocation.bundle_of(first), bundle_b)
 

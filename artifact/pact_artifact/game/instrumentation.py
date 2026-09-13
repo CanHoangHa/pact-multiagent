@@ -17,6 +17,15 @@ class CommitMode(Enum):
 
 
 @dataclass(frozen=True)
+class CasAbort:
+    """One optimistic commit rejected because the read version became stale."""
+
+    attempt: int
+    selected_bundle: Bundle
+    selected_cost: float
+
+
+@dataclass(frozen=True)
 class ActivationEvent:
     """One activation observed by ``PactEngine.run``.
 
@@ -35,6 +44,7 @@ class ActivationEvent:
     selected_bundle: Bundle
     commit_mode: CommitMode
     cas_failures: int
+    cas_aborts: tuple[CasAbort, ...]
     scored_current_cost: float
     scored_selected_cost: float
     potential_delta: float | None

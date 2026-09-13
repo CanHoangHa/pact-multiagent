@@ -80,6 +80,9 @@ def _priced_bundle_cost_breakdown_from_other_loads(
     graph: InteractionGraph,
     delays: DelayProvider,
     gamma: float,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> PricedCostBreakdown:
     gamma = _validate_gamma(gamma)
     candidate_loads = {
@@ -89,9 +92,13 @@ def _priced_bundle_cost_breakdown_from_other_loads(
         _delay_value(delays, resource, candidate_loads[resource])
         for resource in bundle
     )
-    toll = math.fsum(
-        congestion_toll(resource, candidate_loads[resource], delays)
-        for resource in bundle
+    toll = (
+        math.fsum(
+            congestion_toll(resource, candidate_loads[resource], delays)
+            for resource in bundle
+        )
+        if congestion_price_enabled
+        else 0.0
     )
     private_conflict = _validate_nonnegative_finite(
         gamma * _bundle_conflict_from_other_loads(bundle, other_loads, graph),
@@ -101,7 +108,7 @@ def _priced_bundle_cost_breakdown_from_other_loads(
         base_delay=base_delay,
         congestion_toll=toll,
         private_conflict=private_conflict,
-        conflict_toll=private_conflict,
+        conflict_toll=private_conflict if conflict_price_enabled else 0.0,
     )
 
 
@@ -155,10 +162,19 @@ def priced_cost_breakdown(
     graph: InteractionGraph,
     delays: DelayProvider,
     gamma: float,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> PricedCostBreakdown:
     bundle, other_loads = _allocation_other_loads(agent, allocation)
     return _priced_bundle_cost_breakdown_from_other_loads(
-        bundle, other_loads, graph, delays, gamma
+        bundle,
+        other_loads,
+        graph,
+        delays,
+        gamma,
+        congestion_price_enabled=congestion_price_enabled,
+        conflict_price_enabled=conflict_price_enabled,
     )
 
 
@@ -168,10 +184,21 @@ def priced_cost(
     graph: InteractionGraph,
     delays: DelayProvider,
     gamma: float,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> float:
     """Eq. 6 priced cost; both private and external conflict terms are charged."""
 
-    return priced_cost_breakdown(agent, allocation, graph, delays, gamma).total
+    return priced_cost_breakdown(
+        agent,
+        allocation,
+        graph,
+        delays,
+        gamma,
+        congestion_price_enabled=congestion_price_enabled,
+        conflict_price_enabled=conflict_price_enabled,
+    ).total
 
 
 def congestion_only_potential(

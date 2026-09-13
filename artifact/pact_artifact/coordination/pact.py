@@ -50,8 +50,49 @@ class _TranscriptSink:
         )
         index += 1
 
+        for abort in event.cas_aborts:
+            resources = tuple(resource.value for resource in abort.selected_bundle)
+            action = action_id_for_resources(resources)
+            self.records.append(
+                DecisionRecord(
+                    index=index,
+                    kind=DecisionKind.CANDIDATE_SCORED,
+                    task_id=task_id,
+                    action_id=action,
+                    resources=resources,
+                    cost=abort.selected_cost,
+                    detail={"selected": True, "cas_attempt": abort.attempt},
+                )
+            )
+            index += 1
+            self.records.append(
+                DecisionRecord(
+                    index=index,
+                    kind=DecisionKind.REJECTED,
+                    task_id=task_id,
+                    action_id=action,
+                    resources=resources,
+                    cost=abort.selected_cost,
+                    failure_code="cas_version_conflict",
+                    detail={"cas_attempt": abort.attempt},
+                )
+            )
+            index += 1
+
         selected = tuple(resource.value for resource in event.selected_bundle)
         action = action_id_for_resources(selected)
+        self.records.append(
+            DecisionRecord(
+                index=index,
+                kind=DecisionKind.CANDIDATE_SCORED,
+                task_id=task_id,
+                action_id=action,
+                resources=selected,
+                cost=event.scored_selected_cost,
+                detail={"selected": True},
+            )
+        )
+        index += 1
 
         if event.commit_mode is CommitMode.NONE:
             # An activation that scored its candidates and stayed put: the engine found
@@ -98,6 +139,8 @@ class PactMethodConfig:
     temperature: float = 0.0
     max_cas_attempts: int = 3
     activation_policy: ActivationPolicy = ActivationPolicy.ROUND_ROBIN
+    congestion_price_enabled: bool = True
+    conflict_price_enabled: bool = True
 
     def __post_init__(self) -> None:
         self._run_config(0)
@@ -109,6 +152,8 @@ class PactMethodConfig:
             temperature=self.temperature,
             max_cas_attempts=self.max_cas_attempts,
             activation_policy=self.activation_policy,
+            congestion_price_enabled=self.congestion_price_enabled,
+            conflict_price_enabled=self.conflict_price_enabled,
         )
 
 
@@ -142,6 +187,7 @@ class PactMethod:
             instance.delays,
             instance.game_config,
             instance.initial_allocation,
+            activation_order=instance.activation_order,
         )
         sink = _TranscriptSink()
         result = engine.run(
@@ -166,3 +212,54 @@ class PactMethod:
             },
             transcript=tuple(sink.records),
         )
+
+
+class PactNoPrices(PactMethod):
+    """RQ3 ablation: private costs only, with neither externality price."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            PactMethodConfig(
+                congestion_price_enabled=False,
+                conflict_price_enabled=False,
+            )
+        )
+
+    @property
+    def name(self) -> str:
+        return "pact_no_prices"
+
+
+class PactCongestionOnly(PactMethod):
+    """RQ3 ablation: congestion externality price, no conflict toll."""
+
+    def __init__(self) -> None:
+        super().__init__(PactMethodConfig(conflict_price_enabled=False))
+
+    @property
+    def name(self) -> str:
+        return "pact_congestion_only"
+
+
+class PactConflictOnly(PactMethod):
+    """RQ3 ablation: conflict externality price, no congestion toll."""
+
+    def __init__(self) -> None:
+        super().__init__(PactMethodConfig(congestion_price_enabled=False))
+
+    @property
+    def name(self) -> str:
+        return "pact_conflict_only"
+
+
+class PactLogLinear(PactMethod):
+    """RQ3 ablation: both prices with the pre-declared log-linear temperature."""
+
+    TEMPERATURE = 1.0
+
+    def __init__(self) -> None:
+        super().__init__(PactMethodConfig(temperature=self.TEMPERATURE))
+
+    @property
+    def name(self) -> str:
+        return "pact_log_linear"

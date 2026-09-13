@@ -250,6 +250,9 @@ def snapshot_priced_candidate_costs(
     graph: InteractionGraph,
     delays: DelayProvider,
     gamma: float,
+    *,
+    congestion_price_enabled: bool = True,
+    conflict_price_enabled: bool = True,
 ) -> tuple[tuple[float, Bundle], ...]:
     """Score ``A_i`` from aggregate local occupancies in ``O(K B Delta_R)`` time."""
 
@@ -265,7 +268,13 @@ def snapshot_priced_candidate_costs(
     return tuple(
         (
             _priced_bundle_cost_breakdown_from_other_loads(
-                candidate, other_loads, graph, delays, gamma
+                candidate,
+                other_loads,
+                graph,
+                delays,
+                gamma,
+                congestion_price_enabled=congestion_price_enabled,
+                conflict_price_enabled=conflict_price_enabled,
             ).total,
             candidate,
         )

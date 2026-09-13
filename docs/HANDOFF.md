@@ -87,6 +87,12 @@ writes events, never computes a metric, and never reads a file. A method that ha
 decision trajectory worth auditing reports it as data — see 2.3 — and the runner turns
 that data into events.
 
+`CoordinationInstance` freezes two additional pieces of method-neutral episode
+structure. `activation_order` is the exact order used by FixedOrderGreedy and
+deterministic PACT; `task_interactions` is the symmetric task-level `c_ij` map used by
+CentralGreedy for weighted-degree ordering. Methods must not reconstruct either from
+dictionary order or from an arbitrary concrete candidate.
+
 ### 2.3 Method contract
 
 ```python
@@ -101,6 +107,15 @@ the result against the instance: every final bundle must belong to its frozen ca
 set and `decisions` must respect the budget. A method that is not in the registry cannot
 produce a trace, which is deliberate.
 
+The comparator semantics are executable contracts, not tuning choices:
+
+* IndependentChoice resolves equal-cost placements with a task-local draw derived from
+  `(manifest seed, task id)`; it never uses one shared lexicographic tie;
+* sequential greedy congestion is the system increment
+  `(n+1)d_r(n+1) - n d_r(n)`;
+* conflict-aware and central greedy add `2 gamma c_ij`, matching the common evaluator;
+* CentralGreedy orders by descending `sum_j c_ij`, then task ID.
+
 **Decision transcript.** `CoordinationResult.transcript` is an optional tuple of
 immutable `DecisionRecord` values — `ACTIVATION`, `CANDIDATE_SCORED`, `COMMITTED`,
 `REJECTED`, each with the task, action, resources, optional cost, optional structured
@@ -110,7 +125,8 @@ trace, because the runner replays the transcript into events.
 
 * a one-shot allocator leaves the transcript empty and produces an **outcome trace**;
 * PACT fills it and produces the same outcome trace **plus** the trajectory: activation
-  order, candidate scores, CAS aborts (`failure_code="cas_version_conflict"`), ticket
+  order, the selected candidate score at every activation, CAS aborts
+  (`failure_code="cas_version_conflict"`), ticket
   fallbacks (`detail={"commit_mode": "ticket"}`);
 * `validate_coordination_result` rejects a transcript whose last commit for a task
   disagrees with the final allocation, so the trace and the result cannot tell two
@@ -225,11 +241,8 @@ Settled in `docs/PLAN.md` section 3.1.1 after measurement:
 | Missing | Owner (section 4) | Note |
 |---|---|---|
 | A real MILP backend | Optimization | `pulp` is not installed, so the ILP arm falls back to exhaustive enumeration and reports `unavailable` above ~20k joint actions. Install the `solver` extra before any run that needs an optimality reference |
-| PACT ablations | PACT | no-prices, congestion-only, conflict-only, deterministic vs log-linear (PLAN RQ3). The engine supports all of them; only the registry entries are missing |
-| Paired statistics, tables, figures | Evaluation | `scripts/analyze.py` does not exist; PLAN section 6.5 is the spec, and the episode schema is now stable enough to build against |
 | Frozen confirmatory workload | Workload/data | current manifests are `builder_smoke` from commit footprints, not verified instances |
 | Delay calibration | Workload/data | parameters are declared, not calibrated; PLAN 3.4 forbids calling them calibrated |
-| Demand window separated from interaction-evidence window | Workload/data | `repository.py` takes explicit windows but the builder currently passes the same history to both |
 
 ---
 
@@ -241,11 +254,11 @@ Evaluation integrates once a second method exists.
 | Workstream | Owns | Touches |
 |---|---|---|
 | Core integration | contracts, adapter, runner, resource ids, event contracts, transcript vocabulary, budgets | `coordination/{contracts,adapter,runner,trace}` |
-| Comparators | all four allocation comparators (done); tuning their declared heuristics | `coordination/methods/` only |
-| Optimization | MILP backend, timeout handling at confirmatory sizes, exact small-instance checks | `coordination/methods/ilp.py` + solver extra |
-| PACT | ablation registry entries, theorem/property gates of PLAN 3.3 | `coordination/pact.py`, `game/` tests |
+| Comparators | operational setup only; all five non-PACT implementations and frozen semantics are done | manifests/run IDs, no code changes |
+| Optimization | install the `solver` extra and verify CBC availability | environment setup, no algorithm changes |
+| PACT | operational setup only; all five RQ3 variants are registered | manifests/run IDs, no code changes |
 | Workload/data | frozen task pool, window separation, delay calibration, checksums | `pact_artifact/data/`, `coordination/workload/repository.py` |
-| Evaluation | common evaluator extensions, paired statistics, tables, figures | `coordination/evaluator.py`, `scripts/` |
+| Evaluation | run `scripts/analyze.py` and `scripts/render_results.py` on completed cells | result paths, no analysis-code changes |
 | Manuscript | wording and schema; no builder-smoke value becomes a finding | `manuscript/` |
 
 Rules of engagement:
@@ -274,11 +287,13 @@ That pipeline now runs, for all six methods, on `builder_smoke` manifests:
 ```powershell
 python artifact/scripts/run_slice.py `
   --manifest artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json `
-  --methods independent_choice,fixed_order_greedy,conflict_aware_greedy,central_greedy,ilp,pact `
+  --methods primary `
   --run-id six-smoke
 ```
 
-The remaining blockers are scientific, not structural: a frozen confirmatory workload, a
-real MILP backend, and the analysis stage. Nothing from a `builder_smoke` run may be
-quoted as a finding, and the `evidence_class` column exists so that a table cannot lose
-the distinction.
+The remaining blockers are inputs and environment setup, not method implementation: a
+frozen confirmatory workload, calibrated/frozen parameters, and an installed MILP
+backend. The paired analysis and LaTeX rendering stages are implemented in
+`artifact/scripts/analyze.py` and `artifact/scripts/render_results.py`. Nothing from a
+`builder_smoke` run may be quoted as a finding, and the `evidence_class` column exists so
+that a table cannot lose the distinction.
