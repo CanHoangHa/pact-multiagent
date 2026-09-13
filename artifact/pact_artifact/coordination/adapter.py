@@ -120,7 +120,7 @@ def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
     """
 
     manifest.validate()
-    manifest.require_parameters_binding(parameters.checksum)
+    manifest.require_parameters_binding(parameters.file_checksum)
 
     candidates: dict[AgentId, CandidateSet] = {}
     initial: dict[AgentId, Bundle] = {}

@@ -145,3 +145,30 @@ def is_repo_resource(resource: str) -> bool:
 
 def is_worker_resource(resource: str) -> bool:
     return _WORKER_PATTERN.match(resource) is not None
+
+
+def action_id_for_resources(resources: Iterable[str]) -> str:
+    """Derive the canonical action identifier from a bundle's own resources.
+
+    A method holds resources, not the manifest's placement table, so it derives the
+    identifier it reports and the runner's preflight checks that derivation against the
+    manifest.  Keeping the rule here means the greedy family, PACT and the adapter
+    cannot drift apart on what ``w0/v1`` means.
+
+    Bundles that are not placements -- the pure game's synthetic resources in unit
+    tests, for instance -- get a deterministic structural label instead of an error:
+    the placement vocabulary simply does not apply to them, and a method that is being
+    exercised outside the placement world should not fail at a naming convention.  Such
+    a label never resolves against a real manifest, so it cannot slip into a run.
+    """
+
+    workspace: int | None = None
+    worker: int | None = None
+    for value in resources:
+        if is_worker_resource(value):
+            worker = int(value[len("validation_worker[") : -1])
+        elif is_repo_resource(value):
+            _, workspace = parse_repo_resource(value)
+    if workspace is None or worker is None:
+        return "bundle:" + "|".join(sorted(resources))
+    return f"w{workspace}/v{worker}"

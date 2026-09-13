@@ -84,6 +84,9 @@ class TerminationReason(Enum):
     CONVERGED = "converged"
     BUDGET_EXHAUSTED = "budget_exhausted"
     TIMED_OUT = "timed_out"
+    #: The method could not run at all -- a missing solver backend, say.  Distinct from
+    #: TIMED_OUT because a timeout produces an incumbent and this produces nothing.
+    UNAVAILABLE = "unavailable"
 
 
 @dataclass(frozen=True)
@@ -263,10 +266,15 @@ class DecisionRecord:
                 raise TypeError("cost must be a real number when present")
             if not math.isfinite(self.cost):
                 raise ValueError("cost must be finite")
-        if self.kind in {DecisionKind.COMMITTED, DecisionKind.CANDIDATE_SCORED} and (
-            self.action_id is None
-        ):
+        # Per-kind obligations.  A record that cannot be replayed into a canonical
+        # event is rejected where it is built, not where it is written.
+        if self.kind is not DecisionKind.ACTIVATION and self.action_id is None:
             raise ValueError(f"{self.kind.value} records must name their action")
+        if self.kind is DecisionKind.CANDIDATE_SCORED and self.cost is None:
+            raise ValueError(
+                "candidate_scored records must carry the cost they scored; a score "
+                "event without its value cannot be audited"
+            )
         if self.kind is DecisionKind.COMMITTED and not self.resources:
             raise ValueError(
                 "committed records must name the resources the action occupies; the "
@@ -291,11 +299,21 @@ MethodTranscript = tuple[DecisionRecord, ...]
 def validate_transcript(
     instance: CoordinationInstance, transcript: MethodTranscript
 ) -> None:
-    """Structural checks a runner can rely on before writing any event."""
+    """Full transcript check, run before any byte of a trace is written.
+
+    Everything here is decidable from the instance alone, so a method that reports an
+    impossible trajectory fails at its own boundary rather than leaving a half-written
+    trace behind.
+    """
+
+    from ..game import Bundle, ResourceId  # local: keeps the module import-cycle free
 
     if not isinstance(transcript, tuple):
         raise TypeError("transcript must be a tuple of DecisionRecord values")
-    known = {agent.value for agent in instance.initial_allocation.agents}
+    by_task = {
+        agent.value: instance.candidates[agent]
+        for agent in instance.initial_allocation.agents
+    }
     for position, record in enumerate(transcript):
         if not isinstance(record, DecisionRecord):
             raise TypeError("transcript entries must be DecisionRecord values")
@@ -304,7 +322,15 @@ def validate_transcript(
                 f"transcript index {record.index} at position {position}; indices must "
                 "be dense and ordered so a trace can be replayed"
             )
-        if record.task_id not in known:
+        if record.task_id not in by_task:
             raise ValueError(
                 f"transcript names task {record.task_id!r}, which is not in the instance"
             )
+        if record.resources:
+            bundle = Bundle(ResourceId(value) for value in record.resources)
+            if bundle not in by_task[record.task_id]:
+                raise ValueError(
+                    f"transcript entry {record.index} places task {record.task_id} on "
+                    "resources outside its frozen candidate set; a method may only "
+                    "choose among the placements the manifest froze"
+                )

@@ -30,11 +30,11 @@ from .contracts import (
     CoordinationMethod,
     CoordinationResult,
     DecisionKind,
-    DecisionRecord,
     RunBudget,
-    run_coordination,
+    validate_coordination_result,
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
+from .workload.placement import Placement
 
 #: A factory, not a clock: every run needs its own clock state, and sharing one counter
 #: across runs would make the second run's timestamps depend on the first.
@@ -52,6 +52,14 @@ _EVENT_TYPE = {
 
 class TraceAlreadyExists(FileExistsError):
     """Raised when a run would land on top of existing canonical evidence."""
+
+
+class TranscriptInconsistency(ValueError):
+    """Raised when a transcript cannot be replayed into a canonical trace.
+
+    Raised during preflight, before the trace file is created, so a method with a
+    malformed trajectory leaves no partial evidence behind.
+    """
 
 
 @dataclass(frozen=True)
@@ -102,12 +110,7 @@ class AllocationRunner:
         *,
         max_decisions: int | None = None,
     ) -> RunOutcome:
-        destination = Path(trace_path)
-        if destination.exists():
-            raise TraceAlreadyExists(
-                f"{destination} already holds canonical evidence. Raw traces are "
-                "append-only: use a new run_id rather than overwriting a run."
-            )
+        destination = self.check_destination(trace_path)
 
         instance = self.episode.instance
         manifest = self.episode.manifest
@@ -119,40 +122,25 @@ class AllocationRunner:
         )
         identity = self.identity_for(method.name)
 
+        # Two different failures, two different dispositions, and the file is created
+        # for neither of them.  A method that ran and crashed is evidence: a failure
+        # trace records that it ran. A result that violates the contract is not a run
+        # at all -- there is nothing faithful to write -- so it leaves no file.
+        if not isinstance(method, CoordinationMethod):
+            raise TypeError("method must implement CoordinationMethod")
+        try:
+            result = method.run(instance, budget)
+        except Exception as error:
+            self._write_failure_trace(destination, identity, error)
+            raise
+
+        validate_coordination_result(instance, budget, result)
+        self._preflight_transcript(result)
+
         with JsonlTraceWriter(
             destination, identity=identity, clock=self._clock_factory()
         ) as sink:
-            sink.emit(
-                "episode_started",
-                metadata={
-                    "task_count": manifest.task_count,
-                    "manifest_checksum": identity.manifest_checksum,
-                    "parameters_checksum": identity.parameters_checksum,
-                    "gamma": self.episode.parameters.gamma,
-                    "repository": manifest.repository,
-                    "revision": manifest.revision,
-                    "routable_conflict_share": manifest.routable.share,
-                    "x_max": manifest.routable.x_max,
-                },
-            )
-
-            try:
-                result = run_coordination(method, instance, budget)
-            except Exception as error:
-                sink.emit(
-                    "failure",
-                    outcome="failed",
-                    failure_code="internal_error",
-                    metadata={"stage": "method", "error": type(error).__name__},
-                )
-                sink.emit(
-                    "episode_finished",
-                    outcome="failed",
-                    failure_code="internal_error",
-                    metadata={"status": "failed", "committed_tasks": 0},
-                )
-                raise
-
+            self._write_episode_started(sink, identity)
             self._replay_transcript(sink, result)
             self._write_settled_allocation(sink, result)
 
@@ -194,7 +182,94 @@ class AllocationRunner:
             transcript_length=len(result.transcript),
         )
 
+    def check_destination(self, trace_path: str | Path) -> Path:
+        """Refuse to land on existing evidence.  Callers may batch this up front."""
+
+        destination = Path(trace_path)
+        if destination.exists():
+            raise TraceAlreadyExists(
+                f"{destination} already holds canonical evidence. Raw traces are "
+                "append-only: use a new run_id rather than overwriting a run."
+            )
+        return destination
+
+    # -- preflight -------------------------------------------------------------
+
+    def _preflight_transcript(self, result: CoordinationResult) -> None:
+        """Resolve every transcript record against the episode frozen placements.
+
+        ``validate_transcript`` already checked what the instance alone can decide.
+        This adds the checks that need the manifest placement table: that a record
+        resources correspond to a known placement, and that the action identifier the
+        method reported is the one those resources imply.  A mismatch would write one
+        ``w<k>/v<v>`` into the trace while the resources said another, and the two would
+        disagree forever after.
+        """
+
+        for record in result.transcript:
+            if not record.resources:
+                continue
+            try:
+                placement = self._placement_for(record.task_id, record.resources)
+            except KeyError as error:
+                raise TranscriptInconsistency(
+                    f"transcript entry {record.index} for task {record.task_id} names "
+                    "resources that match no frozen placement"
+                ) from error
+            expected = action_id(placement)
+            if record.action_id != expected:
+                raise TranscriptInconsistency(
+                    f"transcript entry {record.index} reports action "
+                    f"{record.action_id!r} but its resources are placement "
+                    f"{expected!r}; the action identifier and the resources must agree"
+                )
+
     # -- trace writing ---------------------------------------------------------
+
+    def _write_episode_started(
+        self, sink: JsonlTraceWriter, identity: RunIdentity
+    ) -> None:
+        manifest = self.episode.manifest
+        sink.emit(
+            "episode_started",
+            metadata={
+                "task_count": manifest.task_count,
+                "manifest_checksum": identity.manifest_checksum,
+                "parameters_checksum": identity.parameters_checksum,
+                "gamma": self.episode.parameters.gamma,
+                "repository": manifest.repository,
+                "revision": manifest.revision,
+                "routable_conflict_share": manifest.routable.share,
+                "x_max": manifest.routable.x_max,
+            },
+        )
+
+    def _write_failure_trace(
+        self, destination: Path, identity: RunIdentity, error: Exception
+    ) -> None:
+        """Record a method failure, but never a preflight failure.
+
+        A method that raised did run, and that is evidence worth keeping.  Contract
+        violations never reach this method: they are raised after the method returned
+        and before any file is opened.
+        """
+
+        with JsonlTraceWriter(
+            destination, identity=identity, clock=self._clock_factory()
+        ) as sink:
+            self._write_episode_started(sink, identity)
+            sink.emit(
+                "failure",
+                outcome="failed",
+                failure_code="internal_error",
+                metadata={"stage": "method", "error": type(error).__name__},
+            )
+            sink.emit(
+                "episode_finished",
+                outcome="failed",
+                failure_code="internal_error",
+                metadata={"status": "failed", "committed_tasks": 0},
+            )
 
     def _replay_transcript(
         self, sink: JsonlTraceWriter, result: CoordinationResult
@@ -206,7 +281,9 @@ class AllocationRunner:
             if record.cost is not None:
                 metadata["candidate_cost"] = record.cost
             if record.kind is DecisionKind.COMMITTED:
-                metadata.update(self._placement_metadata(record.task_id, record.resources))
+                placement = self._placement_for(record.task_id, record.resources)
+                metadata["workspace_id"] = placement.workspace_id
+                metadata["worker_id"] = placement.worker_id
                 metadata["final"] = False
             sink.emit(
                 _EVENT_TYPE[record.kind],
@@ -240,12 +317,8 @@ class AllocationRunner:
                 },
             )
 
-    def _placement_metadata(self, task_id: str, resources: tuple[str, ...]) -> dict:
+    def _placement_for(self, task_id: str, resources: tuple[str, ...]) -> Placement:
         from ..game import Bundle, ResourceId
 
         bundle = Bundle(ResourceId(value) for value in resources)
-        placement = self.episode.placement_of[(task_id, bundle_key(bundle))]
-        return {
-            "workspace_id": placement.workspace_id,
-            "worker_id": placement.worker_id,
-        }
+        return self.episode.placement_of[(task_id, bundle_key(bundle))]

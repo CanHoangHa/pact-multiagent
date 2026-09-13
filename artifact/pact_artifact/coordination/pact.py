@@ -4,13 +4,92 @@ import random
 from dataclasses import dataclass
 
 from ..game import ActivationPolicy, PactEngine, PactRunConfig
+from ..game.instrumentation import ActivationEvent, CommitMode
+from .workload.demand import action_id_for_resources
 
 from .contracts import (
     CoordinationInstance,
     CoordinationResult,
+    DecisionKind,
+    DecisionRecord,
     RunBudget,
     TerminationReason,
 )
+
+
+class _TranscriptSink:
+    """Turns engine activations into contract ``DecisionRecord`` values.
+
+    PACT is the one method whose *trajectory* is evidence: the convergence claim is
+    about how many improving commits happen, and the information-boundary claim is about
+    what an activation reads.  A scalar count cannot support either, so every activation
+    becomes an activation record plus, where one occurred, a commit or a rejection.
+
+    CAS aborts and ticket fallbacks are recorded with their structured codes rather than
+    summarized, because the plan treats the fallback as a guarantee-weakening event and
+    a reader must be able to count them.
+    """
+
+    def __init__(self) -> None:
+        self.records: list[DecisionRecord] = []
+
+    def record(self, event: ActivationEvent) -> None:
+        index = len(self.records)
+        task_id = event.agent.value
+        self.records.append(
+            DecisionRecord(
+                index=index,
+                kind=DecisionKind.ACTIVATION,
+                task_id=task_id,
+                detail={
+                    "activation": event.activation,
+                    "temperature": event.temperature,
+                    "cas_failures": event.cas_failures,
+                },
+            )
+        )
+        index += 1
+
+        selected = tuple(resource.value for resource in event.selected_bundle)
+        action = action_id_for_resources(selected)
+
+        if event.commit_mode is CommitMode.NONE:
+            # An activation that scored its candidates and stayed put: the engine found
+            # no epsilon-improving move.  Recorded as a rejection so the trace shows the
+            # activation was spent, which is what the convergence bound counts.
+            self.records.append(
+                DecisionRecord(
+                    index=index,
+                    kind=DecisionKind.REJECTED,
+                    task_id=task_id,
+                    action_id=action,
+                    cost=event.scored_selected_cost,
+                    detail={
+                        "reason": "no_improving_move",
+                        "scored_current_cost": event.scored_current_cost,
+                    },
+                )
+            )
+            return
+
+        detail = {
+            "commit_mode": event.commit_mode.value,
+            "cas_failures": event.cas_failures,
+            "moved": event.moved,
+        }
+        if event.potential_delta is not None:
+            detail["potential_delta"] = event.potential_delta
+        self.records.append(
+            DecisionRecord(
+                index=index,
+                kind=DecisionKind.COMMITTED,
+                task_id=task_id,
+                action_id=action,
+                resources=selected,
+                cost=event.scored_selected_cost,
+                detail=detail,
+            )
+        )
 
 
 @dataclass(frozen=True)
@@ -64,9 +143,11 @@ class PactMethod:
             instance.game_config,
             instance.initial_allocation,
         )
+        sink = _TranscriptSink()
         result = engine.run(
             self._config._run_config(budget.max_decisions),
             random.Random(budget.seed),
+            event_sink=sink,
         )
         termination = (
             TerminationReason.CONVERGED
@@ -81,5 +162,7 @@ class PactMethod:
                 "moves": result.moves,
                 "cas_failures": result.cas_failures,
                 "fallback_commits": result.fallback_commits,
+                "activations": result.activations,
             },
+            transcript=tuple(sink.records),
         )

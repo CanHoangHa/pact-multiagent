@@ -16,10 +16,22 @@ from .contracts import (
 )
 from .adapter import AdaptedEpisode, adapt, action_id
 from .evaluator import EPISODE_COLUMNS, EpisodeRow, evaluate_trace, rows_to_csv
-from .methods import METHODS, IndependentChoice
+from .methods import (
+    METHODS,
+    CentralGreedy,
+    ConflictAwareGreedy,
+    FixedOrderGreedy,
+    IlpMethod,
+    IndependentChoice,
+)
 from .pact import PactMethod, PactMethodConfig
 from .parameters import Parameters, load_parameters
-from .runner import AllocationRunner, RunOutcome, TraceAlreadyExists
+from .runner import (
+    AllocationRunner,
+    RunOutcome,
+    TraceAlreadyExists,
+    TranscriptInconsistency,
+)
 
 __all__ = [
     "EPISODE_COLUMNS",
@@ -34,12 +46,17 @@ __all__ = [
     "CoordinationResult",
     "DiagnosticValue",
     "EpisodeRow",
+    "CentralGreedy",
+    "ConflictAwareGreedy",
+    "FixedOrderGreedy",
+    "IlpMethod",
     "IndependentChoice",
     "PactMethod",
     "PactMethodConfig",
     "Parameters",
     "RunOutcome",
     "TraceAlreadyExists",
+    "TranscriptInconsistency",
     "RunBudget",
     "TerminationReason",
     "action_id",

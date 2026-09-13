@@ -1,6 +1,6 @@
 {
   "activation_order": [
-    "046af0a938e1",
+    "05f2506e1fff",
     "11f50e309e39",
     "381ac9f63e6a",
     "3a66461a6b9c",
@@ -226,31 +226,81 @@
         "left": "artifact/src/game/ledger.py",
         "right": "artifact/src/game/pricing.py",
         "weight": 0.6666666666666666
+      },
+      {
+        "left": "artifact/src/pilot/p0.py",
+        "right": "artifact/src/pilot/p0_types.py",
+        "weight": 0.6666666666666666
       }
     ]
   },
   "interaction_provenance": "git-cochange:600-commits",
   "notes": {
-    "cochange_commits": 12.0,
-    "cochange_edges": 41.0,
+    "cochange_commits": 14.0,
+    "cochange_edges": 42.0,
     "evidence_class": "builder_smoke",
     "max_cochange_count": 3.0,
     "task_source": "historical commit footprints, not verified instances"
   },
-  "parameters_checksum": null,
+  "parameters_file_checksum": null,
   "repository": "pact-multiagent",
-  "revision": "7b13957873142435452215e6851addcca0b7fdfe",
+  "revision": "1303c02e2e6ab61e3d20552ae73c6e36ba82fd66",
   "routable_conflict": {
-    "constant_pairs": 13,
+    "constant_pairs": 18,
     "pair_count": 28,
     "routable_conflict_share": 1.0,
-    "routable_pairs": 15,
-    "x_max": 93.66666666666666,
+    "routable_pairs": 10,
+    "x_max": 71.0,
     "x_min": 0.0
   },
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "seed": 18,
   "tasks": [
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/src/pilot/p0.py",
+          "artifact/src/pilot/p0_types.py"
+        ],
+        "required_tests": [],
+        "task_id": "05f2506e1fff"
+      }
+    },
     {
       "candidates": [
         {
@@ -605,53 +655,6 @@
           "artifact/tests/test_game_ledger.py"
         ],
         "task_id": "11f50e309e39"
-      }
-    },
-    {
-      "candidates": [
-        {
-          "worker_id": 0,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 1,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 2,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 3,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 0,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 1,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 2,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 3,
-          "workspace_id": 1
-        }
-      ],
-      "task_demand": {
-        "granularity": "file",
-        "repo_resources": [
-          "artifact/src/game/__init__.py",
-          "artifact/src/game/dynamics.py"
-        ],
-        "required_tests": [
-          "artifact/tests/test_game_log_linear.py"
-        ],
-        "task_id": "046af0a938e1"
       }
     }
   ]

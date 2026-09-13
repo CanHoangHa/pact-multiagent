@@ -1,13 +1,13 @@
 # Gate 0 handoff: locked contracts and parallel workstreams
 
-**Status:** Gate 0 complete — the vertical slice runs end to end and the shared contracts
-in section 2 are frozen. Teams can fork branches from this commit.
+**Status: Gate 0 closed. The shared contracts of section 2 are frozen. Fork branches
+from this commit.**
 
-Two contracts are frozen but not yet exercised by a second implementation: the decision
-transcript (2.3) has one synthetic user in the tests and no production user until PACT
-adopts it, and ILP solver statuses will likely add fields to the episode row (2.8). The
-evaluation workstream should treat the row schema as extensible in those two places and
-stable everywhere else.
+All six confirmatory comparators are implemented, registered and exercised end to end on
+builder-smoke manifests. The two contracts that were provisional in the previous revision
+are now settled by real users rather than by intention: the decision transcript is
+produced by PACT and by the whole greedy family, and the episode row carries the solver
+status columns the ILP arm needs.
 
 **Scope of this document:** what is locked, what is not, and who owns what next.
 **Authority:** `docs/PLAN.md` remains canonical for the science. This file describes only
@@ -47,6 +47,9 @@ Gate 0 acceptance, all verified on this commit:
 | One command from manifest to CSV | `artifact/scripts/run_slice.py` |
 | Smoke output labelled | `evidence_class` column; manifests from the D1 builder carry `builder_smoke` |
 | Tests and `git diff --check` pass | full suite green |
+| Six methods behind one contract | `METHODS` holds all six; `tests/coordination/test_methods.py` runs every one through the same boundary |
+| Invalid transcripts leave no trace | preflight runs before the writer opens; `TranscriptInconsistency` |
+| Colliding batches run nothing | `run_slice.py` checks every planned path before the first method |
 
 ---
 
@@ -112,7 +115,14 @@ trace, because the runner replays the transcript into events.
 * `validate_coordination_result` rejects a transcript whose last commit for a task
   disagrees with the final allocation, so the trace and the result cannot tell two
   different stories;
-* indices must be dense and ordered, and every task must belong to the instance.
+* indices must be dense and ordered, and every task must belong to the instance;
+* per kind: `CANDIDATE_SCORED` needs an action and a cost, `REJECTED` needs an action,
+  `COMMITTED` needs an action and resources. Resources must lie inside the task's frozen
+  candidate set, and the action identifier must be the one those resources imply —
+  derive it with `workload.demand.action_id_for_resources`, never by hand;
+* **the whole transcript is preflighted before the trace file is opened.** A transcript
+  that fails leaves no `events.jsonl` at all. A method that *raises* is different: it
+  ran, so a failure trace records that it ran.
 
 Decide per method whether the trajectory is evidence. It is for PACT — convergence and
 the CAS path are claims in the paper — and it is not for a one-shot allocator.
@@ -152,6 +162,11 @@ is also what keeps the two runs comparable instead of one silently replacing the
 Derived CSV under `artifact/results/` may be regenerated freely. The reader rejects a
 broken sequence and identity drift within one trace.
 
+`run_slice.py` checks **every** planned trace path before running the first method, so a
+batch that would collide halfway through runs nothing and writes nothing, and exits 3. A
+half-written batch is the one state where "re-run with a new run id" stops being a clean
+instruction.
+
 ### 2.6 Clock injection
 
 `AllocationRunner(..., clock_factory=...)` takes a **factory** returning a clock, not a
@@ -165,16 +180,31 @@ sweep point changes no byte of the file, so a file-only digest would make two ru
 indistinguishable; `file_checksum` is carried separately for provenance. Gamma may only
 take a pre-registered sweep value.
 
-Manifests bind to parameters by checksum. `adapt()` enforces it: a manifest whose
-`evidence_class` is anything other than `builder_smoke` — including an unlabelled one —
-must name the effective parameter checksum it was frozen against, and a mismatch is
-refused. Builder-smoke manifests are exempt because they are built before parameters are
-chosen and may never be quoted as results.
+Manifests bind to the parameter **file**, not to an effective parameter set:
+`EpisodeManifest.parameters_file_checksum`, enforced in `adapt()`. **This is the decision
+of record for the gamma sweep** — the sweep grid is declared inside `parameters.yaml`, so
+one frozen manifest serves every pre-registered sweep point, and runs stay
+distinguishable because the trace carries the *effective* `parameters_checksum` in its
+identity. Binding to the effective set instead would have required one re-frozen manifest
+per gamma: three copies differing in one hex string, and an invitation to regenerate
+manifests mid-run.
+
+A manifest whose `evidence_class` is anything other than `builder_smoke` — including an
+unlabelled one — must carry the binding, and a mismatch is refused. Builder-smoke
+manifests are exempt because they are built before parameters are chosen and may never be
+quoted as results. Manifest schema is `1.1.0`.
 
 ### 2.8 Episode row
 
 `coordination/evaluator.py::EPISODE_COLUMNS` is the frozen column order for
 `episode.csv`. Adding a column is a contract change; paired analysis depends on it.
+
+Solver columns (`solver_status`, `solver_objective`, `solver_best_bound`, `solver_gap`,
+`solver_runtime_seconds`, `solver_is_exact`) are empty strings for methods that have no
+solver — an honest absence, never an imputed zero. **A row's `modeled_social_cost` is not
+an optimality reference unless `solver_status == "optimal"`.** A `timed_out` row carries
+an incumbent; an `unavailable` row carries the frozen starting allocation and no objective
+claim at all. Filter on the status, never on the method name.
 
 ### 2.9 Exposure definitions
 
@@ -194,10 +224,9 @@ Settled in `docs/PLAN.md` section 3.1.1 after measurement:
 
 | Missing | Owner (section 4) | Note |
 |---|---|---|
-| `FixedOrderGreedy`, `ConflictAwareGreedy` | Comparators | contract is ready; see `methods/independent_choice.py` as the reference implementation |
-| `CentralGreedy`, ILP with status/bound/gap | Optimization | ILP objective must use the `2 gamma` convention of PLAN 3.2 |
-| PACT emitting canonical events | PACT | contract is ready (2.3); `coordination/pact.py` must translate engine activations into `DecisionRecord` values and register in `METHODS` |
-| Paired statistics, tables, figures | Evaluation | `scripts/analyze.py` does not exist; PLAN section 6.5 is the spec |
+| A real MILP backend | Optimization | `pulp` is not installed, so the ILP arm falls back to exhaustive enumeration and reports `unavailable` above ~20k joint actions. Install the `solver` extra before any run that needs an optimality reference |
+| PACT ablations | PACT | no-prices, congestion-only, conflict-only, deterministic vs log-linear (PLAN RQ3). The engine supports all of them; only the registry entries are missing |
+| Paired statistics, tables, figures | Evaluation | `scripts/analyze.py` does not exist; PLAN section 6.5 is the spec, and the episode schema is now stable enough to build against |
 | Frozen confirmatory workload | Workload/data | current manifests are `builder_smoke` from commit footprints, not verified instances |
 | Delay calibration | Workload/data | parameters are declared, not calibrated; PLAN 3.4 forbids calling them calibrated |
 | Demand window separated from interaction-evidence window | Workload/data | `repository.py` takes explicit windows but the builder currently passes the same history to both |
@@ -212,9 +241,9 @@ Evaluation integrates once a second method exists.
 | Workstream | Owns | Touches |
 |---|---|---|
 | Core integration | contracts, adapter, runner, resource ids, event contracts, transcript vocabulary, budgets | `coordination/{contracts,adapter,runner,trace}` |
-| Comparators | IndependentChoice (done), FixedOrderGreedy, ConflictAwareGreedy | `coordination/methods/` only |
-| Optimization | CentralGreedy, ILP, timeout/status handling, exact small-instance checks | `coordination/methods/` + solver extra |
-| PACT | instrument the adapter through the same event interface; theorem/property gates | `coordination/pact.py`, `game/` tests |
+| Comparators | all four allocation comparators (done); tuning their declared heuristics | `coordination/methods/` only |
+| Optimization | MILP backend, timeout handling at confirmatory sizes, exact small-instance checks | `coordination/methods/ilp.py` + solver extra |
+| PACT | ablation registry entries, theorem/property gates of PLAN 3.3 | `coordination/pact.py`, `game/` tests |
 | Workload/data | frozen task pool, window separation, delay calibration, checksums | `pact_artifact/data/`, `coordination/workload/repository.py` |
 | Evaluation | common evaluator extensions, paired statistics, tables, figures | `coordination/evaluator.py`, `scripts/` |
 | Manuscript | wording and schema; no builder-smoke value becomes a finding | `manuscript/` |
@@ -240,5 +269,16 @@ Minimum smoke that unblocks the confirmatory sprint:
   -> 1 generated schema-only table
 ```
 
-Today that pipeline runs for **1 method**, on a `builder_smoke` manifest. The blocking
-work is comparator count and the frozen workload, not the harness.
+That pipeline now runs, for all six methods, on `builder_smoke` manifests:
+
+```powershell
+python artifact/scripts/run_slice.py `
+  --manifest artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json `
+  --methods independent_choice,fixed_order_greedy,conflict_aware_greedy,central_greedy,ilp,pact `
+  --run-id six-smoke
+```
+
+The remaining blockers are scientific, not structural: a frozen confirmatory workload, a
+real MILP backend, and the analysis stage. Nothing from a `builder_smoke` run may be
+quoted as a finding, and the `evidence_class` column exists so that a table cannot lose
+the distinction.

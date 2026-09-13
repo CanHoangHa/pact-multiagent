@@ -24,7 +24,7 @@ from .projection import assert_equivalent, validate_candidate_set
 from .routable import AbstractInteraction, RoutableConflictReport, routable_conflict
 
 #: Bumped whenever the manifest field set or semantics change.
-MANIFEST_SCHEMA_VERSION = "1.0.0"
+MANIFEST_SCHEMA_VERSION = "1.1.0"
 
 
 @dataclass(frozen=True)
@@ -138,7 +138,7 @@ class EpisodeManifest:
     seed: int
     activation_order: tuple[str, ...]
     routable: RoutableConflictReport
-    parameters_checksum: str | None = None
+    parameters_file_checksum: str | None = None
     notes: Mapping[str, object] = field(default_factory=dict)
 
     # -- validation ------------------------------------------------------------
@@ -228,7 +228,7 @@ class EpisodeManifest:
             "seed": self.seed,
             "activation_order": list(self.activation_order),
             "routable_conflict": self.routable.to_json(),
-            "parameters_checksum": self.parameters_checksum,
+            "parameters_file_checksum": self.parameters_file_checksum,
             "notes": dict(self.notes),
         }
 
@@ -258,7 +258,9 @@ class EpisodeManifest:
                 routable_pairs=routable_payload["routable_pairs"],  # type: ignore[index]
                 constant_pairs=routable_payload["constant_pairs"],  # type: ignore[index]
             ),
-            parameters_checksum=payload.get("parameters_checksum"),  # type: ignore[arg-type]
+            parameters_file_checksum=payload.get(
+                "parameters_file_checksum"
+            ),  # type: ignore[arg-type]
             notes=payload.get("notes", {}),  # type: ignore[arg-type]
         )
         manifest.validate()
@@ -288,12 +290,18 @@ class EpisodeManifest:
 
         return str(self.notes.get("evidence_class", "unlabelled"))
 
-    def require_parameters_binding(self, parameters_checksum: str) -> None:
+    def require_parameters_binding(self, parameters_file_checksum: str) -> None:
         """Enforce the manifest-to-parameters binding required of confirmatory runs.
 
-        A confirmatory episode must name the exact effective parameter set it was frozen
-        against; otherwise a run could pair a frozen workload with any delay curve or
-        exchange rate and the result would not be reproducible from the manifest alone.
+        **The binding is to the parameter *file*, not to an effective parameter set.**
+        A sweep point overrides gamma without changing a byte of ``parameters.yaml``,
+        and the sweep grid is declared inside that file, so a manifest frozen against
+        the file is frozen against every sweep point the protocol pre-registered.
+        Binding to the effective set instead would force one re-frozen manifest per
+        gamma -- three copies differing in one hex string, and an invitation to
+        regenerate manifests mid-run, which is worse for integrity than what it buys.
+        Runs at different gammas stay distinguishable because the trace carries the
+        *effective* ``parameters_checksum`` in its run identity.
 
         Builder-smoke manifests are exempt because they are built before parameters are
         chosen and may never be quoted as results.  The exemption is by declared
@@ -301,20 +309,20 @@ class EpisodeManifest:
         confirmatory and must carry the binding.
         """
 
-        if self.parameters_checksum is None:
+        if self.parameters_file_checksum is None:
             if self.evidence_class == "builder_smoke":
                 return
             raise ValueError(
                 f"episode {self.episode_id} declares evidence_class "
-                f"{self.evidence_class!r} but names no parameters_checksum; only "
+                f"{self.evidence_class!r} but names no parameters_file_checksum; only "
                 "builder_smoke manifests may run unbound"
             )
-        if self.parameters_checksum != parameters_checksum:
+        if self.parameters_file_checksum != parameters_file_checksum:
             raise ValueError(
-                f"episode {self.episode_id} was frozen against parameters "
-                f"{self.parameters_checksum[:12]}... but the run loaded "
-                f"{parameters_checksum[:12]}...; a frozen workload may not be paired "
-                "with a different effective parameter set"
+                f"episode {self.episode_id} was frozen against parameter file "
+                f"{self.parameters_file_checksum[:12]}... but the run loaded "
+                f"{parameters_file_checksum[:12]}...; a frozen workload may not be "
+                "paired with a different parameter file"
             )
 
 
@@ -333,7 +341,7 @@ def build_manifest(
     interaction_provenance: str,
     seed: int,
     activation_order: Sequence[str] | None = None,
-    parameters_checksum: str | None = None,
+    parameters_file_checksum: str | None = None,
     notes: Mapping[str, object] | None = None,
 ) -> EpisodeManifest:
     """Generate candidates, compute routable conflict and return a validated manifest."""
@@ -359,7 +367,7 @@ def build_manifest(
         seed=seed,
         activation_order=order,
         routable=report,
-        parameters_checksum=parameters_checksum,
+        parameters_file_checksum=parameters_file_checksum,
         notes=dict(notes or {}),
     )
     manifest.validate()

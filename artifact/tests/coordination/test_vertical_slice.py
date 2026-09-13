@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+import importlib.util
+
 from pact_artifact.coordination import (
     EPISODE_COLUMNS,
     METHODS,
@@ -17,6 +19,7 @@ from pact_artifact.coordination import (
     RunBudget,
     TerminationReason,
     TraceAlreadyExists,
+    action_id,
     adapt,
     evaluate_trace,
     load_parameters,
@@ -36,7 +39,23 @@ from pact_artifact.coordination.workload import (
     build_manifest,
 )
 
+from pact_artifact.coordination.runner import TranscriptInconsistency
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _load_run_slice():
+    """Import the CLI by path: `artifact/scripts/` is not an importable package."""
+
+    spec = importlib.util.spec_from_file_location(
+        "run_slice", REPO_ROOT / "artifact" / "scripts" / "run_slice.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+run_slice = _load_run_slice()
 
 
 @pytest.fixture
@@ -251,9 +270,22 @@ class TestEpisodeCsv:
 
 
 class TestMethodRegistry:
-    def test_registry_exposes_only_wired_methods(self):
-        assert set(METHODS) == {"independent_choice"}
-        assert METHODS["independent_choice"]().name == "independent_choice"
+    def test_registry_holds_the_six_confirmatory_comparators(self):
+        assert set(METHODS) == {
+            "independent_choice",
+            "fixed_order_greedy",
+            "conflict_aware_greedy",
+            "central_greedy",
+            "ilp",
+            "pact",
+        }
+
+    def test_every_registered_name_matches_its_method(self):
+        for name, factory in METHODS.items():
+            assert factory().name == name, (
+                "a registry key that disagrees with the method's own name would put "
+                "one name in the CSV and another in the trace"
+            )
 
 
 class TestRawEvidenceIsAppendOnly:
@@ -503,24 +535,24 @@ class TestTranscript:
 
 class TestParameterBinding:
     def test_builder_smoke_manifest_may_run_unbound(self, manifest, parameters):
-        assert manifest.parameters_checksum is None
+        assert manifest.parameters_file_checksum is None
         assert manifest.evidence_class == "builder_smoke"
         adapt(manifest, parameters)
 
     def test_confirmatory_manifest_must_name_its_parameters(self, manifest, parameters):
         confirmatory = replace(manifest, notes={"evidence_class": "confirmatory"})
-        with pytest.raises(ValueError, match="names no parameters_checksum"):
+        with pytest.raises(ValueError, match="names no parameters_file_checksum"):
             adapt(confirmatory, parameters)
 
     def test_unlabelled_manifest_is_treated_as_confirmatory(self, manifest, parameters):
-        with pytest.raises(ValueError, match="names no parameters_checksum"):
+        with pytest.raises(ValueError, match="names no parameters_file_checksum"):
             adapt(replace(manifest, notes={}), parameters)
 
     def test_a_binding_to_other_parameters_is_refused(self, manifest, parameters):
         bound = replace(
             manifest,
             notes={"evidence_class": "confirmatory"},
-            parameters_checksum="f" * 64,
+            parameters_file_checksum="f" * 64,
         )
         with pytest.raises(ValueError, match="may not be paired"):
             adapt(bound, parameters)
@@ -529,18 +561,266 @@ class TestParameterBinding:
         bound = replace(
             manifest,
             notes={"evidence_class": "confirmatory"},
-            parameters_checksum=parameters.checksum,
+            parameters_file_checksum=parameters.file_checksum,
         )
         assert adapt(bound, parameters).manifest.evidence_class == "confirmatory"
 
-    def test_a_sweep_point_breaks_a_binding_made_at_another_gamma(
+    def test_one_bound_manifest_serves_every_pre_registered_sweep_point(
         self, manifest, parameters
     ):
+        # The decision of record: manifests bind to the parameter FILE, so the gamma
+        # sweep needs no re-frozen workload. Runs stay distinguishable because the trace
+        # carries the effective checksum.
         bound = replace(
             manifest,
             notes={"evidence_class": "confirmatory"},
-            parameters_checksum=parameters.checksum,
+            parameters_file_checksum=parameters.file_checksum,
         )
         swept = load_parameters(DEFAULT_PARAMETERS_PATH, gamma=4.0)
-        with pytest.raises(ValueError, match="may not be paired"):
-            adapt(bound, swept)
+        adapt(bound, swept)
+        assert swept.file_checksum == parameters.file_checksum
+        assert swept.checksum != parameters.checksum
+
+
+class TestTranscriptPreflight:
+    """Nothing invalid reaches the trace, and nothing partial is left behind."""
+
+    def method_with(self, chosen, records, name="probe"):
+        class Probe:
+            def __init__(self):
+                self.name = name
+
+            def run(self, instance, budget):
+                return CoordinationResult(
+                    final_allocation=Allocation(chosen),
+                    decisions=len(chosen),
+                    termination=TerminationReason.COMPLETED,
+                    transcript=tuple(records),
+                )
+
+        return Probe()
+
+    def baseline(self, episode):
+        instance = episode.instance
+        return {
+            agent: list(instance.candidates[agent])[0]
+            for agent in instance.initial_allocation.agents
+        }
+
+    def first_task(self, episode) -> str:
+        return episode.instance.initial_allocation.agents[0].value
+
+    def test_candidate_scored_without_cost_is_rejected_at_construction(self):
+        with pytest.raises(ValueError, match="must carry the cost"):
+            DecisionRecord(
+                index=0,
+                kind=DecisionKind.CANDIDATE_SCORED,
+                task_id="task-0",
+                action_id="w0/v0",
+            )
+
+    def test_rejected_without_an_action_is_rejected_at_construction(self):
+        with pytest.raises(ValueError, match="must name their action"):
+            DecisionRecord(index=0, kind=DecisionKind.REJECTED, task_id="task-0")
+
+    def test_committed_without_an_action_is_rejected_at_construction(self):
+        with pytest.raises(ValueError, match="must name their action"):
+            DecisionRecord(
+                index=0,
+                kind=DecisionKind.COMMITTED,
+                task_id="task-0",
+                resources=("repo:pkg/mod_0.py@w0",),
+            )
+
+    def test_resources_outside_the_candidate_set_are_rejected(
+        self, tmp_path, manifest, parameters
+    ):
+        episode = adapt(manifest, parameters)
+        task = self.first_task(episode)
+        record = DecisionRecord(
+            index=0,
+            kind=DecisionKind.COMMITTED,
+            task_id=task,
+            action_id="w0/v0",
+            resources=("repo:pkg/ghost.py@w0", "validation_worker[0]"),
+        )
+        method = self.method_with(self.baseline(episode), [record])
+        destination = tmp_path / "events.jsonl"
+        with pytest.raises(ValueError, match="outside its frozen candidate set"):
+            AllocationRunner(episode, run_id="run-bad-resources").run(method, destination)
+        assert not destination.exists(), "an invalid transcript must leave no trace"
+
+    def test_action_id_must_agree_with_the_resources(
+        self, tmp_path, manifest, parameters
+    ):
+        episode = adapt(manifest, parameters)
+        task = self.first_task(episode)
+        chosen = self.baseline(episode)
+        agent = episode.instance.initial_allocation.agents[0]
+        resources = tuple(resource.value for resource in chosen[agent])
+        record = DecisionRecord(
+            index=0,
+            kind=DecisionKind.COMMITTED,
+            task_id=task,
+            action_id="w9/v9",  # a real placement, described by the wrong identifier
+            resources=resources,
+        )
+        method = self.method_with(chosen, [record])
+        destination = tmp_path / "events.jsonl"
+        with pytest.raises(TranscriptInconsistency, match="must agree"):
+            AllocationRunner(episode, run_id="run-bad-action").run(method, destination)
+        assert not destination.exists()
+
+    def test_a_transcript_ending_elsewhere_leaves_no_trace(
+        self, tmp_path, manifest, parameters
+    ):
+        episode = adapt(manifest, parameters)
+        instance = episode.instance
+        agent = instance.initial_allocation.agents[0]
+        other = list(instance.candidates[agent])[-1]
+        record = DecisionRecord(
+            index=0,
+            kind=DecisionKind.COMMITTED,
+            task_id=agent.value,
+            action_id=action_id(episode.placement_for(agent.value, other)),
+            resources=tuple(resource.value for resource in other),
+        )
+        method = self.method_with(self.baseline(episode), [record])
+        destination = tmp_path / "events.jsonl"
+        with pytest.raises(ValueError, match="different placement"):
+            AllocationRunner(episode, run_id="run-divergent").run(method, destination)
+        assert not destination.exists()
+
+    def test_a_method_that_raises_still_leaves_a_failure_trace(
+        self, tmp_path, manifest, parameters
+    ):
+        class Exploding:
+            name = "exploding"
+
+            def run(self, instance, budget):
+                raise RuntimeError("boom")
+
+        episode = adapt(manifest, parameters)
+        destination = tmp_path / "events.jsonl"
+        with pytest.raises(RuntimeError, match="boom"):
+            AllocationRunner(episode, run_id="run-boom").run(Exploding(), destination)
+        # A method that ran and failed is evidence; a transcript that never passed
+        # preflight is not.
+        assert destination.exists()
+        events = list(read_trace(destination))
+        assert [event.event_type for event in events] == [
+            "episode_started",
+            "failure",
+            "episode_finished",
+        ]
+        assert events[-1].metadata["status"] == "failed"
+
+    def test_a_valid_transcript_still_replays(self, tmp_path, manifest, parameters):
+        episode = adapt(manifest, parameters)
+        instance = episode.instance
+        agent = instance.initial_allocation.agents[0]
+        best = list(instance.candidates[agent])[0]
+        resources = tuple(resource.value for resource in best)
+        records = [
+            DecisionRecord(index=0, kind=DecisionKind.ACTIVATION, task_id=agent.value),
+            DecisionRecord(
+                index=1,
+                kind=DecisionKind.CANDIDATE_SCORED,
+                task_id=agent.value,
+                action_id=action_id(episode.placement_for(agent.value, best)),
+                resources=resources,
+                cost=3.5,
+            ),
+            DecisionRecord(
+                index=2,
+                kind=DecisionKind.COMMITTED,
+                task_id=agent.value,
+                action_id=action_id(episode.placement_for(agent.value, best)),
+                resources=resources,
+                cost=3.5,
+            ),
+        ]
+        method = self.method_with(self.baseline(episode), records)
+        outcome = AllocationRunner(episode, run_id="run-valid").run(
+            method, tmp_path / "events.jsonl"
+        )
+        kinds = [event.event_type for event in read_trace(outcome.trace_path)]
+        assert kinds.count("candidate_scored") == 1
+        assert outcome.transcript_length == 3
+
+
+class TestBatchPreflight:
+    def plan(self, tmp_path, manifest_path, methods, run_id):
+        return [
+            "--manifest",
+            str(manifest_path),
+            "--methods",
+            methods,
+            "--run-id",
+            run_id,
+            "--runs-root",
+            str(tmp_path / "runs"),
+            "--output",
+            str(tmp_path / "episode.csv"),
+        ]
+
+    @pytest.fixture
+    def manifest_path(self, tmp_path, manifest):
+        path = tmp_path / "manifest.json"
+        path.write_text(manifest.serialize(), encoding="utf-8")
+        return path
+
+    def test_a_clean_batch_runs_both_methods(
+        self, tmp_path, manifest_path, monkeypatch
+    ):
+        monkeypatch.setitem(METHODS, "second_choice", IndependentChoice)
+        code = run_slice.main(
+            self.plan(tmp_path, manifest_path, "independent_choice,second_choice", "r1")
+        )
+        assert code == 0
+        assert (tmp_path / "episode.csv").exists()
+
+    def test_one_existing_trace_stops_the_whole_batch(
+        self, tmp_path, manifest_path, monkeypatch, manifest
+    ):
+        monkeypatch.setitem(METHODS, "second_choice", IndependentChoice)
+        runs_root = tmp_path / "runs"
+        # Occupy only the SECOND method's destination.
+        occupied = run_slice.trace_path_for(
+            runs_root, "r2", manifest.episode_id, "second_choice"
+        )
+        occupied.parent.mkdir(parents=True, exist_ok=True)
+        occupied.write_text("", encoding="utf-8")
+
+        first = run_slice.trace_path_for(
+            runs_root, "r2", manifest.episode_id, "independent_choice"
+        )
+        code = run_slice.main(
+            self.plan(tmp_path, manifest_path, "independent_choice,second_choice", "r2")
+        )
+        assert code == 3
+        assert not first.exists(), (
+            "the first method must not run when a later one would collide"
+        )
+        assert not (tmp_path / "episode.csv").exists()
+
+    def test_the_collision_message_names_the_remedy(
+        self, tmp_path, manifest_path, manifest, capsys
+    ):
+        runs_root = tmp_path / "runs"
+        occupied = run_slice.trace_path_for(
+            runs_root, "r3", manifest.episode_id, "independent_choice"
+        )
+        occupied.parent.mkdir(parents=True, exist_ok=True)
+        occupied.write_text("", encoding="utf-8")
+        run_slice.main(self.plan(tmp_path, manifest_path, "independent_choice", "r3"))
+        captured = capsys.readouterr()
+        assert "Nothing was run" in captured.err
+        assert "--run-id" in captured.err
+
+    def test_an_unknown_method_stops_before_any_run(self, tmp_path, manifest_path):
+        code = run_slice.main(
+            self.plan(tmp_path, manifest_path, "independent_choice,nope", "r4")
+        )
+        assert code == 2
+        assert not (tmp_path / "runs").exists()

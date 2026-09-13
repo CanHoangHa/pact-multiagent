@@ -54,6 +54,12 @@ EPISODE_COLUMNS = (
     "decisions",
     "termination",
     "status",
+    "solver_status",
+    "solver_objective",
+    "solver_best_bound",
+    "solver_gap",
+    "solver_runtime_seconds",
+    "solver_is_exact",
     "cost_reference_discrepancy",
     "evidence_class",
 )
@@ -86,6 +92,14 @@ class EpisodeRow:
     decisions: int
     termination: str
     status: str
+    #: Present only for solver-backed methods.  An empty string means "this method has
+    #: no solver", never "the solver said nothing".
+    solver_status: str
+    solver_objective: float | str
+    solver_best_bound: float | str
+    solver_gap: float | str
+    solver_runtime_seconds: float | str
+    solver_is_exact: bool | str
     cost_reference_discrepancy: float
     evidence_class: str
 
@@ -221,6 +235,9 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
     conflict_cost = 2.0 * gamma * realized
     congestion_cost = total - conflict_cost
 
+    # A solver that never ran produced no allocation of its own: the trace carries the
+    # frozen starting allocation so the contract holds, and the row must not present its
+    # cost as a result.  `solver_status` is what a table filters on.
     reference = last.metadata.get("system_cost_reference")
     discrepancy = (
         abs(float(reference) - total) if isinstance(reference, (int, float)) else 0.0
@@ -265,6 +282,14 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         decisions=int(termination_event.metadata["decisions"]),
         termination=str(termination_event.metadata["termination"]),
         status=status,
+        solver_status=str(termination_event.metadata.get("solver_status", "")),
+        solver_objective=termination_event.metadata.get("solver_objective", ""),
+        solver_best_bound=termination_event.metadata.get("solver_best_bound", ""),
+        solver_gap=termination_event.metadata.get("solver_gap", ""),
+        solver_runtime_seconds=termination_event.metadata.get(
+            "solver_runtime_seconds", ""
+        ),
+        solver_is_exact=termination_event.metadata.get("solver_is_exact", ""),
         cost_reference_discrepancy=discrepancy,
         evidence_class=episode.manifest.evidence_class,
     )

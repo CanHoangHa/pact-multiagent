@@ -67,6 +67,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -> Path:
+    """Where one (episode, method) run writes its canonical trace."""
+
+    return runs_root / run_id / episode_id / method / "events.jsonl"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     names = [name.strip() for name in args.methods.split(",") if name.strip()]
@@ -76,55 +82,70 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     parameters = load_parameters(args.parameters, gamma=args.gamma)
-    try:
-        return _run(args, names, parameters, runs_root=Path(args.runs_root))
-    except TraceAlreadyExists as error:
-        print(f"\n{error}", file=sys.stderr)
+    runs_root = Path(args.runs_root)
+
+    # Load and bind every manifest, then check every output path, before running
+    # anything.  A batch that would collide halfway through must not leave the first
+    # few methods' traces on disk: a partial batch is the one state where "re-run with
+    # a new run id" stops being a clean instruction.
+    episodes = []
+    for manifest_path in args.manifest:
+        manifest = EpisodeManifest.from_path(manifest_path)
+        episodes.append((manifest, adapt(manifest, parameters)))
+
+    planned = [
+        (manifest, episode, name, trace_path_for(runs_root, args.run_id, manifest.episode_id, name))
+        for manifest, episode in episodes
+        for name in names
+    ]
+    occupied = [path for _, _, _, path in planned if path.exists()]
+    if occupied:
         print(
-            "pass a different --run-id (derived CSV may be regenerated freely; raw "
-            "JSONL may not be replaced).",
+            f"{len(occupied)} of {len(planned)} planned traces already exist under "
+            f"run id {args.run_id!r}:",
+            file=sys.stderr,
+        )
+        for path in occupied[:5]:
+            print(f"  {path}", file=sys.stderr)
+        if len(occupied) > 5:
+            print(f"  ... and {len(occupied) - 5} more", file=sys.stderr)
+        print(
+            "\nNothing was run and no trace was written. Raw traces are append-only: "
+            "pass a new --run-id. Derived CSV under artifact/results/ may be "
+            "regenerated freely.",
             file=sys.stderr,
         )
         return 3
 
-
-def _run(args, names, parameters, *, runs_root: Path) -> int:
     rows = []
-    for manifest_path in args.manifest:
-        manifest = EpisodeManifest.from_path(manifest_path)
-        manifest.require_parameters_binding(parameters.checksum)
-        episode = adapt(manifest, parameters)
+    for manifest, episode, name, trace_path in planned:
         runner = AllocationRunner(episode, run_id=args.run_id)
-
-        for name in names:
-            method = METHODS[name]()
-            trace_path = (
-                runs_root
-                / args.run_id
-                / manifest.episode_id
-                / name
-                / "events.jsonl"
-            )
-            # Raw traces are append-only evidence.  The runner refuses to overwrite
-            # one, and this script must not work around that by deleting it first: a
-            # repeated run gets a new --run-id, which is also what makes two runs
-            # comparable rather than one silently replacing the other.
-            outcome = runner.run(method, trace_path)
-            row = evaluate_trace(outcome.trace_path, episode)
-            rows.append(row.as_dict())
+        try:
+            outcome = runner.run(METHODS[name](), trace_path)
+        except TraceAlreadyExists as error:  # a concurrent writer beat us to it
+            print(f"\n{error}", file=sys.stderr)
+            return 3
+        row = evaluate_trace(outcome.trace_path, episode)
+        rows.append(row.as_dict())
+        print(
+            f"{manifest.episode_id:32s} {name:20s} "
+            f"cost={row.modeled_social_cost:10.3f} "
+            f"exposure={row.normalized_realized_exposure:5.3f} "
+            f"free={row.interaction_free_co_allocation:2d} "
+            f"decisions={row.decisions:3d} {row.termination}"
+        )
+        if row.solver_status not in ("", "optimal"):
             print(
-                f"{manifest.episode_id:32s} {name:20s} "
-                f"cost={row.modeled_social_cost:10.3f} "
-                f"exposure={row.normalized_realized_exposure:5.3f} "
-                f"free={row.interaction_free_co_allocation:2d} "
-                f"decisions={row.decisions:3d} {row.termination}"
+                f"  NOTE: solver status {row.solver_status!r}; this row's cost is not "
+                "an optimum and must not be used as the optimality reference.",
+                file=sys.stderr,
             )
-            if row.cost_reference_discrepancy > 1e-9:
-                print(
-                    f"  WARNING: recomputed cost differs from the runner reference by "
-                    f"{row.cost_reference_discrepancy:g}",
-                    file=sys.stderr,
-                )
+        if row.cost_reference_discrepancy > 1e-9:
+            print(
+                f"  WARNING: recomputed cost differs from the runner reference by "
+                f"{row.cost_reference_discrepancy:g}",
+                file=sys.stderr,
+            )
 
     csv_path = rows_to_csv(rows, args.output)
     classes = sorted({row["evidence_class"] for row in rows})
@@ -133,7 +154,7 @@ def _run(args, names, parameters, *, runs_root: Path) -> int:
     if classes != ["confirmatory"]:
         print(
             "NOTE: these rows are not experimental results; the evidence_class column "
-            "says what they are.",
+            "says what they are."
         )
     return 0
 

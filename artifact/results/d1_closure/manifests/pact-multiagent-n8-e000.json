@@ -1,6 +1,6 @@
 {
   "activation_order": [
-    "05f2506e1fff",
+    "1303c02e2e6a",
     "23790ea4c2d2",
     "3b33101abe3f",
     "7d537373c742",
@@ -22,6 +22,146 @@
     "collision": {},
     "default_collision": 1.0,
     "edges": [
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/adapter.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/contracts.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/contracts.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/trace/schema.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/trace/schema.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
       {
         "left": "artifact/src/pilot/ollama_driver.py",
         "right": "artifact/src/pilot/p0.py",
@@ -331,26 +471,80 @@
   },
   "interaction_provenance": "git-cochange:600-commits",
   "notes": {
-    "cochange_commits": 9.0,
-    "cochange_edges": 61.0,
+    "cochange_commits": 11.0,
+    "cochange_edges": 89.0,
     "evidence_class": "builder_smoke",
     "max_cochange_count": 2.0,
     "task_source": "historical commit footprints, not verified instances"
   },
-  "parameters_checksum": null,
+  "parameters_file_checksum": null,
   "repository": "pact-multiagent",
-  "revision": "7b13957873142435452215e6851addcca0b7fdfe",
+  "revision": "1303c02e2e6ab61e3d20552ae73c6e36ba82fd66",
   "routable_conflict": {
-    "constant_pairs": 16,
+    "constant_pairs": 19,
     "pair_count": 28,
     "routable_conflict_share": 1.0,
-    "routable_pairs": 12,
-    "x_max": 113.5,
+    "routable_pairs": 9,
+    "x_max": 99.0,
     "x_min": 0.0
   },
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "seed": 17,
   "tasks": [
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/pact_artifact/coordination/__init__.py",
+          "artifact/pact_artifact/coordination/adapter.py",
+          "artifact/pact_artifact/coordination/contracts.py",
+          "artifact/pact_artifact/coordination/evaluator.py",
+          "artifact/pact_artifact/coordination/runner.py",
+          "artifact/pact_artifact/coordination/trace/schema.py",
+          "artifact/pact_artifact/coordination/workload/manifest.py",
+          "artifact/scripts/run_slice.py"
+        ],
+        "required_tests": [
+          "artifact/tests/coordination/test_vertical_slice.py",
+          "artifact/tests/coordination/trace/test_canonical_trace.py"
+        ],
+        "task_id": "1303c02e2e6a"
+      }
+    },
     {
       "candidates": [
         {
@@ -714,51 +908,6 @@
           "tests/unit/test_shared_workspace.py"
         ],
         "task_id": "bf0ebd58163d"
-      }
-    },
-    {
-      "candidates": [
-        {
-          "worker_id": 0,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 1,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 2,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 3,
-          "workspace_id": 0
-        },
-        {
-          "worker_id": 0,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 1,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 2,
-          "workspace_id": 1
-        },
-        {
-          "worker_id": 3,
-          "workspace_id": 1
-        }
-      ],
-      "task_demand": {
-        "granularity": "file",
-        "repo_resources": [
-          "artifact/src/pilot/p0.py",
-          "artifact/src/pilot/p0_types.py"
-        ],
-        "required_tests": [],
-        "task_id": "05f2506e1fff"
       }
     }
   ]
