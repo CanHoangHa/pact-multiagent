@@ -1,6 +1,13 @@
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 import unittest
 
-from src.data.benchmark.concurrent_swe.population_sensitivity import (
+from pact_artifact.data.benchmark.concurrent_swe.population_sensitivity import (
     N_LEVELS, REGIONS, lattice_targets, _resample,
 )
 

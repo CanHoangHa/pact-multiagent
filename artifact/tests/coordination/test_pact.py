@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from game.fakes import InMemoryInteractionGraph, LinearDelayProvider
-from src.coordination import (
+from tests.game.fakes import InMemoryInteractionGraph, LinearDelayProvider
+from pact_artifact.coordination import (
     CoordinationInstance,
     CoordinationMethod,
     PactMethod,
@@ -12,7 +12,7 @@ from src.coordination import (
     TerminationReason,
     run_coordination,
 )
-from src.game import (
+from pact_artifact.game import (
     ActivationPolicy,
     AgentId,
     Allocation,

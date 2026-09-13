@@ -1,15 +1,24 @@
+
 from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.interaction_graph.cache.failure_policy import RetryPolicy
-from src.interaction_graph.cache.repository_cache import load_population
-from src.interaction_graph.common.failure_types import FailureClass, classify_error
-from src.interaction_graph.common.io_utils import population_hash
-from src.interaction_graph.common.repository_identity import cache_path, canonical_repository
+from pact_artifact.interaction_graph.cache.failure_policy import RetryPolicy
+from pact_artifact.interaction_graph.cache.repository_cache import load_population
+from pact_artifact.interaction_graph.common.failure_types import FailureClass, classify_error
+from pact_artifact.interaction_graph.common.io_utils import population_hash
+from pact_artifact.interaction_graph.common.repository_identity import cache_path, canonical_repository
 
 
 class InteractionGraphCacheTests(unittest.TestCase):
@@ -33,7 +42,7 @@ class InteractionGraphCacheTests(unittest.TestCase):
             if len(calls) < 2:
                 raise RuntimeError("connection reset by peer")
             return "ok"
-        with patch("src.interaction_graph.cache.failure_policy.time.sleep"):
+        with patch("pact_artifact.interaction_graph.cache.failure_policy.time.sleep"):
             value, retries = RetryPolicy(max_attempts=3).run(operation)
         self.assertEqual((value, retries), ("ok", 1))
 

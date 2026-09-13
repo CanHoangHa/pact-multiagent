@@ -1,0 +1,145 @@
+"""Deterministic append-only JSONL trace writer.
+
+Determinism here means: given the same sequence of ``emit`` calls and the same clock,
+the bytes on disk are identical.  The writer owns the sequence number so no caller can
+produce a trace whose order depends on scheduling, and the clock is injectable so tests
+and replays do not depend on wall time.  ``artifact/runs/`` is append-only raw evidence
+(PLAN section 2), so the writer refuses to truncate an existing file.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any, Callable, Iterator, Mapping
+
+from .events import EVENT_SCHEMA_VERSION, CanonicalEvent
+from .schema import RunIdentity
+
+
+def counting_clock(step: float = 1.0, start: float = 0.0) -> Callable[[], float]:
+    """A deterministic clock for tests and replays."""
+
+    state = {"value": start - step}
+
+    def tick() -> float:
+        state["value"] += step
+        return state["value"]
+
+    return tick
+
+
+class JsonlTraceWriter:
+    """Writes canonical events for one run; one writer owns one file."""
+
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        identity: RunIdentity,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.path = Path(path)
+        if self.path.exists() and self.path.stat().st_size > 0:
+            raise FileExistsError(
+                f"{self.path} already holds trace evidence; runs are append-only and a "
+                "new run must write a new file"
+            )
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if not isinstance(identity, RunIdentity):
+            raise TypeError("identity must be a RunIdentity")
+        self.identity = identity
+        self._clock = clock if clock is not None else counting_clock()
+        self._sequence = 0
+        self._stream = None
+
+    def __enter__(self) -> "JsonlTraceWriter":
+        self._stream = self.path.open("a", encoding="utf-8", newline="\n")
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._stream is not None:
+            self._stream.flush()
+            os.fsync(self._stream.fileno())
+            self._stream.close()
+            self._stream = None
+
+    @property
+    def events_written(self) -> int:
+        return self._sequence
+
+    def emit(
+        self,
+        event_type: str,
+        *,
+        outcome: str = "ok",
+        task_id: str | None = None,
+        action_id: str | None = None,
+        resources: tuple[str, ...] = (),
+        failure_code: str | None = None,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> CanonicalEvent:
+        """Validate, stamp and append one event."""
+
+        event = CanonicalEvent(
+            schema_version=EVENT_SCHEMA_VERSION,
+            run_id=self.identity.run_id,
+            episode_id=self.identity.episode_id,
+            method=self.identity.method,
+            seed=self.identity.seed,
+            manifest_checksum=self.identity.manifest_checksum,
+            parameters_checksum=self.identity.parameters_checksum,
+            sequence=self._sequence,
+            timestamp=self._clock(),
+            event_type=event_type,
+            outcome=outcome,
+            task_id=task_id,
+            action_id=action_id,
+            resources=tuple(resources),
+            failure_code=failure_code,
+            metadata=dict(metadata or {}),
+        )
+        if self._stream is None:
+            raise RuntimeError("writer is not open; use it as a context manager")
+        self._stream.write(event.serialize() + "\n")
+        self._sequence += 1
+        return event
+
+
+def read_trace(path: str | Path) -> Iterator[CanonicalEvent]:
+    """Read a trace back, enforcing schema and monotonic sequence."""
+
+    expected = 0
+    identity: tuple[str, ...] | None = None
+    with Path(path).open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            event = CanonicalEvent.from_json(json.loads(line))
+            if event.sequence != expected:
+                raise ValueError(
+                    f"{path}:{line_number}: sequence {event.sequence} breaks "
+                    f"monotonic order, expected {expected}"
+                )
+            stamp = (
+                event.run_id,
+                event.episode_id,
+                event.method,
+                str(event.seed),
+                event.manifest_checksum,
+                event.parameters_checksum,
+            )
+            if identity is None:
+                identity = stamp
+            elif stamp != identity:
+                raise ValueError(
+                    f"{path}:{line_number}: run identity changes mid-trace; one trace "
+                    "belongs to exactly one run"
+                )
+            expected += 1
+            yield event

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from artifact.src.pilot import p0
+from pact_artifact.pilot import p0
 
 
 class P0RunnerTests(unittest.TestCase):

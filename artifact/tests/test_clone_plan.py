@@ -1,9 +1,18 @@
+
 from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 
 import unittest
 
-from src.data.clone_repositories import safe_directory_name
-from src.data.curate_swesmith_python import build_clone_plan
+from pact_artifact.data.clone_repositories import safe_directory_name
+from pact_artifact.data.curate_swesmith_python import build_clone_plan
 
 
 class ClonePlanTests(unittest.TestCase):

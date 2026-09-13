@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from src.game import AgentId, Bundle, CandidateSet, DelayProvider, ResourceId
+from pact_artifact.game import AgentId, Bundle, CandidateSet, DelayProvider, ResourceId
 
 from .fakes import InMemoryInteractionGraph, LinearDelayProvider
 

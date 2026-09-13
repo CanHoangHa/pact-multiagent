@@ -1,5 +1,56 @@
 # PACT artifact
 
+## Import strategy (M0)
+
+`artifact/` is the **single import root**. Every module is addressed as `pact_artifact.<package>`
+and every test helper as `tests.<module>`:
+
+```python
+from pact_artifact.coordination.workload import build_manifest      # not `from pact.workload import ...`
+from pact_artifact.game import system_cost                  # not `from game import ...`
+from tests.game.fakes import LinearDelayProvider  # not `from game.fakes import ...`
+```
+
+`pyproject.toml` puts exactly one entry on `pythonpath`, and
+`tests/test_import_strategy.py` fails if another style reappears. The three styles this
+replaced (`artifact.src.*`, bare `pact.*`, bare `game.*` resolved through the tests
+directory) each needed a different `sys.path` and produced duplicate module objects when
+mixed.
+
+Install and run:
+
+```powershell
+python -m pip install -e ".[test]"      # confirmatory path: no pandas, no pyarrow
+python -m pip install -e ".[all]"       # plus data, analysis and solver extras
+python -m pytest                        # the Makefile's `make test`
+```
+
+Data-pipeline tests carry `@pytest.mark.requires_data` and skip cleanly without the
+`data` extra rather than failing collection.
+
+## Decision D1 workload construction (`pact_artifact/coordination/workload/`)
+
+The vertical slice of `docs/PLAN.md` section 3.1.1:
+
+```text
+TaskDemand (D_i)  ->  CandidateGeneration/ReplicaTopology  ->  placements (A_i)
+      ->  validate_candidate_set (pi_i(a) = D_i)  ->  routable_conflict  ->  EpisodeManifest
+```
+
+Build manifests from a real repository and emit the D1 closure report:
+
+```powershell
+python artifact/scripts/build_d1_report.py --repo . --episodes 4 --tasks 8
+```
+
+Outputs land in `artifact/results/d1_closure/`: one validated manifest per episode plus
+`d1_closure_report.json`, which records evidence for each of the five closure
+conditions. Manifests built this way are **builder evidence, not the frozen confirmatory
+workload** — their tasks are historical commit footprints, not verified benchmark
+instances, and the report labels itself `builder_smoke`.
+
+## Datasets
+
 This artifact fetches the three public datasets used by the registered evaluation design without
 mutating their raw contents. Every snapshot is stored beneath an immutable version directory and
 accompanied by source metadata, SHA-256 checksums, licensing information, semantic labels, and the
@@ -8,13 +59,13 @@ proposal's planned curation rules.
 Run from this directory:
 
 ```powershell
-python -m src.data.fetch_all --output-root data/raw
+python -m pact_artifact.data.fetch_all --output-root data/raw
 ```
 
 To resolve and record versions without downloading the large assets:
 
 ```powershell
-python -m src.data.fetch_all --output-root data/raw --metadata-only
+python -m pact_artifact.data.fetch_all --output-root data/raw --metadata-only
 ```
 
 `LATEST.json` is only a convenience pointer. Scientific runs must cite the immutable revision
@@ -24,7 +75,7 @@ assignment belong under `data/curated/` with their own derivation manifest.
 ## SWE-Smith / ConcurrentSWE-Bench review guide
 
 The SWE-Smith benchmark and overlap audits are implemented under
-`src/data/benchmark/concurrent_swe/`. Run the commands below from this
+`pact_artifact/data/benchmark/concurrent_swe/`. Run the commands below from this
 `artifact` directory.
 
 ### Fast smoke tests
@@ -44,25 +95,25 @@ absence of LOW/MEDIUM/HIGH threshold labels. Expected result: seven tests,
 
 | Module | What it checks | Output/status |
 | --- | --- | --- |
-| `src/data/benchmark/concurrent_swe/build.py` | Selects 64 stratified repositories; builds Task-Overlap Graph H, overlap edges, summaries, and initial constructability | `interaction_graph_v1/benchmark_sampling/`; `PROTOCOL_AMBIGUOUS`; task pool not frozen |
-| `src/data/benchmark/concurrent_swe/task_overlap.py` | H primitives: `build_overlap`, `density`, `normalize_files` | Imported by the builder |
-| `src/data/benchmark/concurrent_swe/constructability.py` | Episode-constructability primitives | Imported by builder/frontier audit |
-| `src/data/benchmark/concurrent_swe/calibration.py` | Structural N-dependent calibration pilot | `overlap_calibration/`; `CALIBRATION_EXECUTION_HARNESS_MISSING` |
-| `src/data/benchmark/concurrent_swe/feasibility_frontier.py` | Random null versus constructable frontier for N=4,8,16,32,64; computes `delta` and `rho` | `overlap_feasibility/`; `STRUCTURAL_ONLY` |
-| `src/data/benchmark/concurrent_swe/feasibility_confirmatory.py` | Earlier stronger confirmatory search | Runtime-stopped before publishing cells; `INCONCLUSIVE_RUNTIME_STOP` |
-| `src/data/benchmark/concurrent_swe/confirmatory_adaptive.py` | Checkpointed/resumable process-parallel confirmatory search | `overlap_feasibility_confirmatory/`; completed with four workers |
-| `src/data/benchmark/concurrent_swe/half_region_check.py` | Focused N=64 check for `delta` in [0.45,0.55) | `overlap_feasibility_confirmatory/delta_half_check/`; completed |
-| `src/data/benchmark/concurrent_swe/population_sensitivity.py` | 129-repository audit and 10,000 stratified resamples | `overlap_population_sensitivity/`; completed; no three-region design supported |
+| `pact_artifact/data/benchmark/concurrent_swe/build.py` | Selects 64 stratified repositories; builds Task-Overlap Graph H, overlap edges, summaries, and initial constructability | `interaction_graph_v1/benchmark_sampling/`; `PROTOCOL_AMBIGUOUS`; task pool not frozen |
+| `pact_artifact/data/benchmark/concurrent_swe/task_overlap.py` | H primitives: `build_overlap`, `density`, `normalize_files` | Imported by the builder |
+| `pact_artifact/data/benchmark/concurrent_swe/constructability.py` | Episode-constructability primitives | Imported by builder/frontier audit |
+| `pact_artifact/data/benchmark/concurrent_swe/calibration.py` | Structural N-dependent calibration pilot | `overlap_calibration/`; `CALIBRATION_EXECUTION_HARNESS_MISSING` |
+| `pact_artifact/data/benchmark/concurrent_swe/feasibility_frontier.py` | Random null versus constructable frontier for N=4,8,16,32,64; computes `delta` and `rho` | `overlap_feasibility/`; `STRUCTURAL_ONLY` |
+| `pact_artifact/data/benchmark/concurrent_swe/feasibility_confirmatory.py` | Earlier stronger confirmatory search | Runtime-stopped before publishing cells; `INCONCLUSIVE_RUNTIME_STOP` |
+| `pact_artifact/data/benchmark/concurrent_swe/confirmatory_adaptive.py` | Checkpointed/resumable process-parallel confirmatory search | `overlap_feasibility_confirmatory/`; completed with four workers |
+| `pact_artifact/data/benchmark/concurrent_swe/half_region_check.py` | Focused N=64 check for `delta` in [0.45,0.55) | `overlap_feasibility_confirmatory/delta_half_check/`; completed |
+| `pact_artifact/data/benchmark/concurrent_swe/population_sensitivity.py` | 129-repository audit and 10,000 stratified resamples | `overlap_population_sensitivity/`; completed; no three-region design supported |
 
 Command-line entry points:
 
 ```powershell
-python -m src.data.benchmark.concurrent_swe.build
-python -m src.data.benchmark.concurrent_swe.calibration
-python -m src.data.benchmark.concurrent_swe.feasibility_frontier
-python -m src.data.benchmark.concurrent_swe.confirmatory_adaptive --workers 4
-python -m src.data.benchmark.concurrent_swe.half_region_check --workers 4
-python -m src.data.benchmark.concurrent_swe.population_sensitivity --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.build
+python -m pact_artifact.data.benchmark.concurrent_swe.calibration
+python -m pact_artifact.data.benchmark.concurrent_swe.feasibility_frontier
+python -m pact_artifact.data.benchmark.concurrent_swe.confirmatory_adaptive --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.half_region_check --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.population_sensitivity --workers 4
 ```
 
 The confirmatory/population scripts use per-cell checkpoints. Preserve their
@@ -95,7 +146,7 @@ absolute strata, reselect the frozen 64 repositories, or freeze the final
 These are structural benchmark/audit tools. A complete SWE-Smith
 no-coordination or PACT execution harness is not present yet, so patch
 conflicts, build/test failures, retries, completion delay, and episode success
-are unavailable. `src/data/mergebench_v2/smoke_runner.py` belongs to the
+are unavailable. `pact_artifact/data/mergebench_v2/smoke_runner.py` belongs to the
 deferred Merge-Bench replay arm and is not a SWE-Smith smoke test.
 
 ## Full overlap-audit conclusion (2026-09-05)

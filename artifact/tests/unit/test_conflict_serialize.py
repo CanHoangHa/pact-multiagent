@@ -2,11 +2,11 @@ import asyncio
 
 import pytest
 
-from pact.coordinators.baselines.conflict_serialize.coordinator import (
+from pact_artifact.pact.coordinators.baselines.conflict_serialize.coordinator import (
     ConflictSerializeCoordinator,
 )
-from pact.core.types import EpisodeSpec, TaskSpec
-from pact.predictors.conflict.oracle import OracleConflictPredictor
+from pact_artifact.pact.core.types import EpisodeSpec, TaskSpec
+from pact_artifact.pact.predictors.conflict.oracle import OracleConflictPredictor
 
 
 def test_conflict_serialize_waits_only_for_conflicting_tasks() -> None:

@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
-from pact.core.types import EpisodeSpec
+from pact_artifact.pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
+from pact_artifact.pact.core.types import EpisodeSpec
 
 
 def test_fifo_admits_in_arrival_order_without_exceeding_capacity() -> None:

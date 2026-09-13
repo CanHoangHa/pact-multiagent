@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from artifact.src.pilot import p0, p0_adapter, swe_smith, swe_smith_adapter
+from pact_artifact.pilot import p0, p0_adapter, swe_smith, swe_smith_adapter
 
 
 class SWEsmithAdapterTests(unittest.TestCase):

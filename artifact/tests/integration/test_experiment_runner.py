@@ -3,17 +3,17 @@ import json
 from pathlib import Path
 
 import pytest
-from pact.agents.model_client import FakeModelClient
-from pact.coordinators.baselines.conflict_serialize.coordinator import (
+from pact_artifact.pact.agents.model_client import FakeModelClient
+from pact_artifact.pact.coordinators.baselines.conflict_serialize.coordinator import (
     ConflictSerializeCoordinator,
 )
-from pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
-from pact.core.coordinator import Coordinator
-from pact.core.types import Admission, EpisodeSpec, TaskSpec
-from pact.logging.event_logger import JsonlEventLogger
-from pact.resources.ci import CIResource
-from pact.runner.experiment import ExperimentRunner
-from pact.workspace.shared import SharedWorkspace
+from pact_artifact.pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
+from pact_artifact.pact.core.coordinator import Coordinator
+from pact_artifact.pact.core.types import Admission, EpisodeSpec, TaskSpec
+from pact_artifact.pact.logging.event_logger import JsonlEventLogger
+from pact_artifact.pact.resources.ci import CIResource
+from pact_artifact.pact.runner.experiment import ExperimentRunner
+from pact_artifact.pact.workspace.shared import SharedWorkspace
 
 
 class AdmitAllCoordinator(Coordinator):

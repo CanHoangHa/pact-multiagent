@@ -1,8 +1,8 @@
 import asyncio
 import json
 
-from pact.core.events import Event
-from pact.logging.event_logger import JsonlEventLogger
+from pact_artifact.pact.core.events import Event
+from pact_artifact.pact.logging.event_logger import JsonlEventLogger
 
 
 def test_logger_appends_events_as_canonical_jsonl(tmp_path) -> None:

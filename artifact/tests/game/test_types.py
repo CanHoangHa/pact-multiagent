@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from dataclasses import FrozenInstanceError
 
-from src.game import (
+from pact_artifact.game import (
     AgentId,
     Allocation,
     Bundle,

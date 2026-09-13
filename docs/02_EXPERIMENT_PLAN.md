@@ -5,7 +5,9 @@
 > workload-size-conditioned interaction density and limits the confirmatory comparator
 > set. Paths for code, configs, data, runs and results are now rooted at `artifact/`;
 > figure outputs are rooted at `manuscript/figures/`. This document must be reconciled
-> and frozen before the first confirmatory run.
+> and frozen before the first confirmatory run. Until then, do not implement method
+> semantics, outcomes or schemas from the superseded sections below; use `docs/PLAN.md`
+> and the amended milestone list in `docs/03_IMPLEMENTATION_BLUEPRINT.md` §26.
 
 > Purpose: executable experimental protocol for comparing PACT against six minimum baselines
 > This document should be frozen before the full benchmark run.

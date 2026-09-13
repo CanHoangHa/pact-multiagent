@@ -42,6 +42,6 @@ python -m artifact.src.pilot.p0 run --demo --mock --output artifact/runs/p0_demo
 python -m unittest discover -s artifact/tests/pilot -t . -v
 ```
 
-Read [the Pilot P0 guide](artifact/src/pilot/README.md) for real local-Git and
-SWE-smith setup, and [the detailed design](artifact/src/pilot/DESIGN.md) for its
+Read [the Pilot P0 guide](artifact/pact_artifact/pilot/README.md) for real local-Git and
+SWE-smith setup, and [the detailed design](artifact/pact_artifact/pilot/DESIGN.md) for its
 data contracts and evaluation flow.

@@ -1,6 +1,6 @@
 import asyncio
 
-from pact.resources.ci import CIResource
+from pact_artifact.pact.resources.ci import CIResource
 
 
 def test_ci_resource_never_exceeds_capacity() -> None:

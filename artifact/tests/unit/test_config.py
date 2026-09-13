@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from pact.config import load_config
+from pact_artifact.pact.config import load_config
 
 
 def test_load_config_reads_yaml_mapping() -> None:

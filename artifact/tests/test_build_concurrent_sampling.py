@@ -1,6 +1,13 @@
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 import unittest
 
-from src.data.build_concurrent_sampling import (
+from pact_artifact.data.build_concurrent_sampling import (
     build_overlap,
     density,
     rank_tertiles,

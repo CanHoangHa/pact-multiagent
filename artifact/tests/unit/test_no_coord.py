@@ -1,7 +1,7 @@
 import asyncio
 
-from pact.coordinators.baselines.no_coord.coordinator import NoCoordCoordinator
-from pact.core.types import EpisodeSpec
+from pact_artifact.pact.coordinators.baselines.no_coord.coordinator import NoCoordCoordinator
+from pact_artifact.pact.core.types import EpisodeSpec
 
 
 def test_no_coord_admits_every_ready_agent() -> None:

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .fakes import InMemoryInteractionGraph, LinearDelayProvider
 from .scenarios import interacting_game
-from src.game import (
+from pact_artifact.game import (
     ActivationEvent,
     ActivationPolicy,
     AgentId,

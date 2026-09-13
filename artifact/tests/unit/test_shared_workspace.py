@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from pact.workspace.shared import SharedWorkspace
+from pact_artifact.pact.workspace.shared import SharedWorkspace
 
 
 def test_shared_workspace_exposes_writes_to_every_agent(tmp_path) -> None:

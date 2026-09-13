@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.data.common import base_manifest, sha256_file, write_json
-from src.data.fetch_travistorrent import _select_csv
+from pact_artifact.data.common import base_manifest, sha256_file, write_json
+from pact_artifact.data.fetch_travistorrent import _select_csv
 
 
 class DataCommonTests(unittest.TestCase):

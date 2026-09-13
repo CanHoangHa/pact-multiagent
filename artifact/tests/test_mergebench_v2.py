@@ -1,4 +1,13 @@
+
 from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 
 import hashlib
 import tempfile
@@ -6,27 +15,27 @@ import unittest
 import subprocess
 from pathlib import Path
 
-from src.data.mergebench_v2.finalize import reject_weights_without_formula, validate_source_accounting
-from src.data.mergebench_v2.git_verify import verify_git_evidence
-from src.data.mergebench_v2.legacy import compare_legacy
-from src.data.mergebench_v2.git_cache import CacheManager, CachePolicy, FailureClass, can_evict, ensure_cache_layout
-from src.data.mergebench_v2.hunks import digest, validate_hunks
-from src.data.mergebench_v2.provenance import MappingClass, ProvenanceCandidate, choose_verified
-from src.data.mergebench_v2.quality import gate_case
-from src.data.mergebench_v2.source import case_id, content_hash, validate_source_rows
-from src.data.mergebench_v2.supervisor import LeaseBook, SupervisorConfig
-from src.data.mergebench_v2.worker import RetryPolicy, begin_transaction, promote_transaction
-from src.data.mergebench_v2.finalizer import assign_official_identity, finalize_without_git
-from src.data.mergebench_v2.streaming import BuilderConflictBlock, BuilderMerge, StreamingBuilderAdapter, build_query
-from src.data.mergebench_v2.ordering import order_blocks, order_conflict_files, order_merges
-from src.data.mergebench_v2.hydration import ensure_required_blob, read_blob
-from src.data.mergebench_v2.smoke_runner import _marker_blocks
-from src.data.mergebench_v2.partition_engine import (ExecutionMode, PartitionCheckpoint,
+from pact_artifact.data.mergebench_v2.finalize import reject_weights_without_formula, validate_source_accounting
+from pact_artifact.data.mergebench_v2.git_verify import verify_git_evidence
+from pact_artifact.data.mergebench_v2.legacy import compare_legacy
+from pact_artifact.data.mergebench_v2.git_cache import CacheManager, CachePolicy, FailureClass, can_evict, ensure_cache_layout
+from pact_artifact.data.mergebench_v2.hunks import digest, validate_hunks
+from pact_artifact.data.mergebench_v2.provenance import MappingClass, ProvenanceCandidate, choose_verified
+from pact_artifact.data.mergebench_v2.quality import gate_case
+from pact_artifact.data.mergebench_v2.source import case_id, content_hash, validate_source_rows
+from pact_artifact.data.mergebench_v2.supervisor import LeaseBook, SupervisorConfig
+from pact_artifact.data.mergebench_v2.worker import RetryPolicy, begin_transaction, promote_transaction
+from pact_artifact.data.mergebench_v2.finalizer import assign_official_identity, finalize_without_git
+from pact_artifact.data.mergebench_v2.streaming import BuilderConflictBlock, BuilderMerge, StreamingBuilderAdapter, build_query
+from pact_artifact.data.mergebench_v2.ordering import order_blocks, order_conflict_files, order_merges
+from pact_artifact.data.mergebench_v2.hydration import ensure_required_blob, read_blob
+from pact_artifact.data.mergebench_v2.smoke_runner import _marker_blocks
+from pact_artifact.data.mergebench_v2.partition_engine import (ExecutionMode, PartitionCheckpoint,
     PartitionScheduler, PartitionState, SupervisorConfig as EngineSupervisorConfig,
     SharedHydrationCache, official_partitions, partition_targets, total_official_target)
-from src.data.mergebench_v2.partition_finalizer import validate_global_case_identity, validate_partition_accounting
-from src.data.swesmith_sampler import select_rows
-from src.data.interaction_graph import GraphBuilder, write_graph
+from pact_artifact.data.mergebench_v2.partition_finalizer import validate_global_case_identity, validate_partition_accounting
+from pact_artifact.data.swesmith_sampler import select_rows
+from pact_artifact.data.interaction_graph import GraphBuilder, write_graph
 
 class V2Tests(unittest.TestCase):
     def source_row(self, i=0):
@@ -66,7 +75,7 @@ class V2Tests(unittest.TestCase):
         validate_hunks([c],[h])
 
     def test_temporal_leakage_and_graph_refs(self):
-        from src.data.mergebench_v2.history_n50 import validate_history
+        from pact_artifact.data.mergebench_v2.history_n50 import validate_history
         with self.assertRaises(ValueError): validate_history([{"history_requested":50,"history_used":0,"historical_commits":[],"commit_timestamps":[],"future_leakage":True}])
 
     def test_cache_eviction_guard(self):
@@ -104,7 +113,7 @@ class V2Tests(unittest.TestCase):
         self.assertTrue(build_query("x","python").endswith("```python\nx\n```"))
 
     def test_builder_lexical_filename_order(self):
-        from src.data.mergebench_v2.ordering import builder_order
+        from pact_artifact.data.mergebench_v2.ordering import builder_order
         rows=[{"conflict_filename":"10-0.conflict","merge_idx":10,"file_index":0,"block_index":0,"candidate_key":"10"},
               {"conflict_filename":"2-0.conflict","merge_idx":2,"file_index":0,"block_index":0,"candidate_key":"2"}]
         self.assertEqual([r["conflict_filename"] for r in builder_order(rows)], ["10-0.conflict","2-0.conflict"])

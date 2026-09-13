@@ -1,7 +1,14 @@
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 import json
 import unittest
 
-from src.data.benchmark.concurrent_swe.feasibility_frontier import (
+from pact_artifact.data.benchmark.concurrent_swe.feasibility_frontier import (
     _hash_seed,
     _metrics,
     _support_map,

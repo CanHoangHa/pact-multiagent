@@ -1,9 +1,16 @@
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from src.data.benchmark.concurrent_swe.confirmatory_adaptive import (
+from pact_artifact.data.benchmark.concurrent_swe.confirmatory_adaptive import (
     N64_TARGETS, checkpoint_path, discrete_targets, region,
 )
 

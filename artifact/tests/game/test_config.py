@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 
-from src.game import ActivationPolicy, GameConfig, PactRunConfig
+from pact_artifact.game import ActivationPolicy, GameConfig, PactRunConfig
 
 
 class GameConfigTests(unittest.TestCase):

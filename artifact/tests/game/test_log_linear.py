@@ -5,7 +5,7 @@ import random
 import unittest
 
 from .fakes import InMemoryInteractionGraph, LinearDelayProvider, TableDelayProvider
-from src.game import (
+from pact_artifact.game import (
     AgentId,
     Allocation,
     Bundle,

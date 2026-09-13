@@ -1,4 +1,4 @@
-from pact.evaluation.metrics import evaluate_episode
+from pact_artifact.pact.evaluation.metrics import evaluate_episode
 
 
 def test_evaluate_episode_computes_common_metrics() -> None:

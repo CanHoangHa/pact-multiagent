@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from src.game import ResourceId
+from pact_artifact.game import ResourceId
 
 
 class InMemoryInteractionGraph:

@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from artifact.src.pilot import codex_driver
+from pact_artifact.pilot import codex_driver
 
 
 class CodexDriverTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class CodexDriverTests(unittest.TestCase):
         ])
         return subprocess.CompletedProcess(command, 0, events, "")
 
-    @patch("artifact.src.pilot.codex_driver.subprocess.run")
+    @patch("pact_artifact.pilot.codex_driver.subprocess.run")
     def test_translates_structured_patch_and_uses_safe_cli_flags(self, mocked_run):
         commands = []
 
@@ -73,7 +73,7 @@ class CodexDriverTests(unittest.TestCase):
         self.assertIn("seed label is 11", options["input"])
         self.assertNotIn("OPENAI_API_KEY", options["env"])
 
-    @patch("artifact.src.pilot.codex_driver.subprocess.run")
+    @patch("pact_artifact.pilot.codex_driver.subprocess.run")
     def test_refuses_api_key_login(self, mocked_run):
         mocked_run.return_value = subprocess.CompletedProcess(
             ["codex", "login", "status"], 0, "Logged in using an API key", "")
@@ -81,7 +81,7 @@ class CodexDriverTests(unittest.TestCase):
         with self.assertRaisesRegex(codex_driver.CodexDriverError, "Sign in with ChatGPT"):
             codex_driver.call_codex(parsed, self.settings)
 
-    @patch("artifact.src.pilot.codex_driver.subprocess.run")
+    @patch("pact_artifact.pilot.codex_driver.subprocess.run")
     def test_rejects_result_above_total_token_budget(self, mocked_run):
         def run(command, **_kwargs):
             if command[1:3] == ["login", "status"]:
@@ -94,7 +94,7 @@ class CodexDriverTests(unittest.TestCase):
         self.assertEqual(result, {"status": "budget_exceeded", "edits": [],
                                   "tokens_used": 510, "tool_calls": 0})
 
-    @patch("artifact.src.pilot.codex_driver.subprocess.run")
+    @patch("pact_artifact.pilot.codex_driver.subprocess.run")
     def test_maps_codex_timeout_to_driver_timeout(self, mocked_run):
         mocked_run.side_effect = [self.login_result(), subprocess.TimeoutExpired("codex", 60)]
         parsed = codex_driver.patch_protocol.parse_input(self.input)
@@ -102,7 +102,7 @@ class CodexDriverTests(unittest.TestCase):
         self.assertEqual(result, {"status": "timeout", "edits": [],
                                   "tokens_used": 0, "tool_calls": 0})
 
-    @patch("artifact.src.pilot.codex_driver.subprocess.run",
+    @patch("pact_artifact.pilot.codex_driver.subprocess.run",
            side_effect=subprocess.TimeoutExpired("codex login status", 5))
     def test_maps_login_timeout_to_driver_timeout(self, _mocked_run):
         parsed = codex_driver.patch_protocol.parse_input(self.input)
@@ -122,7 +122,7 @@ class CodexDriverTests(unittest.TestCase):
         usage = codex_driver.parse_event_stream(events)
         self.assertEqual(usage, codex_driver.CodexUsage(tokens_used=37, tool_calls=1))
 
-    @patch("artifact.src.pilot.codex_driver.shutil.which", return_value=None)
+    @patch("pact_artifact.pilot.codex_driver.shutil.which", return_value=None)
     def test_discovers_versioned_codex_desktop_executable(self, _mocked_which):
         with self.subTest("Codex Desktop fallback"):
             from tempfile import TemporaryDirectory

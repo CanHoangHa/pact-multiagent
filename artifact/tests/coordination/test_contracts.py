@@ -4,8 +4,8 @@ import math
 import unittest
 from typing import cast
 
-from game.fakes import InMemoryInteractionGraph, LinearDelayProvider
-from src.coordination import (
+from tests.game.fakes import InMemoryInteractionGraph, LinearDelayProvider
+from pact_artifact.coordination import (
     CoordinationInstance,
     CoordinationMethod,
     CoordinationResult,
@@ -13,7 +13,7 @@ from src.coordination import (
     TerminationReason,
     run_coordination,
 )
-from src.game import AgentId, Allocation, Bundle, CandidateSet, GameConfig, ResourceId
+from pact_artifact.game import AgentId, Allocation, Bundle, CandidateSet, GameConfig, ResourceId
 
 
 def instance_fixture() -> CoordinationInstance:

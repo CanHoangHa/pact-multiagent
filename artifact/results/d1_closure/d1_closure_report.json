@@ -1,0 +1,130 @@
+{
+  "closure_conditions": {
+    "1_manifest_schema": {
+      "evidence": "2 manifests written under artifact\\results\\d1_closure\\manifests",
+      "satisfied": true
+    },
+    "2_equivalence_predicate": {
+      "candidates_checked_materialized": 128,
+      "candidates_checked_on_load": 128,
+      "note": "placement-encoded candidates satisfy pi_i(a) = D_i structurally; the materialized checks are the non-vacuous ones",
+      "satisfied": true
+    },
+    "3_builder_runs_on_real_repository": {
+      "commits_read": 48,
+      "repository": "C:/Users/UTC81HC/Documents/MyResearch/pact-multiagent",
+      "revision": "7b13957873142435452215e6851addcca0b7fdfe",
+      "satisfied": true,
+      "usable_footprints": 20
+    },
+    "4_multi_candidate_fraction": {
+      "fraction": 1.0,
+      "satisfied": true,
+      "tasks": 16,
+      "tasks_with_two_or_more_candidates": 16
+    },
+    "5_routable_conflict_share": {
+      "frozen_pairwise_envelope": {
+        "finding": "the frozen envelope minimizes each pair independently, so with two or more workspaces X_min is identically zero and the share is exactly 1.0 for every episode carrying any interaction; it is a feasibility flag, not a graded measure",
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "zero_routability_episodes": 0
+      },
+      "joint_achievable": {
+        "max": 0.7136563876651982,
+        "mean": 0.6753335319108908,
+        "min": 0.6370106761565836,
+        "note": "companion diagnostic, not a protocol change: the share of conflict any joint allocation could avoid given W workspaces"
+      },
+      "satisfied": true
+    }
+  },
+  "episodes": [
+    {
+      "candidate_size_distribution": {
+        "count": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "median": 8.0,
+        "min": 8.0
+      },
+      "cochange": {
+        "cochange_commits": 9.0,
+        "cochange_edges": 61.0,
+        "max_cochange_count": 2.0
+      },
+      "episode_id": "pact-multiagent-n8-e000",
+      "joint_routable_conflict": {
+        "joint_routable_share": 0.7136563876651982,
+        "status": "exact",
+        "task_count": 8,
+        "workspace_replicas": 2,
+        "x_joint_min": 32.5,
+        "x_max": 113.5
+      },
+      "manifest_checksum": "a2db1e5e101468f072617f38a4826b4619762317022a2bf9eaad227d3018b4c5",
+      "manifest_path": "artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json",
+      "multi_candidate_fraction": 1.0,
+      "multi_candidate_tasks": 8,
+      "routable_conflict": {
+        "constant_pairs": 16,
+        "pair_count": 28,
+        "routable_conflict_share": 1.0,
+        "routable_pairs": 12,
+        "x_max": 113.5,
+        "x_min": 0.0
+      },
+      "tasks": 8
+    },
+    {
+      "candidate_size_distribution": {
+        "count": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "median": 8.0,
+        "min": 8.0
+      },
+      "cochange": {
+        "cochange_commits": 12.0,
+        "cochange_edges": 41.0,
+        "max_cochange_count": 3.0
+      },
+      "episode_id": "pact-multiagent-n8-e001",
+      "joint_routable_conflict": {
+        "joint_routable_share": 0.6370106761565836,
+        "status": "exact",
+        "task_count": 8,
+        "workspace_replicas": 2,
+        "x_joint_min": 34.0,
+        "x_max": 93.66666666666666
+      },
+      "manifest_checksum": "94acb0055b2a2fbf1cdde89b95db33c6b630bd64aa0a92887c915e91682f4dd2",
+      "manifest_path": "artifact/results/d1_closure/manifests/pact-multiagent-n8-e001.json",
+      "multi_candidate_fraction": 1.0,
+      "multi_candidate_tasks": 8,
+      "routable_conflict": {
+        "constant_pairs": 13,
+        "pair_count": 28,
+        "routable_conflict_share": 1.0,
+        "routable_pairs": 15,
+        "x_max": 93.66666666666666,
+        "x_min": 0.0
+      },
+      "tasks": 8
+    }
+  ],
+  "evidence_class": "builder_smoke",
+  "generator": {
+    "name": "uniform_workspace_worker_product",
+    "version": 1
+  },
+  "manifest_schema_version": "1.0.0",
+  "report_version": 1,
+  "repository": "pact-multiagent",
+  "revision": "7b13957873142435452215e6851addcca0b7fdfe",
+  "topology": {
+    "validation_workers": 4,
+    "workspace_replicas": 2
+  }
+}

@@ -1,9 +1,18 @@
+
 from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 
 import unittest
 
-from src.data.swesmith import infer_language, parse_repository, target_files
-from src.data.travistorrent import as_bool, as_float, era_of, year_of
+from pact_artifact.data.swesmith import infer_language, parse_repository, target_files
+from pact_artifact.data.travistorrent import as_bool, as_float, era_of, year_of
 
 
 class SweSmithNormalizerTests(unittest.TestCase):

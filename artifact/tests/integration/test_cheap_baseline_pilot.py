@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-import pact.cli.pilot as pilot_module
-from pact.cli.pilot import run_pilot
+import pact_artifact.pact.cli.pilot as pilot_module
+from pact_artifact.pact.cli.pilot import run_pilot
 
 
 @pytest.mark.parametrize("method", ["no_coord", "fifo", "worktree"])

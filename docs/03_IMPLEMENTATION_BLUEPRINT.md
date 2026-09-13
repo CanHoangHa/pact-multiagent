@@ -1,11 +1,17 @@
 # PACT Experiment Implementation Blueprint
 
-> **2026-09-13 path migration:** `docs/PLAN.md` is the canonical submission plan.
+> **2026-09-13 FSE allocation amendment:** `docs/PLAN.md` is the canonical submission
+> plan and scientific contract. The confirmatory experiment is static allocation over
+> replica-indexed resources. Its code path is rooted at `artifact/src/coordination/`
+> and `artifact/src/game/`; the real-agent harness under `artifact/src/pact/` is frozen.
+> Sections 10–15 below describe that deferred real-agent path and are retained only as
+> historical design reference, not as implementation instructions for this submission.
 > In this blueprint, logical paths beginning with `src/`, `tests/`, `configs/`,
 > `data/`, `runs/`, `results/`, `scripts/`, or `docker/` are now rooted at
 > `artifact/`. Logical `figures/` paths are rooted at `manuscript/figures/`.
-> The milestone order and interface rules remain authoritative; the older root-level
-> tree shown below is retained to avoid obscuring implementation history.
+> The milestone order in §26 remains authoritative and has been amended to the static
+> allocation semantics. Where an older interface example conflicts with §26 or
+> `docs/PLAN.md`, the amended milestone and plan take precedence.
 
 > Goal: practical repository architecture and minimum implementation contracts for Codex
 > Focus: one common harness, six coordinators, PACT, and an ILP oracle.
@@ -1298,94 +1304,91 @@ Logs should redact sensitive headers and tokens.
 
 ---
 
-# 26. Codex implementation milestones
+# 26. Codex implementation milestones — FSE static-allocation path
 
-## M0 — Repository skeleton
+## M0 — Repository and allocation contracts
 
-- [ ] package structure;
-- [ ] config loader;
-- [ ] core dataclasses;
-- [ ] event logger;
-- [ ] fake model.
+- [ ] declare `artifact/src/coordination/` as owner of allocation contracts, methods,
+  runner, event schema and evaluator;
+- [ ] keep `artifact/src/game/` pure and independent of filesystem/LLM I/O;
+- [ ] versioned episode-manifest and JSONL-event schemas;
+- [ ] `TaskDemand`, replica topology, candidate-generation metadata and the executable
+  task-indexed `pi_i(a) = D_i` equivalence validator from `docs/PLAN.md` §3.1.1;
+- [ ] one clean-install test profile and a separate declared data-test profile;
+- [ ] no new baseline behavior during M0.
 
-## M1 — Deterministic harness
+## M1 — Deterministic allocation harness
 
-- [ ] episode runner;
-- [ ] shared workspace;
-- [ ] CI semaphore;
-- [ ] synthetic repositories;
-- [ ] common evaluator.
+- [ ] one `AllocationRunner` consuming immutable `CoordinationInstance` objects;
+- [ ] deterministic manifest-declared activation order;
+- [ ] append-only versioned JSONL event sink;
+- [ ] common evaluator consuming JSONL only;
+- [ ] hand-built trace fixtures with exact expected metrics.
 
-## M2 — Cheap baselines
+## M2 — Cheap allocation comparators
 
-- [ ] NoCoord;
-- [ ] FIFO;
+- [ ] `IndependentChoice` with independent manifest-seeded tie resolution;
+- [ ] `FixedOrderGreedy` with congestion-only incremental objective;
 - [ ] unit tests;
-- [ ] pilot traces.
+- [ ] paired synthetic traces through the common runner and evaluator.
 
-## M3 — Worktree
+## M3 — Frozen isolation diagnostic
 
-- [ ] worktree workspace;
-- [ ] deterministic merge;
-- [ ] merge metrics.
+- [ ] do not extend the worktree/real-agent path before submission;
+- [ ] retain it only as a documented diagnostic and future-work seam.
 
-## M4 — Conflict Serialize
+## M4 — Conflict-aware allocation
 
-- [ ] feature pipeline;
-- [ ] repository split;
-- [ ] predictor artifact;
-- [ ] Oracle mode;
-- [ ] predicted mode.
+- [ ] `ConflictAwareGreedy` with full incremental cost;
+- [ ] decisions reconstructable from manifest, graph and deterministic tie-breaking;
+- [ ] predicted-conflict mode deferred.
 
-## M5 — PACT
+## M5 — PACT allocation integration
 
-- [ ] interaction graph;
-- [ ] cost;
-- [ ] potential;
-- [ ] congestion price;
-- [ ] conflict price;
-- [ ] coordinator;
-- [ ] theory property tests.
+- [ ] manifest-to-`CoordinationInstance` adapter;
+- [ ] concrete interaction-graph lifting from `docs/PLAN.md` §3.1.1;
+- [ ] PACT behind the same `CoordinationMethod` interface;
+- [ ] canonical activation/commit/abort/fallback events;
+- [ ] independent-oracle and property tests for every claimed theorem;
+- [ ] theorem-to-implementation mapping audit.
 
-## M6 — STORM
+## M6 — STORM deferred
 
-- [ ] version store;
-- [ ] read snapshots;
-- [ ] atomic validation/write;
-- [ ] retry/re-plan;
-- [ ] fidelity tests.
+- [ ] no implementation work before the confirmatory allocation pipeline is frozen.
 
-## M7 — CoAgent
+## M7 — CoAgent deferred
 
-- [ ] MTPO order;
-- [ ] footprints;
-- [ ] invalidation;
-- [ ] notification;
-- [ ] semantic repair;
-- [ ] bounded inverses;
-- [ ] fidelity tests.
+- [ ] no implementation work before the confirmatory allocation pipeline is frozen.
 
-## M8 — Oracle
+## M8 — Centralized references
 
-- [ ] ILP model;
+- [ ] `CentralGreedy` with weighted-degree task order and full incremental cost;
+- [ ] ILP model using the exact common system-cost convention;
 - [ ] solver metadata;
-- [ ] PoA evaluator.
+- [ ] objective, best bound, gap, status and runtime;
+- [ ] exhaustive-enumeration checks on tiny instances.
 
-## M9 — Pilot freeze
+## M9 — Result pipeline and pilot freeze
 
-- [ ] all six baselines run on same manifests;
+- [ ] all six allocation methods run on the same manifests and budgets;
 - [ ] event schema stable;
 - [ ] metrics stable;
-- [ ] paper protocol frozen.
+- [ ] JSONL-to-evaluator-to-statistics-to-manuscript pipeline complete;
+- [ ] paper protocol and parameters frozen.
 
-## M10 — Full experiment
+## M10 — Manuscript source
 
-- [ ] main run;
-- [ ] scaling;
-- [ ] overlap;
-- [ ] capacity;
-- [ ] statistics;
-- [ ] generated paper tables.
+- [ ] anonymous `acmsmall` source and verified bibliography;
+- [ ] non-result sections drafted;
+- [ ] schema-only generated result inputs, with no placeholder values.
+
+## M11 — Confirmatory execution
+
+- [ ] repository pilot and D1 closure report;
+- [ ] frozen main run over task count, continuous density and capacity;
+- [ ] statistics from the common evaluator;
+- [ ] generated paper tables and figures;
+- [ ] clean-checkout reproduction.
 
 ---
 

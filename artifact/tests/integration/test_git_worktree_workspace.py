@@ -5,13 +5,13 @@ import subprocess
 
 import pytest
 
-from pact.agents.model_client import FakeModelClient
-from pact.coordinators.baselines.no_coord.coordinator import NoCoordCoordinator
-from pact.core.types import EpisodeSpec, TaskSpec
-from pact.logging.event_logger import JsonlEventLogger
-from pact.resources.ci import CIResource
-from pact.runner.experiment import ExperimentRunner
-from pact.workspace.git_worktree import GitWorktreeWorkspace
+from pact_artifact.pact.agents.model_client import FakeModelClient
+from pact_artifact.pact.coordinators.baselines.no_coord.coordinator import NoCoordCoordinator
+from pact_artifact.pact.core.types import EpisodeSpec, TaskSpec
+from pact_artifact.pact.logging.event_logger import JsonlEventLogger
+from pact_artifact.pact.resources.ci import CIResource
+from pact_artifact.pact.runner.experiment import ExperimentRunner
+from pact_artifact.pact.workspace.git_worktree import GitWorktreeWorkspace
 
 
 def test_worktrees_isolate_agents_and_merge_by_agent_id(
