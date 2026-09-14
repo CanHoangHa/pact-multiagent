@@ -1,0 +1,79 @@
+{
+  "schema": "pact.delay_calibration.workload-selection/v1",
+  "status": "CAPACITY_SWEEP_PREREGISTERED",
+  "selection_seed": 20260911,
+  "generated_at": "2026-09-13T14:33:17+07:00",
+  "capacity_preregistration": {
+    "path": "run03/capacity_design_v2/capacity_sweep_execution_config.json",
+    "sha256": "24db96515a4aab4cc258ebe5f528a2cec0d99604a834236e7a096f9f9a0a3ccb",
+    "saturation_improvement_threshold": 0.1,
+    "heldout_workloads_included": false
+  },
+  "selection_contract": {
+    "workload_count": 8,
+    "calibration_count": 6,
+    "held_out_count": 2,
+    "repository_disjoint": true,
+    "required_size_strata": ["small", "medium", "large"],
+    "required_runtime_classes": ["short", "medium", "long"],
+    "network_during_measurement": false,
+    "resource_class": "TEST_CI"
+  },
+  "sources": {
+    "travis_projects": {
+      "path": "../normalized/travis_projects.parquet",
+      "sha256": "bf7fcd4fcb8e29f4931693a05e05421c39e5b75e278d029012850987e1fedc18"
+    },
+    "travis_sample": {
+      "path": "../normalized/travis_delay_sample.parquet",
+      "sha256": "0a620d7f91a8a78c7a0a1d177c7eb1af8dcf96aefe219757c524adce8ecd7ed7"
+    },
+    "historical_profile": {
+      "path": "travis_historical_profile.json",
+      "sha256": "1bb22ed78e4d92828acf15a1f6d8c91c8fc8c6d3cadb0cf2ec261de4acd8f339"
+    }
+  },
+  "screening": {
+    "path": "run02/phase0_main/phase0_screening.json",
+    "sha256": "2bab67fa997286010139ce889407fb498675a0ba1a8e4777338cc71777ca0552",
+    "execution_status": "COMPLETED",
+    "warmup_runs_per_workload": 1,
+    "measured_runs_per_workload": 3,
+    "stable_workloads": 8,
+    "failed_workloads": 0,
+    "median_turnaround_seconds": {
+      "google_ipaddr_py_tests": 0.18,
+      "google_yapf_tests": 13.43,
+      "mahmoud_boltons_iterutils_tests": 0.97,
+      "joblib_disk_tests": 1.08,
+      "pallets_werkzeug_http_tests": 0.97,
+      "networkx_dag_tests": 2.11,
+      "dbader_schedule_smoke_test": 0.11,
+      "pre_commit_hooks_json_tests": 0.54
+    }
+  },
+  "interpretation": "Projects are selected from the TravisTorrent Python population and mapped to frozen historical strata. Repository snapshots are current pinned heads used for controlled offline tests; this is not a historical Travis build replay.",
+  "toolchain": {
+    "python": "3.13",
+    "pytest": "8.4.2",
+    "cloudpickle": "3.1.1",
+    "MarkupSafe": "3.0.2",
+    "platformdirs": "4.4.0"
+  },
+  "workloads": [
+    {"workload_id":"google_ipaddr_py_tests","project":"google/ipaddr-py","fold":"calibration","commit":"99e55513666db1276596d74f24863e056ca50851","travis_stratum":"small|middle_2015","sample_rows":1,"sample_median_seconds":5.0,"runtime_quantile":"p10_seconds","preflight":"PASS","preliminary_validation":"70 tests passed"},
+    {"workload_id":"google_yapf_tests","project":"google/yapf","fold":"calibration","commit":"12005095296072751e3e4c1f33a047d41b0ce18d","travis_stratum":"small|middle_2015","sample_rows":25,"sample_median_seconds":53.0,"runtime_quantile":"p10_seconds","preflight":"PASS","preliminary_validation":"84 tests passed"},
+    {"workload_id":"mahmoud_boltons_iterutils_tests","project":"mahmoud/boltons","fold":"calibration","commit":"961dcff3f42e73b245aef65e377fe82763b257bb","travis_stratum":"medium|middle_2015","sample_rows":10,"sample_median_seconds":40.0,"runtime_quantile":"p10_seconds","preflight":"PASS","preliminary_validation":"50 tests passed"},
+    {"workload_id":"joblib_disk_tests","project":"joblib/joblib","fold":"calibration","commit":"677d669ac48d878dbbb633f70c71995a294e2aa5","travis_stratum":"medium|early_through_2014","sample_rows":8,"sample_median_seconds":249.5,"runtime_quantile":"p50_seconds","preflight":"PASS","preliminary_validation":"9 tests passed with one non-fatal unknown-mark warning"},
+    {"workload_id":"pallets_werkzeug_http_tests","project":"pallets/werkzeug","fold":"calibration","commit":"a33190bffb7f6dd4c7084c08257b4542689b8c66","travis_stratum":"large|middle_2015","sample_rows":7,"sample_median_seconds":763.0,"runtime_quantile":"p50_seconds","preflight":"PASS","preliminary_validation":"124 tests passed"},
+    {"workload_id":"networkx_dag_tests","project":"networkx/networkx","fold":"calibration","commit":"4e74880b0da01977da79915167c64e5c2af38b47","travis_stratum":"large|middle_2015","sample_rows":30,"sample_median_seconds":4789.5,"runtime_quantile":"p90_seconds","preflight":"PASS","preliminary_validation":"77 tests passed with one non-fatal local configuration warning"},
+    {"workload_id":"dbader_schedule_smoke_test","project":"dbader/schedule","fold":"held_out","commit":"82a43db1b938d8fdf60103bd41f329e06c8d3651","travis_stratum":"small|early_through_2014","sample_rows":3,"sample_median_seconds":128.0,"runtime_quantile":"p25_seconds","preflight":"PASS","preliminary_validation":"deterministic scheduler API smoke assertion passed"},
+    {"workload_id":"pre_commit_hooks_json_tests","project":"pre-commit/pre-commit-hooks","fold":"held_out","commit":"44d7f9b7e32225d2bd590282037e4650064f3950","travis_stratum":"small|middle_2015","sample_rows":8,"sample_median_seconds":338.0,"runtime_quantile":"p50_seconds","preflight":"PASS","preliminary_validation":"5 tests passed"}
+  ],
+  "excluded_candidates": [
+    {
+      "project": "docopt/docopt",
+      "reason": "Current tests depend on deprecated pytest collector APIs and do not provide a clean Python 3.13/pytest 8 baseline; excluded instead of accepting failing exit codes."
+    }
+  ]
+}

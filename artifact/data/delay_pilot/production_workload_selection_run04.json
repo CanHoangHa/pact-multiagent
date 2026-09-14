@@ -1,0 +1,54 @@
+{
+  "schema": "pact.delay-calibration.workload-selection/v2",
+  "status": "confirmatory_heldout_frozen_before_execution",
+  "selection_seed": 20260911,
+  "reason_for_new_heldout": "The run03 held-out outcomes were inspected while correcting a shared-baseline model misspecification, so those repositories are development data and cannot confirm the revised model.",
+  "calibration_measurements": {
+    "reused": true,
+    "source": "data/delay_pilot/run03/main_calibration/main_calibration_pilot_summary.parquet",
+    "workload_count": 6,
+    "repository_count": 6
+  },
+  "consumed_development_heldout": [
+    {"workload_id": "dbader_schedule_smoke_test", "project": "dbader/schedule"},
+    {"workload_id": "pre_commit_hooks_json_tests", "project": "pre-commit/pre-commit-hooks"}
+  ],
+  "confirmatory_heldout": [
+    {
+      "workload_id": "pika_connection_parameters_tests",
+      "project": "pika/pika",
+      "commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+      "travis_project_fold": "test",
+      "travis_sample_rows": 19,
+      "travis_profile_stratum": "medium|early_through_2014",
+      "stratum_sample_rows": 10,
+      "stratum_median_seconds": 248.5,
+      "runtime_quantile": "p50_seconds",
+      "preflight": "PASS: 50 tests passed on Python 3.13 in 1.03 seconds"
+    },
+    {
+      "workload_id": "dictdiffer_core_tests",
+      "project": "inveniosoftware/dictdiffer",
+      "commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+      "travis_project_fold": "test",
+      "travis_sample_rows": 4,
+      "travis_profile_stratum": "small|early_through_2014",
+      "stratum_sample_rows": 3,
+      "stratum_median_seconds": 512.0,
+      "runtime_quantile": "p50_seconds",
+      "preflight": "PASS: 62 tests passed on Python 3.13 in 0.32 seconds"
+    }
+  ],
+  "selection_constraints": {
+    "present_in_normalized_travis_50k_sample": true,
+    "project_fold": "test",
+    "repository_disjoint_from_calibration": true,
+    "repository_disjoint_from_consumed_run03_heldout": true,
+    "full_commit_sha": true,
+    "complete_local_bare_cache": true,
+    "network_required_during_benchmark": false,
+    "clean_expected_exit_code": 0
+  },
+  "model_and_gate_frozen_before_confirmatory_execution": true,
+  "maximum_heldout_relative_mae": 0.2
+}

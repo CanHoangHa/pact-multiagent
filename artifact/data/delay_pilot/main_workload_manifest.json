@@ -1,0 +1,192 @@
+{
+  "schema": "pact.delay_calibration.workload-manifest/v1",
+  "status": "production_workloads_frozen",
+  "selection_seed": 20260911,
+  "selection_audit": "production_workload_selection.json",
+  "repository_snapshot_policy": "pinned default-branch heads cached as local bare repositories; historical TravisTorrent durations are workload priors, not replay claims",
+  "workloads": [
+    {
+      "workload_id": "google_ipaddr_py_tests",
+      "repository_id": "google/ipaddr-py",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/google__ipaddr-py",
+      "locator_mode": "bare_cache",
+      "repository_commit": "99e55513666db1276596d74f24863e056ca50851",
+      "command": ["python", "ipaddr_test.py"],
+      "timeout_seconds": 120,
+      "size_stratum": "small",
+      "runtime_class": "short",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "small|middle_2015",
+      "travis_runtime_quantile": "p10_seconds",
+      "environment": {"PYTHONHASHSEED": "0"}
+    },
+    {
+      "workload_id": "google_yapf_tests",
+      "repository_id": "google/yapf",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/google__yapf",
+      "locator_mode": "bare_cache",
+      "repository_commit": "12005095296072751e3e4c1f33a047d41b0ce18d",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp=.pytest_tmp", "yapftests/yapf_test.py"],
+      "timeout_seconds": 180,
+      "size_stratum": "small",
+      "runtime_class": "short",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "small|middle_2015",
+      "travis_runtime_quantile": "p10_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": ".;third_party",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    },
+    {
+      "workload_id": "mahmoud_boltons_iterutils_tests",
+      "repository_id": "mahmoud/boltons",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/mahmoud__boltons",
+      "locator_mode": "bare_cache",
+      "repository_commit": "961dcff3f42e73b245aef65e377fe82763b257bb",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp=.pytest_tmp", "tests/test_iterutils.py"],
+      "timeout_seconds": 120,
+      "size_stratum": "medium",
+      "runtime_class": "short",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "medium|middle_2015",
+      "travis_runtime_quantile": "p10_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": ".",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    },
+    {
+      "workload_id": "joblib_disk_tests",
+      "repository_id": "joblib/joblib",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/joblib__joblib",
+      "locator_mode": "bare_cache",
+      "repository_commit": "677d669ac48d878dbbb633f70c71995a294e2aa5",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp=.pytest_tmp", "joblib/test/test_disk.py"],
+      "timeout_seconds": 120,
+      "size_stratum": "medium",
+      "runtime_class": "medium",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "medium|early_through_2014",
+      "travis_runtime_quantile": "p50_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": ".",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    },
+    {
+      "workload_id": "pallets_werkzeug_http_tests",
+      "repository_id": "pallets/werkzeug",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/pallets__werkzeug",
+      "locator_mode": "bare_cache",
+      "repository_commit": "a33190bffb7f6dd4c7084c08257b4542689b8c66",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--noconftest", "--basetemp=.pytest_tmp", "tests/test_http.py"],
+      "timeout_seconds": 120,
+      "size_stratum": "large",
+      "runtime_class": "medium",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "large|middle_2015",
+      "travis_runtime_quantile": "p50_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": "src",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    },
+    {
+      "workload_id": "networkx_dag_tests",
+      "repository_id": "networkx/networkx",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/networkx__networkx",
+      "locator_mode": "bare_cache",
+      "repository_commit": "4e74880b0da01977da79915167c64e5c2af38b47",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp=.pytest_tmp", "networkx/algorithms/tests/test_dag.py"],
+      "timeout_seconds": 180,
+      "size_stratum": "large",
+      "runtime_class": "long",
+      "resource_class": "TEST_CI",
+      "fold": "calibration",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "large|middle_2015",
+      "travis_runtime_quantile": "p90_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": ".",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    },
+    {
+      "workload_id": "dbader_schedule_smoke_test",
+      "repository_id": "dbader/schedule",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/dbader__schedule",
+      "locator_mode": "bare_cache",
+      "repository_commit": "82a43db1b938d8fdf60103bd41f329e06c8d3651",
+      "command": [
+        "python",
+        "-c",
+        "import datetime, schedule; seen=[]; schedule.clear(); job=schedule.every(1).seconds.do(lambda: seen.append('ok')); job.next_run=datetime.datetime.now()-datetime.timedelta(seconds=1); schedule.run_pending(); assert seen==['ok']; schedule.clear(); assert not schedule.get_jobs()"
+      ],
+      "timeout_seconds": 120,
+      "size_stratum": "small",
+      "runtime_class": "short",
+      "resource_class": "TEST_CI",
+      "fold": "held_out",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "small|early_through_2014",
+      "travis_runtime_quantile": "p25_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": "."
+      }
+    },
+    {
+      "workload_id": "pre_commit_hooks_json_tests",
+      "repository_id": "pre-commit/pre-commit-hooks",
+      "repository_locator": "../../interaction_graph_v1/audits/swesmith_repository_size_scan_005/git_cache/pre-commit__pre-commit-hooks",
+      "locator_mode": "bare_cache",
+      "repository_commit": "44d7f9b7e32225d2bd590282037e4650064f3950",
+      "command": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp=.pytest_tmp", "tests/check_json_test.py"],
+      "timeout_seconds": 120,
+      "size_stratum": "small",
+      "runtime_class": "medium",
+      "resource_class": "TEST_CI",
+      "fold": "held_out",
+      "network_required": false,
+      "workspace_mode": "clone_local",
+      "expected_exit_codes": [0],
+      "travis_profile_stratum": "small|middle_2015",
+      "travis_runtime_quantile": "p50_seconds",
+      "environment": {
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": ".",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+      }
+    }
+  ]
+}
