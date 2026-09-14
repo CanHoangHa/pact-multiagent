@@ -9,6 +9,11 @@ data/repos/**
 !data/repos/.gitignore
 data/metadata/*.parquet
 
+# Generated delay-calibration runs and local repository caches. Selected
+# aggregate evidence files may still be force-added when they are publishable.
+data/delay_pilot/repository_cache*/
+data/delay_pilot/run*/
+
 # Generated graph, audit, benchmark and repository-cache outputs.
 interaction_graph_v1/**
 audits/**
