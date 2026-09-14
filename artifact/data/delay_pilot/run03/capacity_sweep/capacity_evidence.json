@@ -1,0 +1,224 @@
+{
+  "C_max": 4,
+  "calibration_workload_ids": [
+    "google_ipaddr_py_tests",
+    "google_yapf_tests",
+    "joblib_disk_tests",
+    "mahmoud_boltons_iterutils_tests",
+    "networkx_dag_tests",
+    "pallets_werkzeug_http_tests"
+  ],
+  "candidate_results": [
+    {
+      "below_saturation_threshold": false,
+      "candidate_C_max": 2,
+      "comparison_count": 12,
+      "comparisons": [
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 0.267773949977709,
+          "k_requested": 4,
+          "relative_improvement": 0.24700329195457094,
+          "turnaround_seconds": 0.35561104997759685,
+          "workload_id": "google_ipaddr_py_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 0.46995534998131916,
+          "k_requested": 8,
+          "relative_improvement": 0.06241039685062777,
+          "turnaround_seconds": 0.5012377999955788,
+          "workload_id": "google_ipaddr_py_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 19.099560199974803,
+          "k_requested": 4,
+          "relative_improvement": 0.17419026956455358,
+          "turnaround_seconds": 23.128281849989435,
+          "workload_id": "google_yapf_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 28.046288750017993,
+          "k_requested": 8,
+          "relative_improvement": 0.25034020681778735,
+          "turnaround_seconds": 37.41202210000483,
+          "workload_id": "google_yapf_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.0219426500261761,
+          "k_requested": 4,
+          "relative_improvement": 0.16259585105079638,
+          "turnaround_seconds": 1.2203696999931708,
+          "workload_id": "joblib_disk_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.5418109499732964,
+          "k_requested": 8,
+          "relative_improvement": 0.19390170424790074,
+          "turnaround_seconds": 1.9126835500064772,
+          "workload_id": "joblib_disk_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 0.9378265500126872,
+          "k_requested": 4,
+          "relative_improvement": 0.1623350201406535,
+          "turnaround_seconds": 1.1195723499986343,
+          "workload_id": "mahmoud_boltons_iterutils_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.605620149988681,
+          "k_requested": 8,
+          "relative_improvement": 0.16880507550117801,
+          "turnaround_seconds": 1.931701100023929,
+          "workload_id": "mahmoud_boltons_iterutils_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.9969830000190996,
+          "k_requested": 4,
+          "relative_improvement": 0.17108375142800852,
+          "turnaround_seconds": 2.409149300015997,
+          "workload_id": "networkx_dag_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 3.062086799996905,
+          "k_requested": 8,
+          "relative_improvement": 0.24941124452432326,
+          "turnaround_seconds": 4.079579899989767,
+          "workload_id": "networkx_dag_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.0070616000157315,
+          "k_requested": 4,
+          "relative_improvement": 0.1881057921092121,
+          "turnaround_seconds": 1.2403852499846835,
+          "workload_id": "pallets_werkzeug_http_tests"
+        },
+        {
+          "capacity_slots": 2,
+          "doubled_capacity_slots": 4,
+          "doubled_turnaround_seconds": 1.5323324000055436,
+          "k_requested": 8,
+          "relative_improvement": 0.22327309082527783,
+          "turnaround_seconds": 1.9728071499848738,
+          "workload_id": "pallets_werkzeug_http_tests"
+        }
+      ],
+      "median_relative_improvement_when_doubled": 0.18114803083688286
+    },
+    {
+      "below_saturation_threshold": true,
+      "candidate_C_max": 4,
+      "comparison_count": 6,
+      "comparisons": [
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 0.3860878499690443,
+          "k_requested": 8,
+          "relative_improvement": 0.17845844294699184,
+          "turnaround_seconds": 0.46995534998131916,
+          "workload_id": "google_ipaddr_py_tests"
+        },
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 26.731775749998633,
+          "k_requested": 8,
+          "relative_improvement": 0.04686940977238983,
+          "turnaround_seconds": 28.046288750017993,
+          "workload_id": "google_yapf_tests"
+        },
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 1.427421050000703,
+          "k_requested": 8,
+          "relative_improvement": 0.07419191047681599,
+          "turnaround_seconds": 1.5418109499732964,
+          "workload_id": "joblib_disk_tests"
+        },
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 1.2971131000085734,
+          "k_requested": 8,
+          "relative_improvement": 0.19214198948754008,
+          "turnaround_seconds": 1.605620149988681,
+          "workload_id": "mahmoud_boltons_iterutils_tests"
+        },
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 2.9011744000017643,
+          "k_requested": 8,
+          "relative_improvement": 0.052549914651440766,
+          "turnaround_seconds": 3.062086799996905,
+          "workload_id": "networkx_dag_tests"
+        },
+        {
+          "capacity_slots": 4,
+          "doubled_capacity_slots": 8,
+          "doubled_turnaround_seconds": 1.4230700000189245,
+          "k_requested": 8,
+          "relative_improvement": 0.07130463337212203,
+          "turnaround_seconds": 1.5323324000055436,
+          "workload_id": "pallets_werkzeug_http_tests"
+        }
+      ],
+      "median_relative_improvement_when_doubled": 0.072748271924469
+    }
+  ],
+  "capacity_preregistration_sha256": "24db96515a4aab4cc258ebe5f528a2cec0d99604a834236e7a096f9f9a0a3ccb",
+  "cmax_mode": "measured",
+  "design_sha256": "4b57c9753eb350f2d759ee477a24ef93f284b649005ebdcbfa1ac1c6890f3abb",
+  "generated_at": "2026-09-13T09:20:52.119026+00:00",
+  "heldout_rows_used": false,
+  "historical_profile_sha256": "1bb22ed78e4d92828acf15a1f6d8c91c8fc8c6d3cadb0cf2ec261de4acd8f339",
+  "micro_validation_sha256": "1a0fea4955637084374d4b0413100ca42d4af9afdea5f0d84e934d90f97efbe1",
+  "production_capacity_levels": [
+    2,
+    4,
+    8
+  ],
+  "requires_extended_sweep": false,
+  "runs_sha256": "a5465ad71227ef5c5139cbd796ed608571c2a2072037fc8e998319dc0e1f80e7",
+  "saturation_improvement_threshold": 0.1,
+  "schema": "pact.delay-calibration.capacity-evidence/v1",
+  "screening_sha256": "2bab67fa997286010139ce889407fb498675a0ba1a8e4777338cc71777ca0552",
+  "selection_rule": "smallest even candidate C with median turnaround improvement below the locked threshold when capacity doubles to 2C, using only k>C cells",
+  "status": "MEASURED",
+  "summary_sha256": "60c61eb92dcee94f2c87f02a116deb7abd69b70c07678f3bc94550553fa4ed32",
+  "tested_capacity_levels": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "tested_k_levels": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "workload_manifest_sha256": "0880987567a71a1fac1c358db7baea103b30fa874de55f94362e4ef8b380abd7"
+}

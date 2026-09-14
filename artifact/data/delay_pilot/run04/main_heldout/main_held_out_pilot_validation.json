@@ -1,0 +1,1450 @@
+{
+  "BLOCK_REASON": null,
+  "EXECUTION_STATUS": "COMPLETED",
+  "HOST_SATURATION_WARNING": false,
+  "INSTRUMENTATION_GATE": "PASS",
+  "MAIN_PILOT_READY": "YES",
+  "PROCESS_TELEMETRY_COVERAGE": 1.0,
+  "QUEUE_SIGNAL_PRESENT": true,
+  "SERVICE_SLOWDOWN_PRESENT": true,
+  "capacity_levels": [
+    2,
+    4,
+    8
+  ],
+  "checks": {
+    "all_logical_requests_succeeded": true,
+    "baseline_stable": true,
+    "capacity_enforced": true,
+    "cell_request_counts_valid": true,
+    "failure_rows_retained": true,
+    "output_paths_isolated": true,
+    "process_telemetry_valid": true,
+    "stale_processes_absent": true,
+    "timestamps_valid": true
+  },
+  "completed_cells": 72,
+  "design": {
+    "capacities": [
+      2,
+      4,
+      8
+    ],
+    "cell_count": 72,
+    "cells": [
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k4:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k1:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k1:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k2:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k8:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k8:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k1:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k4:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k2:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k2:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k4:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c2:k8:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:pika_connection_parameters_tests:c2:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k8:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k8:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k4:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k2:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k8:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k1:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k1:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k1:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k2:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k4:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k2:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c4:k4:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:pika_connection_parameters_tests:c4:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k2:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k8:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k8:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k1:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k4:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k8:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k4:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k2:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k4:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k1:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k2:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:pika_connection_parameters_tests:c8:k1:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:pika_connection_parameters_tests:c8:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "6f9859317c981251f13736c94c4e9bc2d32877b5",
+        "repository_id": "pika/pika",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k2:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k2:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k2:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k4:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k8:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k8:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k1:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k4:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k1:r3",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k8:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k4:r1",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c2:k1:r2",
+        "capacity_slots": 2,
+        "cell_id": "main:dictdiffer_core_tests:c2:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k4:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k8:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k1:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k2:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k4:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k1:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k1:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k8:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k4:r2",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k2:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k8:r1",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c4:k2:r3",
+        "capacity_slots": 4,
+        "cell_id": "main:dictdiffer_core_tests:c4:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k2:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k2:r1",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k8:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k8:r2",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k2:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k2:r2",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k1:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k1:r2",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k2:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k2:r3",
+        "fold": "held_out",
+        "k_requested": 2,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k4:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k4:r1",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k8:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k8:r3",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k4:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k4:r3",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k4:r2",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k4:r2",
+        "fold": "held_out",
+        "k_requested": 4,
+        "phase": "main",
+        "repetition": 2,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k8:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k8:r1",
+        "fold": "held_out",
+        "k_requested": 8,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k1:r3",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k1:r3",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 3,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "batch_id": "main:dictdiffer_core_tests:c8:k1:r1",
+        "capacity_slots": 8,
+        "cell_id": "main:dictdiffer_core_tests:c8:k1:r1",
+        "fold": "held_out",
+        "k_requested": 1,
+        "phase": "main",
+        "repetition": 1,
+        "repository_commit": "1e6eb4ef67dfaf48725a5fc70f038b34cdd12721",
+        "repository_id": "inveniosoftware/dictdiffer",
+        "request_indices": [
+          1
+        ],
+        "seed": 20260911,
+        "workload_id": "dictdiffer_core_tests"
+      }
+    ],
+    "k_levels": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "phase": "main-held_out",
+    "repetitions": 3,
+    "request_row_count": 270,
+    "schema": "pact.delay_calibration.design/v1",
+    "seed": 20260911,
+    "workload_ids": [
+      "pika_connection_parameters_tests",
+      "dictdiffer_core_tests"
+    ]
+  },
+  "design_sha256": "b57c163f7e4cce5cde57950db52c5ce6ad0d98232879e50a27120ab381d53f43",
+  "errors": [],
+  "expected_cells": 72,
+  "failed_requests": 0,
+  "fold": "held_out",
+  "k_levels": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "request_rows": 270,
+  "resources": {
+    "disk_free_bytes": 39615696896,
+    "measured_execution_allowed": true,
+    "memory_available_bytes": 1748340736,
+    "mergebench_load_warning": false,
+    "mergebench_processes": [],
+    "optional_host_telemetry": {
+      "psutil_available": true,
+      "thermal_available": false,
+      "thermal_required": false
+    },
+    "required_checks": {
+      "disk_free": true,
+      "memory_available": true,
+      "process_inventory": true
+    },
+    "required_harness_telemetry": [
+      "enqueue_ts",
+      "start_ts",
+      "finish_ts",
+      "running_at_enqueue",
+      "queued_at_enqueue",
+      "running_at_start",
+      "queued_at_start",
+      "capacity_slots"
+    ],
+    "resource_probe_status": "PASS",
+    "safe": true
+  },
+  "retries": 0,
+  "runs_sha256": "05751d804490948d743776440b4bde42420841ed4e542af0cfd268db8547e3c7",
+  "summary_sha256": "2f50524fd957955fd3e7405a553ff5363b0eea4c2e643feba3689f8666c2ca40",
+  "workloads": [
+    "pika_connection_parameters_tests",
+    "dictdiffer_core_tests"
+  ]
+}

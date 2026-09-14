@@ -1,0 +1,105 @@
+{
+  "calibration_execution_reused": true,
+  "calibration_validation_sha256": "c27a319bfea52314b68d3e219ccfc5b5a0d6e96a322d174063b2217dfe920751",
+  "code_commit_sha": "767b305d28ffd13e22b9a7cd335f43b08e74c198",
+  "confirmatory_heldout_required": true,
+  "design_sha256": "6f8b2a14d8a32cf694227da8f1e9394f5da7374dbd2e4a40407e956f195f3a95",
+  "development_provenance": {
+    "consumed_heldout_repository_ids": [
+      "dbader/schedule",
+      "pre-commit/pre-commit-hooks"
+    ],
+    "consumed_heldout_workload_ids": [
+      "dbader_schedule_smoke_test",
+      "pre_commit_hooks_json_tests"
+    ],
+    "reason": "run03 exposed a shared-baseline model misspecification",
+    "superseded_lock": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run03\\main_calibration\\calibration_model_lock.json",
+    "superseded_lock_sha256": "7681ec3f7b15aef2ba032932598d1dc8428ca56e91822a97b15583ba32215db4"
+  },
+  "historical_profile_sha256": "1bb22ed78e4d92828acf15a1f6d8c91c8fc8c6d3cadb0cf2ec261de4acd8f339",
+  "locked": true,
+  "locked_at": "2026-09-13T12:24:49.586976+00:00",
+  "micro_validation_sha256": "1a0fea4955637084374d4b0413100ca42d4af9afdea5f0d84e934d90f97efbe1",
+  "model": {
+    "classes": {
+      "TEST_CI": {
+        "affine_primary": {
+          "alpha_relative_per_q": 0.619290578501039,
+          "beta_relative": 1.0,
+          "rmse_relative": 0.3295904743819409
+        },
+        "baseline_policy": "beta_r is the median k=1 turnaround for the same workload and literal capacity; it is never pooled across workloads",
+        "observations": 72,
+        "quadratic_diagnostic": {
+          "linear_relative_per_q": 0.619290578501039,
+          "quadratic_relative_per_q2": 0.0,
+          "rmse_relative": 0.3295904743819409
+        },
+        "valid_capacity_levels": [
+          2,
+          4,
+          8
+        ],
+        "valid_k_levels": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "valid_q_max": 3.0,
+        "valid_q_min": 0.0
+      }
+    },
+    "historical_corpus_role": "workload prior only",
+    "measurement_scope": "queue/service/turnaround remain separate outcomes",
+    "nonnegative_parameters": true,
+    "observation_count": 72,
+    "parameter_mapping": "beta_r is the workload/capacity k=1 baseline; alpha_r equals beta_r times the fitted class-level alpha_relative_per_q",
+    "primary_formula": "d_r(q)=alpha_r*q+beta_r; q=max(0,k/C-1)",
+    "quadratic_formula": "diagnostic_slowdown_c(q)=1+linear_c*q+quadratic_c*q^2",
+    "schema": "pact.delay-calibration.class-aware/v3",
+    "status": "IDENTIFIABLE"
+  },
+  "parameter_uncertainty": {
+    "classes": {
+      "TEST_CI": {
+        "alpha_relative_per_q_95_interval": [
+          0.6021078512836544,
+          0.6340916109016702
+        ],
+        "workload_clusters": 6
+      }
+    },
+    "iterations": 2000,
+    "method": "workload-cluster bootstrap of normalized slowdown within resource class",
+    "seed": 20260911
+  },
+  "posthoc_model_revision": true,
+  "preregistration": {
+    "C_max": 4,
+    "capacity_evidence_sha256": "a9ea1f8396fde2dbdb16e517828cbb75f446305134c9cee4d856516173919105",
+    "capacity_selection_rule": "smallest even candidate C with median turnaround improvement below the locked threshold when capacity doubles to 2C, using only k>C cells",
+    "cmax_mode": "measured",
+    "evaluation_baseline_policy": "for each held-out workload/capacity, beta_r is estimated only from its k=1 control cells; the normalized contention alpha is frozen",
+    "heldout_repository_ids": [
+      "inveniosoftware/dictdiffer",
+      "pika/pika"
+    ],
+    "heldout_workload_ids": [
+      "dictdiffer_core_tests",
+      "pika_connection_parameters_tests"
+    ],
+    "max_heldout_relative_mae": 0.2,
+    "production_capacity_levels": [
+      2,
+      4,
+      8
+    ]
+  },
+  "runs_sha256": "7baa9d7fbf8db526616ad645eb897226b2ee96331c206eac3ba40729e1c5f691",
+  "schema": "pact.delay-calibration.model-lock/v1",
+  "screening_sha256": "3906e7e1d73d7ef0724c41e4b79b4f33c236f9b9ea42cba426b9f6e3724fbd6c",
+  "summary_sha256": "0af059b358b48792c4da79f6f0d4a2a3ae4a815f1d5b6cfff5fa8a0ecfbbefe0",
+  "workload_manifest_sha256": "32894242ffe4821fe15c85f8f7d9d2825f6bab79cee27c639fbc0316e088a31d"
+}

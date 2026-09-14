@@ -1,0 +1,30 @@
+{
+  "schema": "pact.delay-calibration.model-revision-diagnostic/v1",
+  "status": "POSTHOC_DIAGNOSTIC_ONLY",
+  "source_run": "run03",
+  "original_model": {
+    "formula": "d_c(k,C)=baseline_c+slope_c*max(0,k/C-1)",
+    "defect": "A single TEST_CI baseline was pooled across workloads whose k=1 turnaround differed by roughly two orders of magnitude.",
+    "heldout_relative_mae": 5.9523385478466,
+    "maximum_allowed_relative_mae": 0.2,
+    "gate_passed": false
+  },
+  "revised_model": {
+    "schema": "pact.delay-calibration.class-aware/v3",
+    "formula": "d_r(q)=alpha_r*q+beta_r; q=max(0,k/C-1)",
+    "baseline_policy": "beta_r is estimated separately for each workload and literal capacity from k=1 control cells",
+    "test_ci_alpha_relative_per_q": 0.619290578501039,
+    "posthoc_run03_heldout_relative_mae": 0.1410035548823632,
+    "would_meet_unchanged_20_percent_gate": true
+  },
+  "scientific_interpretation": "The post-hoc improvement justifies testing the revision but is not confirmatory evidence because run03 held-out outcomes were used to diagnose the defect.",
+  "required_confirmation": {
+    "manifest": "main_workload_manifest_run04.json",
+    "new_heldout_workloads": [
+      "dictdiffer_core_tests",
+      "pika_connection_parameters_tests"
+    ],
+    "threshold_unchanged": 0.2,
+    "reuse_measured_C_max": 4
+  }
+}

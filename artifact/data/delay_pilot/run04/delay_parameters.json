@@ -1,0 +1,652 @@
+{
+  "calibration_execution_reused": true,
+  "calibration_workloads": [
+    "google_ipaddr_py_tests",
+    "google_yapf_tests",
+    "joblib_disk_tests",
+    "mahmoud_boltons_iterutils_tests",
+    "networkx_dag_tests",
+    "pallets_werkzeug_http_tests"
+  ],
+  "capacity": {
+    "C_max": 4,
+    "frozen_before_heldout": true,
+    "literal_capacity_levels": {
+      "0.5x": 2,
+      "1x": 4,
+      "2x": 8
+    },
+    "mode": "measured"
+  },
+  "development_provenance": {
+    "consumed_heldout_repository_ids": [
+      "dbader/schedule",
+      "pre-commit/pre-commit-hooks"
+    ],
+    "consumed_heldout_workload_ids": [
+      "dbader_schedule_smoke_test",
+      "pre_commit_hooks_json_tests"
+    ],
+    "reason": "run03 exposed a shared-baseline model misspecification",
+    "superseded_lock": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run03\\main_calibration\\calibration_model_lock.json",
+    "superseded_lock_sha256": "7681ec3f7b15aef2ba032932598d1dc8428ca56e91822a97b15583ba32215db4"
+  },
+  "gates": {
+    "calibration_grid_complete": true,
+    "heldout_grid_complete": true,
+    "heldout_predictions_present": true,
+    "heldout_relative_mae_within_preregistered_limit": true,
+    "model_identifiable": true,
+    "positive_workload_capacity_baselines": true,
+    "proposal_capacity_levels_measured": true,
+    "repository_disjoint": true,
+    "six_calibration_repositories": true,
+    "six_calibration_workloads": true,
+    "two_heldout_repositories": true,
+    "two_heldout_workloads": true
+  },
+  "generated_at": "2026-09-13T12:32:18.734149+00:00",
+  "heldout_validation": {
+    "mae_seconds": 0.3028220882138249,
+    "maximum_allowed_relative_mae": 0.2,
+    "monotonic_fraction": 1.0,
+    "predictions": [
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 2,
+        "k_requested": 1,
+        "observed_seconds": 0.8550531000364572,
+        "predicted_seconds": 0.8550531000364572,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.08821744995657355,
+        "capacity_slots": 2,
+        "k_requested": 2,
+        "observed_seconds": 0.9432705499930307,
+        "predicted_seconds": 0.8550531000364572,
+        "relative_error": 0.09352295580226196,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.029063870973180306,
+        "capacity_slots": 2,
+        "k_requested": 4,
+        "observed_seconds": 1.413643299980322,
+        "predicted_seconds": 1.3845794290071416,
+        "relative_error": 0.020559550611943537,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0611676869797706,
+        "capacity_slots": 2,
+        "k_requested": 8,
+        "observed_seconds": 2.3824643999687396,
+        "predicted_seconds": 2.44363208694851,
+        "relative_error": 0.025674124230596344,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 4,
+        "k_requested": 1,
+        "observed_seconds": 0.8482764000073075,
+        "predicted_seconds": 0.8482764000073075,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.09013840000261553,
+        "capacity_slots": 4,
+        "k_requested": 2,
+        "observed_seconds": 0.9384148000099231,
+        "predicted_seconds": 0.8482764000073075,
+        "relative_error": 0.0960538985549486,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.3047307500091847,
+        "capacity_slots": 4,
+        "k_requested": 4,
+        "observed_seconds": 1.1530071500164922,
+        "predicted_seconds": 0.8482764000073075,
+        "relative_error": 0.26429215985766086,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.4830339675157107,
+        "capacity_slots": 4,
+        "k_requested": 8,
+        "observed_seconds": 1.8566399500123225,
+        "predicted_seconds": 1.3736059824966118,
+        "relative_error": 0.26016566513744616,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 8,
+        "k_requested": 1,
+        "observed_seconds": 0.8643492999835871,
+        "predicted_seconds": 0.8643492999835871,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.15792815000168048,
+        "capacity_slots": 8,
+        "k_requested": 2,
+        "observed_seconds": 1.0222774499852676,
+        "predicted_seconds": 0.8643492999835871,
+        "relative_error": 0.15448658287821612,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.2836036500229966,
+        "capacity_slots": 8,
+        "k_requested": 4,
+        "observed_seconds": 1.1479529500065837,
+        "predicted_seconds": 0.8643492999835871,
+        "relative_error": 0.24705163223054574,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.8618226000107825,
+        "capacity_slots": 8,
+        "k_requested": 8,
+        "observed_seconds": 1.7261718999943696,
+        "predicted_seconds": 0.8643492999835871,
+        "relative_error": 0.4992681204077031,
+        "resource_class": "TEST_CI",
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 2,
+        "k_requested": 1,
+        "observed_seconds": 1.5501062999828719,
+        "predicted_seconds": 1.5501062999828719,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.08676235002349131,
+        "capacity_slots": 2,
+        "k_requested": 2,
+        "observed_seconds": 1.6368686500063632,
+        "predicted_seconds": 1.5501062999828719,
+        "relative_error": 0.05300507772761976,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.016704872757528744,
+        "capacity_slots": 2,
+        "k_requested": 4,
+        "observed_seconds": 2.5267773999948986,
+        "predicted_seconds": 2.51007252723737,
+        "relative_error": 0.006611137473986616,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.1861088817456542,
+        "capacity_slots": 2,
+        "k_requested": 8,
+        "observed_seconds": 4.243896100000711,
+        "predicted_seconds": 4.430004981746365,
+        "relative_error": 0.0438533077531335,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 4,
+        "k_requested": 1,
+        "observed_seconds": 1.4556070999824442,
+        "predicted_seconds": 1.4556070999824442,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.18035450001480058,
+        "capacity_slots": 4,
+        "k_requested": 2,
+        "observed_seconds": 1.6359615999972448,
+        "predicted_seconds": 1.4556070999824442,
+        "relative_error": 0.11024372455631253,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.6968526500277221,
+        "capacity_slots": 4,
+        "k_requested": 4,
+        "observed_seconds": 2.1524597500101663,
+        "predicted_seconds": 1.4556070999824442,
+        "relative_error": 0.32374712234429975,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.9744204870141164,
+        "capacity_slots": 4,
+        "k_requested": 8,
+        "observed_seconds": 3.3314713500149082,
+        "predicted_seconds": 2.357050863000792,
+        "relative_error": 0.2924895292915414,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.0,
+        "capacity_slots": 8,
+        "k_requested": 1,
+        "observed_seconds": 1.5090474999742582,
+        "predicted_seconds": 1.5090474999742582,
+        "relative_error": 0.0,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.16869235000922345,
+        "capacity_slots": 8,
+        "k_requested": 2,
+        "observed_seconds": 1.6777398499834817,
+        "predicted_seconds": 1.5090474999742582,
+        "relative_error": 0.10054738224813836,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 0.6593909500224981,
+        "capacity_slots": 8,
+        "k_requested": 4,
+        "observed_seconds": 2.1684384499967564,
+        "predicted_seconds": 1.5090474999742582,
+        "relative_error": 0.3040856197802084,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "absolute_error_seconds": 1.9387365500442684,
+        "capacity_slots": 8,
+        "k_requested": 8,
+        "observed_seconds": 3.4477840500185266,
+        "predicted_seconds": 1.5090474999742582,
+        "relative_error": 0.5623137997966696,
+        "resource_class": "TEST_CI",
+        "workload_id": "pika_connection_parameters_tests"
+      }
+    ],
+    "relative_mae": 0.144082141278468
+  },
+  "heldout_workloads": [
+    "dictdiffer_core_tests",
+    "pika_connection_parameters_tests"
+  ],
+  "historical_corpus_role": "workload prior and plausibility reference only",
+  "lineage": {
+    "calibration_lock": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run04\\main_calibration\\calibration_model_lock.json",
+      "sha256": "38b7697757d0a1f5b75106d5d36cb6499bd127fdaf1a492adb21b9fd627c9f85"
+    },
+    "calibration_summary": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run03\\main_calibration\\main_calibration_pilot_summary.parquet",
+      "sha256": "0af059b358b48792c4da79f6f0d4a2a3ae4a815f1d5b6cfff5fa8a0ecfbbefe0"
+    },
+    "capacity_evidence": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run03\\capacity_sweep\\capacity_evidence.json",
+      "sha256": "a9ea1f8396fde2dbdb16e517828cbb75f446305134c9cee4d856516173919105"
+    },
+    "heldout_summary": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run04\\main_heldout\\main_held_out_pilot_summary.parquet",
+      "sha256": "2f50524fd957955fd3e7405a553ff5363b0eea4c2e643feba3689f8666c2ca40"
+    },
+    "heldout_validation": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\run04\\main_heldout\\main_held_out_pilot_validation.json",
+      "sha256": "e270ead97a375980d424ed0124d56c7f900879a562effed15159eb306f76af96"
+    },
+    "historical_profile": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\travis_historical_profile.json",
+      "sha256": "1bb22ed78e4d92828acf15a1f6d8c91c8fc8c6d3cadb0cf2ec261de4acd8f339"
+    },
+    "workload_manifest": {
+      "path": "A:\\workspace\\pact-multiagent\\artifact\\data\\delay_pilot\\main_workload_manifest_run04.json",
+      "sha256": "32894242ffe4821fe15c85f8f7d9d2825f6bab79cee27c639fbc0316e088a31d"
+    }
+  },
+  "measurement_source": "controlled concurrency pilot",
+  "model": {
+    "classes": {
+      "TEST_CI": {
+        "affine_primary": {
+          "alpha_relative_per_q": 0.619290578501039,
+          "beta_relative": 1.0,
+          "rmse_relative": 0.3295904743819409
+        },
+        "baseline_policy": "beta_r is the median k=1 turnaround for the same workload and literal capacity; it is never pooled across workloads",
+        "observations": 72,
+        "quadratic_diagnostic": {
+          "linear_relative_per_q": 0.619290578501039,
+          "quadratic_relative_per_q2": 0.0,
+          "rmse_relative": 0.3295904743819409
+        },
+        "valid_capacity_levels": [
+          2,
+          4,
+          8
+        ],
+        "valid_k_levels": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "valid_q_max": 3.0,
+        "valid_q_min": 0.0
+      }
+    },
+    "historical_corpus_role": "workload prior only",
+    "measurement_scope": "queue/service/turnaround remain separate outcomes",
+    "nonnegative_parameters": true,
+    "observation_count": 72,
+    "parameter_mapping": "beta_r is the workload/capacity k=1 baseline; alpha_r equals beta_r times the fitted class-level alpha_relative_per_q",
+    "primary_formula": "d_r(q)=alpha_r*q+beta_r; q=max(0,k/C-1)",
+    "quadratic_formula": "diagnostic_slowdown_c(q)=1+linear_c*q+quadratic_c*q^2",
+    "schema": "pact.delay-calibration.class-aware/v3",
+    "status": "IDENTIFIABLE"
+  },
+  "no_final_parameters_claimed": false,
+  "parameter_uncertainty": {
+    "classes": {
+      "TEST_CI": {
+        "alpha_relative_per_q_95_interval": [
+          0.6021078512836544,
+          0.6340916109016702
+        ],
+        "workload_clusters": 6
+      }
+    },
+    "iterations": 2000,
+    "method": "workload-cluster bootstrap of normalized slowdown within resource class",
+    "seed": 20260911
+  },
+  "primary_metric": "turnaround_seconds",
+  "proposal_affine_parameters": {
+    "parameters": [
+      {
+        "alpha_r_seconds_per_q": 0.5295263289706843,
+        "beta_r_seconds": 0.8550531000364572,
+        "capacity_slots": 2,
+        "repository_id": "inveniosoftware/dictdiffer",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.26476316448534215,
+        "saturated_beta_seconds": 0.3255267710657729,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.5253295824893042,
+        "beta_r_seconds": 0.8482764000073075,
+        "capacity_slots": 4,
+        "repository_id": "inveniosoftware/dictdiffer",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.13133239562232604,
+        "saturated_beta_seconds": 0.32294681751800336,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.5352833780138038,
+        "beta_r_seconds": 0.8643492999835871,
+        "capacity_slots": 8,
+        "repository_id": "inveniosoftware/dictdiffer",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.06691042225172547,
+        "saturated_beta_seconds": 0.32906592196978335,
+        "workload_id": "dictdiffer_core_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.08353443402842885,
+        "beta_r_seconds": 0.13488729996606708,
+        "capacity_slots": 2,
+        "repository_id": "google/ipaddr-py",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.041767217014214424,
+        "saturated_beta_seconds": 0.05135286593763823,
+        "workload_id": "google_ipaddr_py_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.08896685100171083,
+        "beta_r_seconds": 0.14365929999621585,
+        "capacity_slots": 4,
+        "repository_id": "google/ipaddr-py",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.022241712750427706,
+        "saturated_beta_seconds": 0.054692448994505025,
+        "workload_id": "google_ipaddr_py_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.08326182233072507,
+        "beta_r_seconds": 0.13444709999021143,
+        "capacity_slots": 8,
+        "repository_id": "google/ipaddr-py",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.010407727791340634,
+        "saturated_beta_seconds": 0.051185277659486356,
+        "workload_id": "google_ipaddr_py_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 7.9847745834816015,
+        "beta_r_seconds": 12.893421700049657,
+        "capacity_slots": 2,
+        "repository_id": "google/yapf",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 3.9923872917408008,
+        "saturated_beta_seconds": 4.908647116568056,
+        "workload_id": "google_yapf_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 7.9029088897918145,
+        "beta_r_seconds": 12.761228999996092,
+        "capacity_slots": 4,
+        "repository_id": "google/yapf",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 1.9757272224479536,
+        "saturated_beta_seconds": 4.858320110204278,
+        "workload_id": "google_yapf_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 7.9668258084881,
+        "beta_r_seconds": 12.864438900025561,
+        "capacity_slots": 8,
+        "repository_id": "google/yapf",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.9958532260610125,
+        "saturated_beta_seconds": 4.897613091537462,
+        "workload_id": "google_yapf_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.43576858412442765,
+        "beta_r_seconds": 0.703657700039912,
+        "capacity_slots": 2,
+        "repository_id": "joblib/joblib",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.21788429206221382,
+        "saturated_beta_seconds": 0.26788911591548437,
+        "workload_id": "joblib_disk_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.4809826176431005,
+        "beta_r_seconds": 0.7766670999699272,
+        "capacity_slots": 4,
+        "repository_id": "joblib/joblib",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.12024565441077513,
+        "saturated_beta_seconds": 0.2956844823268267,
+        "workload_id": "joblib_disk_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.4313370645633853,
+        "beta_r_seconds": 0.6965018999762833,
+        "capacity_slots": 8,
+        "repository_id": "joblib/joblib",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.05391713307042316,
+        "saturated_beta_seconds": 0.26516483541289804,
+        "workload_id": "joblib_disk_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.381869309828846,
+        "beta_r_seconds": 0.616623800015077,
+        "capacity_slots": 2,
+        "repository_id": "mahmoud/boltons",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.190934654914423,
+        "saturated_beta_seconds": 0.234754490186231,
+        "workload_id": "mahmoud_boltons_iterutils_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.38861233144785484,
+        "beta_r_seconds": 0.627512100036256,
+        "capacity_slots": 4,
+        "repository_id": "mahmoud/boltons",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.09715308286196371,
+        "saturated_beta_seconds": 0.23889976858840117,
+        "workload_id": "mahmoud_boltons_iterutils_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.3771065936678488,
+        "beta_r_seconds": 0.6089331999537535,
+        "capacity_slots": 8,
+        "repository_id": "mahmoud/boltons",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.0471383242084811,
+        "saturated_beta_seconds": 0.23182660628590468,
+        "workload_id": "mahmoud_boltons_iterutils_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.9015138667049262,
+        "beta_r_seconds": 1.45572029997129,
+        "capacity_slots": 2,
+        "repository_id": "networkx/networkx",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.4507569333524631,
+        "saturated_beta_seconds": 0.5542064332663638,
+        "workload_id": "networkx_dag_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.9085270848060393,
+        "beta_r_seconds": 1.4670448999968357,
+        "capacity_slots": 4,
+        "repository_id": "networkx/networkx",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.22713177120150982,
+        "saturated_beta_seconds": 0.5585178151907965,
+        "workload_id": "networkx_dag_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.8964096118567528,
+        "beta_r_seconds": 1.4474782000179403,
+        "capacity_slots": 8,
+        "repository_id": "networkx/networkx",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.1120512014820941,
+        "saturated_beta_seconds": 0.5510685881611874,
+        "workload_id": "networkx_dag_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.4319180210809768,
+        "beta_r_seconds": 0.6974400000181049,
+        "capacity_slots": 2,
+        "repository_id": "pallets/werkzeug",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.2159590105404884,
+        "saturated_beta_seconds": 0.2655219789371281,
+        "workload_id": "pallets_werkzeug_http_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.43330244514899935,
+        "beta_r_seconds": 0.6996754999854602,
+        "capacity_slots": 4,
+        "repository_id": "pallets/werkzeug",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.10832561128724984,
+        "saturated_beta_seconds": 0.26637305483646084,
+        "workload_id": "pallets_werkzeug_http_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.44275021834577977,
+        "beta_r_seconds": 0.714931299968157,
+        "capacity_slots": 8,
+        "repository_id": "pallets/werkzeug",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.05534377729322247,
+        "saturated_beta_seconds": 0.2721810816223772,
+        "workload_id": "pallets_werkzeug_http_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.9599662272544978,
+        "beta_r_seconds": 1.5501062999828719,
+        "capacity_slots": 2,
+        "repository_id": "pika/pika",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.4799831136272489,
+        "saturated_beta_seconds": 0.5901400727283741,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.9014437630183475,
+        "beta_r_seconds": 1.4556070999824442,
+        "capacity_slots": 4,
+        "repository_id": "pika/pika",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.22536094075458687,
+        "saturated_beta_seconds": 0.5541633369640967,
+        "workload_id": "pika_connection_parameters_tests"
+      },
+      {
+        "alpha_r_seconds_per_q": 0.934538899244605,
+        "beta_r_seconds": 1.5090474999742582,
+        "capacity_slots": 8,
+        "repository_id": "pika/pika",
+        "resource_class": "TEST_CI",
+        "saturated_alpha_seconds_per_k": 0.11681736240557562,
+        "saturated_beta_seconds": 0.5745086007296533,
+        "workload_id": "pika_connection_parameters_tests"
+      }
+    ],
+    "q_formula": "d_r(q)=alpha_r*q+beta_r; q=max(0,k/C-1)",
+    "saturated_k_formula": "d_r(k,C)=saturated_alpha*k+saturated_beta for k>C"
+  },
+  "schema": "pact.delay-parameters/v1",
+  "sd_d": {
+    "note": "Estimate the paired repository-level throughput difference at the registered interim check; TravisTorrent duration variability is only a planning proxy.",
+    "status": "NOT_ESTIMATED_BY_DELAY_PILOT"
+  },
+  "status": "FINAL",
+  "valid_domain": {
+    "capacity_slots": [
+      2,
+      4,
+      8
+    ],
+    "extrapolation_permitted": false,
+    "integration_rule": "PACT must reject occupancy above k_max or a capacity outside capacity_slots unless a stress-validation artifact extends the domain",
+    "k_max": 8,
+    "k_min": 1
+  }
+}
