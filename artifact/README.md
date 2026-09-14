@@ -214,9 +214,15 @@ PACT.
 Merge-Bench remains frozen/deferred: its official 12,331 cases and streaming
 reproduction are validated, but the official-case-to-provenance bridge is
 unresolved and a 50-repository Java pilot found zero official exact matches.
-It must not block the primary SWE-Smith experiment. TravisTorrent remains a
-delay-calibration source (for example `d_r(k) = a_r*k + b_r`), with production
-calibration unfinished.
+It must not block the primary SWE-Smith experiment. The TravisTorrent-backed
+delay pipeline now includes deterministic sampling, historical profiling,
+controlled capacity measurement, calibration/held-out execution, checkpointing,
+process telemetry, model locking, and consumer-artifact gates. Eight real pinned
+offline workloads are frozen and have passed phase-0 screening. Empirical
+production calibration is still pending the calibration-only capacity sweep;
+no production coefficient or `C_max` is claimed from the historical corpus
+alone. From the repository root, use `run_travis_capacity_sweep.cmd`, inspect its
+measured evidence, then use `run_travis_production_calibration.cmd`.
 
 ```text
 SWE-Smith normalization/population             COMPLETE
