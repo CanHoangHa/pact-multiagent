@@ -39,11 +39,13 @@ class DelayPilotHarnessTests(unittest.TestCase):
                 command=(sys.executable, "-c", "import os,sys; sys.exit(1 if os.environ['PACT_PILOT_ATTEMPT']=='1' else 0)"),
                 timeout_seconds=10, size_stratum="small", runtime_class="short", fold="calibration",
             )
-            cell = ExperimentCell("cell", "batch", "micro", "w1", "org/repo", "abc", 1, 1, 1, "calibration", 20260911, (1,))
+            cell = ExperimentCell("micro:w1:C1:k1:r1", "micro:w1:C1:k1:r1", "micro", "w1", "org/repo", "abc", 1, 1, 1, "calibration", 20260911, (1,))
             rows = run_cell(cell, workload, root / "out", max_attempts=2)
         self.assertEqual([row["attempt"] for row in rows], [1, 2])
         self.assertEqual([row["status"] for row in rows], ["failed", "pass"])
         self.assertNotEqual(rows[0]["run_id"], rows[1]["run_id"])
+        self.assertTrue(all("process_telemetry_available" in row for row in rows))
+        self.assertTrue(all(row["process_telemetry_samples"] >= 0 for row in rows))
 
     def test_run_cell_uses_request_scoped_working_directory(self):
         with tempfile.TemporaryDirectory() as directory:

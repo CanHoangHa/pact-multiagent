@@ -59,6 +59,19 @@ class DelayPilotValidationTests(unittest.TestCase):
         self.assertFalse(result.valid)
         self.assertTrue(any("timestamps" in error for error in result.errors))
 
+    def test_cell_identity_mismatch_and_exhausted_failure_are_rejected(self):
+        design = build_micro_design(workloads())
+        rows = rows_for(design)
+        rows[0]["repository_commit"] = "wrong"
+        self.assertFalse(validate_cells(rows, design).valid)
+        rows[0]["repository_commit"] = design.cells[0].repository_commit
+        rows[0]["status"] = "failed"
+        gate = instrumentation_gate(
+            rows, design, {"w0": {"stable": True}, "w1": {"stable": True}}
+        )
+        self.assertEqual(gate["INSTRUMENTATION_GATE"], "FAIL")
+        self.assertFalse(gate["checks"]["all_logical_requests_succeeded"])
+
     def test_gate_reports_explicit_pass_and_main_readiness(self):
         design = build_micro_design(workloads())
         result = instrumentation_gate(rows_for(design), design, {"w0": {"stable": True}, "w1": {"stable": True}})

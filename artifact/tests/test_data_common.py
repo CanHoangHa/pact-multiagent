@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from src.data.common import base_manifest, sha256_file, write_json
-from src.data.fetch_travistorrent import _select_csv
+from src.data.fetch_travistorrent import FIGSHARE_FILE_ID, PREFERRED_FILE, _select_csv
 
 
 class DataCommonTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class DataCommonTests(unittest.TestCase):
     def test_travistorrent_prefers_named_standard_dump(self) -> None:
         files = [
             {"name": "other.csv.gz", "size": 999},
-            {"name": "travistorrent_8_2_2017.csv.gz", "size": 1},
+            {"id": FIGSHARE_FILE_ID, "name": PREFERRED_FILE, "size": 1},
         ]
         self.assertEqual(_select_csv(files)["size"], 1)
 

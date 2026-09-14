@@ -24,6 +24,18 @@ def manifest(path: Path, count: int, root: Path | None = None):
     path.write_text(json.dumps({"workloads": workloads}), encoding="utf-8")
 
 
+def capacity_evidence(path: Path, cmax: int = 2):
+    path.write_text(json.dumps({
+        "schema": "pact.delay-calibration.capacity-evidence/v1",
+        "status": "MEASURED",
+        "C_max": cmax,
+        "cmax_mode": "measured",
+        "heldout_rows_used": False,
+        "tested_capacity_levels": [1, 2, 4, 8],
+        "production_capacity_levels": [cmax // 2, cmax, cmax * 2],
+    }), encoding="utf-8")
+
+
 class DelayPilotCliTests(unittest.TestCase):
     def test_dry_run_writes_design_without_executing_commands(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -51,16 +63,31 @@ class DelayPilotCliTests(unittest.TestCase):
         self.assertEqual(gate["MAIN_PILOT_READY"], "NOT_EVALUATED")
         self.assertEqual(gate["expected_cells"], 16)
 
-    def test_main_design_is_non_executing_and_has_192_cells(self):
+    def test_capacity_design_is_non_executing_and_excludes_heldout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
             manifest(manifest_path, 8, root)
             output = root / "output"
-            self.assertEqual(main(["main-design", "--manifest", str(manifest_path), "--output-root", str(output)]), 0)
+            self.assertEqual(main(["capacity-design", "--manifest", str(manifest_path), "--output-root", str(output)]), 0)
+            design = json.loads((output / "pilot_design_capacity_sweep.json").read_text(encoding="utf-8"))
+        self.assertEqual(design["cell_count"], 288)
+        self.assertEqual(design["request_row_count"], 1080)
+        self.assertEqual({cell["fold"] for cell in design["cells"]}, {"calibration"})
+
+    def test_main_design_is_non_executing_and_has_288_cells(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = root / "manifest.json"
+            manifest(manifest_path, 8, root)
+            evidence_path = root / "capacity-evidence.json"
+            capacity_evidence(evidence_path)
+            output = root / "output"
+            self.assertEqual(main(["main-design", "--manifest", str(manifest_path), "--capacity-evidence", str(evidence_path), "--output-root", str(output)]), 0)
             design = json.loads((output / "pilot_design_main.json").read_text(encoding="utf-8"))
-        self.assertEqual(design["cell_count"], 192)
-        self.assertEqual(design["request_row_count"], 720)
+        self.assertEqual(design["cell_count"], 288)
+        self.assertEqual(design["request_row_count"], 1080)
+        self.assertEqual(design["capacities"], [1, 2, 4])
 
     def test_screen_blocks_non_git_checkout_before_subprocess(self):
         with tempfile.TemporaryDirectory() as directory:

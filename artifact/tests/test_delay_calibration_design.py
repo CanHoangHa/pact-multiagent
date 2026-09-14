@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import unittest
 
-from src.delay_calibration.design import build_main_design, build_micro_design, randomized_execution_order
+from src.delay_calibration.design import (
+    build_capacity_sweep_design,
+    build_main_design,
+    build_micro_design,
+    randomized_execution_order,
+)
 from src.delay_calibration.models import WorkloadSpec
 
 
@@ -27,11 +32,20 @@ class DelayPilotDesignTests(unittest.TestCase):
         self.assertEqual(sum(len(cell.request_indices) for cell in design.cells), 60)
         self.assertTrue(all(cell.request_indices == tuple(range(1, cell.k_requested + 1)) for cell in design.cells))
 
-    def test_main_design_has_192_cells_and_six_two_fold_split(self):
+    def test_capacity_sweep_has_288_cells_and_never_uses_heldout(self):
+        workloads = [workload(i, "calibration") for i in range(6)]
+        design = build_capacity_sweep_design(workloads)
+        self.assertEqual(len(design.cells), 288)
+        self.assertEqual(sum(len(cell.request_indices) for cell in design.cells), 1080)
+        self.assertEqual({cell.capacity_slots for cell in design.cells}, {1, 2, 4, 8})
+        self.assertEqual({cell.fold for cell in design.cells}, {"calibration"})
+
+    def test_main_design_has_288_cells_and_six_two_fold_split(self):
         workloads = [workload(i, "calibration" if i < 6 else "held_out") for i in range(8)]
         design = build_main_design(workloads)
-        self.assertEqual(len(design.cells), 192)
-        self.assertEqual(sum(len(cell.request_indices) for cell in design.cells), 720)
+        self.assertEqual(len(design.cells), 288)
+        self.assertEqual(sum(len(cell.request_indices) for cell in design.cells), 1080)
+        self.assertEqual({cell.capacity_slots for cell in design.cells}, {1, 2, 4})
         self.assertEqual({cell.fold for cell in design.cells}, {"calibration", "held_out"})
         self.assertEqual({cell.workload_id for cell in design.cells if cell.fold == "calibration"}, {f"w{i}" for i in range(6)})
         self.assertEqual({cell.workload_id for cell in design.cells if cell.fold == "held_out"}, {"w6", "w7"})
