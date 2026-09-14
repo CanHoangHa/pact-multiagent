@@ -1,0 +1,1685 @@
+{
+  "schema": "branch-change-v3-audit/multiple-merge-base/1",
+  "audit_timestamp": "2026-09-13T10:54:19.516684+00:00",
+  "command": "python artifact/mergebench_v2/pilot/branch_change_v3_audit_v1/run_multiple_base_audit.py",
+  "seed": 20260913,
+  "scope": "309 eligible canonical rows classified MULTIPLE_MERGE_BASE; read-only ledger/canonical/graph/cohort audit",
+  "inputs": {
+    "failure_ledger": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\failure_ledger.jsonl",
+    "canonical_modeling": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl",
+    "graph_feature_table": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+    "cohort_manifest": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json"
+  },
+  "multiple_merge_base": {
+    "rows": 309,
+    "repositories": 108,
+    "merge_base_count_distribution": {
+      "2": 306,
+      "3": 1,
+      "6": 2
+    },
+    "repository_distribution": [
+      {
+        "repository_uid": "23f6c9deca21b8da8fed0bb9",
+        "repository": "mcxiaoke/android-volley",
+        "rows": 80,
+        "merge_base_count": {
+          "2": 80
+        },
+        "labels": {
+          "CLEAN": 80
+        },
+        "splits": {
+          "NOT_IN_PILOT": 80
+        }
+      },
+      {
+        "repository_uid": "1491f7b2bf69013ad24e9db4",
+        "repository": "alibaba/druid",
+        "rows": 47,
+        "merge_base_count": {
+          "2": 47
+        },
+        "labels": {
+          "CLEAN": 38,
+          "CONFLICT": 9
+        },
+        "splits": {
+          "NOT_IN_PILOT": 47
+        }
+      },
+      {
+        "repository_uid": "a2c7e2ac6a7d6bbc33a7fe33",
+        "repository": "marcoschwartz/aREST",
+        "rows": 10,
+        "merge_base_count": {
+          "2": 8,
+          "6": 2
+        },
+        "labels": {
+          "CLEAN": 8,
+          "CONFLICT": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 10
+        }
+      },
+      {
+        "repository_uid": "ae75247ceacc236e46959536",
+        "repository": "tomchristie/django-rest-framework",
+        "rows": 7,
+        "merge_base_count": {
+          "2": 7
+        },
+        "labels": {
+          "CLEAN": 7
+        },
+        "splits": {
+          "NOT_IN_PILOT": 7
+        }
+      },
+      {
+        "repository_uid": "0e92982c00b0908235cc592e",
+        "repository": "quartznet/quartznet",
+        "rows": 5,
+        "merge_base_count": {
+          "2": 5
+        },
+        "labels": {
+          "CLEAN": 5
+        },
+        "splits": {
+          "NOT_IN_PILOT": 5
+        }
+      },
+      {
+        "repository_uid": "320e2389c3531757d8f3e793",
+        "repository": "etexteditor/e",
+        "rows": 5,
+        "merge_base_count": {
+          "2": 5
+        },
+        "labels": {
+          "CLEAN": 4,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 5
+        }
+      },
+      {
+        "repository_uid": "37e5892079166efae3146591",
+        "repository": "lenskit/lenskit",
+        "rows": 5,
+        "merge_base_count": {
+          "2": 5
+        },
+        "labels": {
+          "CLEAN": 4,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 5
+        }
+      },
+      {
+        "repository_uid": "9a3db6a36cb527947ba9e244",
+        "repository": "speedment/speedment-orm",
+        "rows": 4,
+        "merge_base_count": {
+          "2": 4
+        },
+        "labels": {
+          "CLEAN": 3,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 4
+        }
+      },
+      {
+        "repository_uid": "a6331f7286a0d9f1eb3af634",
+        "repository": "openscad/openscad",
+        "rows": 4,
+        "merge_base_count": {
+          "2": 4
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 3
+        },
+        "splits": {
+          "discovery": 4
+        }
+      },
+      {
+        "repository_uid": "ed48ce8d1c05493a09aa33c3",
+        "repository": "chrisforbes/OpenRA",
+        "rows": 4,
+        "merge_base_count": {
+          "2": 4
+        },
+        "labels": {
+          "CLEAN": 4
+        },
+        "splits": {
+          "NOT_IN_PILOT": 4
+        }
+      },
+      {
+        "repository_uid": "f59bfe39bacddaf0fbe90da3",
+        "repository": "Netflix/suro",
+        "rows": 4,
+        "merge_base_count": {
+          "2": 4
+        },
+        "labels": {
+          "CLEAN": 2,
+          "CONFLICT": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 4
+        }
+      },
+      {
+        "repository_uid": "0efdf8afd122e3f140706e02",
+        "repository": "killbill/killbill",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CLEAN": 2,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "discovery": 3
+        }
+      },
+      {
+        "repository_uid": "48374de66ae5f87d5183d78d",
+        "repository": "kohsuke/hudson",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CONFLICT": 2,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 3
+        }
+      },
+      {
+        "repository_uid": "4b1310ba833e9853a9c2e187",
+        "repository": "apache/cordova-android",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 3
+        }
+      },
+      {
+        "repository_uid": "4e59815e941c88d634c19931",
+        "repository": "danlucraft/redcar",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CLEAN": 2,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 3
+        }
+      },
+      {
+        "repository_uid": "adde2d1f248edfe14382c789",
+        "repository": "ankitects/anki",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CLEAN": 3
+        },
+        "splits": {
+          "NOT_IN_PILOT": 3
+        }
+      },
+      {
+        "repository_uid": "b27adac681f9f210b82a8442",
+        "repository": "OSBI/saiku",
+        "rows": 3,
+        "merge_base_count": {
+          "2": 3
+        },
+        "labels": {
+          "CONFLICT": 2,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 3
+        }
+      },
+      {
+        "repository_uid": "00426d9ad2f5f12bb9cc8926",
+        "repository": "hMailServer/hMailServer",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "0691cedc908407ef9bf540dc",
+        "repository": "jmxtrans/jmxtrans",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "0a7bc17de4d0a0f82af58018",
+        "repository": "rubychan/coderay",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "0ce2cf25fadaf103002488d7",
+        "repository": "google/git-appraise",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "149949177aaac8a2995353dc",
+        "repository": "geometer/FBReader",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "227298602be5e5b55671ee33",
+        "repository": "facebook/swift",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "26a5d1c1bac8f3d526ab7b4d",
+        "repository": "TrinityCore/TrinityCore",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "2af8a925cfeee74822cb7222",
+        "repository": "bigskysoftware/htmx",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "32e56d370bd0604cdcc3fbc1",
+        "repository": "tomahawk-player/tomahawk-android",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "3dc15f816b7d287141ada7d8",
+        "repository": "TooTallNate/Java-WebSocket",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "46bc647f1c4d70615000c9b6",
+        "repository": "hmarr/mongoengine",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "686862379a92c4ccd81f965b",
+        "repository": "aquynh/capstone",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "8875b3f02c385853ee2411e6",
+        "repository": "amsul/pickadate.js",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "a797b783548bdd99d0c18cbd",
+        "repository": "SoCo/SoCo",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "b0ccae8d083a7196153cc84c",
+        "repository": "timolins/react-hot-toast",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 1,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "b9b01dd95cec6ecff4ff788c",
+        "repository": "Pi4J/pi4j",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 1,
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "ba3e96a1b2063a5ec0c36b80",
+        "repository": "getlantern/lantern",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "c8b6c5a7076e280b01ca1b96",
+        "repository": "Netflix/curator",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "cc3828e5213e9acfec70a43d",
+        "repository": "HangfireIO/Hangfire",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "cf394656ac58786806f0d9e3",
+        "repository": "jsdoc/jsdoc",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "d45b03ca38628b46a72f07a8",
+        "repository": "shaih/HElib",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CONFLICT": 1,
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "db9110586438762c1535b316",
+        "repository": "Yalantis/Context-Menu.Android",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 1,
+          "3": 1
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "e090873ebcdb0890c86cc64d",
+        "repository": "codelucas/newspaper",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "e9824122ce2a4a9810110b57",
+        "repository": "trifork/erjang",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "f14e1a88c693c13246fc4b6e",
+        "repository": "dotnet/orleans",
+        "rows": 2,
+        "merge_base_count": {
+          "2": 2
+        },
+        "labels": {
+          "CLEAN": 2
+        },
+        "splits": {
+          "NOT_IN_PILOT": 2
+        }
+      },
+      {
+        "repository_uid": "0208d0e0bb61818639e4c5e2",
+        "repository": "labring/FastGPT",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "034b05cc461f9a2bbc357824",
+        "repository": "cosenary/Instagram-PHP-API",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "06f345a2b107ef26d3ca3551",
+        "repository": "fanfoudroid/fanfoudroid",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "0873377d74fb91e56dfb0bb4",
+        "repository": "google/tarpc",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "0be1cfb32d53c99aae778108",
+        "repository": "marytts/marytts",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "0eb6803aef025e99927eb278",
+        "repository": "wix/react-native-calendars",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "0f6ad0bbfa45950c6c1a0631",
+        "repository": "datastax/cpp-driver",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "12e627520330d8041502d99c",
+        "repository": "adamzap/landslide",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "discovery": 1
+        }
+      },
+      {
+        "repository_uid": "1411d51e91c1dcae7057681e",
+        "repository": "github/gh-ost",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "17ded81f14a49a41fdc57010",
+        "repository": "qianlifeng/Wox",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "1c09b62b493a1ad478c46138",
+        "repository": "Raizlabs/DBFlow",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "20443522ee89ba525b390e4e",
+        "repository": "daimajia/AndroidSwipeLayout",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "208b8c82ee50652c70c53148",
+        "repository": "marc2332/freya",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "253a037ddf7a2bcee4da5ed6",
+        "repository": "Yalantis/Side-Menu.Android",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "291b2e0fcc8962c5bba2d98b",
+        "repository": "travis-ci/travis.rb",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "30e830f6d745899512c81bac",
+        "repository": "parse-community/parse-server",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "326adfa4b5ce2c9aac32406f",
+        "repository": "flori/json",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "36f177d538c5612aaf9bd5ae",
+        "repository": "wanglin2/mind-map",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "3fcf3a289767c8a002c685a4",
+        "repository": "ps3mediaserver/ps3mediaserver",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "46ab9518265c93454166d5ff",
+        "repository": "CatenaLogic/GitLink",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "4788482db422a3adee824f54",
+        "repository": "throrin19/Android-Validator",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "49b6b25531ebda40a724c212",
+        "repository": "castorflex/SmoothProgressBar",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "4a28ace11527cbd69fed8134",
+        "repository": "tldraw/tldraw",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "4b701fea59acbe3cb2d7ab54",
+        "repository": "datumbox/datumbox-framework",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "4d41dd4e8b7bdb6b7f9acba5",
+        "repository": "argoproj/argo-cd",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "5191b79f2da99847718ae4cd",
+        "repository": "react-navigation/react-navigation",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "54c1ec12608bfdaae8380268",
+        "repository": "yahoo/samoa",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "563d65246599a431b0efbdf0",
+        "repository": "Portkey-AI/gateway",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "5668fa7b94c688211c61ec4f",
+        "repository": "woothemes/woocommerce",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "617c277a75b3ba858aed8916",
+        "repository": "Project-OSRM/osrm-backend",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "6d377429dbcf077284d0fc29",
+        "repository": "OpenVPN/openvpn",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "73e562faaaa1c0ee1a194984",
+        "repository": "pfleidi/yaxim",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "7a71325cd232daf27acd2a8f",
+        "repository": "jknack/handlebars.java",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "7b32f64eee8bea530c85b48d",
+        "repository": "sarxos/webcam-capture",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "7f651e8a58d9fc9c7169f51c",
+        "repository": "umami-software/umami",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "86b06132aeb3ed8d4248c80e",
+        "repository": "martypitt/swagger-springmvc",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "8fa62a358cc8a6615f13254e",
+        "repository": "mimblewimble/grin",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "904b6f73fd859f5af7f9d0a7",
+        "repository": "simongog/sdsl-lite",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "9827b994b142e79ad614c953",
+        "repository": "vknet/vk",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "9c80bbbc867c61c4e96af37c",
+        "repository": "SublimeText-Markdown/MarkdownEditing",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "a8cf848d730d9cbb928f068b",
+        "repository": "kairosdb/kairosdb",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "a8dda35a878eb9993d9c74ea",
+        "repository": "connectbot/connectbot",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "ad3fd650adbf9ee45293bd60",
+        "repository": "guryanovev/CrystalQuartz",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "af541d2ffa394e9b283d2275",
+        "repository": "go-swagger/go-swagger",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "af591f85da26c2d5dcfaf91e",
+        "repository": "basho/leveldb",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "b4431eb4ee399f59c14aef43",
+        "repository": "shadcn-ui/ui",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "b4a200b3fe1c34ad62870f9b",
+        "repository": "slimtoolkit/slim",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "b73f2327050e1021696c5839",
+        "repository": "jayway/powermock",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "c2930b4a16e53f9caccc88cc",
+        "repository": "RcppCore/Rcpp",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "c67b8dadf3c4271b92ada6ef",
+        "repository": "akavache/Akavache",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "c6d15706b61d343f93ed471c",
+        "repository": "a16z-infra/ai-town",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "c8557ee7d303d1bae5686362",
+        "repository": "vinniefalco/LuaBridge",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "cfa229c4e9fe813dc3b9db59",
+        "repository": "shanselman/Windows-Wifi-Manager",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "d1311a156fc8955550542e61",
+        "repository": "emoncms/emoncms",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "d424d55d1750b2f0de24aab5",
+        "repository": "xamarin/xamarin-forms-book-preview-2",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "da606592191c6b321ea42fbc",
+        "repository": "NancyFx/Nancy",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "e2015d800d3efdbf2e08dc53",
+        "repository": "primer/octicons",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "e3bc7a8f8a211ad5dc71ca48",
+        "repository": "telecapoland/jamendo-android",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "e5ccdc844c15a6d76009bcbd",
+        "repository": "NicolasDorier/NBitcoin",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "ea4bad393f325c2759052756",
+        "repository": "emilsjolander/sprinkles",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "ec3802c37e2df76f49675e93",
+        "repository": "latentcat/qrbtf",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "f23bb48671abce7c0d932205",
+        "repository": "codebutler/firesheep",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "f2b76a601c5befaaeaa66512",
+        "repository": "tmbdev/ocropy",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "discovery": 1
+        }
+      },
+      {
+        "repository_uid": "fa2c34e4423369281d912cee",
+        "repository": "junit-team/junit",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "ff0b5d399433d74c7c8db640",
+        "repository": "hmemcpy/AgentMulder",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CONFLICT": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      },
+      {
+        "repository_uid": "ff25064399ce72faaf56a3eb",
+        "repository": "seb-m/pyinotify",
+        "rows": 1,
+        "merge_base_count": {
+          "2": 1
+        },
+        "labels": {
+          "CLEAN": 1
+        },
+        "splits": {
+          "NOT_IN_PILOT": 1
+        }
+      }
+    ],
+    "split_distribution": {
+      "NOT_IN_PILOT": 300,
+      "discovery": 9
+    },
+    "label_distribution": {
+      "CONFLICT": 41,
+      "CLEAN": 268
+    },
+    "ecosystem_distribution": {
+      "null": 21,
+      "c_cpp": 37,
+      "csharp": 23,
+      "java": 191,
+      "js_ts": 20,
+      "python": 17
+    },
+    "graph_rows_present": 309,
+    "graph_rows_missing": 0,
+    "feature_status_counts": {
+      "LEAKAGE_REJECTED": 309,
+      "MISSING_INPUT": 1234,
+      "UNSUPPORTED": 618,
+      "NOT_RUN": 309,
+      "AVAILABLE": 2
+    }
+  },
+  "conflict_rate_comparison": {
+    "multiple_base": {
+      "rows": 309,
+      "labels": {
+        "CONFLICT": 41,
+        "CLEAN": 268
+      },
+      "conflict_rate": 0.13268608414239483
+    },
+    "single_base": {
+      "rows": 38189,
+      "labels": {
+        "CLEAN": 34568,
+        "CONFLICT": 3621
+      },
+      "conflict_rate": 0.09481787949409516
+    },
+    "eligible_total": {
+      "rows": 38498,
+      "labels": {
+        "CONFLICT": 3662,
+        "CLEAN": 34836
+      },
+      "conflict_rate": 0.09512182451036418
+    }
+  },
+  "discovery_set": {
+    "exists_in_graph_feature_table": true,
+    "graph_rows": 1359,
+    "graph_repositories": 20,
+    "labels": {
+      "CLEAN": 1223,
+      "CONFLICT": 136
+    },
+    "ecosystems": {
+      "c_cpp": 209,
+      "java": 272,
+      "js_ts": 399,
+      "python": 479
+    },
+    "cohort_manifest_discovery_repositories": 24,
+    "cohort_manifest_discovery_repository_uids": [
+      "00bf0d28e2a37c9893ea32a9",
+      "05c1144de1dabccfea54c547",
+      "0efdf8afd122e3f140706e02",
+      "0fb44a842a5b767163a3b969",
+      "12e627520330d8041502d99c",
+      "238c6e7ddd802fd92b2d361b",
+      "3344a7cb438e79cf196c10a2",
+      "38e9183727ca3f784be3867b",
+      "5e4f8a1a989f9d18fb15a926",
+      "72780d8a13bbb8d95cd31d61",
+      "745796fd0efbe4a85d10c731",
+      "7c642e2867d9301ceca448ab",
+      "810980c8a2a4a91634fae220",
+      "815d71c13010acaa169c8b34",
+      "9f0f986b8343e2c3435ea6bd",
+      "a5c95b648618ce3b00dfbe71",
+      "a6331f7286a0d9f1eb3af634",
+      "b8cc8079e51419a03ce6154b",
+      "c03ef38554250a5c7a83f6eb",
+      "c610445ad5471ead0a8460a9",
+      "cefd1b18458e991599fc385a",
+      "e80f00418c1f9e836134e24f",
+      "f2b76a601c5befaaeaa66512",
+      "f47ca127c5d5a5fb18545790"
+    ],
+    "multiple_base_rows": 9,
+    "multiple_base_labels": {
+      "CLEAN": 7,
+      "CONFLICT": 2
+    },
+    "multiple_base_rows_by_repository": {
+      "0efdf8afd122e3f140706e02": 3,
+      "12e627520330d8041502d99c": 1,
+      "a6331f7286a0d9f1eb3af634": 4,
+      "f2b76a601c5befaaeaa66512": 1
+    },
+    "heldout_graph_rows": 479,
+    "heldout_multiple_base_rows": 0
+  },
+  "support_loss": {
+    "interpretation": "Graph feature support exists for all eligible rows, but branch-change v3 support is absent for all 309 multiple-base rows because extraction excludes them.",
+    "eligible_rows": 38498,
+    "graph_feature_rows": 38498,
+    "graph_support_complete": true,
+    "branch_change_support_for_multiple_base": 0,
+    "branch_change_support_loss_rows": 309,
+    "discovery_rows_with_graph_support": 1359,
+    "discovery_rows_with_branch_change_support": 1350
+  },
+  "interpretation": {
+    "discovery_fit_run": false,
+    "discovery_set_exists": true,
+    "discovery_fit_readiness": "PARTIAL_BLOCKED_FOR_BRANCH_CHANGE",
+    "reason": "Discovery split is materialized, but branch-change feature is missing for multiple-base discovery rows; no imputation or threshold fitting was performed.",
+    "handling_options": [
+      "EXCLUDE multiple-base rows from branch-change discovery fit and report the exact exclusion ledger.",
+      "KEEP them only for other features, with branch-change missing/NA and no zero replacement.",
+      "Define a pinned multi-base policy (for example deterministic octopus-base treatment) and rerun a scoped branch-change extraction before fitting."
+    ]
+  }
+}

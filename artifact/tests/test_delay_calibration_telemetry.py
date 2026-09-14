@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from src.delay_calibration.telemetry import derive_timings
+from pact_artifact.data.delay_calibration.telemetry import derive_timings
 
 
 class DelayPilotTelemetryTests(unittest.TestCase):

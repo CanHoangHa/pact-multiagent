@@ -1,0 +1,11 @@
+{
+  "duplicate_source_case_ids": 0,
+  "invalid": 0,
+  "raw_cases_total": 22753,
+  "reasons": {
+    "missing_conflict_or_resolution_artifact": 3
+  },
+  "source_artifacts_audited": 744,
+  "uncertain": 3,
+  "valid": 22750
+}

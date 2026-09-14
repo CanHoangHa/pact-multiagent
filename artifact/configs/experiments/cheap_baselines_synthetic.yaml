@@ -1,0 +1,7 @@
+experiment:
+  name: cheap_baselines_synthetic
+
+seed: 17
+agent_count: 8
+overlap_level: disjoint
+ci_capacity: 1

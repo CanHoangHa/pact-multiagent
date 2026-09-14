@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.delay_calibration.repository import materialize_repository, preflight_repository
-from src.delay_calibration.models import WorkloadSpec
-from src.delay_calibration.workload_select import check_workload_environment, load_workload_manifest, screen_k1_baselines, validate_workloads
+from pact_artifact.data.delay_calibration.repository import materialize_repository, preflight_repository
+from pact_artifact.data.delay_calibration.models import WorkloadSpec
+from pact_artifact.data.delay_calibration.workload_select import check_workload_environment, load_workload_manifest, screen_k1_baselines, validate_workloads
 
 
 def workload_dict(**overrides):

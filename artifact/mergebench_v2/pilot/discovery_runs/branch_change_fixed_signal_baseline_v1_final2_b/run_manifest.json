@@ -1,0 +1,24 @@
+{
+  "bundle_dir": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\discovery_runs\\branch_change_fixed_signal_baseline_v1_bundle_final2",
+  "bundle_manifest_sha256": "d715ea75f3369e9ebfc1d7cfe3fd3d8d244bbdf4e58f3cae8337898476ef3db4",
+  "code_sha256": "fda501800d5de0a1b63117010309f0cbeabd062f0750430425c962d6e43d8e4d",
+  "code_version": "fixed-signal-baseline/0.1.0",
+  "counts": {
+    "candidate_rows": 1359,
+    "eligible_rows": 1359,
+    "scored_repositories": 20,
+    "scored_rows": 1350
+  },
+  "dirty_diff_hash": "efe0ce42504b7f227f1e7ce60c811c14d6e053b6f14b87c850b5e61d2d169f3a",
+  "generated_at": "2026-09-13T14:56:36.170807+00:00",
+  "git_revision": "767b305d28ffd13e22b9a7cd335f43b08e74c198",
+  "schema": "pact.mergebench-v2-fixed-signal-baseline/1",
+  "statuses": {
+    "branch_change_baseline": "COMPLETE",
+    "coverage_experiment": "NOT_RUN",
+    "delay_calibration": "NOT_RUN",
+    "heldout_evaluation": "NOT_RUN",
+    "input_bundle": "READY",
+    "parameter_fit": "NOT_REQUIRED"
+  }
+}

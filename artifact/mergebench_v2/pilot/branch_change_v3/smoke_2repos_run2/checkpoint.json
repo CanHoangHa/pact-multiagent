@@ -1,0 +1,19 @@
+{
+  "completed_repository_uids": [
+    "00426d9ad2f5f12bb9cc8926",
+    "00bf0d28e2a37c9893ea32a9"
+  ],
+  "input_identity": {
+    "feature_sha256": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48",
+    "git_root": "F:\\PACT_RUNTIME\\mergebench\\git",
+    "modeling_sha256": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+    "policy_hash": "01865a10bb8881a3bf7586a4eb8e6d74bf3ca9e81b2ad504f7db194431070b3e",
+    "scope_uids": [
+      "00426d9ad2f5f12bb9cc8926",
+      "00bf0d28e2a37c9893ea32a9"
+    ]
+  },
+  "schema": "pact.mergebench-v3-branch-change-checkpoint/1",
+  "status": "COMPLETE",
+  "updated_at": "2026-09-13T06:03:34.424998+00:00"
+}

@@ -1,0 +1,294 @@
+{
+  "audit_metadata": {
+    "audit_timestamp": "2026-09-13T10:15:34.919821+00:00",
+    "command": "python artifact/mergebench_v2/pilot/branch_change_v3_audit_v1/run_audit.py",
+    "input_paths": [
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\FREEZE_SHA256",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\branch_footprints.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\checkpoint.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\extraction_ledger.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\integrity_report.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\resource_index.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\support_report.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\cohort_diff.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\migration_manifest.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl"
+    ],
+    "input_sha256": {
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet": "b870d5bf172b3a744a40b56a33b6fc02a1f02791f610902ea78d5597d97300d7",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\FREEZE_SHA256": "1f417046486971b6eed08f5c3c7f02cb39a98da3dcfb728f0c2d201c39d7bd6a",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json": "900943b4ce2bd1fed977aa086afd9f6d5613ea85c0b8f15cb6d81024c53c0eeb",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\branch_footprints.jsonl": "ee68f4dd3928cae70914347457f7868026df3a29cfac15f68041444e0ddcf171",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\checkpoint.json": "6518f7d6756db0c78c052668ef29e0c08c3c5abb4c15f0c8af4e116cc5f2bddd",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\extraction_ledger.jsonl": "71b49d1c60e8c77b16973ab177e5d94a132deedc43f50fccf50e7cf12c4f5122",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl": "5648a51bb1f132279c81560812e5c27b6ed5f421002fca101c61940b2b1f4197",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\integrity_report.json": "872a227d45f6dc0f40044091e648bab80158d6a414b38b8677d4be07dc0b08bd",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json": "ce3eb45deb7288d820f876cf6b6f03ea4aa28910068c807a12c4502908db649f",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl": "38a20befacec4f9f15f1401a8731ffc2cd58101c517a42b66966c4199f38f13a",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json": "dc4120f6e2cce43ace15d5ea17b07793edc5bc090b695f07ca3b289aaeaef601",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\resource_index.jsonl": "418b5526b35ee21e35578701aab27c51ebbf5b6be49133acfdb93bbfb39ac1af",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\support_report.json": "4446eaf1c54f3faecf512e3762ce653e0f0a09a04b205b79ac1b9ddfb9d486a0",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl": "b1e6248514fb86a39aa52377444ca01014c8d0356d3e3f4e6159ca99dfa8c297",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\cohort_diff.json": "c024186ce1e38358744e97ee9f353facaa4f5839a2ed112abbbe113128b5eb0e",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\migration_manifest.json": "aa05384a5b3b5eb21a98dac612542609023865d443e180ac41973ff59f691516",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448"
+    },
+    "scope": "existing branch-change v3; read-only semantic sample and dry-run join; no rebuild/replay/Builder/network",
+    "seed": 20260913
+  },
+  "ledger_rows": 39276,
+  "ledger_statuses": {
+    "EXCLUDED": 1087,
+    "SUCCESS": 38189
+  },
+  "overlap_rows": 38189,
+  "repository_count": 700,
+  "schema": "branch-change-v3-audit/completeness/1",
+  "scope_note": "700 selected repositories; 703 canonical repository UIDs; 700 graph-feature repository UIDs.",
+  "shard_count": 700,
+  "status": "PASS",
+  "support_report": {
+    "groups": [
+      {
+        "available": 9826,
+        "ecosystem": "None",
+        "input_rows": 9854,
+        "label": "CLEAN",
+        "missing_input": 18,
+        "not_applicable": 10,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 768,
+        "ecosystem": "None",
+        "input_rows": 771,
+        "label": "CONFLICT",
+        "missing_input": 3,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 3827,
+        "ecosystem": "c_cpp",
+        "input_rows": 3857,
+        "label": "CLEAN",
+        "missing_input": 27,
+        "not_applicable": 3,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 622,
+        "ecosystem": "c_cpp",
+        "input_rows": 628,
+        "label": "CONFLICT",
+        "missing_input": 6,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 169,
+        "ecosystem": "c_cpp",
+        "input_rows": 172,
+        "label": "CLEAN",
+        "missing_input": 3,
+        "split": "discovery"
+      },
+      {
+        "available": 36,
+        "ecosystem": "c_cpp",
+        "input_rows": 37,
+        "label": "CONFLICT",
+        "missing_input": 1,
+        "split": "discovery"
+      },
+      {
+        "available": 181,
+        "ecosystem": "c_cpp",
+        "input_rows": 181,
+        "label": "CLEAN",
+        "split": "held_out"
+      },
+      {
+        "available": 19,
+        "ecosystem": "c_cpp",
+        "input_rows": 19,
+        "label": "CONFLICT",
+        "split": "held_out"
+      },
+      {
+        "available": 2288,
+        "ecosystem": "csharp",
+        "input_rows": 2314,
+        "label": "CLEAN",
+        "missing_input": 22,
+        "not_applicable": 4,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 266,
+        "ecosystem": "csharp",
+        "input_rows": 267,
+        "label": "CONFLICT",
+        "missing_input": 1,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 9436,
+        "ecosystem": "java",
+        "input_rows": 9627,
+        "label": "CLEAN",
+        "missing_input": 163,
+        "not_applicable": 28,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 997,
+        "ecosystem": "java",
+        "input_rows": 1022,
+        "label": "CONFLICT",
+        "missing_input": 25,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 216,
+        "ecosystem": "java",
+        "input_rows": 218,
+        "label": "CLEAN",
+        "missing_input": 2,
+        "split": "discovery"
+      },
+      {
+        "available": 53,
+        "ecosystem": "java",
+        "input_rows": 54,
+        "label": "CONFLICT",
+        "missing_input": 1,
+        "split": "discovery"
+      },
+      {
+        "available": 47,
+        "ecosystem": "java",
+        "input_rows": 47,
+        "label": "CLEAN",
+        "split": "held_out"
+      },
+      {
+        "available": 4,
+        "ecosystem": "java",
+        "input_rows": 4,
+        "label": "CONFLICT",
+        "split": "held_out"
+      },
+      {
+        "available": 5090,
+        "ecosystem": "js_ts",
+        "input_rows": 5111,
+        "label": "CLEAN",
+        "missing_input": 17,
+        "not_applicable": 4,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 563,
+        "ecosystem": "js_ts",
+        "input_rows": 566,
+        "label": "CONFLICT",
+        "missing_input": 3,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 389,
+        "ecosystem": "js_ts",
+        "input_rows": 389,
+        "label": "CLEAN",
+        "split": "discovery"
+      },
+      {
+        "available": 10,
+        "ecosystem": "js_ts",
+        "input_rows": 10,
+        "label": "CONFLICT",
+        "split": "discovery"
+      },
+      {
+        "available": 53,
+        "ecosystem": "js_ts",
+        "input_rows": 53,
+        "label": "CLEAN",
+        "split": "held_out"
+      },
+      {
+        "available": 1,
+        "ecosystem": "js_ts",
+        "input_rows": 1,
+        "label": "CONFLICT",
+        "split": "held_out"
+      },
+      {
+        "available": 2385,
+        "ecosystem": "python",
+        "input_rows": 2400,
+        "label": "CLEAN",
+        "missing_input": 14,
+        "not_applicable": 1,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 242,
+        "ecosystem": "python",
+        "input_rows": 243,
+        "label": "CONFLICT",
+        "missing_input": 1,
+        "split": "NOT_IN_PILOT"
+      },
+      {
+        "available": 442,
+        "ecosystem": "python",
+        "input_rows": 444,
+        "label": "CLEAN",
+        "missing_input": 2,
+        "split": "discovery"
+      },
+      {
+        "available": 35,
+        "ecosystem": "python",
+        "input_rows": 35,
+        "label": "CONFLICT",
+        "split": "discovery"
+      },
+      {
+        "available": 169,
+        "ecosystem": "python",
+        "input_rows": 169,
+        "label": "CLEAN",
+        "split": "held_out"
+      },
+      {
+        "available": 5,
+        "ecosystem": "python",
+        "input_rows": 5,
+        "label": "CONFLICT",
+        "split": "held_out"
+      }
+    ],
+    "overall": {
+      "available_jaccard": 38139,
+      "eligible_rows": 38498,
+      "empty_union_not_applicable": 50,
+      "failed_or_excluded": 309,
+      "input_rows": 39276,
+      "successful_footprint_pairs": 38189
+    },
+    "policy": "branch-change-v3/1",
+    "schema": "pact.mergebench-v3-branch-change-support/1"
+  }
+}

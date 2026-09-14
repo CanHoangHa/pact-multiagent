@@ -1,0 +1,586 @@
+{
+  "audit_metadata": {
+    "audit_timestamp": "2026-09-13T10:15:34.919821+00:00",
+    "command": "python artifact/mergebench_v2/pilot/branch_change_v3_audit_v1/run_audit.py",
+    "input_paths": [
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\FREEZE_SHA256",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\branch_footprints.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\checkpoint.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\extraction_ledger.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\integrity_report.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\resource_index.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\support_report.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\cohort_diff.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\migration_manifest.json",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl"
+    ],
+    "input_sha256": {
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet": "b870d5bf172b3a744a40b56a33b6fc02a1f02791f610902ea78d5597d97300d7",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\FREEZE_SHA256": "1f417046486971b6eed08f5c3c7f02cb39a98da3dcfb728f0c2d201c39d7bd6a",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json": "900943b4ce2bd1fed977aa086afd9f6d5613ea85c0b8f15cb6d81024c53c0eeb",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\branch_footprints.jsonl": "ee68f4dd3928cae70914347457f7868026df3a29cfac15f68041444e0ddcf171",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\checkpoint.json": "6518f7d6756db0c78c052668ef29e0c08c3c5abb4c15f0c8af4e116cc5f2bddd",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\extraction_ledger.jsonl": "71b49d1c60e8c77b16973ab177e5d94a132deedc43f50fccf50e7cf12c4f5122",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl": "5648a51bb1f132279c81560812e5c27b6ed5f421002fca101c61940b2b1f4197",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\integrity_report.json": "872a227d45f6dc0f40044091e648bab80158d6a414b38b8677d4be07dc0b08bd",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json": "ce3eb45deb7288d820f876cf6b6f03ea4aa28910068c807a12c4502908db649f",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl": "38a20befacec4f9f15f1401a8731ffc2cd58101c517a42b66966c4199f38f13a",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json": "dc4120f6e2cce43ace15d5ea17b07793edc5bc090b695f07ca3b289aaeaef601",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\resource_index.jsonl": "418b5526b35ee21e35578701aab27c51ebbf5b6be49133acfdb93bbfb39ac1af",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\support_report.json": "4446eaf1c54f3faecf512e3762ce653e0f0a09a04b205b79ac1b9ddfb9d486a0",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl": "b1e6248514fb86a39aa52377444ca01014c8d0356d3e3f4e6159ca99dfa8c297",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\cohort_diff.json": "c024186ce1e38358744e97ee9f353facaa4f5839a2ed112abbbe113128b5eb0e",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\migration_manifest.json": "aa05384a5b3b5eb21a98dac612542609023865d443e180ac41973ff59f691516",
+      "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448"
+    },
+    "scope": "existing branch-change v3; read-only semantic sample and dry-run join; no rebuild/replay/Builder/network",
+    "seed": 20260913
+  },
+  "independent_command_family": "git rev-list/merge-base/diff --no-renames --name-status -z; no ls-tree/full-tree/resolved merge content",
+  "policy_observed": {
+    "cutoff_definition": "recorded cutoff_commit (parent_1); inputs are parent_1,parent_2,unique_merge_base",
+    "diff_mode": "name-status-nul",
+    "external_diff": "disabled",
+    "git_timeout_seconds": 120,
+    "lazy_fetch": "disabled",
+    "path_encoding": "utf-8-surrogateescape",
+    "policy_hash": "87b9c237c9b6dcf1d483ed25cc2b14a65fa1333032fbeb703a63c917f17d9150",
+    "rename_detection": "disabled",
+    "version": "branch-change-v3/1",
+    "workers": 4
+  },
+  "sample_size": 11,
+  "samples": [
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "02e6c5ce9653cddc3694f6adb6654e5153956a84"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "ce8e283f63200d1e53ad1a7eb9c0d9a23c3aec8b",
+          "731c4ee405730c480d5b3bc88856e358f3d5c4f5"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "bf61feefc4140041bcb2a473c72d4ef67f74b2c5",
+          "ce8e283f63200d1e53ad1a7eb9c0d9a23c3aec8b"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "bf61feefc4140041bcb2a473c72d4ef67f74b2c5",
+          "731c4ee405730c480d5b3bc88856e358f3d5c4f5"
+        ]
+      ],
+      "merge_id": "merge:a9be76a773b07ec9ea97b62adafe152cc3d6da7705299bf0ab33164af436ad75",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\815d71c13010acaa169c8b34",
+      "repository_uid": "815d71c13010acaa169c8b34",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "42c65d16f89440d5d76cec99dc0715d8168a8d8c"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "7617e07f100173f4de062b10e5d1218ab7368de3",
+          "b6bd078e92df06da63ade3479f16989b70e95f1b"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "e9339f44ea3db114f1f82334eb4314d1cf047f08",
+          "7617e07f100173f4de062b10e5d1218ab7368de3"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "e9339f44ea3db114f1f82334eb4314d1cf047f08",
+          "b6bd078e92df06da63ade3479f16989b70e95f1b"
+        ]
+      ],
+      "merge_id": "merge:f3a8af4da87bd2b077aa61b81a6378af06ded2924bac6010ce814f4d0e7fe80b",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\815d71c13010acaa169c8b34",
+      "repository_uid": "815d71c13010acaa169c8b34",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "0d84624b9293a1d2642255e4d14d9d1fc241c704"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "7238a15a9c8291db9658f6f12d4564aae8055c9d",
+          "abb6f002e7fc116665097a06738aa909ed9b2cb2"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "7238a15a9c8291db9658f6f12d4564aae8055c9d",
+          "7238a15a9c8291db9658f6f12d4564aae8055c9d"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "7238a15a9c8291db9658f6f12d4564aae8055c9d",
+          "abb6f002e7fc116665097a06738aa909ed9b2cb2"
+        ]
+      ],
+      "merge_id": "merge:90b1ae7149aaed4959a223109fe5c396b9a9192bf0f93ec1e0cbb32c12c83b6a",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\815d71c13010acaa169c8b34",
+      "repository_uid": "815d71c13010acaa169c8b34",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "5781aabb61e50d5ab3aae0561ae4dcb3123e5525"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "b16886d4eaf58d5faf7c75f567a626da187e99b0",
+          "375f03c0c37d9c000e3d9adb2d03273a17083eb9"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "e1056c003cb994cd80a860709c1e71f299258477",
+          "b16886d4eaf58d5faf7c75f567a626da187e99b0"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "e1056c003cb994cd80a860709c1e71f299258477",
+          "375f03c0c37d9c000e3d9adb2d03273a17083eb9"
+        ]
+      ],
+      "merge_id": "merge:f300c11048fae5f758a5afadde7049dd0ee449d2c13b1647914e04fae9c803b5",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\815d71c13010acaa169c8b34",
+      "repository_uid": "815d71c13010acaa169c8b34",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "f87b6cd7595f4880edeae2ffcaa96d1f16be9029"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "7c0c199b73c3c9911172f6bb12fa6715fca599ce",
+          "22208cc80d3f7c3c8c226110e53e8c27e8339c21"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "7eaa988b9d4950e14b7af2f4c2b7b36624003ef6",
+          "7c0c199b73c3c9911172f6bb12fa6715fca599ce"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "7eaa988b9d4950e14b7af2f4c2b7b36624003ef6",
+          "22208cc80d3f7c3c8c226110e53e8c27e8339c21"
+        ]
+      ],
+      "merge_id": "merge:7b8d21eeaa658f532f1c054f7f6f0972c5ff70e2f9d611b21bd8c4f6852e239c",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\815d71c13010acaa169c8b34",
+      "repository_uid": "815d71c13010acaa169c8b34",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "527bac5a439da6fe4e26315e964a121f064be2ce"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "d41af6174638f96f9c2ef45c5f6197408416ee0e",
+          "4f321b440ef0b1af3b5e36536691899b86e0abd8"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "d41af6174638f96f9c2ef45c5f6197408416ee0e",
+          "d41af6174638f96f9c2ef45c5f6197408416ee0e"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "d41af6174638f96f9c2ef45c5f6197408416ee0e",
+          "4f321b440ef0b1af3b5e36536691899b86e0abd8"
+        ]
+      ],
+      "merge_id": "merge:d5822881cce459a318f73113f2816ef7060891786c6369ee4f0d9dbdde9c2023",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\42a3d1f51f99e3790567f2bf",
+      "repository_uid": "42a3d1f51f99e3790567f2bf",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "00ba699d6f391623db188cdcf183262369d38f31"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "91e640d14e2332f0e1fc47780fc6278c02e47ee6",
+          "5ded6c8df4920acbc14b6b21dd2d68a54e99011a"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "b66d68ceaeecc01b6a72b8480abe61f6c3e92f7e",
+          "91e640d14e2332f0e1fc47780fc6278c02e47ee6"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "b66d68ceaeecc01b6a72b8480abe61f6c3e92f7e",
+          "5ded6c8df4920acbc14b6b21dd2d68a54e99011a"
+        ]
+      ],
+      "merge_id": "merge:c3e83b14c013e0f9186f0ee0c6aacbdb67e93564c02279c739ae5a9b157490f7",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\26a5d1c1bac8f3d526ab7b4d",
+      "repository_uid": "26a5d1c1bac8f3d526ab7b4d",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "4c3e68890425325a973e0bcd33d6247f50d00ad5"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "6a7aaba11ad1db03848ca7a09350cf938e501339",
+          "55f05d0d2906b5efb90c73f7dd1a242ef70d4a42"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "6a7aaba11ad1db03848ca7a09350cf938e501339",
+          "6a7aaba11ad1db03848ca7a09350cf938e501339"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "6a7aaba11ad1db03848ca7a09350cf938e501339",
+          "55f05d0d2906b5efb90c73f7dd1a242ef70d4a42"
+        ]
+      ],
+      "merge_id": "merge:0001bb1cfce1b74c6511019c4ee4f3c8f500a0704bab9edf9d16dcbe33624c8d",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\32601f759ed7c39846f44d29",
+      "repository_uid": "32601f759ed7c39846f44d29",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "64f87acec9c9b45fefa8bed8f70b41f0068ccb2b"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "ba0526526d38463ecb618664713eb16860088d1c",
+          "0077d1da41c7e7b98b250c81d7e309c0e52a10ca"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "01457981734020d2ee01e78adb289bc8922aea37",
+          "ba0526526d38463ecb618664713eb16860088d1c"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "01457981734020d2ee01e78adb289bc8922aea37",
+          "0077d1da41c7e7b98b250c81d7e309c0e52a10ca"
+        ]
+      ],
+      "merge_id": "merge:01da860f2058d97bfe1aabadc25b8292e56bd98eaa931e94a13def8e48156237",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\32601f759ed7c39846f44d29",
+      "repository_uid": "32601f759ed7c39846f44d29",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "826ac56f762c3a9e263bb26f58da0fb4834d53e2"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "9e55139321238951aef9b6deb0912def236b184a",
+          "d628db91f44e8dd1bf9c4ab62694886688316425"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "f40bd31a2b2226332a7b0ee76deac7329f42fde1",
+          "9e55139321238951aef9b6deb0912def236b184a"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "f40bd31a2b2226332a7b0ee76deac7329f42fde1",
+          "d628db91f44e8dd1bf9c4ab62694886688316425"
+        ]
+      ],
+      "merge_id": "merge:000c29173608ebd658fe1d6bac1c441649a0fd97addc7c8b3619032f79c72c60",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\e80f00418c1f9e836134e24f",
+      "repository_uid": "e80f00418c1f9e836134e24f",
+      "status": "PASS"
+    },
+    {
+      "checks": {
+        "P1": true,
+        "P2": true,
+        "parents": true,
+        "unique_merge_base": true
+      },
+      "commands": [
+        [
+          "rev-list",
+          "--parents",
+          "-n",
+          "1",
+          "120ed8c608efed0426d63c1ab1d9a2d11398f74d"
+        ],
+        [
+          "merge-base",
+          "--all",
+          "5c6d589efd0fcbfee29c8b3076b5d884df65097d",
+          "79927f5777dba0bcf193528ae6305612c3f53041"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "8119e9321f981c4734dd984eb7ef54fb6e04ad6b",
+          "5c6d589efd0fcbfee29c8b3076b5d884df65097d"
+        ],
+        [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--name-status",
+          "-z",
+          "8119e9321f981c4734dd984eb7ef54fb6e04ad6b",
+          "79927f5777dba0bcf193528ae6305612c3f53041"
+        ]
+      ],
+      "merge_id": "merge:002743f888855b681a5742b5843b83a5bfc7aad23c6ca02b7cef055f002e40b0",
+      "repo": "F:\\PACT_RUNTIME\\mergebench\\git\\e80f00418c1f9e836134e24f",
+      "repository_uid": "e80f00418c1f9e836134e24f",
+      "status": "PASS"
+    }
+  ],
+  "schema": "branch-change-v3-audit/semantic-sample/1",
+  "seed": 20260913,
+  "status": "PASS"
+}

@@ -1,0 +1,38 @@
+{
+  "extractor_version": "branch-change-v3/0.1.0",
+  "generated_at": "2026-09-13T09:35:42.085137+00:00",
+  "inputs": {
+    "feature_sha256": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48",
+    "feature_table": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+    "git_root": "F:\\PACT_RUNTIME\\mergebench\\git",
+    "modeling_sha256": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+    "modeling_table": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl"
+  },
+  "outputs": {
+    "branch_footprints": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\branch_footprints.jsonl",
+    "extraction_ledger": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\extraction_ledger.jsonl",
+    "feature_table_v3": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl",
+    "integrity_report": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\integrity_report.json",
+    "merge_overlap": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl",
+    "resource_index": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\resource_index.jsonl",
+    "support_report": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\support_report.json"
+  },
+  "policy": {
+    "cutoff_definition": "recorded cutoff_commit (parent_1); inputs are parent_1,parent_2,unique_merge_base",
+    "diff_mode": "name-status-nul",
+    "external_diff": "disabled",
+    "git_timeout_seconds": 120,
+    "lazy_fetch": "disabled",
+    "path_encoding": "utf-8-surrogateescape",
+    "rename_detection": "disabled",
+    "version": "branch-change-v3/1",
+    "workers": 4
+  },
+  "policy_hash": "87b9c237c9b6dcf1d483ed25cc2b14a65fa1333032fbeb703a63c917f17d9150",
+  "schema": "pact.mergebench-v3-branch-change-manifest/1",
+  "scope": {
+    "max_repositories": null,
+    "merge_rows": 38189,
+    "repositories": 700
+  }
+}

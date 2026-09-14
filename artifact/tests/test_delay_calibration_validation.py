@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from src.delay_calibration.design import build_micro_design
-from src.delay_calibration.models import WorkloadSpec
-from src.delay_calibration.validate import instrumentation_gate, validate_attempt_rows, validate_cells
+from pact_artifact.data.delay_calibration.design import build_micro_design
+from pact_artifact.data.delay_calibration.models import WorkloadSpec
+from pact_artifact.data.delay_calibration.validate import instrumentation_gate, validate_attempt_rows, validate_cells
 
 
 def workloads():

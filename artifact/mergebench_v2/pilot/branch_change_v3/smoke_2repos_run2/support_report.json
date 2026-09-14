@@ -1,0 +1,101 @@
+{
+  "groups": [
+    {
+      "ecosystem": "None",
+      "input_rows": 9854,
+      "label": "CLEAN",
+      "missing_input": 9854,
+      "split": "None"
+    },
+    {
+      "ecosystem": "None",
+      "input_rows": 771,
+      "label": "CONFLICT",
+      "missing_input": 771,
+      "split": "None"
+    },
+    {
+      "available": 48,
+      "ecosystem": "c_cpp",
+      "input_rows": 4210,
+      "label": "CLEAN",
+      "missing_input": 4162,
+      "split": "None"
+    },
+    {
+      "available": 42,
+      "ecosystem": "c_cpp",
+      "input_rows": 684,
+      "label": "CONFLICT",
+      "missing_input": 642,
+      "split": "None"
+    },
+    {
+      "ecosystem": "csharp",
+      "input_rows": 2314,
+      "label": "CLEAN",
+      "missing_input": 2314,
+      "split": "None"
+    },
+    {
+      "ecosystem": "csharp",
+      "input_rows": 267,
+      "label": "CONFLICT",
+      "missing_input": 267,
+      "split": "None"
+    },
+    {
+      "ecosystem": "java",
+      "input_rows": 9892,
+      "label": "CLEAN",
+      "missing_input": 9892,
+      "split": "None"
+    },
+    {
+      "ecosystem": "java",
+      "input_rows": 1080,
+      "label": "CONFLICT",
+      "missing_input": 1080,
+      "split": "None"
+    },
+    {
+      "ecosystem": "js_ts",
+      "input_rows": 5553,
+      "label": "CLEAN",
+      "missing_input": 5553,
+      "split": "None"
+    },
+    {
+      "ecosystem": "js_ts",
+      "input_rows": 577,
+      "label": "CONFLICT",
+      "missing_input": 577,
+      "split": "None"
+    },
+    {
+      "available": 68,
+      "ecosystem": "python",
+      "input_rows": 3013,
+      "label": "CLEAN",
+      "missing_input": 2945,
+      "split": "None"
+    },
+    {
+      "ecosystem": "python",
+      "input_rows": 283,
+      "label": "CONFLICT",
+      "missing_input": 283,
+      "split": "None"
+    }
+  ],
+  "overall": {
+    "available_jaccard": 158,
+    "eligible_rows": 160,
+    "empty_union_not_applicable": 0,
+    "failed_or_excluded": 2,
+    "input_rows": 39276,
+    "successful_footprint_pairs": 158
+  },
+  "policy": "branch-change-v3/1",
+  "schema": "pact.mergebench-v3-branch-change-support/1"
+}

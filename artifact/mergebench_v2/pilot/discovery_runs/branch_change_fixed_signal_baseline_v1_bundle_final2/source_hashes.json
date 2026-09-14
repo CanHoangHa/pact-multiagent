@@ -1,0 +1,80 @@
+{
+  "audit_reports": {
+    "README.md": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\README.md",
+      "sha256": "1ff70be0cbedfac5a4978b15da795accc8a63e827b2f26e06a51010fa45bba32"
+    },
+    "audit_report.md": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\audit_report.md",
+      "sha256": "99209758dcc58a7ca92cbe00b63c8facc18622d6195e6ea3486b916acfe03e61"
+    },
+    "audit_summary.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\audit_summary.json",
+      "sha256": "ddbfffdca3efeb8c6875df654b50022395ad2b59ad65516315ad338ead6e01c7"
+    },
+    "canonical_protocol_overlay.jsonl": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\canonical_protocol_overlay.jsonl",
+      "sha256": "ce51746a097f755711300a6b2af7341bf51139975a6ce7c76cdb582f3bb8e758"
+    },
+    "completeness_report.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\completeness_report.json",
+      "sha256": "bc1dfe350cdb1a32457f2a7e838448fbbef3740de9898bf8fa27b779378f92b3"
+    },
+    "cutoff_leakage_report.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\cutoff_leakage_report.json",
+      "sha256": "d05e59abff3ed38145e0b6df6a530f9b4eb33b60300a9a4391fab747a10a4786"
+    },
+    "failure_ledger.jsonl": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\failure_ledger.jsonl",
+      "sha256": "3a721e99bdbb1a77f78ffffce0de4532443ced2e5d731dec62a2e378bde98843"
+    },
+    "identity_report.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\identity_report.json",
+      "sha256": "5b3b463efc3e18b7ba90e4b347cc69572dafa975d2e2dd84f63a3aefb03af781"
+    },
+    "join_preview.jsonl": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\join_preview.jsonl",
+      "sha256": "a028dd10f62ae2e48ff8018d07b6c05f4a55a5cf9c2922bf6b8a3a955adcef3c"
+    },
+    "multiple_merge_base_audit.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\multiple_merge_base_audit.json",
+      "sha256": "4083036fd0da018639a2c98343d336c4ff3ec60ca53ba5f0a30d8047c3ae48f6"
+    },
+    "multiple_merge_base_audit.md": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\multiple_merge_base_audit.md",
+      "sha256": "2c2cac2b6cf28328789ff064b58e9bbb96d24f765ebadde277ee9ed7a36fe409"
+    },
+    "policy_observed.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\policy_observed.json",
+      "sha256": "86aa795d82e5251c6ba5fb6db9cf294d3170a25eee3fa6664197db5fffc5ee94"
+    },
+    "protocol_resolution.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\protocol_resolution.json",
+      "sha256": "b3fd7dbb35b8122733ed6b80a43ac76b5c2928b4576ad20380870ae9853d1f19"
+    },
+    "semantic_sample_report.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\semantic_sample_report.json",
+      "sha256": "778d34ea7365d9be8b8f0f5e7feb8194286db615d7e761c6dc7d8c74217fb2ef"
+    },
+    "signal_distribution.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\signal_distribution.json",
+      "sha256": "371e43583999e547aa97c3c7e0f0d463904933b3dd1fb3b639b97c79195c01a3"
+    },
+    "source_hashes.json": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\source_hashes.json",
+      "sha256": "bc14e084030e1b3992a564735f938d7e686737e190cecbb058f2abad46d98677"
+    }
+  },
+  "schema": "pact.mergebench-v2-fixed-baseline-source-hashes/1",
+  "source_files": {
+    "branch_feature_table_v3": "5648a51bb1f132279c81560812e5c27b6ed5f421002fca101c61940b2b1f4197",
+    "branch_manifest": "ce3eb45deb7288d820f876cf6b6f03ea4aa28910068c807a12c4502908db649f",
+    "branch_overlap": "38a20befacec4f9f15f1401a8731ffc2cd58101c517a42b66966c4199f38f13a",
+    "branch_policy": "dc4120f6e2cce43ace15d5ea17b07793edc5bc090b695f07ca3b289aaeaef601",
+    "canonical_modeling": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+    "cohort_manifest": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+    "exclusion_ledger": "3a721e99bdbb1a77f78ffffce0de4532443ced2e5d731dec62a2e378bde98843",
+    "protocol_overlay": "ce51746a097f755711300a6b2af7341bf51139975a6ce7c76cdb582f3bb8e758",
+    "protocol_resolution": "b3fd7dbb35b8122733ed6b80a43ac76b5c2928b4576ad20380870ae9853d1f19"
+  }
+}

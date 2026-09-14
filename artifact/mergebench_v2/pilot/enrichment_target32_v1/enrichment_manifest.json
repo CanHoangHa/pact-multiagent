@@ -1,0 +1,86 @@
+{
+  "capabilities": {
+    "clang": false,
+    "ctags": false,
+    "python_ast": true,
+    "tree_sitter": false
+  },
+  "cohort_path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\pilot_cohort_v1.json",
+  "execution_status": "COMPLETE",
+  "not_run_reason": {
+    "coverage_evidence": "coverage execution is a separate controlled experiment"
+  },
+  "repository_uids": [
+    "00bf0d28e2a37c9893ea32a9",
+    "05c1144de1dabccfea54c547",
+    "0efdf8afd122e3f140706e02",
+    "0fb44a842a5b767163a3b969",
+    "12e627520330d8041502d99c",
+    "22cbd0215618b5f3cba176d2",
+    "238c6e7ddd802fd92b2d361b",
+    "3344a7cb438e79cf196c10a2",
+    "34ef669c42857e074f5cc068",
+    "388f4afc6234be1a682eb185",
+    "4f0b0cf7032dac872ef13e11",
+    "5e4f8a1a989f9d18fb15a926",
+    "72780d8a13bbb8d95cd31d61",
+    "745796fd0efbe4a85d10c731",
+    "7c642e2867d9301ceca448ab",
+    "810980c8a2a4a91634fae220",
+    "815d71c13010acaa169c8b34",
+    "9f0f986b8343e2c3435ea6bd",
+    "a05c3bf8671230c475c6deed",
+    "a22a9ddd6f7589a4809f8f2b",
+    "a5c95b648618ce3b00dfbe71",
+    "a936fce5d2ab8779195b625f",
+    "b22dbf0551754325934d49b6",
+    "b8cc8079e51419a03ce6154b",
+    "c03ef38554250a5c7a83f6eb",
+    "c610445ad5471ead0a8460a9",
+    "cefd1b18458e991599fc385a",
+    "cfa229c4e9fe813dc3b9db59",
+    "e80f00418c1f9e836134e24f",
+    "f2b76a601c5befaaeaa66512",
+    "f47ca127c5d5a5fb18545790",
+    "fedea0f8f0ce3f73fc429f61"
+  ],
+  "schema": "pact.mergebench-v2-pilot-enrichment-manifest/1",
+  "selected_cases": 115,
+  "semantic_rules": {
+    "future_leakage": "forbidden",
+    "missing_features": "masked_not_zero",
+    "official_mapping": "exact_only",
+    "split_unit": "repository_uid"
+  },
+  "stages": [
+    {
+      "stage": "history_n50",
+      "status": "COMPLETE"
+    },
+    {
+      "stage": "cochange_features",
+      "status": "COMPLETE"
+    },
+    {
+      "stage": "static_ast_resources",
+      "status": "COMPLETE_CAPABILITY_GATED"
+    },
+    {
+      "stage": "test_discovery",
+      "status": "COMPLETE"
+    },
+    {
+      "stage": "coverage_evidence",
+      "status": "NOT_RUN"
+    },
+    {
+      "stage": "historical_replay_episodes",
+      "status": "COMPLETE"
+    },
+    {
+      "stage": "quality_and_integrity_audit",
+      "status": "COMPLETE"
+    }
+  ],
+  "valid_cases": 115
+}

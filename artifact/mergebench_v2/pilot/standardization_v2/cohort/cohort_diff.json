@@ -1,0 +1,74 @@
+[
+  {
+    "change": "REPLACEMENT_FOR_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": "c_cpp",
+    "new_ranking_digest": "093bd141b803103fa42594b76d7d0d90eca02b0b1f585bd5fc34c1f1703e48ef",
+    "new_split": "discovery",
+    "old_ecosystem": null,
+    "old_ranking_digest": null,
+    "old_split": null,
+    "partition_id": "c/test",
+    "reason": "same deterministic c_cpp digest ranking; preserved replaced split",
+    "repository_uid": "38e9183727ca3f784be3867b"
+  },
+  {
+    "change": "REPLACEMENT_FOR_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": "c_cpp",
+    "new_ranking_digest": "1058d7882c70d167762a59fc80fea39f561cee36e6bf4ae276cd0e331cbc70e7",
+    "new_split": "held_out",
+    "old_ecosystem": null,
+    "old_ranking_digest": null,
+    "old_split": null,
+    "partition_id": "cpp/test",
+    "reason": "same deterministic c_cpp digest ranking; preserved replaced split",
+    "repository_uid": "483198e156372798e3007ce3"
+  },
+  {
+    "change": "REPLACEMENT_FOR_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": "c_cpp",
+    "new_ranking_digest": "0ad0d8699bc4f1142d31b8344a0eb2aceface63668807ae1b0f5d37bc073171c",
+    "new_split": "discovery",
+    "old_ecosystem": null,
+    "old_ranking_digest": null,
+    "old_split": null,
+    "partition_id": "cpp/test",
+    "reason": "same deterministic c_cpp digest ranking; preserved replaced split",
+    "repository_uid": "a6331f7286a0d9f1eb3af634"
+  },
+  {
+    "change": "REMOVED_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": null,
+    "new_ranking_digest": null,
+    "new_split": null,
+    "old_ecosystem": "c_cpp",
+    "old_ranking_digest": "c17d41098345a7ae48e527ea701eee369e580f8eb50abccb11419ae3b84f5a02",
+    "old_split": "held_out",
+    "partition_id": "csharp/test",
+    "reason": "explicit csharp ecosystem is outside the four-ecosystem pilot",
+    "repository_uid": "a936fce5d2ab8779195b625f"
+  },
+  {
+    "change": "REMOVED_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": null,
+    "new_ranking_digest": null,
+    "new_split": null,
+    "old_ecosystem": "c_cpp",
+    "old_ranking_digest": "0654ae13288f68a89a4e7877597baa0e38d02df11c01f691907287a868da4639",
+    "old_split": "discovery",
+    "partition_id": "csharp/test",
+    "reason": "explicit csharp ecosystem is outside the four-ecosystem pilot",
+    "repository_uid": "b22dbf0551754325934d49b6"
+  },
+  {
+    "change": "REMOVED_CSHARP_MISCLASSIFICATION",
+    "new_ecosystem": null,
+    "new_ranking_digest": null,
+    "new_split": null,
+    "old_ecosystem": "c_cpp",
+    "old_ranking_digest": "030f2efc0b7aa20fedf0b5a3c760873e3ef4fa7ae718c90cfdd7a830681b61d9",
+    "old_split": "discovery",
+    "partition_id": "csharp/test",
+    "reason": "explicit csharp ecosystem is outside the four-ecosystem pilot",
+    "repository_uid": "cfa229c4e9fe813dc3b9db59"
+  }
+]

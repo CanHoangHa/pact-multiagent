@@ -1,0 +1,71 @@
+{
+  "schema": "branch-change-v3-audit/protocol-resolution/1",
+  "audit_timestamp": "2026-09-13T11:26:53.576880+00:00",
+  "command": "python artifact/mergebench_v2/pilot/branch_change_v3_audit_v1/materialize_protocol.py",
+  "seed": 20260913,
+  "scope": "derived protocol overlay; canonical and production artifacts unchanged",
+  "inputs": {
+    "canonical_modeling": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl",
+      "sha256": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448"
+    },
+    "graph_feature_table": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+      "sha256": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48"
+    },
+    "failure_ledger": {
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\failure_ledger.jsonl",
+      "sha256": "3a721e99bdbb1a77f78ffffce0de4532443ced2e5d731dec62a2e378bde98843"
+    }
+  },
+  "canonical_dataset": {
+    "multiple_base_rows_preserved": 309,
+    "jaccard_null_rows": 309,
+    "status_counts": {
+      "AMBIGUOUS_MULTI_BASE": 309
+    },
+    "clean": 268,
+    "conflict": 41
+  },
+  "discovery_fit": {
+    "status": "NOT_RUN",
+    "total_discovery_rows": 1359,
+    "discovery_repositories": 20,
+    "multiple_base_rows_excluded": 9,
+    "excluded_clean": 7,
+    "excluded_conflict": 2,
+    "rows_used": 1350,
+    "imputed_zero_rows": 0,
+    "grouping": "repository_uid",
+    "random_row_split": false,
+    "per_repository_metrics_required": true,
+    "aggregate_metrics_required": true,
+    "heldout_used_for_selection": false
+  },
+  "heldout": {
+    "multiple_base_rows": 0,
+    "evaluation_status": "NOT_RUN"
+  },
+  "outside_pilot": {
+    "multiple_base_rows_preserved": 300,
+    "processing": "UNCHANGED"
+  },
+  "signal_contract": {
+    "name": "branch_change_file_jaccard",
+    "interpretation": "resource-overlap signal",
+    "not_called": [
+      "conflict probability",
+      "textual overlap",
+      "causal effect",
+      "model performance"
+    ],
+    "formula_version": "branch-change-v3/1",
+    "feature_list": [
+      "branch_change_file_jaccard"
+    ],
+    "seed": 20260913,
+    "exclusion_ledger": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\failure_ledger.jsonl",
+    "source_hashes_file": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\source_hashes.json"
+  },
+  "decision": "PROTOCOL_ACCEPTED_DERIVED_VIEW_ONLY"
+}

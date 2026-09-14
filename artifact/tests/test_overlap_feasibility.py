@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from src.data.benchmark.concurrent_swe.feasibility_frontier import (
+from pact_artifact.data.benchmark.concurrent_swe.feasibility_frontier import (
     _hash_seed,
     _metrics,
     _support_map,

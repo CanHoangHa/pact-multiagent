@@ -1,0 +1,21 @@
+{
+  "bundle_files": {
+    "bundle_schema.json": "27f4626917b8f84a59738ab6e303b67ebf92b7c0db86bbae980ff78da33b24f7",
+    "discovery_input.jsonl": "248f74a58619468b821bd8172b1bcf1a40e9e2f69189fb586a20254e4eee08e1",
+    "exclusion_ledger.jsonl": "10a41d14e154c76e8015b968a9194d7a68d317f19418a7a7a4614001edc791fa",
+    "input_manifest.json": "e9ec9533e378d75f612c3e1758bcc8a24f0880938fa13a2a341ec472ba805f62",
+    "policy_observed.json": "676afe19cfb6957d5fe49d9ce478071ff53168dc67b870e62d1db95df88b192f",
+    "source_hashes.json": "af0645a10e0ac986d23f04bdb89855d3a2fba487dd46bc62de02d8e9d7db5c63"
+  },
+  "bundle_input_sha256": {
+    "branch_feature_table_v3": "5648a51bb1f132279c81560812e5c27b6ed5f421002fca101c61940b2b1f4197",
+    "branch_manifest": "ce3eb45deb7288d820f876cf6b6f03ea4aa28910068c807a12c4502908db649f",
+    "branch_overlap": "38a20befacec4f9f15f1401a8731ffc2cd58101c517a42b66966c4199f38f13a",
+    "branch_policy": "dc4120f6e2cce43ace15d5ea17b07793edc5bc090b695f07ca3b289aaeaef601",
+    "canonical_modeling": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+    "cohort_manifest": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+    "exclusion_ledger": "3a721e99bdbb1a77f78ffffce0de4532443ced2e5d731dec62a2e378bde98843",
+    "protocol_overlay": "ce51746a097f755711300a6b2af7341bf51139975a6ce7c76cdb582f3bb8e758",
+    "protocol_resolution": "b3fd7dbb35b8122733ed6b80a43ac76b5c2928b4576ad20380870ae9853d1f19"
+  }
+}

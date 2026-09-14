@@ -1,0 +1,67 @@
+{
+  "schema": "pact.repo-size-representation-audit/v1",
+  "run_id": "run_20260913_v2",
+  "output_root": "interaction_graph_v1/representation_audit_v1",
+  "decision_record": "../docs/protocol/overlap_v1/decision_record.json",
+  "protocol_docs": [
+    "../docs/protocol/overlap_v1/decision_record.json",
+    "../docs/protocol/overlap_v1/DECISIONS.md",
+    "../docs/protocol/overlap_v1/CALIBRATION_GATE.md",
+    "../docs/protocol/overlap_v1/metadata_split_study_20260913/README.md"
+  ],
+  "sampling": {
+    "design_audit": "interaction_graph_v1/benchmark_sampling/benchmark_sampling_design_audit.json",
+    "size_evidence": "interaction_graph_v1/audits/swesmith_repository_size_scan_005/repository_size_evidence.parquet",
+    "pre_task_selection": "interaction_graph_v1/manifests/selected_swesmith_repositories_pre_task_sampling.parquet",
+    "selected_repositories": "interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+    "curated_tasks": "data/curated/swe_smith_python_instances.parquet",
+    "curated_repository_plan": "data/curated/swe_smith_python_clone_plan.parquet"
+  },
+  "witnesses": {
+    "population129": "interaction_graph_v1/overlap_population129_audit/episode_witnesses.parquet",
+    "population129_run_summary": "interaction_graph_v1/overlap_population129_audit/run_summary.json",
+    "population129_search_config": "interaction_graph_v1/overlap_population129_audit/search_config.json",
+    "population129_search_log": "interaction_graph_v1/overlap_population129_audit/search_execution_log.jsonl",
+    "population129_verification": "interaction_graph_v1/overlap_population129_audit/verification_summary.json",
+    "supplemental65_summary": "interaction_graph_v1/supplemental65_audit_v1/existing_witnesses_20260913/reports/audit_summary.json",
+    "supplemental65_config": "interaction_graph_v1/supplemental65_audit_v1/existing_witnesses_20260913/inputs/config.json",
+    "supplemental65_metrics": "interaction_graph_v1/supplemental65_audit_v1/existing_witnesses_20260913/data/episode_metrics.parquet",
+    "supplemental65_ledger": "interaction_graph_v1/supplemental65_audit_v1/existing_witnesses_20260913/runtime/witness_ledger.jsonl",
+    "candidate_manifest": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/episode_manifest.parquet",
+    "candidate_run_manifest": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/run_manifest.parquet",
+    "certificates": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/clique_cover_certificates.json",
+    "method_evidence": "reports/workload_methodology_v1/evidence_checks.json"
+  },
+  "candidate_policy": {
+    "design_comparison": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/design_comparison.json",
+    "task_budget_optimization": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/task_budget_optimization_report.json",
+    "optimization_balanced": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/optimization_balanced.json",
+    "decision_gate": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/decision_gate.json"
+  },
+  "candidate_policy": {
+    "design_comparison": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/design_comparison.json",
+    "task_budget_optimization": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/task_budget_optimization_report.json",
+    "optimization_balanced": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/optimization_balanced.json",
+    "decision_gate": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/reports/decision_gate.json"
+  },
+  "simulation": {
+    "trials": 10000,
+    "seed": 20260913,
+    "seed_namespace": "pact.repo-size-representation.observed-verified-support.v1",
+    "workers": 1,
+    "population_basis": "verified_witness_support_lower_bound",
+    "mechanism": "historical exact Frozen-64 sampler: rank tertiles, largest-remainder quota, SHA256(seed:repository_id) within stratum",
+    "exploratory": true
+  },
+  "additional_search": {
+    "budget": 0,
+    "workers": 0,
+    "reason": "Existing population129 audit already screened all 129 usable repositories and retained verified evidence; this audit does not search merely to fill candidate quotas.",
+    "status": "NOT_RUN_REUSED_EXISTING_EVIDENCE"
+  },
+  "status": "EXPLORATORY_AUDIT_NOT_A_DESIGN_CHANGE",
+  "candidate_promoted": false,
+  "split_changed": false,
+  "benchmark_runs": 0,
+  "outcomes": "NOT_RUN"
+}

@@ -1,6 +1,6 @@
 import unittest
 
-from src.data.build_concurrent_sampling import (
+from pact_artifact.data.build_concurrent_sampling import (
     build_overlap,
     density,
     rank_tertiles,

@@ -1,0 +1,914 @@
+{
+  "activation_order": [
+    "1303c02e2e6a",
+    "23790ea4c2d2",
+    "3b33101abe3f",
+    "7d537373c742",
+    "7fb522108bfd",
+    "bf0ebd58163d",
+    "c89b4514c4e2",
+    "cfd9635a3b82"
+  ],
+  "candidate_generation": {
+    "generator": "uniform_workspace_worker_product",
+    "generator_version": 1,
+    "topology": {
+      "validation_workers": 4,
+      "workspace_replicas": 2
+    }
+  },
+  "episode_id": "pact-multiagent-n8-e000",
+  "interaction": {
+    "collision": {},
+    "default_collision": 1.0,
+    "edges": [
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/adapter.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/contracts.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/__init__.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/contracts.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/adapter.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/evaluator.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/contracts.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/runner.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/evaluator.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/pact_artifact/coordination/trace/schema.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/runner.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/trace/schema.py",
+        "right": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/trace/schema.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/pact_artifact/coordination/workload/manifest.py",
+        "right": "artifact/scripts/run_slice.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/src/pilot/ollama_driver.py",
+        "right": "artifact/src/pilot/p0.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/ollama_driver.py",
+        "right": "artifact/src/pilot/p0_adapter.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/ollama_driver.py",
+        "right": "artifact/src/pilot/p0_types.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/ollama_driver.py",
+        "right": "artifact/src/pilot/swe_smith.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/ollama_driver.py",
+        "right": "artifact/src/pilot/swe_smith_adapter.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/src/pilot/p0.py",
+        "right": "artifact/src/pilot/p0_adapter.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0.py",
+        "right": "artifact/src/pilot/p0_types.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/src/pilot/p0.py",
+        "right": "artifact/src/pilot/swe_smith.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0.py",
+        "right": "artifact/src/pilot/swe_smith_adapter.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0_adapter.py",
+        "right": "artifact/src/pilot/p0_types.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0_adapter.py",
+        "right": "artifact/src/pilot/swe_smith.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0_adapter.py",
+        "right": "artifact/src/pilot/swe_smith_adapter.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0_types.py",
+        "right": "artifact/src/pilot/swe_smith.py",
+        "weight": 0.5
+      },
+      {
+        "left": "artifact/src/pilot/p0_types.py",
+        "right": "artifact/src/pilot/swe_smith_adapter.py",
+        "weight": 1.0
+      },
+      {
+        "left": "artifact/src/pilot/swe_smith.py",
+        "right": "artifact/src/pilot/swe_smith_adapter.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/cli/pilot.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/evaluation/metrics.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/resources/ci.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/agents/tools/runtime.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/evaluation/metrics.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/workspace/git_worktree.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/cli/pilot.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/conflict_serialize/coordinator.py",
+        "right": "src/pact/core/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/conflict_serialize/coordinator.py",
+        "right": "src/pact/core/types.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/conflict_serialize/coordinator.py",
+        "right": "src/pact/predictors/conflict/oracle.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/conflict_serialize/coordinator.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "right": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/fifo/coordinator.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/coordinators/baselines/no_coord/coordinator.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/coordinator.py",
+        "right": "src/pact/core/types.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/core/coordinator.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/coordinator.py",
+        "right": "src/pact/predictors/conflict/oracle.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/coordinator.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/types.py",
+        "right": "src/pact/core/workspace.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/types.py",
+        "right": "src/pact/predictors/conflict/oracle.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/types.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/workspace.py",
+        "right": "src/pact/evaluation/metrics.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/workspace.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/core/workspace.py",
+        "right": "src/pact/workspace/git_worktree.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/core/workspace.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/evaluation/metrics.py",
+        "right": "src/pact/resources/ci.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/evaluation/metrics.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 1.0
+      },
+      {
+        "left": "src/pact/evaluation/metrics.py",
+        "right": "src/pact/workspace/git_worktree.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/evaluation/metrics.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/predictors/conflict/oracle.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/resources/ci.py",
+        "right": "src/pact/runner/experiment.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/resources/ci.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/runner/experiment.py",
+        "right": "src/pact/workspace/git_worktree.py",
+        "weight": 0.5
+      },
+      {
+        "left": "src/pact/runner/experiment.py",
+        "right": "src/pact/workspace/shared.py",
+        "weight": 1.0
+      }
+    ]
+  },
+  "interaction_provenance": "git-cochange:600-commits",
+  "notes": {
+    "cochange_commits": 11.0,
+    "cochange_edges": 89.0,
+    "evidence_class": "builder_smoke",
+    "max_cochange_count": 2.0,
+    "task_source": "historical commit footprints, not verified instances"
+  },
+  "parameters_file_checksum": null,
+  "repository": "pact-multiagent",
+  "revision": "1303c02e2e6ab61e3d20552ae73c6e36ba82fd66",
+  "routable_conflict": {
+    "constant_pairs": 19,
+    "pair_count": 28,
+    "routable_conflict_share": 1.0,
+    "routable_pairs": 9,
+    "x_max": 99.0,
+    "x_min": 0.0
+  },
+  "schema_version": "1.1.0",
+  "seed": 17,
+  "tasks": [
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/pact_artifact/coordination/__init__.py",
+          "artifact/pact_artifact/coordination/adapter.py",
+          "artifact/pact_artifact/coordination/contracts.py",
+          "artifact/pact_artifact/coordination/evaluator.py",
+          "artifact/pact_artifact/coordination/runner.py",
+          "artifact/pact_artifact/coordination/trace/schema.py",
+          "artifact/pact_artifact/coordination/workload/manifest.py",
+          "artifact/scripts/run_slice.py"
+        ],
+        "required_tests": [
+          "artifact/tests/coordination/test_vertical_slice.py",
+          "artifact/tests/coordination/trace/test_canonical_trace.py"
+        ],
+        "task_id": "1303c02e2e6a"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/src/pilot/p0_types.py",
+          "artifact/src/pilot/swe_smith_adapter.py"
+        ],
+        "required_tests": [
+          "artifact/tests/pilot/test_swe_smith_adapter.py"
+        ],
+        "task_id": "7fb522108bfd"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "src/pact/coordinators/baselines/conflict_serialize/coordinator.py",
+          "src/pact/core/coordinator.py",
+          "src/pact/core/types.py",
+          "src/pact/predictors/conflict/oracle.py",
+          "src/pact/runner/experiment.py"
+        ],
+        "required_tests": [
+          "tests/integration/test_cheap_baselines.py",
+          "tests/integration/test_experiment_runner.py",
+          "tests/unit/test_conflict_serialize.py"
+        ],
+        "task_id": "23790ea4c2d2"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "src/pact/cli/pilot.py",
+          "src/pact/core/workspace.py",
+          "src/pact/evaluation/metrics.py",
+          "src/pact/runner/experiment.py",
+          "src/pact/workspace/git_worktree.py"
+        ],
+        "required_tests": [
+          "tests/integration/test_cheap_baseline_pilot.py",
+          "tests/integration/test_git_worktree_workspace.py",
+          "tests/unit/test_metrics.py"
+        ],
+        "task_id": "3b33101abe3f"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/src/pilot/ollama_driver.py",
+          "artifact/src/pilot/swe_smith_adapter.py"
+        ],
+        "required_tests": [
+          "artifact/tests/pilot/test_ollama_driver.py",
+          "artifact/tests/pilot/test_swe_smith_adapter.py"
+        ],
+        "task_id": "7d537373c742"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "artifact/src/pilot/ollama_driver.py",
+          "artifact/src/pilot/p0.py",
+          "artifact/src/pilot/p0_adapter.py",
+          "artifact/src/pilot/p0_types.py",
+          "artifact/src/pilot/swe_smith.py",
+          "artifact/src/pilot/swe_smith_adapter.py"
+        ],
+        "required_tests": [
+          "artifact/tests/pilot/test_ollama_driver.py",
+          "artifact/tests/pilot/test_p0.py",
+          "artifact/tests/pilot/test_swe_smith.py",
+          "artifact/tests/pilot/test_swe_smith_adapter.py"
+        ],
+        "task_id": "cfd9635a3b82"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "src/pact/agents/tools/runtime.py",
+          "src/pact/cli/pilot.py",
+          "src/pact/coordinators/baselines/fifo/coordinator.py",
+          "src/pact/coordinators/baselines/no_coord/coordinator.py",
+          "src/pact/core/workspace.py",
+          "src/pact/runner/experiment.py",
+          "src/pact/workspace/shared.py"
+        ],
+        "required_tests": [
+          "tests/conftest.py",
+          "tests/integration/test_cheap_baseline_pilot.py",
+          "tests/integration/test_cheap_baselines.py",
+          "tests/integration/test_experiment_runner.py",
+          "tests/unit/test_fifo.py",
+          "tests/unit/test_no_coord.py",
+          "tests/unit/test_shared_workspace.py"
+        ],
+        "task_id": "c89b4514c4e2"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 2,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 3,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "src/pact/agents/tools/runtime.py",
+          "src/pact/evaluation/metrics.py",
+          "src/pact/resources/ci.py",
+          "src/pact/runner/experiment.py",
+          "src/pact/workspace/shared.py"
+        ],
+        "required_tests": [
+          "tests/conftest.py",
+          "tests/integration/test_experiment_runner.py",
+          "tests/unit/test_ci_resource.py",
+          "tests/unit/test_metrics.py",
+          "tests/unit/test_shared_workspace.py"
+        ],
+        "task_id": "bf0ebd58163d"
+      }
+    }
+  ]
+}

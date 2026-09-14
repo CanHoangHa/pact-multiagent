@@ -1,0 +1,12 @@
+
+	"github.com/gin-gonic/gin/binding"
+	"github.com/gin-gonic/gin/render"
+)
+
+var default404Body = []byte("404 page not found")
+var default405Body = []byte("405 method not allowed")
+
+type (
+	HandlerFunc   func(*Context)
+	HandlersChain []HandlerFunc
+

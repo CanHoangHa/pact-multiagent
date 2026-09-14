@@ -1,0 +1,585 @@
+{
+  "results": [
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "577359073769db76d174284f490de96046abb428",
+            "faae7882e26c048b0ae2bf7a54065d31d0edbc31"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "bb0ec94290733835df0716531c30460fc5b5210a",
+            "577359073769db76d174284f490de96046abb428"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "bb0ec94290733835df0716531c30460fc5b5210a",
+            "faae7882e26c048b0ae2bf7a54065d31d0edbc31"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "bb0ec94290733835df0716531c30460fc5b5210a",
+      "merge_bases": [
+        "bb0ec94290733835df0716531c30460fc5b5210a"
+      ],
+      "merge_id": "merge:0008c3ee151776c9c97291e7875f24b9911bf544114db7e7bccc650855f559a7",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "a6331f7286a0d9f1eb3af634"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "9e55139321238951aef9b6deb0912def236b184a",
+            "d628db91f44e8dd1bf9c4ab62694886688316425"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "f40bd31a2b2226332a7b0ee76deac7329f42fde1",
+            "9e55139321238951aef9b6deb0912def236b184a"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "f40bd31a2b2226332a7b0ee76deac7329f42fde1",
+            "d628db91f44e8dd1bf9c4ab62694886688316425"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "f40bd31a2b2226332a7b0ee76deac7329f42fde1",
+      "merge_bases": [
+        "f40bd31a2b2226332a7b0ee76deac7329f42fde1"
+      ],
+      "merge_id": "merge:000c29173608ebd658fe1d6bac1c441649a0fd97addc7c8b3619032f79c72c60",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "e80f00418c1f9e836134e24f"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "c2247eeb1b865a83999386ff4a08ffd3ca15d40f",
+            "f2e279dfb857c05c98e98f4075be9549663be22d"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "26e0875aebf06b6350d12c67bd40de9f9c5f29b9",
+            "c2247eeb1b865a83999386ff4a08ffd3ca15d40f"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "26e0875aebf06b6350d12c67bd40de9f9c5f29b9",
+            "f2e279dfb857c05c98e98f4075be9549663be22d"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "26e0875aebf06b6350d12c67bd40de9f9c5f29b9",
+      "merge_bases": [
+        "26e0875aebf06b6350d12c67bd40de9f9c5f29b9"
+      ],
+      "merge_id": "merge:001aea49ec8979c485ee1aa755110c46df72b862ffe9b30b201eb70ff1dc6a25",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "f2b76a601c5befaaeaa66512"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "5c6d589efd0fcbfee29c8b3076b5d884df65097d",
+            "79927f5777dba0bcf193528ae6305612c3f53041"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "8119e9321f981c4734dd984eb7ef54fb6e04ad6b",
+            "5c6d589efd0fcbfee29c8b3076b5d884df65097d"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "8119e9321f981c4734dd984eb7ef54fb6e04ad6b",
+            "79927f5777dba0bcf193528ae6305612c3f53041"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "8119e9321f981c4734dd984eb7ef54fb6e04ad6b",
+      "merge_bases": [
+        "8119e9321f981c4734dd984eb7ef54fb6e04ad6b"
+      ],
+      "merge_id": "merge:002743f888855b681a5742b5843b83a5bfc7aad23c6ca02b7cef055f002e40b0",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "e80f00418c1f9e836134e24f"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "db7b829089d6b35cd405247c50d6d8f1b62d47b2",
+            "bc35b37676a1a62478a37bf550bcac907d5588fc"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "bd2662a858eb74eb75307856cf89008e32a14782",
+            "db7b829089d6b35cd405247c50d6d8f1b62d47b2"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "bd2662a858eb74eb75307856cf89008e32a14782",
+            "bc35b37676a1a62478a37bf550bcac907d5588fc"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "bd2662a858eb74eb75307856cf89008e32a14782",
+      "merge_bases": [
+        "bd2662a858eb74eb75307856cf89008e32a14782"
+      ],
+      "merge_id": "merge:00e8e62751e5ea6027c0960713867618048611f4c1577b3074dc0f73c0ace074",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "a6331f7286a0d9f1eb3af634"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "0ee4dca044ac733c93e42e164db58a4ebaf71e89",
+            "e8d6b6b97fdb09c8286733cf1ce1143a3d28535e"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "dfbedb63d92750e4083e6d3e8c5ffdc1a6cd0092",
+            "0ee4dca044ac733c93e42e164db58a4ebaf71e89"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "dfbedb63d92750e4083e6d3e8c5ffdc1a6cd0092",
+            "e8d6b6b97fdb09c8286733cf1ce1143a3d28535e"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "dfbedb63d92750e4083e6d3e8c5ffdc1a6cd0092",
+      "merge_bases": [
+        "dfbedb63d92750e4083e6d3e8c5ffdc1a6cd0092"
+      ],
+      "merge_id": "merge:00f0c18ab2c6d96ad479ec448c835f1d031a5e17816087171bc3465be48d0b33",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "815d71c13010acaa169c8b34"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "23ce9b457ad97e6fbba07bcb1d629a48fa48cb2c",
+            "9ca96860af0efedd8fe58dd684a2481d722c03ec"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "6f73186b5376368487c6cdd8612edee79e87629c",
+            "23ce9b457ad97e6fbba07bcb1d629a48fa48cb2c"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "6f73186b5376368487c6cdd8612edee79e87629c",
+            "9ca96860af0efedd8fe58dd684a2481d722c03ec"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "6f73186b5376368487c6cdd8612edee79e87629c",
+      "merge_bases": [
+        "6f73186b5376368487c6cdd8612edee79e87629c"
+      ],
+      "merge_id": "merge:00fb891056cd27a761ec724fc6509a9f0088144dab4a4837b3aad1bc65f07b4f",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "f2b76a601c5befaaeaa66512"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "ac393c3714fc9b068abc2b3cc38d67c89c0cccf3",
+            "c2da8fe3236f96bad10133311afe937b5372d32f"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "977e6c227dbd7a2f8c589934c69d315338d3910f",
+            "ac393c3714fc9b068abc2b3cc38d67c89c0cccf3"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "977e6c227dbd7a2f8c589934c69d315338d3910f",
+            "c2da8fe3236f96bad10133311afe937b5372d32f"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "977e6c227dbd7a2f8c589934c69d315338d3910f",
+      "merge_bases": [
+        "977e6c227dbd7a2f8c589934c69d315338d3910f"
+      ],
+      "merge_id": "merge:0177c1c818e629d3e8fb2ebf1192b7eb7c2b7a27f55b6cc6e1a67c8e608f802a",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "f2b76a601c5befaaeaa66512"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "ac6be887f220f91a6c3fe76b8296042e2db39102",
+            "791a4e20134ef251073e528b897a6568a38ae57f"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "ac6be887f220f91a6c3fe76b8296042e2db39102",
+            "ac6be887f220f91a6c3fe76b8296042e2db39102"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "ac6be887f220f91a6c3fe76b8296042e2db39102",
+            "791a4e20134ef251073e528b897a6568a38ae57f"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "ac6be887f220f91a6c3fe76b8296042e2db39102",
+      "merge_bases": [
+        "ac6be887f220f91a6c3fe76b8296042e2db39102"
+      ],
+      "merge_id": "merge:01df17e69b0a68456c69aaa4f505a894377c296f935078f5bffb8d88e646d276",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "c03ef38554250a5c7a83f6eb"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "3f37055444267ae159d27bf71e42184b3e60a763",
+            "254ec406c8251e96557b220eab364392478dceda"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "6c1104fcbc02198d464a1f12ec9ff46655d4ac22",
+            "3f37055444267ae159d27bf71e42184b3e60a763"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "6c1104fcbc02198d464a1f12ec9ff46655d4ac22",
+            "254ec406c8251e96557b220eab364392478dceda"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "6c1104fcbc02198d464a1f12ec9ff46655d4ac22",
+      "merge_bases": [
+        "6c1104fcbc02198d464a1f12ec9ff46655d4ac22"
+      ],
+      "merge_id": "merge:02132cf1bd6b8e0f66d8e16c6f9ca079f9841bd989f6577eed2c05b7fffd041c",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "72780d8a13bbb8d95cd31d61"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "1084e40146c3a08bb31bbd39e570003e5208e8be",
+            "26d6b8c2862dc71c0bff56288d9f5b8f2daa17d4"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "e5d3b1378b74af382ed32e2b346211b6db0f7067",
+            "1084e40146c3a08bb31bbd39e570003e5208e8be"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "e5d3b1378b74af382ed32e2b346211b6db0f7067",
+            "26d6b8c2862dc71c0bff56288d9f5b8f2daa17d4"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "e5d3b1378b74af382ed32e2b346211b6db0f7067",
+      "merge_bases": [
+        "e5d3b1378b74af382ed32e2b346211b6db0f7067"
+      ],
+      "merge_id": "merge:021ba2ae3faae4da99da4f4666e577875a7ddeea9c1d3529880052a6e476caac",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "0efdf8afd122e3f140706e02"
+    },
+    {
+      "commands": [
+        {
+          "args": [
+            "merge-base",
+            "--all",
+            "1691e029c42cc6ba4d640d09d07f62ff31421ace",
+            "fad18effc156e75971c1d6f8a9c60fe0db18a1e9"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "9e57dba9cd70ac76321ce6188730322aa008681a",
+            "1691e029c42cc6ba4d640d09d07f62ff31421ace"
+          ],
+          "returncode": 0
+        },
+        {
+          "args": [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            "9e57dba9cd70ac76321ce6188730322aa008681a",
+            "fad18effc156e75971c1d6f8a9c60fe0db18a1e9"
+          ],
+          "returncode": 0
+        }
+      ],
+      "expected_merge_base": "9e57dba9cd70ac76321ce6188730322aa008681a",
+      "merge_bases": [
+        "9e57dba9cd70ac76321ce6188730322aa008681a"
+      ],
+      "merge_id": "merge:02286b7b7962a629b929cc4b01ceaa39484a79b79ce1587cf3ac3b350a80224c",
+      "p1_paths_match": true,
+      "p2_paths_match": true,
+      "repository_uid": "0fb44a842a5b767163a3b969"
+    }
+  ],
+  "sample_selection": [
+    "merge:0008c3ee151776c9c97291e7875f24b9911bf544114db7e7bccc650855f559a7",
+    "merge:000c29173608ebd658fe1d6bac1c441649a0fd97addc7c8b3619032f79c72c60",
+    "merge:001aea49ec8979c485ee1aa755110c46df72b862ffe9b30b201eb70ff1dc6a25",
+    "merge:002743f888855b681a5742b5843b83a5bfc7aad23c6ca02b7cef055f002e40b0",
+    "merge:00e8e62751e5ea6027c0960713867618048611f4c1577b3074dc0f73c0ace074",
+    "merge:00f0c18ab2c6d96ad479ec448c835f1d031a5e17816087171bc3465be48d0b33",
+    "merge:00fb891056cd27a761ec724fc6509a9f0088144dab4a4837b3aad1bc65f07b4f",
+    "merge:0177c1c818e629d3e8fb2ebf1192b7eb7c2b7a27f55b6cc6e1a67c8e608f802a",
+    "merge:01df17e69b0a68456c69aaa4f505a894377c296f935078f5bffb8d88e646d276",
+    "merge:02132cf1bd6b8e0f66d8e16c6f9ca079f9841bd989f6577eed2c05b7fffd041c",
+    "merge:021ba2ae3faae4da99da4f4666e577875a7ddeea9c1d3529880052a6e476caac",
+    "merge:02286b7b7962a629b929cc4b01ceaa39484a79b79ce1587cf3ac3b350a80224c"
+  ],
+  "sample_size": 12,
+  "seed": 20260913,
+  "status": "PASS"
+}

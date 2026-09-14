@@ -9,11 +9,10 @@ All event timestamps are UTC epoch seconds. `queue_seconds`, `service_seconds`, 
 Run from `artifact/`:
 
 ```powershell
-python -m src.delay_calibration.run_pilot dry-run --manifest data/delay_pilot/workload_manifest.json --phase micro --output-root data/delay_pilot/dry_run_micro
-python -m src.delay_calibration.run_pilot screen --manifest data/delay_pilot/workload_manifest.json --output-root data/delay_pilot/phase0 --repetitions 3 --warmup
-python -m src.delay_calibration.run_pilot micro --manifest data/delay_pilot/workload_manifest.json --screening data/delay_pilot/phase0/phase0_screening.json --output-root data/delay_pilot/micro
-python -m src.delay_calibration.run_pilot main-design --manifest data/delay_pilot/workload_manifest.json --output-root data/delay_pilot/main_design
+python -m pact_artifact.data.delay_calibration.run_pilot dry-run --manifest artifact/data/delay_pilot/workload_manifest.json --phase micro --output-root artifact/data/delay_pilot/dry_run_micro
+python -m pact_artifact.data.delay_calibration.run_pilot screen --manifest artifact/data/delay_pilot/workload_manifest.json --output-root artifact/data/delay_pilot/phase0 --repetitions 3 --warmup
+python -m pact_artifact.data.delay_calibration.run_pilot micro --manifest artifact/data/delay_pilot/workload_manifest.json --screening artifact/data/delay_pilot/phase0/phase0_screening.json --output-root artifact/data/delay_pilot/micro
+python -m pact_artifact.data.delay_calibration.run_pilot main-design --manifest artifact/data/delay_pilot/workload_manifest.json --output-root artifact/data/delay_pilot/main_design
 ```
 
 The screen and micro commands refuse incomplete manifests, contaminated/non-empty output namespaces, unsafe resources, and unstable baseline prerequisites. `main-design` only writes the 192-cell configuration; it does not execute the main pilot.
-

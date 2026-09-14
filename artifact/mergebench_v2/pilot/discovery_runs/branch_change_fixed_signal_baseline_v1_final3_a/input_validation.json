@@ -1,0 +1,21 @@
+{
+  "all_discovery_split": true,
+  "all_scores_finite_in_range": true,
+  "bundle_schema": "pact.mergebench-v2-discovery-input-bundle/1",
+  "candidate_rows": 1359,
+  "cohort_discovery_repositories": 20,
+  "cohort_heldout_repositories_in_bundle": 0,
+  "eligible_rows": 1359,
+  "excluded_rows_in_bundle_ledger": 309,
+  "heldout_scored": false,
+  "labels": {
+    "CLEAN": 1216,
+    "CONFLICT": 134
+  },
+  "multi_base_not_imputed": true,
+  "primary_fit_exclusions": 9,
+  "scored_repositories": 20,
+  "scored_rows": 1350,
+  "status": "PASS",
+  "unique_merge_ids": true
+}

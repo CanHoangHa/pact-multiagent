@@ -1,0 +1,6 @@
+experiment:
+  name: overlap
+
+agent_counts: [16]
+overlap_levels: [low, medium, high]
+ci_capacity_multipliers: [1.0]

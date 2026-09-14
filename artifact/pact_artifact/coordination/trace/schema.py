@@ -1,0 +1,171 @@
+"""Per-event-type payload contract and run identity.
+
+A schema version and a closed event vocabulary are not enough to make a trace an
+integration contract between teams.  If ``placement_committed`` may be written without
+a task, an action or its resources, then the common evaluator cannot reconstruct the
+allocation, and two teams will disagree about what a trace means without either of them
+being wrong.
+
+This module states, per event type, exactly which top-level fields and metadata keys are
+required, so an under-specified event fails at the writer rather than at analysis time.
+The rule of thumb behind every entry: the evaluator must be able to **recompute** the
+paper metrics from ``manifest + parameters + events.jsonl`` alone.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+#: Canonical resource identifiers, owned by the workload codec.  Repeated here as a
+#: validation rule so a trace cannot carry an ad-hoc resource spelling.
+REPO_RESOURCE_RE = re.compile(r"^repo:.+@w\d+$")
+WORKER_RESOURCE_RE = re.compile(r"^validation_worker\[\d+\]$")
+
+
+def is_canonical_resource(resource: str) -> bool:
+    return bool(REPO_RESOURCE_RE.match(resource) or WORKER_RESOURCE_RE.match(resource))
+
+
+@dataclass(frozen=True)
+class EventContract:
+    """What one event type must carry."""
+
+    required_fields: tuple[str, ...] = ()
+    required_metadata: tuple[str, ...] = ()
+    requires_canonical_resources: bool = False
+
+
+#: The contract.  Adding or relaxing an entry is a protocol change: the evaluator and
+#: every method implementation depend on it.
+EVENT_CONTRACTS: dict[str, EventContract] = {
+    "episode_started": EventContract(
+        required_metadata=("task_count", "manifest_checksum", "parameters_checksum"),
+    ),
+    "activation_started": EventContract(
+        required_fields=("task_id",),
+        required_metadata=("decision_index",),
+    ),
+    "candidate_scored": EventContract(
+        required_fields=("task_id", "action_id"),
+        required_metadata=("candidate_cost",),
+    ),
+    # The evaluator rebuilds the allocation from these events alone, so each one must
+    # name the task, the action and the concrete resources the action occupies.
+    # ``final`` separates the settled allocation from trajectory commits: a method that
+    # moves several times leaves several commits per task, and exactly one of them --
+    # written by the runner after the trajectory -- is the allocation to be evaluated.
+    "placement_committed": EventContract(
+        required_fields=("task_id", "action_id"),
+        required_metadata=("decision_index", "workspace_id", "worker_id", "final"),
+        requires_canonical_resources=True,
+    ),
+    "placement_rejected": EventContract(
+        required_fields=("task_id", "action_id"),
+        required_metadata=("decision_index",),
+    ),
+    "method_converged": EventContract(
+        required_metadata=("decisions", "termination"),
+    ),
+    "method_terminated": EventContract(
+        required_metadata=("decisions", "termination"),
+    ),
+    "episode_finished": EventContract(
+        required_metadata=("status", "committed_tasks"),
+    ),
+    "failure": EventContract(
+        required_metadata=("stage",),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class RunIdentity:
+    """What every event of one run is stamped with.
+
+    ``manifest_checksum`` and ``parameters_checksum`` are part of identity, not
+    metadata: a trace whose inputs cannot be named is not evidence, and two runs that
+    differ only in a parameter value must be distinguishable without consulting a
+    separate log.
+    """
+
+    run_id: str
+    episode_id: str
+    method: str
+    seed: int
+    manifest_checksum: str
+    parameters_checksum: str
+
+    def __post_init__(self) -> None:
+        for value, label in (
+            (self.run_id, "run_id"),
+            (self.episode_id, "episode_id"),
+            (self.method, "method"),
+            (self.manifest_checksum, "manifest_checksum"),
+            (self.parameters_checksum, "parameters_checksum"),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{label} must be a non-empty string")
+        for value, label in (
+            (self.manifest_checksum, "manifest_checksum"),
+            (self.parameters_checksum, "parameters_checksum"),
+        ):
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise ValueError(f"{label} must be a sha256 hex digest")
+        if not isinstance(self.seed, int) or isinstance(self.seed, bool):
+            raise TypeError("seed must be an integer")
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "episode_id": self.episode_id,
+            "method": self.method,
+            "seed": self.seed,
+            "manifest_checksum": self.manifest_checksum,
+            "parameters_checksum": self.parameters_checksum,
+        }
+
+
+def validate_payload(
+    event_type: str,
+    *,
+    task_id: str | None,
+    action_id: str | None,
+    resources: tuple[str, ...],
+    metadata: Mapping[str, Any],
+) -> None:
+    """Enforce the contract for ``event_type``; raise with the missing piece named."""
+
+    contract = EVENT_CONTRACTS.get(event_type)
+    if contract is None:
+        raise ValueError(f"no payload contract declared for event type {event_type!r}")
+
+    present = {"task_id": task_id, "action_id": action_id}
+    missing_fields = [
+        name for name in contract.required_fields if not present.get(name)
+    ]
+    if missing_fields:
+        raise ValueError(
+            f"{event_type} requires {sorted(missing_fields)}; the common evaluator "
+            "cannot reconstruct the allocation without them"
+        )
+
+    missing_metadata = [key for key in contract.required_metadata if key not in metadata]
+    if missing_metadata:
+        raise ValueError(
+            f"{event_type} requires metadata {sorted(missing_metadata)}; "
+            "recomputing paper metrics from the trace depends on them"
+        )
+
+    if contract.requires_canonical_resources:
+        if not resources:
+            raise ValueError(f"{event_type} must name the resources it occupies")
+        offending = [
+            resource for resource in resources if not is_canonical_resource(resource)
+        ]
+        if offending:
+            raise ValueError(
+                f"{event_type} carries non-canonical resource identifiers {offending}; "
+                "use repo:<abstract>@w<k> or validation_worker[v]"
+            )

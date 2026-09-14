@@ -1,0 +1,325 @@
+{
+  "metrics": {
+    "00bf0d28e2a37c9893ea32a9": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 68,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 68,
+        "tie_groups": 3,
+        "tie_rows": 63,
+        "zero_score_rows": 58
+      },
+      "repository": "tooxie/shiva-server"
+    },
+    "05c1144de1dabccfea54c547": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 5,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 5,
+        "tie_groups": 1,
+        "tie_rows": 5,
+        "zero_score_rows": 5
+      },
+      "repository": "jacobmoncur/QuiltViewLibrary"
+    },
+    "0efdf8afd122e3f140706e02": {
+      "metrics": {
+        "average_precision": 0.5671504163396661,
+        "average_precision_reason": null,
+        "negatives": 60,
+        "positive_prevalence": 0.38144329896907214,
+        "positives": 37,
+        "roc_auc": 0.7835585585585586,
+        "roc_auc_reason": null,
+        "rows": 97,
+        "tie_groups": 6,
+        "tie_rows": 46,
+        "zero_score_rows": 36
+      },
+      "repository": "killbill/killbill"
+    },
+    "0fb44a842a5b767163a3b969": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 8,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 8,
+        "tie_groups": 1,
+        "tie_rows": 7,
+        "zero_score_rows": 7
+      },
+      "repository": "qiye/redis-storage"
+    },
+    "12e627520330d8041502d99c": {
+      "metrics": {
+        "average_precision": 0.6175925925925927,
+        "average_precision_reason": null,
+        "negatives": 77,
+        "positive_prevalence": 0.10465116279069768,
+        "positives": 9,
+        "roc_auc": 0.9408369408369408,
+        "roc_auc_reason": null,
+        "rows": 86,
+        "tie_groups": 4,
+        "tie_rows": 69,
+        "zero_score_rows": 59
+      },
+      "repository": "adamzap/landslide"
+    },
+    "238c6e7ddd802fd92b2d361b": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 2,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 2,
+        "tie_groups": 1,
+        "tie_rows": 2,
+        "zero_score_rows": 2
+      },
+      "repository": "sbakhtiarov/gif-movie-view"
+    },
+    "5e4f8a1a989f9d18fb15a926": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 25,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 25,
+        "tie_groups": 1,
+        "tie_rows": 23,
+        "zero_score_rows": 23
+      },
+      "repository": "weslly/ColorPicker"
+    },
+    "72780d8a13bbb8d95cd31d61": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 100,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 100,
+        "tie_groups": 1,
+        "tie_rows": 96,
+        "zero_score_rows": 96
+      },
+      "repository": "iptv-org/iptv"
+    },
+    "745796fd0efbe4a85d10c731": {
+      "metrics": {
+        "average_precision": 0.1501539718451483,
+        "average_precision_reason": null,
+        "negatives": 96,
+        "positive_prevalence": 0.04,
+        "positives": 4,
+        "roc_auc": 0.859375,
+        "roc_auc_reason": null,
+        "rows": 100,
+        "tie_groups": 6,
+        "tie_rows": 84,
+        "zero_score_rows": 67
+      },
+      "repository": "marionettejs/backbone.marionette"
+    },
+    "7c642e2867d9301ceca448ab": {
+      "metrics": {
+        "average_precision": 0.26403788177243553,
+        "average_precision_reason": null,
+        "negatives": 91,
+        "positive_prevalence": 0.09,
+        "positives": 9,
+        "roc_auc": 0.8504273504273504,
+        "roc_auc_reason": null,
+        "rows": 100,
+        "tie_groups": 4,
+        "tie_rows": 81,
+        "zero_score_rows": 69
+      },
+      "repository": "code4craft/webmagic"
+    },
+    "810980c8a2a4a91634fae220": {
+      "metrics": {
+        "average_precision": 0.24802371541501975,
+        "average_precision_reason": null,
+        "negatives": 95,
+        "positive_prevalence": 0.04040404040404041,
+        "positives": 4,
+        "roc_auc": 0.8960526315789473,
+        "roc_auc_reason": null,
+        "rows": 99,
+        "tie_groups": 6,
+        "tie_rows": 93,
+        "zero_score_rows": 76
+      },
+      "repository": "defunkt/jquery-pjax"
+    },
+    "815d71c13010acaa169c8b34": {
+      "metrics": {
+        "average_precision": 0.40076394194041254,
+        "average_precision_reason": null,
+        "negatives": 81,
+        "positive_prevalence": 0.12903225806451613,
+        "positives": 12,
+        "roc_auc": 0.8852880658436214,
+        "roc_auc_reason": null,
+        "rows": 93,
+        "tie_groups": 8,
+        "tie_rows": 77,
+        "zero_score_rows": 57
+      },
+      "repository": "reorg/pg_repack"
+    },
+    "a5c95b648618ce3b00dfbe71": {
+      "metrics": {
+        "average_precision": 0.4619397294087797,
+        "average_precision_reason": null,
+        "negatives": 83,
+        "positive_prevalence": 0.17,
+        "positives": 17,
+        "roc_auc": 0.891566265060241,
+        "roc_auc_reason": null,
+        "rows": 100,
+        "tie_groups": 5,
+        "tie_rows": 82,
+        "zero_score_rows": 69
+      },
+      "repository": "marshmallow-code/marshmallow"
+    },
+    "a6331f7286a0d9f1eb3af634": {
+      "metrics": {
+        "average_precision": 0.6049750711502072,
+        "average_precision_reason": null,
+        "negatives": 71,
+        "positive_prevalence": 0.25263157894736843,
+        "positives": 24,
+        "roc_auc": 0.8585680751173709,
+        "roc_auc_reason": null,
+        "rows": 95,
+        "tie_groups": 7,
+        "tie_rows": 60,
+        "zero_score_rows": 48
+      },
+      "repository": "openscad/openscad"
+    },
+    "b8cc8079e51419a03ce6154b": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 5,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 5,
+        "tie_groups": 1,
+        "tie_rows": 5,
+        "zero_score_rows": 5
+      },
+      "repository": "jwilberding/bcp"
+    },
+    "c03ef38554250a5c7a83f6eb": {
+      "metrics": {
+        "average_precision": 0.5,
+        "average_precision_reason": null,
+        "negatives": 98,
+        "positive_prevalence": 0.02,
+        "positives": 2,
+        "roc_auc": 0.9846938775510204,
+        "roc_auc_reason": null,
+        "rows": 100,
+        "tie_groups": 1,
+        "tie_rows": 95,
+        "zero_score_rows": 95
+      },
+      "repository": "didi/LogicFlow"
+    },
+    "cefd1b18458e991599fc385a": {
+      "metrics": {
+        "average_precision": 0.6786641929499073,
+        "average_precision_reason": null,
+        "negatives": 58,
+        "positive_prevalence": 0.1076923076923077,
+        "positives": 7,
+        "roc_auc": 0.9655172413793104,
+        "roc_auc_reason": null,
+        "rows": 65,
+        "tie_groups": 2,
+        "tie_rows": 55,
+        "zero_score_rows": 53
+      },
+      "repository": "fabric8io/fabric8"
+    },
+    "e80f00418c1f9e836134e24f": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 100,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 100,
+        "tie_groups": 1,
+        "tie_rows": 96,
+        "zero_score_rows": 96
+      },
+      "repository": "mypaint/mypaint"
+    },
+    "f2b76a601c5befaaeaa66512": {
+      "metrics": {
+        "average_precision": 0.31245552025449075,
+        "average_precision_reason": null,
+        "negatives": 89,
+        "positive_prevalence": 0.09183673469387756,
+        "positives": 9,
+        "roc_auc": 0.8239700374531835,
+        "roc_auc_reason": null,
+        "rows": 98,
+        "tie_groups": 9,
+        "tie_rows": 80,
+        "zero_score_rows": 62
+      },
+      "repository": "tmbdev/ocropy"
+    },
+    "f47ca127c5d5a5fb18545790": {
+      "metrics": {
+        "average_precision": null,
+        "average_precision_reason": "NO_POSITIVE",
+        "negatives": 4,
+        "positive_prevalence": 0.0,
+        "positives": 0,
+        "roc_auc": null,
+        "roc_auc_reason": "SINGLE_CLASS",
+        "rows": 4,
+        "tie_groups": 1,
+        "tie_rows": 3,
+        "zero_score_rows": 3
+      },
+      "repository": "oneoo/alilua"
+    }
+  },
+  "schema": "pact.mergebench-v2-fixed-baseline-per-repository/1"
+}

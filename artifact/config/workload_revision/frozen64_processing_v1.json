@@ -1,0 +1,24 @@
+{
+  "schema": "pact.frozen64-processing/v1",
+  "run_id": "run_20260914_preflight_v1",
+  "output_root": "interaction_graph_v1/frozen64_processing_v1",
+  "population_hash": "c02a80f461c40c7618af7173eb8144829053cf8c154f120c48497d67927d4112",
+  "inputs": {
+    "selected": "interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+    "episode_manifest": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/episode_manifest.parquet",
+    "run_manifest": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/run_manifest.parquet",
+    "task_pool": "interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/task_pool_candidate.parquet",
+    "h_nodes": "interaction_graph_v1/benchmark_sampling/task_overlap_nodes.parquet",
+    "h_edges": "interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet",
+    "cache_manifest": "interaction_graph_v1/repo_cache/cache_manifest.parquet",
+    "cache_summary": "interaction_graph_v1/repo_cache/cache_summary.json",
+    "history_summary": "interaction_graph_v1/git_history/extraction_summary.json",
+    "normalization_audit": "data/metadata/normalization_audit.json",
+    "normalization_manifest": "data/metadata/normalization_manifest.json",
+    "additional_summary": "interaction_graph_v1/supplemental65_audit_v1/bounded_search/run_20260914_bounded_v1/reports/summary.json"
+  },
+  "execution_started": false,
+  "heldout_outcomes": "CLOSED",
+  "candidate_promoted": false,
+  "production_graph_status": "NOT_COMPLETE"
+}

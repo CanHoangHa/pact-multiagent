@@ -1,0 +1,12 @@
+{
+  "cutoff_evidence_rows": 1350,
+  "cutoff_verified_true": 1350,
+  "evidence_source": "branch-change-v3/merge_overlap.jsonl and feature_table_v3 branch_change_file_jaccard feature",
+  "observed_semantics": "pre-merge parent/base footprint evidence; scheduler timing/availability at task allocation is not proven",
+  "pending_graph_features_not_certified": true,
+  "post_merge_content_used_false": 1350,
+  "scope": "scored discovery rows only",
+  "scored_rows": 1350,
+  "source_policy_version": "branch-change-v3/1",
+  "status": "PASS"
+}

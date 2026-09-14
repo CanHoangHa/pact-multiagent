@@ -1,0 +1,1522 @@
+{
+  "benchmark_runs": 0,
+  "candidate_promoted": false,
+  "cells": [
+    {
+      "N": 4,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.0,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.0
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.0,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.25,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.25,
+            0.25
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.25,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.25,
+            0.25
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.0,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.0
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.0,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "rho": {
+          "calibration_mean": 0.0,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.0
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.0,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "LOW",
+      "total_repos": 20
+    },
+    {
+      "N": 4,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.5,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.5,
+            0.5
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.5,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.5,
+            0.5
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.5,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.5,
+            0.5
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.5,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.5,
+            0.5
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.33333333333333337,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.3333333333333333,
+            0.3333333333333333
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.33333333333333337,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.3333333333333333,
+            0.3333333333333333
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "rho": {
+          "calibration_mean": 0.16666666666666669,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.16666666666666666,
+            0.16666666666666666
+          ],
+          "distinct_values_full": 1,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.16666666666666669,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.16666666666666666,
+            0.16666666666666666
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "MEDIUM",
+      "total_repos": 20
+    },
+    {
+      "N": 4,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.75,
+            1.0
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.75,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.75,
+            1.0
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.75,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.8333333333333333,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.6666666666666666,
+            1.0
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.0,
+          "heldout_mean": 0.8333333333333333,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.6666666666666666,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "rho": {
+          "calibration_mean": 0.6666666666666667,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.3333333333333333,
+            1.0
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.7166666666666666,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.3333333333333333,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.16805095369800999
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "HIGH",
+      "total_repos": 20
+    },
+    {
+      "N": 8,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 4,
+        "MEDIUM": 5,
+        "SMALL": 1
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.125,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.25
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.1,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.25
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.19591793788175282
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.1875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.125,
+            0.25
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.175,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.125,
+            0.25
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.19591793788175305
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.07142857142857142,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.14285714285714285
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.05714285714285714,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.14285714285714285
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.19591793788175285
+        },
+        "rho": {
+          "calibration_mean": 0.017857142857142856,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.03571428571428571
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.014285714285714285,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.03571428571428571
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.19591793788175285
+        }
+      },
+      "full_strata": {
+        "LARGE": 10,
+        "MEDIUM": 9,
+        "SMALL": 1
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 6,
+        "MEDIUM": 4
+      },
+      "tier": "LOW",
+      "total_repos": 20
+    },
+    {
+      "N": 8,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.6,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.5,
+            0.625
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.4,
+          "heldout_mean": 0.5125,
+          "heldout_outside_calibration_range": 4,
+          "heldout_range": [
+            0.375,
+            0.625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.8478908649814074
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.575,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.25,
+            0.625
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.5125,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.375,
+            0.625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.506028349034868
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.5142857142857142,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.14285714285714285,
+            0.5714285714285714
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.4428571428571429,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.2857142857142857,
+            0.5714285714285714
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.5060283490348674
+        },
+        "rho": {
+          "calibration_mean": 0.27142857142857146,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.07142857142857142,
+            0.35714285714285715
+          ],
+          "distinct_values_full": 7,
+          "empirical_cdf_max_gap": 0.49999999999999994,
+          "heldout_mean": 0.19642857142857142,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.07142857142857142,
+            0.35714285714285715
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.7215237061438061
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "MEDIUM",
+      "total_repos": 20
+    },
+    {
+      "N": 8,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.9375,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.75,
+            1.0
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.8875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.75,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.4331908597692877
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.8875,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.375,
+            1.0
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.8875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.75,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.8285714285714286,
+          "calibration_outside_heldout_range": 2,
+          "calibration_range": [
+            0.2857142857142857,
+            1.0
+          ],
+          "distinct_values_full": 5,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.8714285714285716,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.7142857142857143,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.21512497547803475
+        },
+        "rho": {
+          "calibration_mean": 0.6607142857142857,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.17857142857142858,
+            1.0
+          ],
+          "distinct_values_full": 10,
+          "empirical_cdf_max_gap": 0.10000000000000003,
+          "heldout_mean": 0.6428571428571429,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.32142857142857145,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.06372359633660439
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "HIGH",
+      "total_repos": 20
+    },
+    {
+      "N": 16,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 5,
+        "MEDIUM": 5
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.2,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.3125
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.10000000000000003,
+          "heldout_mean": 0.16875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.3125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.2088012948357918
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.21875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0625,
+            0.3125
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.10000000000000003,
+          "heldout_mean": 0.19375,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0625,
+            0.3125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.2051956704170308
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.16666666666666666,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.26666666666666666
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.10000000000000003,
+          "heldout_mean": 0.13999999999999999,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.26666666666666666
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.20519567041703085
+        },
+        "rho": {
+          "calibration_mean": 0.03833333333333334,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.08333333333333333
+          ],
+          "distinct_values_full": 6,
+          "empirical_cdf_max_gap": 0.10000000000000009,
+          "heldout_mean": 0.034999999999999996,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.08333333333333333
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.0952892847581786
+        }
+      },
+      "full_strata": {
+        "LARGE": 10,
+        "MEDIUM": 10
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 5,
+        "MEDIUM": 5
+      },
+      "tier": "LOW",
+      "total_repos": 20
+    },
+    {
+      "N": 16,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 5,
+        "MEDIUM": 4,
+        "SMALL": 1
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.5,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.375,
+            0.625
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.53125,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.375,
+            0.625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.27296484008305655
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.5,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.375,
+            0.625
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.53125,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.375,
+            0.625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.27296484008305655
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.4533333333333333,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.3333333333333333,
+            0.6
+          ],
+          "distinct_values_full": 5,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.4800000000000001,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.3333333333333333,
+            0.6
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.22894058858893662
+        },
+        "rho": {
+          "calibration_mean": 0.1625,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.075,
+            0.375
+          ],
+          "distinct_values_full": 12,
+          "empirical_cdf_max_gap": 0.5,
+          "heldout_mean": 0.21833333333333332,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.06666666666666667,
+            0.375
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.5943380042809916
+        }
+      },
+      "full_strata": {
+        "LARGE": 10,
+        "MEDIUM": 9,
+        "SMALL": 1
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 5,
+        "MEDIUM": 5
+      },
+      "tier": "MEDIUM",
+      "total_repos": 20
+    },
+    {
+      "N": 16,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.85,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.6875,
+            1.0
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.09999999999999998,
+          "heldout_mean": 0.84375,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.6875,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.04101414692392477
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.85,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.6875,
+            1.0
+          ],
+          "distinct_values_full": 4,
+          "empirical_cdf_max_gap": 0.1,
+          "heldout_mean": 0.8,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.5,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.2955610289586234
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.8333333333333334,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.6,
+            1.0
+          ],
+          "distinct_values_full": 6,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.7733333333333333,
+          "heldout_outside_calibration_range": 2,
+          "heldout_range": [
+            0.4666666666666667,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.3131400740200963
+        },
+        "rho": {
+          "calibration_mean": 0.6483333333333332,
+          "calibration_outside_heldout_range": 2,
+          "calibration_range": [
+            0.19166666666666668,
+            1.0
+          ],
+          "distinct_values_full": 12,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.5800000000000001,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.25833333333333336,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.20534410459637206
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "HIGH",
+      "total_repos": 20
+    },
+    {
+      "N": 32,
+      "calibration_repos": 9,
+      "calibration_strata": {
+        "LARGE": 8,
+        "MEDIUM": 1
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.24305555555555555,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.3125
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.2777777777777778,
+          "heldout_mean": 0.15625,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.3125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.5604939242787911
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.25,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.03125,
+            0.3125
+          ],
+          "distinct_values_full": 2,
+          "empirical_cdf_max_gap": 0.2777777777777778,
+          "heldout_mean": 0.171875,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.03125,
+            0.3125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.560493924278791
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.22580645161290322,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.2903225806451613
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.37777777777777777,
+          "heldout_mean": 0.14193548387096774,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.2903225806451613
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.5875957940662109
+        },
+        "rho": {
+          "calibration_mean": 0.053763440860215055,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.0,
+            0.0907258064516129
+          ],
+          "distinct_values_full": 8,
+          "empirical_cdf_max_gap": 0.2777777777777778,
+          "heldout_mean": 0.03608870967741935,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.0,
+            0.0907258064516129
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.46634770649770935
+        }
+      },
+      "full_strata": {
+        "LARGE": 16,
+        "MEDIUM": 3
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 8,
+        "MEDIUM": 2
+      },
+      "tier": "LOW",
+      "total_repos": 19
+    },
+    {
+      "N": 32,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 5,
+        "MEDIUM": 5
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.653125,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.625,
+            0.65625
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.559375,
+          "heldout_outside_calibration_range": 3,
+          "heldout_range": [
+            0.34375,
+            0.65625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.8257228238447705
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.6125,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.25,
+            0.65625
+          ],
+          "distinct_values_full": 6,
+          "empirical_cdf_max_gap": 0.4,
+          "heldout_mean": 0.5,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.3125,
+            0.65625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.7259853955284143
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.5935483870967742,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.22580645161290322,
+            0.6451612903225806
+          ],
+          "distinct_values_full": 9,
+          "empirical_cdf_max_gap": 0.6,
+          "heldout_mean": 0.4612903225806452,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.25806451612903225,
+            0.6451612903225806
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.8291716121359846
+        },
+        "rho": {
+          "calibration_mean": 0.27197580645161284,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.12903225806451613,
+            0.42338709677419356
+          ],
+          "distinct_values_full": 16,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.23870967741935484,
+          "heldout_outside_calibration_range": 3,
+          "heldout_range": [
+            0.0625,
+            0.42338709677419356
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.25199837406219083
+        }
+      },
+      "full_strata": {
+        "LARGE": 10,
+        "MEDIUM": 10
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 5,
+        "MEDIUM": 5
+      },
+      "tier": "MEDIUM",
+      "total_repos": 20
+    },
+    {
+      "N": 32,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 3,
+        "MEDIUM": 3,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.871875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.6875,
+            1.0
+          ],
+          "distinct_values_full": 9,
+          "empirical_cdf_max_gap": 0.2,
+          "heldout_mean": 0.865625,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.6875,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.047616206302321926
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.759375,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.46875,
+            1.0
+          ],
+          "distinct_values_full": 11,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.83125,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.34375,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.3538020828341701
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.7161290322580645,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.45161290322580644,
+            1.0
+          ],
+          "distinct_values_full": 12,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.7774193548387097,
+          "heldout_outside_calibration_range": 2,
+          "heldout_range": [
+            0.3225806451612903,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.2794133548883973
+        },
+        "rho": {
+          "calibration_mean": 0.4879032258064516,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.15725806451612903,
+            1.0
+          ],
+          "distinct_values_full": 15,
+          "empirical_cdf_max_gap": 0.4,
+          "heldout_mean": 0.6243951612903226,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.14516129032258066,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.428916850792242
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 4,
+        "MEDIUM": 3,
+        "SMALL": 3
+      },
+      "tier": "HIGH",
+      "total_repos": 20
+    },
+    {
+      "N": 64,
+      "calibration_repos": 5,
+      "calibration_strata": {
+        "LARGE": 5
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.303125,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.203125,
+            0.328125
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.16666666666666666,
+          "heldout_mean": 0.2734375,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.0,
+            0.328125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.29023858925589824
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.303125,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.203125,
+            0.328125
+          ],
+          "distinct_values_full": 3,
+          "empirical_cdf_max_gap": 0.16666666666666666,
+          "heldout_mean": 0.2760416666666667,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.015625,
+            0.328125
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.27659005335183057
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.2857142857142857,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.19047619047619047,
+            0.31746031746031744
+          ],
+          "distinct_values_full": 5,
+          "empirical_cdf_max_gap": 0.3,
+          "heldout_mean": 0.24338624338624337,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.0,
+            0.31746031746031744
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.44523216784036757
+        },
+        "rho": {
+          "calibration_mean": 0.06746031746031747,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.03869047619047619,
+            0.09523809523809523
+          ],
+          "distinct_values_full": 10,
+          "empirical_cdf_max_gap": 0.43333333333333335,
+          "heldout_mean": 0.043237433862433866,
+          "heldout_outside_calibration_range": 2,
+          "heldout_range": [
+            0.0,
+            0.0763888888888889
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.9054932757100442
+        }
+      },
+      "full_strata": {
+        "LARGE": 11
+      },
+      "heldout_repos": 6,
+      "heldout_strata": {
+        "LARGE": 6
+      },
+      "tier": "LOW",
+      "total_repos": 11
+    },
+    {
+      "N": 64,
+      "calibration_repos": 9,
+      "calibration_strata": {
+        "LARGE": 8,
+        "MEDIUM": 1
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.5538194444444444,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.34375,
+            0.65625
+          ],
+          "distinct_values_full": 9,
+          "empirical_cdf_max_gap": 0.33333333333333337,
+          "heldout_mean": 0.5190972222222222,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.34375,
+            0.65625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.33367700134321304
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.5381944444444444,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.203125,
+            0.65625
+          ],
+          "distinct_values_full": 11,
+          "empirical_cdf_max_gap": 0.4444444444444445,
+          "heldout_mean": 0.4947916666666667,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.34375,
+            0.65625
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.3605689566915839
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.490299823633157,
+          "calibration_outside_heldout_range": 3,
+          "calibration_range": [
+            0.19047619047619047,
+            0.6507936507936508
+          ],
+          "distinct_values_full": 12,
+          "empirical_cdf_max_gap": 0.3333333333333333,
+          "heldout_mean": 0.4409171075837742,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.3333333333333333,
+            0.6190476190476191
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.4224492292288833
+        },
+        "rho": {
+          "calibration_mean": 0.1922398589065256,
+          "calibration_outside_heldout_range": 1,
+          "calibration_range": [
+            0.05654761904761905,
+            0.40674603174603174
+          ],
+          "distinct_values_full": 18,
+          "empirical_cdf_max_gap": 0.22222222222222227,
+          "heldout_mean": 0.17069003527336857,
+          "heldout_outside_calibration_range": 1,
+          "heldout_range": [
+            0.031746031746031744,
+            0.3869047619047619
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.20552540654135257
+        }
+      },
+      "full_strata": {
+        "LARGE": 15,
+        "MEDIUM": 3
+      },
+      "heldout_repos": 9,
+      "heldout_strata": {
+        "LARGE": 7,
+        "MEDIUM": 2
+      },
+      "tier": "MEDIUM",
+      "total_repos": 18
+    },
+    {
+      "N": 64,
+      "calibration_repos": 10,
+      "calibration_strata": {
+        "LARGE": 4,
+        "MEDIUM": 2,
+        "SMALL": 4
+      },
+      "descriptors": {
+        "delta": {
+          "calibration_mean": 0.8171875,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.671875,
+            1.0
+          ],
+          "distinct_values_full": 8,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.8265625,
+          "heldout_outside_calibration_range": 0,
+          "heldout_range": [
+            0.671875,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.06367900292719178
+        },
+        "lcc_fraction": {
+          "calibration_mean": 0.8125,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.671875,
+            0.96875
+          ],
+          "distinct_values_full": 9,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.7875,
+          "heldout_outside_calibration_range": 3,
+          "heldout_range": [
+            0.4375,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.15406522038901432
+        },
+        "max_degree_fraction": {
+          "calibration_mean": 0.7396825396825397,
+          "calibration_outside_heldout_range": 0,
+          "calibration_range": [
+            0.5079365079365079,
+            0.9523809523809523
+          ],
+          "distinct_values_full": 14,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.7285714285714286,
+          "heldout_outside_calibration_range": 5,
+          "heldout_range": [
+            0.38095238095238093,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.05251576573369318
+        },
+        "rho": {
+          "calibration_mean": 0.5324404761904763,
+          "calibration_outside_heldout_range": 2,
+          "calibration_range": [
+            0.12351190476190477,
+            0.9092261904761905
+          ],
+          "distinct_values_full": 19,
+          "empirical_cdf_max_gap": 0.30000000000000004,
+          "heldout_mean": 0.5247519841269842,
+          "heldout_outside_calibration_range": 2,
+          "heldout_range": [
+            0.1433531746031746,
+            1.0
+          ],
+          "standardized_mean_gap_full_cell_sd": 0.024649547792979697
+        }
+      },
+      "full_strata": {
+        "LARGE": 7,
+        "MEDIUM": 6,
+        "SMALL": 7
+      },
+      "heldout_repos": 10,
+      "heldout_strata": {
+        "LARGE": 3,
+        "MEDIUM": 4,
+        "SMALL": 3
+      },
+      "tier": "HIGH",
+      "total_repos": 20
+    }
+  ],
+  "config_sha256": "aca240fb8f1a1b41836446fc8c4f114ae3beefd2fb26252caa7daf10665de72d",
+  "full": {
+    "episodes": 288,
+    "episodes_per_repo_histogram": {
+      "1": 12,
+      "2": 9,
+      "3": 7,
+      "4": 5,
+      "5": 11,
+      "6": 4,
+      "7": 7,
+      "8": 2,
+      "9": 3,
+      "10": 2,
+      "12": 1,
+      "14": 1
+    },
+    "max_task_reuse": 13,
+    "repos": 64,
+    "reused_tasks": 1636,
+    "unique_tasks": 2999
+  },
+  "inputs": [
+    {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/episode_manifest.parquet",
+      "sha256": "155cf9bd735ca912a117b4a03f0d07f417d85d8e596af354989582e16ff43f65"
+    },
+    {
+      "path": "artifact/interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+      "sha256": "717b70f3e3abe80f4d26927d83323cc96bea5b6433fd03d943bc75ae8024bae8"
+    }
+  ],
+  "official_split_frozen": false,
+  "outcomes_read": false,
+  "partitions": {
+    "calibration": {
+      "episodes": 143,
+      "mean_log1p_source_files": 3.859286618143601,
+      "repos": 32,
+      "source_files_min_median_max": [
+        5,
+        36.5,
+        1274
+      ],
+      "strata": {
+        "LARGE": 11,
+        "MEDIUM": 10,
+        "SMALL": 11
+      },
+      "task_appearances": 3304,
+      "unique_tasks": 1539
+    },
+    "heldout": {
+      "episodes": 145,
+      "mean_log1p_source_files": 3.879660233077768,
+      "repos": 32,
+      "source_files_min_median_max": [
+        4,
+        35.0,
+        1502
+      ],
+      "strata": {
+        "LARGE": 11,
+        "MEDIUM": 11,
+        "SMALL": 10
+      },
+      "task_appearances": 3400,
+      "unique_tasks": 1460
+    }
+  },
+  "script_sha256": "6b085d701db2d9a9e7c82670514321bc475d2538cb56062513d48a089e0b9781",
+  "search": {
+    "all_cells_at_arithmetic_floor": true,
+    "best_membership_sha256": "673f3fd7b23b8714e7f8d42d434ec601ab93f6790772215d0664b73b49f694be",
+    "best_objective_integer": [
+      3420,
+      15616800,
+      28
+    ],
+    "best_start_trial": 3579,
+    "local_starts": 32,
+    "local_swap_evaluations": 48763,
+    "random_calibration_support_ranges": {
+      "16-HIGH": [
+        2,
+        16
+      ],
+      "16-LOW": [
+        4,
+        15
+      ],
+      "16-MEDIUM": [
+        4,
+        16
+      ],
+      "32-HIGH": [
+        2,
+        17
+      ],
+      "32-LOW": [
+        5,
+        14
+      ],
+      "32-MEDIUM": [
+        4,
+        16
+      ],
+      "4-HIGH": [
+        4,
+        16
+      ],
+      "4-LOW": [
+        4,
+        17
+      ],
+      "4-MEDIUM": [
+        4,
+        16
+      ],
+      "64-HIGH": [
+        3,
+        16
+      ],
+      "64-LOW": [
+        1,
+        10
+      ],
+      "64-MEDIUM": [
+        4,
+        14
+      ],
+      "8-HIGH": [
+        3,
+        16
+      ],
+      "8-LOW": [
+        4,
+        16
+      ],
+      "8-MEDIUM": [
+        3,
+        16
+      ]
+    },
+    "random_trials": 4096,
+    "random_trials_all_cells_at_arithmetic_floor": 0,
+    "random_worst_cell_relative_gap_quantiles": {
+      "max": 0.8181818181818182,
+      "min": 0.1,
+      "p50": 0.3,
+      "p90": 0.5,
+      "p95": 0.5
+    }
+  },
+  "status": "EXPLORATORY_METADATA_ONLY_NOT_A_LOCKED_SPLIT",
+  "task_id_overlap": 0
+}

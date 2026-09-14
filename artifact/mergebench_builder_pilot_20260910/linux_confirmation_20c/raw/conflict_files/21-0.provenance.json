@@ -1,0 +1,13 @@
+{
+  "repository": "gin-gonic/gin",
+  "merge_commit": "208e1f5569f6dce1e4d5fecfb54e6db51e90c4a5",
+  "parent_1": "eb91af753db3d2bc6b86eb3ed3f94fac76a67eb4",
+  "parent_2": "0569c5fb95a49ce4b9a7cc7bc3bad3ee3e152da8",
+  "branch_name": "",
+  "conflict_artifact_id": "21-0",
+  "original_file_path": "binding/binding.go",
+  "cache_key": "3f981e7a9d32b514__binding__binding.go",
+  "replay_exit_code": 1,
+  "replay_verified": true,
+  "final_file_present": true
+}

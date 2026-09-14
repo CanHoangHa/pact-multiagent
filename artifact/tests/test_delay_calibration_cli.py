@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from src.delay_calibration.run_pilot import main
+from pact_artifact.data.delay_calibration.run_pilot import main
 
 
 def manifest(path: Path, count: int, root: Path | None = None):
@@ -85,8 +85,8 @@ class DelayPilotCliTests(unittest.TestCase):
                 "mergebench_load_warning": True,
                 "reason": "Merge-Bench process detected",
             }
-            with patch("src.delay_calibration.run_pilot.check_workload_environment", return_value=[]), patch(
-                "src.delay_calibration.run_pilot.inspect_resources", return_value=resources
+            with patch("pact_artifact.data.delay_calibration.run_pilot.check_workload_environment", return_value=[]), patch(
+                "pact_artifact.data.delay_calibration.run_pilot.inspect_resources", return_value=resources
             ):
                 self.assertEqual(main(["screen", "--manifest", str(manifest_path), "--output-root", str(output)]), 2)
             result = json.loads((output / "phase0_screening.json").read_text(encoding="utf-8"))
@@ -111,8 +111,8 @@ class DelayPilotCliTests(unittest.TestCase):
                 "mergebench_load_warning": True,
                 "reason": "Merge-Bench process detected",
             }
-            with patch("src.delay_calibration.run_pilot.check_workload_environment", return_value=[]), patch(
-                "src.delay_calibration.run_pilot.inspect_resources", return_value=resources
+            with patch("pact_artifact.data.delay_calibration.run_pilot.check_workload_environment", return_value=[]), patch(
+                "pact_artifact.data.delay_calibration.run_pilot.inspect_resources", return_value=resources
             ):
                 self.assertEqual(main(["micro", "--manifest", str(manifest_path), "--screening", str(screening), "--output-root", str(output)]), 2)
             result = json.loads((output / "micro_pilot_validation.json").read_text(encoding="utf-8"))

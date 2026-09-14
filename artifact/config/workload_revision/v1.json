@@ -1,0 +1,30 @@
+{
+  "schema": "pact.swesmith-workload-revision/v1",
+  "source_design_root": "interaction_graph_v1/benchmark_design_v1",
+  "source_design_id": "45b87c7246e848f671a390e5dfd7802eae86b6aa3dc91cca19d51169b673a4a4",
+  "output_root": "interaction_graph_v1/workload_revision_v1",
+  "seed": 20260912,
+  "seed_namespace": "pact.swesmith.workload-revision.v1.structural-only",
+  "workers": 1,
+  "target_repositories_per_cell": 20,
+  "task_budget": 3000,
+  "search": {
+    "cells": [[32, "LOW"], [64, "LOW"], [64, "MEDIUM"]],
+    "restarts": 12,
+    "swap_proposals_per_restart": 256,
+    "max_seconds_per_repository": 12,
+    "max_candidates_per_job": 8192
+  },
+  "optimizer": {
+    "modes": ["minimal-churn", "minimum-unique-task", "balanced"],
+    "max_passes": 40,
+    "max_reuse_increase": 2,
+    "max_mean_within_repo_jaccard_increase": 0.08,
+    "max_effective_diversity_loss_fraction": 0.15,
+    "max_delta_change_balanced": 0.125,
+    "max_rho_change_balanced": 0.15,
+    "targeted_generation_per_assignment": 16
+  },
+  "null_samples_per_repository": 32,
+  "promotion": "FORBIDDEN_PENDING_SUPERVISOR_APPROVAL"
+}

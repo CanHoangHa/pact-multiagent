@@ -1,0 +1,62 @@
+{
+  "code_version": "fixed-signal-baseline/0.1.0",
+  "counts": {
+    "ambiguous_multi_base_rows_in_discovery": 9,
+    "candidate_rows": 1359,
+    "cohort_discovery_repositories": 24,
+    "cohort_heldout_repositories": 8,
+    "eligible_rows": 1359,
+    "outside_pilot_multi_base_rows": 300,
+    "scored_rows_expected": 1350
+  },
+  "discovery_repository_uids": [
+    "00bf0d28e2a37c9893ea32a9",
+    "05c1144de1dabccfea54c547",
+    "0efdf8afd122e3f140706e02",
+    "0fb44a842a5b767163a3b969",
+    "12e627520330d8041502d99c",
+    "238c6e7ddd802fd92b2d361b",
+    "5e4f8a1a989f9d18fb15a926",
+    "72780d8a13bbb8d95cd31d61",
+    "745796fd0efbe4a85d10c731",
+    "7c642e2867d9301ceca448ab",
+    "810980c8a2a4a91634fae220",
+    "815d71c13010acaa169c8b34",
+    "a5c95b648618ce3b00dfbe71",
+    "a6331f7286a0d9f1eb3af634",
+    "b8cc8079e51419a03ce6154b",
+    "c03ef38554250a5c7a83f6eb",
+    "cefd1b18458e991599fc385a",
+    "e80f00418c1f9e836134e24f",
+    "f2b76a601c5befaaeaa66512",
+    "f47ca127c5d5a5fb18545790"
+  ],
+  "generated_at": "2026-09-13T14:50:21.690362+00:00",
+  "heldout_repository_uids_in_bundle": [],
+  "input_paths": {
+    "audit_dir": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1",
+    "branch_feature_table_v3": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\feature_table_v3.jsonl",
+    "branch_manifest": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json",
+    "branch_overlap": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\merge_overlap.jsonl",
+    "branch_policy": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json",
+    "canonical_modeling": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl",
+    "cohort_manifest": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json",
+    "exclusion_ledger": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\failure_ledger.jsonl",
+    "protocol_overlay": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\canonical_protocol_overlay.jsonl",
+    "protocol_resolution": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\protocol_resolution.json"
+  },
+  "input_sha256": {
+    "branch_feature_table_v3": "5648a51bb1f132279c81560812e5c27b6ed5f421002fca101c61940b2b1f4197",
+    "branch_manifest": "ce3eb45deb7288d820f876cf6b6f03ea4aa28910068c807a12c4502908db649f",
+    "branch_overlap": "38a20befacec4f9f15f1401a8731ffc2cd58101c517a42b66966c4199f38f13a",
+    "branch_policy": "dc4120f6e2cce43ace15d5ea17b07793edc5bc090b695f07ca3b289aaeaef601",
+    "canonical_modeling": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+    "cohort_manifest": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+    "exclusion_ledger": "3a721e99bdbb1a77f78ffffce0de4532443ced2e5d731dec62a2e378bde98843",
+    "protocol_overlay": "ce51746a097f755711300a6b2af7341bf51139975a6ce7c76cdb582f3bb8e758",
+    "protocol_resolution": "b3fd7dbb35b8122733ed6b80a43ac76b5c2928b4576ad20380870ae9853d1f19"
+  },
+  "schema": "pact.mergebench-v2-discovery-input-manifest/1",
+  "source_ledger_rows": 309,
+  "source_ledger_total_rows": 1087
+}

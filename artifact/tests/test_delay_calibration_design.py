@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from src.delay_calibration.design import build_main_design, build_micro_design, randomized_execution_order
-from src.delay_calibration.models import WorkloadSpec
+from pact_artifact.data.delay_calibration.design import build_main_design, build_micro_design, randomized_execution_order
+from pact_artifact.data.delay_calibration.models import WorkloadSpec
 
 
 def workload(index: int, fold: str) -> WorkloadSpec:

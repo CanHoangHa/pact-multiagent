@@ -1,0 +1,25 @@
+{
+  "delay_semantics": {
+    "fit_status": "NOT_FIT_CONTROLLED_WORKLOAD_UNAVAILABLE",
+    "incremental": "d_incremental_r(k)=alpha_r*q+beta_r*q^2",
+    "q": "max(0,k/C-1)",
+    "total": "d_total_r(k)=d_baseline_r+d_incremental_r(k)"
+  },
+  "feature_statuses": [
+    "AVAILABLE",
+    "BUILD_UNAVAILABLE",
+    "LEAKAGE_REJECTED",
+    "MISSING_INPUT",
+    "NOT_APPLICABLE",
+    "NOT_RUN",
+    "PARSE_FAILED",
+    "UNSUPPORTED"
+  ],
+  "merge_modeling_unit": "one unique repository_uid+merge_commit+parent_1+parent_2",
+  "official_exact_unique_unit": "unique official case_id appearing in EXACT_VERIFIED raw mappings only",
+  "pipeline_version": "standardization-v2/0.1.0",
+  "raw_case_unit": "one object in replay artifact blocks[]",
+  "replay_verified_block_unit": "raw block with blocks[].replay_verified=true",
+  "schema_version": "pact.mergebench-v2/2",
+  "standardization_version": "mergebench-v2-standardization/2"
+}

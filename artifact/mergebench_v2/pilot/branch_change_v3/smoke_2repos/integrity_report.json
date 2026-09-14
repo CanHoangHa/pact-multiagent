@@ -1,0 +1,29 @@
+{
+  "eligible_modeling_rows": 38498,
+  "footprint_rows": 316,
+  "input_modeling_rows": 39276,
+  "ledger_rows": 938,
+  "network_access_policy": "GIT_NO_LAZY_FETCH=1; no fetch/clone/hydrate",
+  "overlap_rows": 158,
+  "post_merge_content_used": false,
+  "repository_results": [
+    {
+      "footprint_pairs": 90,
+      "reason": "None",
+      "repository_uid": "00426d9ad2f5f12bb9cc8926",
+      "status": "PARTIAL"
+    },
+    {
+      "footprint_pairs": 68,
+      "reason": null,
+      "repository_uid": "00bf0d28e2a37c9893ea32a9",
+      "status": "SUCCESS"
+    }
+  ],
+  "resource_rows": 1774,
+  "schema": "pact.mergebench-v3-branch-change-integrity/1",
+  "selected_repositories": 2,
+  "union_or_jaccard_errors": [],
+  "unique_merge_ids": 158,
+  "unresolved_resource_references": []
+}

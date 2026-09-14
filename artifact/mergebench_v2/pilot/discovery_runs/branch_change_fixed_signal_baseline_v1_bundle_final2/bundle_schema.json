@@ -1,0 +1,7 @@
+{
+  "missing_policy": "null_and_exclude_from_primary_score",
+  "row_schema": "pact.mergebench-v2-discovery-input-row/1",
+  "schema": "pact.mergebench-v2-discovery-input-bundle/1",
+  "score_field": "branch_change_file_jaccard",
+  "status_field": "branch_change_status"
+}

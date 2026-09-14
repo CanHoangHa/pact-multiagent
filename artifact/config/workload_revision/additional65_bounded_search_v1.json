@@ -1,0 +1,26 @@
+{
+  "schema": "pact.additional65-bounded-search/v1",
+  "run_id": "run_20260914_bounded_v1",
+  "output_root": "interaction_graph_v1/supplemental65_audit_v1/bounded_search",
+  "seed": 20260914,
+  "seed_namespace": "pact.additional65.bounded-search.v1",
+  "workers": 2,
+  "cells": [[4, "LOW"], [4, "MEDIUM"], [4, "HIGH"], [8, "LOW"], [8, "MEDIUM"], [8, "HIGH"], [16, "LOW"], [16, "MEDIUM"], [16, "HIGH"], [32, "LOW"], [32, "MEDIUM"], [32, "HIGH"], [64, "LOW"], [64, "MEDIUM"], [64, "HIGH"]],
+  "search": {
+    "restarts": 8,
+    "swap_proposals_per_restart": 128,
+    "max_seconds_per_repository": 6,
+    "max_candidates_per_job": 4096
+  },
+  "inputs": {
+    "selected": "interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+    "size": "interaction_graph_v1/audits/swesmith_repository_size_scan_005/repository_size_evidence.parquet",
+    "tasks": "data/curated/swe_smith_python_instances.parquet",
+    "supplemental_metrics": "interaction_graph_v1/supplemental65_audit_v1/existing_witnesses_20260913/data/episode_metrics.parquet",
+    "population_witnesses": "interaction_graph_v1/overlap_population129_audit/episode_witnesses.parquet"
+  },
+  "no_outcomes": true,
+  "no_clone_or_enrichment": true,
+  "frozen64_unchanged": true,
+  "candidate_promoted": false
+}

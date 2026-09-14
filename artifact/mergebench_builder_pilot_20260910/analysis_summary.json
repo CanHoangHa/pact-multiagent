@@ -1,0 +1,92 @@
+{
+  "pilot": {
+    "builder_commit": "75efa749a7afb9612d0689dd4abe88a037de140d",
+    "repositories_planned": [
+      {
+        "repository": "mitsuhiko/flask",
+        "language": "python",
+        "merge_limit": 15
+      },
+      {
+        "repository": "iluwatar/java-design-patterns",
+        "language": "java",
+        "merge_limit": 15
+      }
+    ],
+    "python": {
+      "merge_candidates": 15,
+      "conflicting_merges": 2,
+      "raw_conflict_files": 2,
+      "raw_final_merged_files": 2,
+      "extracted_blocks": 1,
+      "extracted_resolutions": 1,
+      "qa_records": 1,
+      "skipped_context_match_blocks": 1
+    },
+    "java": {
+      "merge_candidates": 15,
+      "replay_attempts": 15,
+      "successful_replays": 0,
+      "obstacle": "Windows checkout path-length failures in Builder .workdir"
+    },
+    "instrumentation": [
+      "disabled timeout_decorator on Windows to avoid nested spawn/pickling failure",
+      "used conflict_file.as_posix() for git-show object path"
+    ]
+  },
+  "official_compatibility": {
+    "official_rows": 12331,
+    "official_question_rebuilt_exactly_by_builder_build_query": 12330,
+    "official_question_rebuild_rate": 0.9999189035763523,
+    "official_prompt_json_exact": 7244,
+    "official_prompt_json_rate": 0.5874624929040629,
+    "official_unique_content_hashes": 12069,
+    "official_duplicate_rows": 474,
+    "official_ambiguous_hash_groups": 212,
+    "builder_records_total": 1,
+    "exact_unique_matches": 0,
+    "ambiguous_matches": 0,
+    "no_matches": 1,
+    "exact_match_rate": 0.0
+  },
+  "pact_comparison": {
+    "pact_artifact": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\replay_6repos_v3\\repositories\\0000_mitsuhiko_flask.json",
+    "pact_merges_inspected": 100,
+    "pact_merges_replayed": 99,
+    "pact_builder_records": 15,
+    "pact_mapping_status_counts": {
+      "NO_OFFICIAL_MATCH": 15
+    },
+    "pact_answer_equals_resolved_full_file": 15,
+    "pact_answer_length_min_median_max": [
+      663,
+      39832,
+      53085
+    ],
+    "same_merge_candidates": [],
+    "same_qa_fingerprints": []
+  },
+  "sample": {
+    "repository": "mitsuhiko/flask",
+    "merge_idx": 8,
+    "merge_commit": "6a2f545bfd8ed31e19066a299296917e034aca58",
+    "parent_1": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81",
+    "parent_2": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+    "branch_name": "refs/heads/main",
+    "observed_original_file_path": "src/flask/cli.py",
+    "artifact_id": "8-0",
+    "block_artifact_id": "8-0-1",
+    "content_hash": "28f5c1f73e7464a4fb0a8ee2ed78d414040e3853519d8ff844639c247fc90c9c",
+    "ours": "class CertParamType(click.ParamType[t.Any]):\n",
+    "theirs": "class CertParamType(click.ParamType):  # type: ignore[type-arg]\n",
+    "resolved_snippet": "\n    if debug is not None:\n        click.echo(f\" * Debug mode: {'on' if debug else 'off'}\")\n\n\nclass CertParamType(click.ParamType):  # type: ignore[type-arg]\n    \"\"\"Click option type for the ``--cert`` option. Allows either an\n    existing file, the string ``'adhoc'``, or an import for a\n    :class:`~ssl.SSLContext` object.\n    \"\"\"\n\n",
+    "question": "You are a semantic merge conflict resolution expert. Below is a snippet of code with surrounding context that includes a merge conflict.\nReturn the entire snippet (including full context) in markdown code syntax as provided, make sure you do not modify the context at all and preserve the spacing as is.\nThink in terms of intent and semantics that both sides of the merge are trying to achieve.\nIf you are not sure on how to resolve the conflict or if the intent is ambiguous, please return the same snippet with the conflict.\nHere is the code snippet:\n```python\n\n    if debug is not None:\n        click.echo(f\" * Debug mode: {'on' if debug else 'off'}\")\n\n\n<<<<<<< HEAD\nclass CertParamType(click.ParamType[t.Any]):\n=======\nclass CertParamType(click.ParamType):  # type: ignore[type-arg]\n>>>>>>> 30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc\n    \"\"\"Click option type for the ``--cert`` option. Allows either an\n    existing file, the string ``'adhoc'``, or an import for a\n    :class:`~ssl.SSLContext` object.\n    \"\"\"\n\n\n```",
+    "answer": "\n    if debug is not None:\n        click.echo(f\" * Debug mode: {'on' if debug else 'off'}\")\n\n\nclass CertParamType(click.ParamType):  # type: ignore[type-arg]\n    \"\"\"Click option type for the ``--cert`` option. Allows either an\n    existing file, the string ``'adhoc'``, or an import for a\n    :class:`~ssl.SSLContext` object.\n    \"\"\"\n\n",
+    "prompt": [
+      {
+        "role": "user",
+        "content": "You are a semantic merge conflict resolution expert. Below is a snippet of code with surrounding context that includes a merge conflict.\nReturn the entire snippet (including full context) in markdown code syntax as provided, make sure you do not modify the context at all and preserve the spacing as is.\nThink in terms of intent and semantics that both sides of the merge are trying to achieve.\nIf you are not sure on how to resolve the conflict or if the intent is ambiguous, please return the same snippet with the conflict.\nHere is the code snippet:\n```python\n\n    if debug is not None:\n        click.echo(f\" * Debug mode: {'on' if debug else 'off'}\")\n\n\n<<<<<<< HEAD\nclass CertParamType(click.ParamType[t.Any]):\n=======\nclass CertParamType(click.ParamType):  # type: ignore[type-arg]\n>>>>>>> 30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc\n    \"\"\"Click option type for the ``--cert`` option. Allows either an\n    existing file, the string ``'adhoc'``, or an import for a\n    :class:`~ssl.SSLContext` object.\n    \"\"\"\n\n\n```"
+      }
+    ]
+  }
+}

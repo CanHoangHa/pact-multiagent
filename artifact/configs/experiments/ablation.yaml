@@ -1,0 +1,13 @@
+experiment:
+  name: ablation
+
+methods:
+  - pact_no_prices
+  - pact_congestion_only
+  - pact_conflict_only
+  - pact
+  - pact_log_linear
+
+# Frozen temperature for the log-linear arm. Deterministic PACT and the three pricing
+# ablations use temperature 0.0. Keep this synchronized with PactLogLinear.TEMPERATURE.
+log_linear_temperature: 1.0
