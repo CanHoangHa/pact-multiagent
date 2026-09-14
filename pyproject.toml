@@ -19,7 +19,7 @@ test = ["pytest>=8,<9", "hypothesis>=6,<7"]
 data = ["pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]
 
 # Statistical analysis of episode rows (artifact/scripts/analyze.py).
-analysis = ["numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14"]
+analysis = ["numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8"]
 
 # Exact optimality reference (M8). PuLP ships the CBC solver binary.
 solver = ["pulp>=2.8"]

@@ -214,6 +214,8 @@ quoted as results. Manifest schema is `1.1.0`.
 
 `coordination/evaluator.py::EPISODE_COLUMNS` is the frozen column order for
 `episode.csv`. Adding a column is a contract change; paired analysis depends on it.
+The row includes activation, trajectory-commit, CAS-abort and ticket-fallback counts
+recomputed from canonical events rather than copied from method diagnostics.
 
 Solver columns (`solver_status`, `solver_objective`, `solver_best_bound`, `solver_gap`,
 `solver_runtime_seconds`, `solver_is_exact`) are empty strings for methods that have no
@@ -257,8 +259,8 @@ Evaluation integrates once a second method exists.
 | Comparators | operational setup only; all five non-PACT implementations and frozen semantics are done | manifests/run IDs, no code changes |
 | Optimization | install the `solver` extra and verify CBC availability | environment setup, no algorithm changes |
 | PACT | operational setup only; all five RQ3 variants are registered | manifests/run IDs, no code changes |
-| Workload/data | frozen task pool, window separation, delay calibration, checksums | `pact_artifact/data/`, `coordination/workload/repository.py` |
-| Evaluation | run `scripts/analyze.py` and `scripts/render_results.py` on completed cells | result paths, no analysis-code changes |
+| Workload/data | frozen task pool, delay calibration and checksums; the D1 builder already separates recent demand history from the older interaction-evidence window | `pact_artifact/data/`, manifest inputs |
+| Evaluation | run `scripts/analyze.py`, `scripts/render_results.py` and `scripts/render_figures.py` on completed cells | result paths, no analysis-code changes |
 | Manuscript | wording and schema; no builder-smoke value becomes a finding | `manuscript/` |
 
 Rules of engagement:
@@ -291,9 +293,30 @@ python artifact/scripts/run_slice.py `
   --run-id six-smoke
 ```
 
+The four additional ablation arms can use the same run ID because deterministic `pact`
+is emitted only by `primary`:
+
+```powershell
+python artifact/scripts/run_slice.py `
+  --manifest <frozen-manifest.json> `
+  --methods ablations `
+  --run-id <same-cell-run-id> `
+  --output artifact/results/episode_level/<cell>-ablations.csv
+```
+
+Once cell CSVs are collected, one command produces statistics, the generated LaTeX
+tables and all three pre-declared result figures:
+
+```powershell
+python artifact/scripts/reproduce_results.py `
+  --input <cell-primary.csv> `
+  --input <cell-ablation.csv> `
+  --adjusted-model
+```
+
 The remaining blockers are inputs and environment setup, not method implementation: a
 frozen confirmatory workload, calibrated/frozen parameters, and an installed MILP
-backend. The paired analysis and LaTeX rendering stages are implemented in
-`artifact/scripts/analyze.py` and `artifact/scripts/render_results.py`. Nothing from a
+backend. The paired RQ1 analysis, RQ2 exact-ILP gaps, RQ3 ablation contrasts, LaTeX
+tables and RQ1/RQ2/RQ4 figures are implemented under `artifact/scripts/`. Nothing from a
 `builder_smoke` run may be quoted as a finding, and the `evidence_class` column exists so
-that a table cannot lose the distinction.
+that a table or figure cannot lose the distinction.

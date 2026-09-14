@@ -2,8 +2,9 @@
 
 > **2026-09-13 FSE allocation amendment:** `docs/PLAN.md` is the canonical submission
 > plan and scientific contract. The confirmatory experiment is static allocation over
-> replica-indexed resources. Its code path is rooted at `artifact/src/coordination/`
-> and `artifact/src/game/`; the real-agent harness under `artifact/src/pact/` is frozen.
+> replica-indexed resources. Its code path is rooted at
+> `artifact/pact_artifact/coordination/` and `artifact/pact_artifact/game/`; the
+> real-agent harness under `artifact/pact_artifact/pact/` is frozen.
 > Sections 10–15 below describe that deferred real-agent path and are retained only as
 > historical design reference, not as implementation instructions for this submission.
 > In this blueprint, logical paths beginning with `src/`, `tests/`, `configs/`,
@@ -1308,9 +1309,9 @@ Logs should redact sensitive headers and tokens.
 
 ## M0 — Repository and allocation contracts
 
-- [ ] declare `artifact/src/coordination/` as owner of allocation contracts, methods,
+- [ ] declare `artifact/pact_artifact/coordination/` as owner of allocation contracts, methods,
   runner, event schema and evaluator;
-- [ ] keep `artifact/src/game/` pure and independent of filesystem/LLM I/O;
+- [ ] keep `artifact/pact_artifact/game/` pure and independent of filesystem/LLM I/O;
 - [ ] versioned episode-manifest and JSONL-event schemas;
 - [ ] `TaskDemand`, replica topology, candidate-generation metadata and the executable
   task-indexed `pi_i(a) = D_i` equivalence validator from `docs/PLAN.md` §3.1.1;

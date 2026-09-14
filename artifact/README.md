@@ -52,16 +52,18 @@ Before assigning cells, each teammate verifies the local environment and frozen 
 python artifact/scripts/check_setup.py --require-solver --manifest <frozen-manifest.json>
 ```
 
-After merging episode CSV files:
+After all episode CSV files are available, regenerate the analysis, manuscript table and
+figures with one command (repeat `--input` rather than manually merging files):
 
 ```powershell
-python artifact/scripts/analyze.py --input <episode.csv> --adjusted-model
-python artifact/scripts/render_results.py `
-  --input artifact/results/statistics/summary.json
+python artifact/scripts/reproduce_results.py `
+  --input <primary-episode.csv> `
+  --input <ablation-episode.csv> `
+  --adjusted-model
 ```
 
-Both stages refuse non-confirmatory evidence by default. The smoke-only override keeps
-the evidence label and never evaluates the confirmatory decision.
+All rendering stages refuse non-confirmatory evidence by default. The smoke-only
+override keeps the evidence label and never evaluates the confirmatory decision.
 
 ## Decision D1 workload construction (`pact_artifact/coordination/workload/`)
 

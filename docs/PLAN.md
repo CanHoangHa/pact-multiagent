@@ -11,7 +11,7 @@ plan is retained at `docs/archive/PLAN-legacy-20260824.md`; it is historical con
 not the active protocol.
 
 **Revision e (2026-09-13)** closes the implementation-preflight review: it makes
-`artifact/src/coordination/` the sole confirmatory owner, freezes the placement topology
+`artifact/pact_artifact/coordination/` the sole confirmatory owner, freezes the placement topology
 and concrete graph lift, specifies comparator tie-breaking and CentralGreedy, replaces
 vague bounded-gap hypotheses with a primary paired estimand, and reconciles the
 implementation blueprint with the static-allocation path.
@@ -101,8 +101,8 @@ pact-multiagent/
     ├── requirements-data.txt
     ├── configs/                        # datasets, experiments and methods
     ├── data/                           # raw, normalized, curated and manifests
-    ├── src/
-    │   ├── pact/                       # common runtime/harness/evaluator
+    ├── pact_artifact/                  # single installed Python package
+    │   ├── pact/                       # frozen legacy real-agent harness
     │   ├── game/                       # pure mechanism mathematics
     │   ├── coordination/               # method-neutral allocation contract
     │   ├── data/                       # workload preparation
@@ -121,9 +121,9 @@ Path ownership rules:
   rendering scripts consuming evaluator output.
 - `artifact/runs/` contains append-only raw evidence; JSONL is canonical.
 - `artifact/results/` contains derived values and can always be regenerated.
-- `artifact/src/game/` stays pure: no network, LLM, Git or filesystem operations.
-- `artifact/src/coordination/` owns the confirmatory allocation contracts, methods,
-  runner, event schema and evaluator. `artifact/src/pact/` is the frozen legacy
+- `artifact/pact_artifact/game/` stays pure: no network, LLM, Git or filesystem operations.
+- `artifact/pact_artifact/coordination/` owns the confirmatory allocation contracts, methods,
+  runner, event schema and evaluator. `artifact/pact_artifact/pact/` is the frozen legacy
   real-agent harness and is not imported by the confirmatory path.
 - A method changes only the `CoordinationMethod`; manifests, budgets, instance,
   environment semantics and evaluator remain identical across methods.
@@ -137,10 +137,10 @@ end-to-end coding-agent benchmark.
 
 > **Decision D1 — the strategic object. DECIDED 2026-09-13: the bundle model.**
 > An action is a resource bundle `a_i` drawn from a finite, frozen candidate set `A_i`,
-> exactly as in the proofs of `docs/proposal/main.pdf` §4 and in `artifact/src/game/`.
+> exactly as in the proofs of `docs/proposal/main.pdf` §4 and in `artifact/pact_artifact/game/`.
 > Fixed functional progress is obtained by construction of `A_i`: every candidate places
 > the same immutable functional demand, so a method chooses where a task executes, never
-> what it accomplishes. Consequences: `artifact/src/game/` needs no change to its
+> what it accomplishes. Consequences: `artifact/pact_artifact/game/` needs no change to its
 > mathematics, and progress invariance becomes a machine-checkable property of benchmark
 > construction rather than an untested modelling claim. The claim that the analysis
 > sections carry over is **not** assumed: M5 contains a theorem-to-implementation mapping
@@ -333,11 +333,11 @@ instances:
   where the oracle reconstructs **both** terms without reusing either closed form:
   congestion by telescoping the priced per-use cost
   `d_hat_r(k) = k d_r(k) - (k-1) d_r(k-1)` over occupancies, and conflict by summing each
-  agent's private conflict cost plus its conflict toll over agents, which must reproduce
-  the `2 gamma` pair convention of §3.2. Telescoping alone checks only congestion and is
-  not sufficient. The current test compares two closed forms that are the same expression
-  written twice (`game/cost.system_cost` and `game/pricing.priced_potential`), so it
-  cannot falsify Proposition 4.4 and does not count as a gate;
+  agent's private conflict cost plus its conflict toll over agents and dividing by two
+  (each unordered pair is seen from both endpoints), which must reproduce the `2 gamma`
+  pair convention of §3.2. Telescoping alone checks only congestion and is not sufficient.
+  A comparison of the two closed forms `game/cost.system_cost` and
+  `game/pricing.priced_potential` alone does not count as this gate;
 - the factor-of-two convention is asserted once, in a test that fails if the evaluator,
   the ILP objective and `system_cost` disagree on one hand-computed instance;
 - every global minimizer of system cost is a pure Nash equilibrium of the priced game,
@@ -554,7 +554,7 @@ relation that built the workload. This is a construct-validity threat, not a nui
 Required response, in order of preference:
 
 1. build `G` primarily from Git co-change evidence, already extracted under
-   `artifact/src/interaction_graph/git_history/`, and use target-file overlap only as a
+   `artifact/pact_artifact/interaction_graph/git_history/`, and use target-file overlap only as a
    secondary component with a declared weight;
 2. report a sensitivity analysis with target-file-overlap edges removed from `G` and `H`
    unchanged;
@@ -756,8 +756,8 @@ No game function reads files, calls an LLM or mutates a ledger.
 ### 7.2 Integration target
 
 The confirmatory path combines the pure game engine with the method-neutral allocation
-contracts already under `artifact/src/coordination/`. The legacy real-agent harness
-under `artifact/src/pact/` remains frozen and is not an integration dependency:
+contracts already under `artifact/pact_artifact/coordination/`. The legacy real-agent harness
+under `artifact/pact_artifact/pact/` remains frozen and is not an integration dependency:
 
 ```text
 Frozen episode manifest
@@ -800,16 +800,16 @@ an earlier milestone's acceptance criteria; audit and close them in order.
 ### M0 — Repository and contracts
 
 - [x] three-root repository structure established;
-- [ ] one package/import strategy documented and tested;
-- [ ] versioned manifest and event schemas;
-- [ ] method-neutral core dataclasses;
-- [ ] deterministic event logger and fake inputs;
-- [ ] no baseline behavior added as part of M0 work;
-- [ ] `make test` passes from a clean checkout. It currently fails at collection: ten
-  test modules import `pyarrow`/`pandas`, which no declared extra installs;
-- [ ] test and analysis dependencies declared in `pyproject.toml` — the data extra, plus
+- [x] one package/import strategy documented and tested;
+- [x] versioned manifest and event schemas;
+- [x] method-neutral core dataclasses;
+- [x] deterministic event logger and fake inputs;
+- [x] no baseline behavior added as part of M0 work;
+- [x] the full `python -m pytest` equivalent of `make test` passes; GNU Make is not
+  installed on the Windows audit host;
+- [x] test and analysis dependencies declared in `pyproject.toml` — the data extra, plus
   numpy/scipy/statsmodels and an ILP solver — rather than assumed present;
-- [ ] data-pipeline tests needing heavy optional dependencies are marked and skipped
+- [x] data-pipeline tests needing heavy optional dependencies are marked and skipped
   cleanly instead of erroring.
 
 Exit: imports, schema round trips and the full test command pass on a clean
@@ -817,27 +817,27 @@ environment.
 
 ### M1 — Deterministic common harness
 
-- [ ] one `AllocationRunner` for every confirmatory method;
-- [ ] Environment separated from Coordinator;
-- [ ] common resource-occupancy execution model;
-- [ ] common evaluator consumes JSONL only;
-- [ ] hand-built trace tests establish exact metric values.
+- [x] one `AllocationRunner` for every confirmatory method;
+- [x] Environment separated from Coordinator;
+- [x] common resource-occupancy execution model;
+- [x] common evaluator consumes JSONL only;
+- [x] hand-built trace tests establish exact metric values.
 
 Exit: a synthetic episode runs end to end and regenerates an episode row.
 
 ### M2 — Cheap comparators
 
 This is new implementation work, not an audit. The existing `NoCoord`, `FIFO` and
-`ConflictSerialize` under `artifact/src/pact/coordinators/` implement an
+`ConflictSerialize` under `artifact/pact_artifact/pact/coordinators/` implement an
 *admission-control* contract for the real-agent harness (`on_agent_ready`,
 `before_write`, `request_ci`) and cannot be reused for an allocation experiment; they
 stay only on the deferred real-agent path.
 
-- [ ] `IndependentChoice`: each agent takes its own cheapest placement, ignoring others;
-- [ ] `FixedOrderGreedy`: sequential allocation in a manifest-declared order, congestion
+- [x] `IndependentChoice`: each agent takes its own cheapest placement, ignoring others;
+- [x] `FixedOrderGreedy`: sequential allocation in a manifest-declared order, congestion
   term only, with deterministic documented tie-breaking;
-- [ ] both consume `CoordinationInstance` and emit the same canonical trace as PACT;
-- [ ] paired synthetic traces are reproducible.
+- [x] both consume `CoordinationInstance` and emit the same canonical trace as PACT;
+- [x] paired synthetic traces are reproducible.
 
 Exit: no method-specific metric or hidden workload transformation exists, and switching
 method changes only the `CoordinationMethod` implementation.
@@ -852,26 +852,27 @@ This milestone is not required as a confirmatory allocation comparator.
 
 ### M4 — Conflict-aware comparator
 
-- [ ] implement oracle `ConflictAwareGreedy` first;
-- [ ] the conflict term enters each greedy step's objective; the method never defers or
+- [x] implement oracle `ConflictAwareGreedy` first;
+- [x] the conflict term enters each greedy step's objective; the method never defers or
   removes a task, there being no time axis to defer it to;
-- [ ] defer predicted mode until a frozen model and repository-disjoint evaluation
+- [x] defer predicted mode until a frozen model and repository-disjoint evaluation
   exist.
 
 Exit: oracle decisions can be reconstructed from manifest plus graph.
 
 ### M5 — PACT integration
 
-- [ ] build the manifest-to-`CoordinationInstance` adapter under Decision D1:
+- [x] build the manifest-to-`CoordinationInstance` adapter under Decision D1:
   frozen candidate sets, interaction graph and delay parameters into pure game state,
   with no re-derivation of the game itself;
-- [ ] connect PACT through the common `CoordinationMethod` interface and
+- [x] connect PACT through the common `CoordinationMethod` interface and
   `AllocationRunner`;
-- [ ] keep the confirmatory activation order deterministic and test CAS/retry behavior
+- [x] keep the confirmatory activation order deterministic and test CAS/retry behavior
   in a separate concurrency stress suite;
-- [ ] log potential/cost identities at each committed move;
-- [ ] add all theorem property tests of §3.3;
-- [ ] **theorem-to-implementation mapping audit**: one table, checked into
+- [x] log potential/cost identities at each aligned committed move and mark ticket
+  fallback deltas unknown rather than fabricating them;
+- [x] add property tests for every theorem retained as an instantiated artifact claim;
+- [x] **theorem-to-implementation mapping audit**: one table, checked into
   `docs/`, with a row per theorem and proposition of the manuscript's analysis section
   giving its hypotheses, the code path that instantiates them, the test that exercises
   it, and an explicit verdict of `holds`, `holds with stated restriction` or `not
@@ -891,34 +892,32 @@ their implementation delay the core run.
 
 ### M8 — Centralized references
 
-- [ ] implement CentralGreedy over the same allocation object;
-- [ ] implement ILP with status, objective, best bound, gap and runtime;
-- [ ] prohibit a bare float as solver output;
-- [ ] test ILP against exhaustive enumeration on tiny instances.
+- [x] implement CentralGreedy over the same allocation object;
+- [x] implement ILP with status, objective, best bound, gap and runtime;
+- [x] prohibit a bare float as solver output;
+- [x] test ILP against exhaustive enumeration on tiny instances.
 
 Exit: exact/timeout/bounded results cannot be confused downstream.
 
 ### M9 — Result rendering pipeline
 
-Nothing currently converts a trace into a reported value: `artifact/results/**` and
-`manuscript/figures/scripts/` are empty and `artifact/scripts/` has no entry points.
-Every artifact required by §9 depends on this milestone, so it precedes confirmatory
-execution rather than following it.
+The pipeline is implemented as one-shot run/evaluation plus a one-command regeneration
+step. It precedes confirmatory execution rather than following it.
 
-- [ ] `artifact/scripts/evaluate.py`: canonical JSONL to
+- [x] `artifact/scripts/run_slice.py`: canonical JSONL to
   `artifact/results/episode_level/*.csv`,
   one row per episode, primary outcome computed by the common evaluator;
-- [ ] `artifact/scripts/analyze.py`: episode rows to `artifact/results/statistics/*`,
-  implementing
-  §6.5 exactly, with model and contrast family read from configuration;
-- [ ] `manuscript/figures/scripts/*`: deterministic figure code, one script per §9
+- [x] `artifact/scripts/analyze.py`: episode rows to `artifact/results/statistics/*`,
+  implementing the estimands, correction family and decision rule frozen in §6.5;
+- [x] `artifact/scripts/render_figures.py`: deterministic scientific figures for §9
   artifact, consuming only `artifact/results/`, drawn to the single-column measure;
-- [ ] table macros written to `manuscript/generated/`, each value carrying its source
-  path;
-- [ ] a smoke run over synthetic traces regenerates every §9 artifact end to end.
+- [x] table fragments written to `manuscript/generated/` from the statistics JSON;
+- [x] `artifact/scripts/reproduce_results.py` regenerates statistics, tables and figures;
+  a builder-smoke run exercises it end to end while remaining non-confirmatory.
 
-Exit: one command regenerates every reported value from `artifact/runs/` with no manual
-step.
+Exit: `run_slice.py` derives episode CSVs from canonical traces, then one
+`reproduce_results.py` command regenerates statistics, tables and figures with no manual
+copying or CSV merge.
 
 ### M10 — Manuscript source
 
@@ -969,11 +968,11 @@ reviewers do not read it as part of the evaluated system.
 
 | Path or item | Disposition |
 |---|---|
-| `artifact/src/data/mergebench_v2/**` | frozen; Merge-Bench replay arm deferred (`DATA.md`: official-case-to-provenance bridge unresolved) |
-| `artifact/src/pilot/**`, `artifact/src/pact/cli/pilot.py` | frozen; real-agent P0 feasibility, exploratory only, never evidence |
-| `artifact/src/pact/workspace/git_worktree.py` | frozen; isolation diagnostic (M3), not a confirmatory comparator |
-| `artifact/src/pact/agents/**`, `artifact/src/pact/resources/ci.py` | frozen; real-agent execution path |
-| `artifact/src/pact/evaluation/metrics.py` | frozen; it computes verified throughput, P95 and wasted CI minutes, all forbidden by §6.4 for the confirmatory experiment. It is not the common evaluator and must not be imported by one |
+| `artifact/pact_artifact/data/mergebench_v2/**` | frozen; Merge-Bench replay arm deferred (`DATA.md`: official-case-to-provenance bridge unresolved) |
+| `artifact/pact_artifact/pilot/**`, `artifact/pact_artifact/pact/cli/pilot.py` | frozen; real-agent P0 feasibility, exploratory only, never evidence |
+| `artifact/pact_artifact/pact/workspace/git_worktree.py` | frozen; isolation diagnostic (M3), not a confirmatory comparator |
+| `artifact/pact_artifact/pact/agents/**`, `artifact/pact_artifact/pact/resources/ci.py` | frozen; real-agent execution path |
+| `artifact/pact_artifact/pact/evaluation/metrics.py` | frozen; it computes verified throughput, P95 and wasted CI minutes, all forbidden by §6.4 for the confirmatory experiment. It is not the common evaluator and must not be imported by one |
 | `coordinators/baselines/{storm,coagent}` | frozen; empty placeholders, deleted or documented as unimplemented |
 | `N=64` cells, predicted-conflict mode, tail-latency outcomes | out of scope |
 
@@ -994,7 +993,9 @@ Minimum main-paper artifacts:
 5. plot of social cost and normalized pair exposure versus continuous density;
 6. optimality-gap plot for PACT, greedy and ILP-solvable instances;
 7. ablation table for the two prices and update dynamics;
-8. scaling plot with runtime, activations and convergence rate.
+8. scaling plot with decisions, activations and convergence rate. Wall-clock runtime is
+   not a modeled outcome and is not inserted into deterministic canonical traces;
+   solver runtime remains a separate ILP diagnostic.
 
 Every number in these artifacts must trace to:
 
