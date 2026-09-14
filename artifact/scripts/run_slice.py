@@ -49,8 +49,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--manifest",
         action="append",
-        required=True,
+        default=[],
         help="episode manifest path; repeat for several episodes",
+    )
+    parser.add_argument(
+        "--manifest-list",
+        action="append",
+        default=[],
+        help="UTF-8 file containing one manifest path per line; blank/# lines ignored",
     )
     parser.add_argument(
         "--methods",
@@ -69,7 +75,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--run-id", default="slice-001")
     parser.add_argument("--runs-root", default="artifact/runs/raw")
     parser.add_argument("--output", default="artifact/results/episode_level/episode.csv")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    for list_path in args.manifest_list:
+        for raw in Path(list_path).read_text(encoding="utf-8").splitlines():
+            path = raw.strip()
+            if path and not path.startswith("#"):
+                args.manifest.append(path)
+    if not args.manifest:
+        parser.error("at least one --manifest or --manifest-list is required")
+    return args
 
 
 def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -> Path:

@@ -24,9 +24,21 @@ from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", action="append", default=[])
+    parser.add_argument(
+        "--manifest-list",
+        action="append",
+        default=[],
+        help="UTF-8 file containing one manifest path per line; blank/# lines ignored",
+    )
     parser.add_argument("--parameters", default="artifact/configs/parameters.yaml")
     parser.add_argument("--require-solver", action="store_true")
     args = parser.parse_args(argv)
+
+    for list_path in args.manifest_list:
+        for raw in Path(list_path).read_text(encoding="utf-8").splitlines():
+            path = raw.strip()
+            if path and not path.startswith("#"):
+                args.manifest.append(path)
 
     parameters = load_parameters(args.parameters)
     manifests = []

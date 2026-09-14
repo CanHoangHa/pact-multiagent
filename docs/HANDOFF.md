@@ -1,17 +1,177 @@
 # Gate 0 handoff: locked contracts and parallel workstreams
 
-**Status: Gate 0 closed. The shared contracts of section 2 are frozen. Fork branches
-from this commit.**
 
-All six confirmatory comparators are implemented, registered and exercised end to end on
-builder-smoke manifests. The two contracts that were provisional in the previous revision
-are now settled by real users rather than by intention: the decision transcript is
-produced by PACT and by the whole greedy family, and the episode row carries the solver
-status columns the ILP arm needs.
+## 0. Quick handoff for a four-person run team
 
-**Scope of this document:** what is locked, what is not, and who owns what next.
-**Authority:** `docs/PLAN.md` remains canonical for the science. This file describes only
-the engineering contracts a parallel team needs in order not to guess.
+### 0.1 What changed to make the paper defensible for FSE
+
+The submission is now a **trace-driven static-allocation study**, not an end-to-end
+coding-agent benchmark. A task has an immutable demand and chooses one placement from a
+frozen candidate set. Therefore the paper may claim results about modeled social cost,
+structural exposure, resource occupancy, equilibrium and allocation quality; it may not
+translate those quantities into patch correctness, developer productivity, verified
+throughput or latency.
+
+The implementation and manuscript protocol now agree on five points:
+
+1. all methods receive the same manifest, candidates, graph, parameters, budget and
+   evaluator; only `CoordinationMethod` changes;
+2. the workload-design graph `H` selects episodes, while interaction graph `G` supplies
+   prices/exposure; the builder uses a recent demand window and an older disjoint
+   co-change window so the two signals are not constructed from the same commits;
+3. system conflict cost enumerates each unordered task pair once at `2 gamma`; PACT,
+   greedy methods, ILP and evaluator use that same convention;
+4. the comparator set is allocation-native: IndependentChoice, FixedOrderGreedy,
+   ConflictAwareGreedy, CentralGreedy, ILP and PACT. Temporal names such as FIFO and
+   ConflictSerialize stay on the deferred real-agent path;
+5. builder-smoke evidence cannot become a result. Confirmatory analysis requires
+   `evidence_class=confirmatory`; exact-gap analysis additionally requires an optimal
+   ILP status.
+
+All six primary methods and four extra RQ3 arms are implemented. The shared pipeline
+runs manifest -> canonical JSONL -> episode CSV -> RQ1/RQ2/RQ3 statistics -> LaTeX table
+and RQ1/RQ2/RQ4 figures. Teammates configure machines and execute frozen shards; they do
+not change algorithms, schemas, parameters or analysis code.
+
+### 0.2 Why work is divided by manifests, not by methods
+
+Each person receives a **disjoint manifest shard and runs every method** on it. Do not
+assign one person “PACT” and another “baselines”: that couples a paired comparison to two
+machines and makes a missing method invalidate another person's episodes. Shards should
+be balanced round-robin across repository, task count, density and validation capacity.
+No manifest checksum may appear in two shards.
+
+The run lead creates four UTF-8 files with one frozen manifest path per line:
+
+```text
+docs/runlists/shard-01.txt
+docs/runlists/shard-02.txt
+docs/runlists/shard-03.txt
+docs/runlists/shard-04.txt
+```
+
+Blank lines and lines beginning with `#` are allowed. Freeze these lists in the same
+commit as the manifests and parameters. Suggested ownership:
+
+| Person | Independent run responsibility | Secondary check after own shard |
+|---|---|---|
+| 1 / run lead | shard 01, all primary + ablation arms | freeze commit/checksums and confirm the four lists are disjoint |
+| 2 / solver check | shard 02, all primary + ablation arms | audit every ILP row; exact comparisons use only `solver_status=optimal` |
+| 3 / provenance check | shard 03, all primary + ablation arms | sample JSONL identity, dense sequence, manifest/parameter checksums and evidence class |
+| 4 / results check | shard 04, all primary + ablation arms | collect eight CSVs and run the shared statistics/table/figure command |
+
+Secondary checks do not block independent execution: every person can complete and
+return their shard without waiting for another person.
+
+### 0.3 Machine sanity check
+
+Run from the repository root at the exact frozen commit:
+
+```powershell
+python -m pip install -e ".[all]"
+python -m pytest artifact/tests/game artifact/tests/coordination -q
+python artifact/scripts/check_setup.py `
+  --require-solver `
+  --manifest-list docs/runlists/shard-01.txt
+git diff --exit-code
+```
+
+Replace `01` with the assigned shard. Acceptance is: tests pass, Git and CBC are
+available, every manifest binds to the frozen parameter file, and the worktree has no
+local code/config edits. Save the JSON printed by `check_setup.py` with the shard logs.
+On Windows without GNU Make, `python -m pytest` is the supported equivalent of
+`make test`.
+
+### 0.4 Builder-smoke test before confirmatory execution
+
+Smoke only checks plumbing. It must use a unique run ID and the explicit
+non-confirmatory override only at the reporting stage:
+
+```powershell
+$SmokeId = "smoke-$env:USERNAME-01"
+$SmokeManifest = "artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json"
+
+python artifact/scripts/run_slice.py `
+  --manifest $SmokeManifest --methods primary --run-id $SmokeId `
+  --output "artifact/results/smoke/$SmokeId-primary.csv"
+
+python artifact/scripts/run_slice.py `
+  --manifest $SmokeManifest --methods ablations --run-id $SmokeId `
+  --output "artifact/results/smoke/$SmokeId-ablations.csv"
+
+python artifact/scripts/reproduce_results.py `
+  --input "artifact/results/smoke/$SmokeId-primary.csv" `
+  --input "artifact/results/smoke/$SmokeId-ablations.csv" `
+  --allow-nonconfirmatory `
+  --bootstrap-samples 100 `
+  --summary "artifact/results/smoke/$SmokeId-summary.json" `
+  --table "artifact/results/smoke/$SmokeId-results.tex" `
+  --figures "artifact/results/smoke/$SmokeId-figures"
+```
+
+Acceptance is 6 primary rows, 4 additional ablation rows, readable JSONL traces, a
+summary whose decision is `not_evaluated_nonconfirmatory`, a LaTeX fragment marked
+`NON-CONFIRMATORY SMOKE OUTPUT`, and a figure manifest containing source SHA-256 values.
+Never quote the smoke values.
+
+### 0.5 Independent confirmatory run for each person
+
+Use one globally unique run ID but the **same ID for primary and ablations within a
+shard**. The method sets do not overlap: deterministic PACT belongs to `primary`, while
+`ablations` contains only the four additional arms.
+
+```powershell
+$Shard = "01"
+$RunId = "fse27-shard-$Shard-attempt-01"
+$List = "docs/runlists/shard-$Shard.txt"
+
+python artifact/scripts/check_setup.py --require-solver --manifest-list $List
+
+python artifact/scripts/run_slice.py `
+  --manifest-list $List --methods primary --run-id $RunId `
+  --output "artifact/results/episode_level/shard-$Shard-primary.csv"
+
+python artifact/scripts/run_slice.py `
+  --manifest-list $List --methods ablations --run-id $RunId `
+  --output "artifact/results/episode_level/shard-$Shard-ablations.csv"
+
+$ManifestCount = (Get-Content $List | Where-Object {
+  $_.Trim() -and -not $_.Trim().StartsWith("#")
+}).Count
+
+if ((Import-Csv "artifact/results/episode_level/shard-$Shard-primary.csv").Count `
+    -ne 6 * $ManifestCount) { throw "primary row count mismatch" }
+if ((Import-Csv "artifact/results/episode_level/shard-$Shard-ablations.csv").Count `
+    -ne 4 * $ManifestCount) { throw "ablation row count mismatch" }
+```
+
+Do not delete or overwrite raw traces. If a run fails, preserve its trace/log, diagnose
+the environment or input, and retry the whole shard with `attempt-02`. Do not tune a
+method or edit a manifest after seeing outcomes. Return the shard's raw run directory,
+two CSV files and setup log to person 4.
+
+### 0.6 Final aggregation by person 4
+
+Pass all eight CSV files to one command; repeated `--input` flags replace manual CSV
+merging:
+
+```powershell
+python artifact/scripts/reproduce_results.py `
+  --input artifact/results/episode_level/shard-01-primary.csv `
+  --input artifact/results/episode_level/shard-01-ablations.csv `
+  --input artifact/results/episode_level/shard-02-primary.csv `
+  --input artifact/results/episode_level/shard-02-ablations.csv `
+  --input artifact/results/episode_level/shard-03-primary.csv `
+  --input artifact/results/episode_level/shard-03-ablations.csv `
+  --input artifact/results/episode_level/shard-04-primary.csv `
+  --input artifact/results/episode_level/shard-04-ablations.csv `
+  --adjusted-model
+```
+
+Stop rather than publish if any shard is absent, a manifest/method pair is duplicated,
+evidence classes are mixed, CBC was unavailable, or the planned grid was changed. The
+remaining pre-run gates are external inputs: frozen confirmatory manifests, calibrated
+and frozen delay parameters, and an installed CBC backend.
 
 ---
 

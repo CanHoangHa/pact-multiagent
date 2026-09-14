@@ -797,6 +797,25 @@ class TestBatchPreflight:
         traces = list((tmp_path / "runs" / "primary-alias").rglob("events.jsonl"))
         assert len(traces) == 6
 
+    def test_manifest_list_supports_independent_team_shards(
+        self, tmp_path, manifest_path
+    ):
+        shard = tmp_path / "shard-01.txt"
+        shard.write_text(
+            f"# one frozen manifest per line\n\n{manifest_path}\n",
+            encoding="utf-8",
+        )
+        arguments = self.plan(
+            tmp_path, manifest_path, "independent_choice", "shard-list"
+        )
+        manifest_index = arguments.index("--manifest")
+        del arguments[manifest_index : manifest_index + 2]
+        arguments.extend(["--manifest-list", str(shard)])
+
+        assert run_slice.main(arguments) == 0
+        traces = list((tmp_path / "runs" / "shard-list").rglob("events.jsonl"))
+        assert len(traces) == 1
+
     def test_one_existing_trace_stops_the_whole_batch(
         self, tmp_path, manifest_path, monkeypatch, manifest
     ):

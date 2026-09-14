@@ -41,6 +41,10 @@ python artifact/scripts/run_slice.py `
   --run-id <unique-run-id>
 ```
 
+For team shards, replace repeated `--manifest` flags with
+`--manifest-list docs/runlists/shard-01.txt`; the list accepts blank lines and `#`
+comments. See `docs/HANDOFF.md` for the four-person run protocol.
+
 Use `--methods ablations` for the four additional RQ3 arms: `pact_no_prices`,
 `pact_congestion_only`, `pact_conflict_only`, and `pact_log_linear`. The deterministic
 `pact` control is already in `primary`. Raw JSONL is append-only; re-running requires a
