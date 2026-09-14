@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 from ..sources.mergebench import normalize as mergebench
 from ..sources.swesmith import normalize as swesmith
 from ..sources.travistorrent import normalize as travistorrent
+from ..sources.travistorrent.sample import make_sample as make_travis_sample
 from ..common import sha256_file, utc_now, write_json
 from ..normalize_common import (
     LABEL_VERSION, current_manifest, output_record, version_label, write_rows,
@@ -118,14 +119,22 @@ def normalize(raw_root: Path, output_root: Path, metadata_root: Path) -> Path:
     jobs_path = output_root / "travis_jobs.parquet"
     builds_path = output_root / "travis_builds.parquet"
     projects_path = output_root / "travis_projects.parquet"
+    source_rows_path = output_root / "travis_source_rows.parquet"
+    delay_sample_path = output_root / "travis_delay_sample.parquet"
     repositories_path = output_root / "repositories.parquet"
     commits_path = output_root / "required_commits.parquet"
 
     outputs.append(swesmith.normalize(source_manifests["swe_smith"][1], swe_path))
     outputs.append(mergebench.normalize(source_manifests["merge_bench"][1], merge_path))
     outputs.extend(travistorrent.normalize(
-        source_manifests["travis_torrent"][1], jobs_path, builds_path, projects_path
+        source_manifests["travis_torrent"][1], jobs_path, builds_path, projects_path,
+        source_rows_path,
     ))
+    delay_sample_metadata = make_travis_sample(
+        builds_path,
+        delay_sample_path,
+        metadata_root / "travis_delay_sample.json",
+    )
     outputs.extend(build_registries(swe_path, projects_path, repositories_path, commits_path))
 
     source_records = []
@@ -146,7 +155,7 @@ def normalize(raw_root: Path, output_root: Path, metadata_root: Path) -> Path:
             "swe_smith_eligibility": "repository + short base commit + target files + FAIL_TO_PASS",
             "swe_smith_target_files": "b-side paths from diff --git headers",
             "merge_bench_replay_eligibility": "false when release lacks repository/file/merge provenance",
-            "travis_job_eligibility": "non-missing project and tr_duration",
+            "travis_job_eligibility": "non-missing project/build/job identifiers and positive tr_duration",
             "travis_build_duration": "maximum tr_duration across eligible rows sharing tr_build_id",
             "travis_era": "early<=2014, middle=2015, late>=2016",
             "travis_project_size": "tertiles of maximum gh_repo_num_commits",
@@ -157,6 +166,7 @@ def normalize(raw_root: Path, output_root: Path, metadata_root: Path) -> Path:
             "Merge-Bench release records cannot support historical replay without rebuilding provenance.",
             "Travis build aggregation is derived; job-level rows remain the lossless normalized source.",
         ],
+        "derived_samples": [delay_sample_metadata],
     }
     manifest_path = metadata_root / "normalization_manifest.json"
     write_json(manifest_path, normalization_manifest)

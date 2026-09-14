@@ -1,0 +1,192 @@
+{
+  "duration_metric": "duration_seconds_max",
+  "fold_projects": {
+    "test": 27,
+    "train": 197,
+    "validation": 28
+  },
+  "fold_rows": {
+    "test": 1598,
+    "train": 14931,
+    "validation": 1683
+  },
+  "generated_at": "2026-09-13T00:40:41.282908+00:00",
+  "job_count": {
+    "maximum": 165,
+    "median": 3,
+    "minimum": 1
+  },
+  "role": "historical workload prior; not a direct concurrency calibration",
+  "runtime_bands": {
+    "long": {
+      "minimum_exclusive_seconds": 1560.0
+    },
+    "medium": {
+      "maximum_seconds": 1560.0,
+      "minimum_exclusive_seconds": 173.0
+    },
+    "short": {
+      "maximum_seconds": 173.0
+    }
+  },
+  "schema": "pact.travistorrent.historical-profile/v1",
+  "selection": {
+    "eligible_positive_duration_rows": 18212,
+    "excluded_from_profile_rows": 31788,
+    "language": "python",
+    "project_fold_leakage": false,
+    "projects": 252
+  },
+  "source": {
+    "path": "A:/workspace/pact-multiagent/artifact/data/normalized/travis_delay_sample.parquet",
+    "rows": 50000,
+    "sample_seeds": [
+      "travistorrent-delay-v1"
+    ],
+    "sha256": "0a620d7f91a8a78c7a0a1d177c7eb1af8dcf96aefe219757c524adce8ecd7ed7",
+    "source_versions": [
+      "article-19314170-v1"
+    ]
+  },
+  "status_rows": {
+    "canceled": 82,
+    "errored": 909,
+    "failed": 3268,
+    "passed": 13953
+  },
+  "strata": {
+    "large|early_through_2014": {
+      "rows": 5940,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 63.0,
+        "p25_seconds": 139.0,
+        "p50_seconds": 571.0,
+        "p75_seconds": 1519.0,
+        "p90_seconds": 4224.0,
+        "p95_seconds": 7278.0,
+        "p99_seconds": 17743.0
+      }
+    },
+    "large|late_2016_plus": {
+      "rows": 3832,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 104.0,
+        "p25_seconds": 456.0,
+        "p50_seconds": 1108.0,
+        "p75_seconds": 2385.0,
+        "p90_seconds": 6167.0,
+        "p95_seconds": 11871.0,
+        "p99_seconds": 24476.0
+      }
+    },
+    "large|middle_2015": {
+      "rows": 5271,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 50.0,
+        "p25_seconds": 210.0,
+        "p50_seconds": 629.0,
+        "p75_seconds": 1599.0,
+        "p90_seconds": 5066.0,
+        "p95_seconds": 8720.0,
+        "p99_seconds": 18847.0
+      }
+    },
+    "medium|early_through_2014": {
+      "rows": 1070,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 62.0,
+        "p25_seconds": 127.0,
+        "p50_seconds": 307.0,
+        "p75_seconds": 619.0,
+        "p90_seconds": 1068.0,
+        "p95_seconds": 1660.0,
+        "p99_seconds": 3473.0
+      }
+    },
+    "medium|late_2016_plus": {
+      "rows": 689,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 79.0,
+        "p25_seconds": 170.0,
+        "p50_seconds": 351.0,
+        "p75_seconds": 815.0,
+        "p90_seconds": 1999.0,
+        "p95_seconds": 2873.0,
+        "p99_seconds": 9921.0
+      }
+    },
+    "medium|middle_2015": {
+      "rows": 887,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 47.0,
+        "p25_seconds": 116.0,
+        "p50_seconds": 333.0,
+        "p75_seconds": 851.0,
+        "p90_seconds": 1671.0,
+        "p95_seconds": 1985.0,
+        "p99_seconds": 6686.0
+      }
+    },
+    "small|early_through_2014": {
+      "rows": 117,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 37.0,
+        "p25_seconds": 91.0,
+        "p50_seconds": 265.0,
+        "p75_seconds": 430.0,
+        "p90_seconds": 880.0,
+        "p95_seconds": 1376.0,
+        "p99_seconds": 4608.0
+      }
+    },
+    "small|late_2016_plus": {
+      "rows": 173,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 130.0,
+        "p25_seconds": 236.0,
+        "p50_seconds": 422.0,
+        "p75_seconds": 836.0,
+        "p90_seconds": 1582.0,
+        "p95_seconds": 3351.0,
+        "p99_seconds": 6481.0
+      }
+    },
+    "small|middle_2015": {
+      "rows": 233,
+      "weighted_duration_quantiles": {
+        "p10_seconds": 33.0,
+        "p25_seconds": 88.0,
+        "p50_seconds": 240.0,
+        "p75_seconds": 510.0,
+        "p90_seconds": 1020.0,
+        "p95_seconds": 3025.0,
+        "p99_seconds": 8127.0
+      }
+    }
+  },
+  "weighted_duration_quantiles": {
+    "p10_seconds": 65.0,
+    "p25_seconds": 173.0,
+    "p50_seconds": 617.0,
+    "p75_seconds": 1560.0,
+    "p90_seconds": 4281.0,
+    "p95_seconds": 7758.0,
+    "p99_seconds": 20089.0
+  },
+  "workload_selection_contract": {
+    "calibration_workloads": 6,
+    "held_out_repository_disjoint": true,
+    "held_out_workloads": 2,
+    "primary_resource_class": "TEST_CI",
+    "required_runtime_classes": [
+      "short",
+      "medium",
+      "long"
+    ],
+    "required_size_strata": [
+      "small",
+      "medium",
+      "large"
+    ]
+  }
+}

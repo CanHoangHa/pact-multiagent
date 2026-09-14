@@ -158,7 +158,7 @@ def _project_pass(csv_path: Path) -> dict[str, dict[str, Any]]:
         item["rows"] += 1
         item["language"] = item["language"] or clean(row.get("gh_lang"))
         duration = as_float(row.get("tr_duration"))
-        if duration is not None:
+        if duration is not None and duration > 0:
             item["eligible"] += 1
             item["duration_sum"] += duration
             item["duration_count"] += 1
