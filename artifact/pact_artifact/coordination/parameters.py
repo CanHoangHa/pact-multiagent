@@ -88,17 +88,17 @@ class Parameters:
 
     @property
     def checksum(self) -> str:
-        """Identity of the *effective* parameter set, not just of the file.
+        """Identity of the *effective* parameter values used by a run.
 
         A sweep point overrides gamma without changing a byte of the YAML, so a
         file-only digest would make two runs at different exchange rates
-        indistinguishable in their traces.  This digest covers the file digest and every
-        effective value derived from it.
+        indistinguishable in their traces.  Conversely, comments and line endings do
+        not change the model and therefore must not change this digest.  The separate
+        ``file_checksum`` binds manifests to the complete protocol file.
         """
 
         payload = json.dumps(
             {
-                "file_checksum": self.file_checksum,
                 "version": self.version,
                 "gamma": self.gamma,
                 "delay_classes": {
@@ -145,7 +145,15 @@ def load_parameters(
 
     source = Path(path)
     raw_bytes = source.read_bytes()
-    payload = yaml.safe_load(raw_bytes.decode("utf-8"))
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{source} must be UTF-8 encoded") from error
+    # Git may materialize a text file with platform-specific line endings.  Bind the
+    # manifest to one canonical representation so a frozen workload remains runnable
+    # after cloning on Windows, Linux, or macOS.
+    canonical_bytes = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    payload = yaml.safe_load(canonical_bytes.decode("utf-8"))
     if not isinstance(payload, Mapping):
         raise ValueError(f"{source} must contain a mapping")
 
@@ -192,6 +200,6 @@ def load_parameters(
         gamma_sweep=sweep,
         charged_classes=charged,
         excluded_classes=tuple(ontology.get("excluded_classes") or ()),
-        file_checksum=hashlib.sha256(raw_bytes).hexdigest(),
+        file_checksum=hashlib.sha256(canonical_bytes).hexdigest(),
         source_path=str(source).replace("\\", "/"),
     )

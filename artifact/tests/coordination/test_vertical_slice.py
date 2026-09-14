@@ -118,6 +118,27 @@ class TestParameters:
     def test_registered_sweep_point_is_accepted(self):
         assert load_parameters(DEFAULT_PARAMETERS_PATH, gamma=4.0).gamma == 4.0
 
+    def test_checksums_ignore_transport_but_file_digest_preserves_protocol(self, tmp_path):
+        raw = DEFAULT_PARAMETERS_PATH.read_bytes().replace(b"\r\n", b"\n")
+        lf_path = tmp_path / "lf.yaml"
+        crlf_path = tmp_path / "crlf.yaml"
+        comment_path = tmp_path / "comment.yaml"
+        lf_path.write_bytes(raw)
+        crlf_path.write_bytes(raw.replace(b"\n", b"\r\n"))
+        comment_path.write_bytes(raw + b"\n# protocol-only note\n")
+
+        lf = load_parameters(lf_path)
+        crlf = load_parameters(crlf_path)
+        commented = load_parameters(comment_path)
+
+        # A clone's platform line endings are transport detail, not a new protocol.
+        assert crlf.file_checksum == lf.file_checksum
+        assert crlf.checksum == lf.checksum
+        # A deliberate edit changes the bound protocol file, but not run semantics
+        # when that edit is only a YAML comment.
+        assert commented.file_checksum != lf.file_checksum
+        assert commented.checksum == lf.checksum
+
 
 class TestAdapter:
     def test_every_task_gets_its_frozen_candidate_set(self, manifest, parameters):

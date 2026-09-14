@@ -170,8 +170,9 @@ python artifact/scripts/reproduce_results.py `
 
 Stop rather than publish if any shard is absent, a manifest/method pair is duplicated,
 evidence classes are mixed, CBC was unavailable, or the planned grid was changed. The
-remaining pre-run gates are external inputs: frozen confirmatory manifests, calibrated
-and frozen delay parameters, and an installed CBC backend.
+remaining pre-run gates are external inputs: frozen confirmatory manifests, verification
+of the frozen parameter rationale/sensitivity grid and checksum binding, and an installed
+CBC backend. Empirical delay calibration is not part of this static study.
 
 ---
 
@@ -353,8 +354,10 @@ run's timestamps depend on the first. Pass `counting_clock`, never `counting_clo
 
 `parameters_checksum` names the **effective** parameter set, not the YAML file. A gamma
 sweep point changes no byte of the file, so a file-only digest would make two runs
-indistinguishable; `file_checksum` is carried separately for provenance. Gamma may only
-take a pre-registered sweep value.
+indistinguishable; comment-only edits do not change this effective digest.
+`file_checksum` is carried separately for provenance and is computed from canonical
+UTF-8 text with LF line endings, so the same frozen file has the same identity on
+Windows, Linux and macOS. Gamma may only take a pre-registered sweep value.
 
 Manifests bind to the parameter **file**, not to an effective parameter set:
 `EpisodeManifest.parameters_file_checksum`, enforced in `adapt()`. **This is the decision
@@ -404,7 +407,7 @@ Settled in `docs/PLAN.md` section 3.1.1 after measurement:
 |---|---|---|
 | A real MILP backend | Optimization | `pulp` is not installed, so the ILP arm falls back to exhaustive enumeration and reports `unavailable` above ~20k joint actions. Install the `solver` extra before any run that needs an optimality reference |
 | Frozen confirmatory workload | Workload/data | current manifests are `builder_smoke` from commit footprints, not verified instances |
-| Delay calibration | Workload/data | parameters are declared, not calibrated; PLAN 3.4 forbids calling them calibrated |
+| Parameter freeze verification | Run lead | record the final `parameters.yaml` file checksum, bind every confirmatory manifest to it, and verify the complete gamma/capacity grid; do not calibrate from TravisTorrent |
 
 ---
 
@@ -419,7 +422,7 @@ Evaluation integrates once a second method exists.
 | Comparators | operational setup only; all five non-PACT implementations and frozen semantics are done | manifests/run IDs, no code changes |
 | Optimization | install the `solver` extra and verify CBC availability | environment setup, no algorithm changes |
 | PACT | operational setup only; all five RQ3 variants are registered | manifests/run IDs, no code changes |
-| Workload/data | frozen task pool, delay calibration and checksums; the D1 builder already separates recent demand history from the older interaction-evidence window | `pact_artifact/data/`, manifest inputs |
+| Workload/data | frozen SWE-Smith task pool, H/G provenance and checksums; the static delay parameters are already decided by PLAN Decision P1 | `pact_artifact/data/`, manifest inputs |
 | Evaluation | run `scripts/analyze.py`, `scripts/render_results.py` and `scripts/render_figures.py` on completed cells | result paths, no analysis-code changes |
 | Manuscript | wording and schema; no builder-smoke value becomes a finding | `manuscript/` |
 
@@ -475,8 +478,9 @@ python artifact/scripts/reproduce_results.py `
 ```
 
 The remaining blockers are inputs and environment setup, not method implementation: a
-frozen confirmatory workload, calibrated/frozen parameters, and an installed MILP
-backend. The paired RQ1 analysis, RQ2 exact-ILP gaps, RQ3 ablation contrasts, LaTeX
+frozen confirmatory workload, recorded parameter rationale/checksum binding, and an
+installed MILP backend. Empirical delay calibration is deferred and is not a blocker.
+The paired RQ1 analysis, RQ2 exact-ILP gaps, RQ3 ablation contrasts, LaTeX
 tables and RQ1/RQ2/RQ4 figures are implemented under `artifact/scripts/`. Nothing from a
 `builder_smoke` run may be quoted as a finding, and the `evidence_class` column exists so
 that a table or figure cannot lose the distinction.

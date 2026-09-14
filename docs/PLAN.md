@@ -364,17 +364,21 @@ Required manuscript qualifications:
 ### 3.4 Parameter freeze: delays, conflict weight and edge weights
 
 The modeled social cost has no value until `d_r`, `gamma` and the edge weights are
-fixed. None of the three is calibrated today (`artifact/DATA.md`: delay calibration NOT
-COMPLETE, production interaction-graph evidence NOT COMPLETE), so this section states
-the frozen fallback instead of deferring to a calibration that will not finish in time.
+fixed. **Decision P1 (2026-09-14):** `artifact/configs/parameters.yaml` is the final
+parameter definition for the static-allocation study. Its coefficients are dimensionless
+modeling choices, not estimates of wall-clock delay. Empirical delay calibration is not
+a precondition for this experiment and is deferred to a future coding-agent execution
+study. Production interaction-graph evidence remains workload-specific and is frozen in
+the confirmatory manifests.
 
 **Delay functions.** Use the affine family `d_r(k) = alpha_r k + beta_r` with
 `alpha_r, beta_r >= 0`, assigned per resource *class* (file, symbol, test, validation
-worker), not per resource instance. The values are **declared modelling parameters,
-pre-registered before any method result is inspected**, and swept over a small grid
-reported as sensitivity analysis. TravisTorrent may inform the plausible range and must
-be cited only as such: no result may be described as "calibrated from TravisTorrent"
-unless that pipeline is completed, validated and frozen before the confirmatory run.
+worker), not per resource instance. The values in `parameters.yaml` are **declared,
+dimensionless modelling parameters, pre-registered before any method result is
+inspected**. They define normalized modeled-cost units and are not converted into
+seconds, CI minutes or another physical unit. TravisTorrent is not used to fit or justify
+these coefficients in the static study; no result may be described as calibrated from
+TravisTorrent.
 
 **Conflict weight `gamma`.** `gamma` sets the exchange rate between congestion and
 conflict and therefore drives every comparison. Freeze one primary value with a written
@@ -391,6 +395,20 @@ Exit: one frozen `artifact/configs/parameters.yaml`, referenced by checksum from
 episode manifest, containing the delay family, class-level `alpha`/`beta`, `gamma`, the
 sweep grid and the justification for each. No parameter is edited after the first
 confirmatory cell runs.
+
+**Operational freeze order:** merge code and documentation; run the full tests and a
+builder smoke over every registered gamma; record the final canonical UTF-8/LF
+parameter-file checksum; generate and validate the confirmatory D1/H--G report; bind
+every confirmatory manifest
+to that checksum; freeze manifests, shard lists and commit SHA; only then start a
+confirmatory cell. Any later YAML edit creates a new protocol version and requires new
+manifests and run IDs.
+
+**Required manuscript wording:** costs are "modeled social cost in normalized units."
+The paper states that the relative scaling of repository and validation-resource
+congestion is a modeling choice, interprets results comparatively, reports the frozen
+gamma/capacity sensitivity grid, and defers empirical wall-clock calibration to a
+coding-benchmark extension.
 
 ## 4. Manuscript restructure
 

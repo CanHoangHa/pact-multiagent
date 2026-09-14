@@ -184,11 +184,13 @@ absolute strata, reselect the frozen 64 repositories, or freeze the final
 
 ### Scope boundary
 
-These are structural benchmark/audit tools. A complete SWE-Smith
-no-coordination or PACT execution harness is not present yet, so patch
-conflicts, build/test failures, retries, completion delay, and episode success
-are unavailable. `pact_artifact/data/mergebench_v2/smoke_runner.py` belongs to the
-deferred Merge-Bench replay arm and is not a SWE-Smith smoke test.
+These are structural benchmark/audit tools. The common static-allocation harness and
+all registered methods are implemented under `pact_artifact/coordination/`. A real
+coding-agent SWE-Smith execution harness is intentionally deferred, so patch conflicts,
+build/test failures, retries, wall-clock completion delay, and episode success are
+outside the current FSE study rather than missing implementation. The
+`pact_artifact/data/mergebench_v2/smoke_runner.py` module belongs to the deferred
+Merge-Bench replay arm and is not a SWE-Smith static-study smoke test.
 
 ## Full overlap-audit conclusion (2026-09-05)
 
@@ -297,18 +299,18 @@ After approval: freeze the overlap protocol; define N-conditioned coverage;
 select and freeze exactly 3,000 SWE-Smith tasks; freeze manifests containing
 episode id, repository, base commit, N, task ids, actual `delta`, actual
 `rho`, target files, construction method, and seed; build G only for that
-workload; extract IMPORT/CALL/COCHANGE/COVERAGE evidence; calibrate delays;
-finish the no-coordination and PACT execution harness; then run baselines and
-PACT.
+workload; extract the frozen interaction evidence; record the final declared parameter
+file checksum; install and verify CBC; run the registered gamma/capacity sensitivity
+grid; then run every baseline and PACT through the existing common harness.
 
 ### Other datasets and overall state
 
 Merge-Bench remains frozen/deferred: its official 12,331 cases and streaming
 reproduction are validated, but the official-case-to-provenance bridge is
 unresolved and a 50-repository Java pilot found zero official exact matches.
-It must not block the primary SWE-Smith experiment. TravisTorrent remains a
-delay-calibration source (for example `d_r(k) = a_r*k + b_r`), with production
-calibration unfinished.
+It must not block the primary SWE-Smith experiment. TravisTorrent is retained only as a
+possible source for a future real coding-benchmark calibration; it is not used to fit
+the dimensionless delay coefficients of the static-allocation study.
 
 ```text
 SWE-Smith normalization/population             COMPLETE
@@ -321,8 +323,10 @@ Global three-tier absolute-delta design        UNSUPPORTED
 Overlap protocol amendment                     PENDING team/GVHD approval
 Final 3,000-task pool and manifests            NOT FROZEN
 Production Interaction Graph G evidence        NOT COMPLETE
-Delay calibration                              NOT COMPLETE
-SWE-Smith execution harness                    NOT COMPLETE
-PACT production experiment                     NOT STARTED
+Static delay parameter definition              FINAL BY PROTOCOL (Decision P1)
+Parameter checksum/manifest binding             PENDING CONFIRMATORY FREEZE
+Static common allocation harness               COMPLETE
+Real coding-agent execution harness            DEFERRED (NOT AN FSE BLOCKER)
+Static confirmatory experiment                 NOT STARTED
 Merge-Bench replay                             DEFERRED
 ```
