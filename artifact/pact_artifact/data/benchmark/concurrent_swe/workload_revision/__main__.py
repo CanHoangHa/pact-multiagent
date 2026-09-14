@@ -21,7 +21,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     started = time.perf_counter()
     ctx = Context(args.config)
-    command = f"python -m src.data.benchmark.concurrent_swe.workload_revision --config {args.config} --stage {args.stage}"
+    command = f"python -m pact_artifact.data.benchmark.concurrent_swe.workload_revision --config {args.config} --stage {args.stage}"
     record = {"schema": SCHEMA, "design_id": ctx.design_id, "stage": args.stage,
               "started_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "command": command, "cwd": str(Path.cwd()), "seed": ctx.config["seed"],

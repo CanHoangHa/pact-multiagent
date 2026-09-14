@@ -199,7 +199,7 @@ def run(config_path):
                               'Bounded partition search; no globally optimal balance claim',
                               'Support counts refer to this candidate, not all constructable episodes']}
     write_json(out / 'reports/split_summary.json', result)
-    command = f'python -m artifact.src.data.benchmark.concurrent_swe.workload_revision.repo_split --config {config_path}'
+    command = f'python -m pact_artifact.data.benchmark.concurrent_swe.workload_revision.repo_split --config {config_path}'
     write_json(out / 'runtime/run.json', {'started_at_utc': started, 'runtime_seconds': time.perf_counter()-start,
                'worker_count': cfg['workers'], 'search_budget': len(cfg['calibration_sizes'])*cfg['trials_per_size'],
                'seed': cfg['seed'], 'seed_namespace': cfg['seed_namespace'], 'command': command,

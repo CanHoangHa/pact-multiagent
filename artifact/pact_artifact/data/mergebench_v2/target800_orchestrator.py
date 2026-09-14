@@ -18,7 +18,7 @@ def run(args: argparse.Namespace) -> int:
         _write(output / "target800_status.json", {"state": "MATERIALIZING", "target": 800, "new_repositories": 400})
         materialization = materialize_new_target800(Path(args.selection), output, Path(args.git_root), Path(args.selection400))
         manifest = output / "replay_target800_new.json"
-        command = [sys.executable, "-m", "src.data.mergebench_v2.cli", "batch-replay",
+        command = [sys.executable, "-m", "pact_artifact.data.mergebench_v2.cli", "batch-replay",
                    "--manifest", str(manifest), "--output-root", str(output / "replay"),
                    "--git-root", str(Path(args.git_root).resolve()), "--worktree-root", str(Path(args.worktree_root).resolve()),
                    "--max-merges", "100", "--timeout-seconds", "300", "--source-parquet", str(Path(args.source_parquet).resolve()),

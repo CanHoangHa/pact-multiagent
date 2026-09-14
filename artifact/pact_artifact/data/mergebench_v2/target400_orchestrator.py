@@ -24,7 +24,7 @@ def run(args: argparse.Namespace) -> int:
         value["selection_target"] = "target_400_new"
         manifest.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         _write(output / "target400_status.json", {"state": "REPLAYING", "materialization": materialization})
-        command = [sys.executable, "-m", "src.data.mergebench_v2.cli", "batch-replay",
+        command = [sys.executable, "-m", "pact_artifact.data.mergebench_v2.cli", "batch-replay",
                    "--manifest", str(manifest), "--output-root", str(output / "replay"),
                    "--git-root", str(args.git_root), "--worktree-root", str(args.worktree_root),
                    "--max-merges", "100", "--timeout-seconds", "300",

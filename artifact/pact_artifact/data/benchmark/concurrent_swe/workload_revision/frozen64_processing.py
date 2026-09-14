@@ -183,7 +183,7 @@ def run(config_path: str | Path, resume: bool = False) -> Path:
              "Held-out outcomes giữ CLOSED cho đến khi execution gate và analysis gate được khóa.", "", "## Artifacts", "",
              "- `data/graph_input_manifest.json` — graph input/status contract.", "- `data/harness_contract.json` — harness input/output contract.",
              "- `data/cache_base_preflight.json` — exact base check for all 64 repositories.", "- `data/normalization_reuse.json` — validated normalization reuse.",
-             "- `reports/processing_summary.json` — machine-readable summary.", "- `reports/source_hash_check.json` — source integrity.", "", "Lệnh tái lập:", "", "```powershell", "python -m src.data.benchmark.concurrent_swe.workload_revision.frozen64_processing --config config/workload_revision/frozen64_processing_v1.json --resume", "```"]
+             "- `reports/processing_summary.json` — machine-readable summary.", "- `reports/source_hash_check.json` — source integrity.", "", "Lệnh tái lập:", "", "```powershell", "python -m pact_artifact.data.benchmark.concurrent_swe.workload_revision.frozen64_processing --config config/workload_revision/frozen64_processing_v1.json --resume", "```"]
     (output / "reports/FROZEN64_PROCESSING.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     write_json(output / "runtime/run.json", {"schema": cfg["schema"], "status": summary["status"], "runtime_seconds": time.perf_counter() - started,
                "base_preflight": "PASS", "execution_started": False, "heldout_outcomes": "CLOSED", "benchmark_runs": 0,

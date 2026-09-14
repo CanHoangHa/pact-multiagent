@@ -46,7 +46,7 @@ def run(args: argparse.Namespace) -> int:
         _write(root / "repair_status.json", {"state": "REPLAYING", "materialization": materialization})
         artifact_root = Path(args.artifact_root).resolve()
         source_parquet = Path(args.source_parquet).resolve()
-        command = [sys.executable, "-m", "src.data.mergebench_v2.cli", "batch-replay",
+        command = [sys.executable, "-m", "pact_artifact.data.mergebench_v2.cli", "batch-replay",
                    "--manifest", str(manifest), "--output-root", str((root / "replay").resolve()),
                    "--git-root", args.git_root, "--worktree-root", args.worktree_root,
                    "--max-merges", "100", "--timeout-seconds", "300",

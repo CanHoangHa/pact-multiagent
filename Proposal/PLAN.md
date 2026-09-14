@@ -152,7 +152,7 @@ per-episode outcomes.
 7. `src/baselines/*.py` — implement all 14 baselines, including the three published-system
    re-implementations (`coagent_mtpo.py`, `hivemind_proxy.py`, `concur_admission.py`), the
    worktree/lock/OCC stack, DRF fair-share, and conflict-predict+serialize.
-7b. `src/pilot/progress_invariance.py` — **P0**, runs before everything else: vary realized footprint size
+7b. `artifact/src/pilot/` — **P0**, runs before everything else: vary realized footprint size
    on held-out repositories and measure task success against it. If Assumption 3.1 fails, stop and rescope
    the paper rather than running E1.
 8. `src/eval/run_all_cells.py` — execute the full factorial grid, emit `results/raw_episodes.csv`.

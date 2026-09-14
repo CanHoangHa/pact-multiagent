@@ -169,7 +169,7 @@ def run(output):
     write_rows(output/'data/support.csv', [{k: v for k, v in r.items() if k not in ('metrics', 'repo_strata')}
                                          for r in support])
     write_rows(output/'runtime/witness_ledger.jsonl', ledger)
-    command = 'python -m artifact.src.data.benchmark.concurrent_swe.workload_revision.supplemental_audit --output ' + str(output)
+    command = 'python -m pact_artifact.data.benchmark.concurrent_swe.workload_revision.supplemental_audit --output ' + str(output)
     write_json(output/'runtime/run.json', {'created_at': datetime.now(timezone.utc).isoformat(),
                'runtime_seconds': time.perf_counter()-started, 'command': command, 'python': sys.version,
                'workers': 1, 'search_budget': 0, 'termination_reason': 'ALL_EXISTING_INPUT_ROWS_AUDITED',

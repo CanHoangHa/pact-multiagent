@@ -1,0 +1,1 @@
+"""PACT coordinator package."""

@@ -53,7 +53,7 @@ def validation_protocol(ctx):
 
 
 def write_reproduction(ctx):
-    command = "python -m src.data.benchmark.concurrent_swe.workload_revision --config config/workload_revision/v1.json"
+    command = "python -m pact_artifact.data.benchmark.concurrent_swe.workload_revision --config config/workload_revision/v1.json"
     commands = {"working_directory": str(ctx.root), "audit": command + " --stage audit", "estimate": command + " --stage dry-run", "resumable_search": command + " --stage search", "optimizer": command + " --stage optimize", "report": command + " --stage report", "verify_and_tests": command + " --stage verify", "full_pipeline": command + " --stage all", "source_design_id": ctx.config["source_design_id"], "revision_design_id": ctx.design_id, "CURRENT_pointer_not_used_for_scientific_input": True}
     write_json(ctx.out / "inputs/reproduction_commands.json", commands)
     source_paths = sorted(Path(__file__).parent.glob("*.py")) + sorted((ctx.root / "tests/workload_revision").glob("*.py")) + [ctx.config_path]

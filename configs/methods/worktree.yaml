@@ -1,0 +1,6 @@
+method:
+  name: worktree
+
+worktree:
+  merge_order: agent_id
+  unresolved_conflict_policy: fail

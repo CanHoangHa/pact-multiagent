@@ -602,7 +602,7 @@ def run_fixed_signal_baseline(bundle_dir: Path, output_dir: Path, *, seed: int =
     (output_dir / "PILOT_REPORT.md").write_text("\n".join(report) + "\n", encoding="utf-8", newline="\n")
     (output_dir / "README.md").write_text(
         "# Fixed signal baseline\n\n"
-        "Reproduce with `python -m src.data.mergebench_v2.pilot fixed-signal-baseline --input-bundle <bundle> --output-dir <run> --git-root F:\\PACT_RUNTIME\\mergebench\\git --seed 20260913`.\n\n"
+        "Reproduce with `python -m pact_artifact.data.mergebench_v2.pilot fixed-signal-baseline --input-bundle <bundle> --output-dir <run> --git-root F:\\PACT_RUNTIME\\mergebench\\git --seed 20260913`.\n\n"
         "The command reads only the materialized discovery bundle, scores the fixed branch-change signal, excludes ambiguous multi-base rows, and never reads held-out rows for scoring.\n",
         encoding="utf-8", newline="\n",
     )

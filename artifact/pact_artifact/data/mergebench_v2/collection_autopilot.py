@@ -292,7 +292,7 @@ def _run_unlocked(args: argparse.Namespace) -> int:
         )
         _write(status_path, {"state": "TARGET200_MATERIALIZED", "target100": target100, "materialization": materialization})
         command = [
-            sys.executable, "-m", "src.data.mergebench_v2.cli", "batch-replay",
+            sys.executable, "-m", "pact_artifact.data.mergebench_v2.cli", "batch-replay",
             "--manifest", str(output / "replay_target_200_windows_native.json"),
             "--output-root", str(output / "target_200_replay"),
             "--git-root", str(args.git_root), "--worktree-root", str(args.worktree_root),
