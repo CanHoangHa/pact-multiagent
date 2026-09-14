@@ -6,6 +6,7 @@ from statistics import median
 from typing import Any, Iterable
 
 from .models import PilotDesign
+from .class_aware import fit_delay_models, predict_delay
 
 
 def _percentile(values: list[float], fraction: float) -> float | None:
@@ -41,6 +42,10 @@ def summarize_rows(rows: Iterable[dict[str, Any]], primary_metric: str = "turnar
         baseline = baselines.get((workload_id, capacity))
         summary.append({
             "workload_id": workload_id,
+            "repository_id": str(values[0].get("repository_id", "")),
+            "resource_class": str(values[0].get("resource_class", "UNKNOWN")).upper(),
+            "runtime_class": str(values[0].get("runtime_class", "unknown")),
+            "size_stratum": str(values[0].get("size_stratum", "unknown")),
             "capacity_slots": capacity,
             "k_requested": k,
             "n": len(values),
@@ -137,8 +142,20 @@ def fit_diagnostics(summary_rows: Iterable[dict[str, Any]], calibration_workload
                 values = [float(row["delta_delay_seconds"]) for row in rows if row["workload_id"] == workload_id and int(row["k_requested"]) == k]
                 if len(values) >= 2 and max(values) - min(values) > 1e-9:
                     capacity_response = True
+    capacity_aware = fit_delay_models(calibration)
+    capacity_aware_errors = []
+    for row in heldout:
+        prediction = predict_delay(
+            capacity_aware,
+            str(row.get("resource_class", "UNKNOWN")),
+            int(row["k_requested"]),
+            int(row["capacity_slots"]),
+            baseline_seconds=float(row.get("baseline_seconds") or 0.0),
+        )
+        capacity_aware_errors.append(abs(float(row["median_turnaround_seconds"]) - prediction))
     return {
         "models": {"affine": affine, "quadratic": quadratic},
+        "capacity_aware_model": capacity_aware,
         "affine_systematic_residual": sign_changes >= 2 or (residual_values and max(abs(value) for value in residual_values) > 0 and min(abs(value) for value in residual_values) == 0),
         "contention_signal": bool(effects) and max(effects) > noise + 1e-9,
         "signal_scale_seconds": max(effects) if effects else 0.0,
@@ -150,6 +167,10 @@ def fit_diagnostics(summary_rows: Iterable[dict[str, Any]], calibration_workload
             "workload_count": len(heldout_workloads),
             "summary_rows": len(heldout),
             "mae_seconds": sum(heldout_errors) / len(heldout_errors) if heldout_errors else None,
+            "capacity_aware_mae_seconds": (
+                sum(capacity_aware_errors) / len(capacity_aware_errors)
+                if capacity_aware_errors else None
+            ),
         },
         "no_final_parameters_claimed": True,
     }

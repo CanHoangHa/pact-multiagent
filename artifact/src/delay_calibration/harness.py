@@ -12,7 +12,7 @@ from typing import Any, Callable, Iterable
 from . import HARNESS_VERSION
 from .models import ExperimentCell, WorkloadSpec
 from .repository import materialize_repository
-from .telemetry import derive_timings, host_snapshot
+from .telemetry import ProcessTelemetrySampler, derive_timings, host_snapshot
 
 
 def _code_commit_sha() -> str:
@@ -52,8 +52,10 @@ class CapacityHarness:
                 state["queued"] -= 1
                 state["running"] += 1
                 start_ts = time.time()
+                start_monotonic = time.perf_counter()
                 base.update({
                     "start_ts": start_ts,
+                    "start_monotonic": start_monotonic,
                     "running_at_start": state["running"],
                     "queued_at_start": state["queued"],
                     "worker_id": threading.current_thread().name,
@@ -65,25 +67,35 @@ class CapacityHarness:
             except BaseException as exc:  # retain execution failures as rows
                 payload = {"status": "failed", "exit_code": None, "error_type": type(exc).__name__, "error": str(exc)}
             finish_ts = time.time()
+            finish_monotonic = time.perf_counter()
             with lock:
                 state["running"] -= 1
-            row = {**base, **payload, "finish_ts": finish_ts}
+            row = {
+                **base,
+                **payload,
+                "finish_ts": finish_ts,
+                "finish_monotonic": finish_monotonic,
+            }
             row.setdefault("status", "failed")
             row.setdefault("exit_code", None)
             row.setdefault("timeout", False)
             row.setdefault("cancellation", False)
             row.setdefault("process_id", os.getpid())
             row.update(host_snapshot("host_finish"))
-            row.update(derive_timings(row["enqueue_ts"], row["start_ts"], row["finish_ts"]))
+            row.update(derive_timings(
+                row["enqueue_monotonic"], row["start_monotonic"], row["finish_monotonic"]
+            ))
             return row
 
         queued_requests: list[tuple[dict[str, Any], dict[str, Any]]] = []
         with lock:
             for request in requests:
                 enqueue_ts = time.time()
+                enqueue_monotonic = time.perf_counter()
                 base = {
                     **request,
                     "enqueue_ts": enqueue_ts,
+                    "enqueue_monotonic": enqueue_monotonic,
                     "running_at_enqueue": state["running"],
                     "queued_at_enqueue": state["queued"],
                     **host_snapshot("host_enqueue"),
@@ -114,24 +126,50 @@ def _subprocess_executor(workload: WorkloadSpec, request: dict[str, Any]) -> dic
     started = time.time()
     with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
         process = subprocess.Popen(list(workload.command), cwd=request["working_dir"], env=environment, stdout=stdout, stderr=stderr)
+        sampler = ProcessTelemetrySampler(process.pid)
+        sampler.start()
         try:
             process.wait(timeout=workload.timeout_seconds)
             timed_out = False
         except subprocess.TimeoutExpired:
             timed_out = True
-            process.kill()
-            process.wait()
+            stale_process_detected = _terminate_process_tree(process)
+        else:
+            stale_process_detected = False
+        process_telemetry = sampler.stop()
     return {
-        "status": "timed_out" if timed_out else ("pass" if process.returncode == 0 else "failed"),
+        "status": "timed_out" if timed_out else (
+            "pass" if process.returncode in workload.expected_exit_codes else "failed"
+        ),
         "exit_code": process.returncode,
         "timeout": timed_out,
         "cancellation": False,
-        "stale_process_detected": False,
+        "stale_process_detected": stale_process_detected,
         "process_id": process.pid,
         "stdout_path": str(stdout_path),
         "stderr_path": str(stderr_path),
         "process_elapsed_seconds": time.time() - started,
+        **process_telemetry,
     }
+
+
+def _terminate_process_tree(process: subprocess.Popen[Any]) -> bool:
+    """Kill descendants as well as the direct child after a timeout."""
+    try:
+        import psutil
+
+        parent = psutil.Process(process.pid)
+        children = parent.children(recursive=True)
+        for child in children:
+            child.kill()
+        parent.kill()
+        _, alive = psutil.wait_procs([*children, parent], timeout=5)
+        stale = bool(alive)
+    except Exception:
+        process.kill()
+        stale = False
+    process.wait(timeout=10)
+    return stale or process.poll() is None
 
 
 def run_cell(cell: ExperimentCell, workload: WorkloadSpec, output_root: Path, *, max_attempts: int = 1) -> list[dict[str, Any]]:
@@ -145,7 +183,8 @@ def run_cell(cell: ExperimentCell, workload: WorkloadSpec, output_root: Path, *,
         for request_index in pending:
             logical_request_id = f"{cell.batch_id}:request:{request_index}"
             run_id = hashlib.sha256(f"{logical_request_id}:attempt:{attempt}".encode("utf-8")).hexdigest()[:24]
-            request_dir = output_root / cell.batch_id / f"request_{request_index:02d}" / f"attempt_{attempt:02d}"
+            safe_cell_id = hashlib.sha256(cell.batch_id.encode("utf-8")).hexdigest()[:16]
+            request_dir = output_root / f"cell_{safe_cell_id}" / f"request_{request_index:02d}" / f"attempt_{attempt:02d}"
             if request_dir.exists():
                 raise ValueError(f"output path collision: {request_dir}")
             request_dir.mkdir(parents=True, exist_ok=False)
@@ -177,6 +216,11 @@ def run_cell(cell: ExperimentCell, workload: WorkloadSpec, output_root: Path, *,
                 "working_dir": str(working_dir),
                 "harness_version": HARNESS_VERSION,
                 "code_commit_sha": _code_commit_sha(),
+                "resource_class": workload.resource_class,
+                "runtime_class": workload.runtime_class,
+                "size_stratum": workload.size_stratum,
+                "travis_profile_stratum": workload.travis_profile_stratum,
+                "travis_runtime_quantile": workload.travis_runtime_quantile,
             })
         def execute(request: dict[str, Any]) -> dict[str, Any]:
             return _subprocess_executor(workload, request)

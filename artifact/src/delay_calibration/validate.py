@@ -56,7 +56,11 @@ def validate_attempt_rows(rows: Iterable[dict[str, Any]], design: PilotDesign) -
         except (TypeError, ValueError):
             errors.append(f"row {position}: numeric identity fields are invalid")
         try:
-            derived = derive_timings(row["enqueue_ts"], row["start_ts"], row["finish_ts"])
+            derived = derive_timings(
+                row.get("enqueue_monotonic", row["enqueue_ts"]),
+                row.get("start_monotonic", row["start_ts"]),
+                row.get("finish_monotonic", row["finish_ts"]),
+            )
             for field, expected in derived.items():
                 if abs(float(row[field]) - expected) > 1e-6:
                     errors.append(f"row {position}: inconsistent {field}")
@@ -82,11 +86,27 @@ def validate_cells(rows: Iterable[dict[str, Any]], design: PilotDesign) -> Valid
         errors.append(f"orphan cell: {cell_id}")
     completed = 0
     for cell_id, cell in expected_ids.items():
-        initial = [row for row in by_cell.get(cell_id, []) if int(row.get("attempt", 0)) == 1]
+        cell_rows = by_cell.get(cell_id, [])
+        for row in cell_rows:
+            expected_identity = {
+                "workload_id": cell.workload_id,
+                "repository_id": cell.repository_id,
+                "repository_commit": cell.repository_commit,
+                "k_requested": cell.k_requested,
+                "capacity_slots": cell.capacity_slots,
+                "repetition": cell.repetition,
+                "fold": cell.fold,
+            }
+            for field, expected in expected_identity.items():
+                if row.get(field) != expected:
+                    errors.append(
+                        f"cell {cell_id}: row {field}={row.get(field)!r} does not match {expected!r}"
+                    )
+        initial = [row for row in cell_rows if int(row.get("attempt", 0)) == 1]
         indices = [int(row.get("request_index", 0)) for row in initial]
         if len(initial) != cell.k_requested or sorted(indices) != list(cell.request_indices):
             errors.append(f"cell {cell_id}: wrong request count or request indices")
-        elif len(by_cell.get(cell_id, [])) >= cell.k_requested:
+        elif len(cell_rows) >= cell.k_requested:
             completed += 1
     return ValidationResult(not errors, tuple(errors), len(rows), len(design.cells), completed)
 
@@ -104,19 +124,59 @@ def instrumentation_gate(rows: Iterable[dict[str, Any]], design: PilotDesign, wo
         int(row.get("k_requested", 0)) > int(row.get("capacity_slots", 0)) and float(row.get("queue_seconds", 0)) > 0
         for row in rows
     )
+    service_by_group: dict[tuple[str, int, int], list[float]] = {}
+    for row in rows:
+        if row.get("status") == "pass" and row.get("service_seconds") is not None:
+            key = (
+                str(row.get("workload_id")),
+                int(row.get("capacity_slots", 0)),
+                int(row.get("k_requested", 0)),
+            )
+            service_by_group.setdefault(key, []).append(float(row["service_seconds"]))
+    service_slowdown = False
+    for workload_id, capacity, k in service_by_group:
+        baseline = service_by_group.get((workload_id, capacity, 1), [])
+        observed = service_by_group[(workload_id, capacity, k)]
+        if k > 1 and baseline and observed:
+            baseline_median = sorted(baseline)[len(baseline) // 2]
+            observed_median = sorted(observed)[len(observed) // 2]
+            if observed_median > baseline_median * 1.05:
+                service_slowdown = True
     host_warning = any(
         float(row.get("host_start_cpu_percent", 0) or 0) >= 95
         or float(row.get("host_start_memory_available_bytes", 1) or 1) <= 0
         for row in rows
     )
+    any_process_telemetry_declared = any(
+        "process_telemetry_available" in row for row in rows
+    )
+    all_process_telemetry_declared = bool(rows) and all(
+        "process_telemetry_available" in row for row in rows
+    )
+    process_telemetry_coverage = (
+        sum(bool(row.get("process_telemetry_available")) for row in rows) / len(rows)
+        if rows else 0.0
+    )
+    by_logical_request: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_logical_request.setdefault(str(row.get("logical_request_id")), []).append(row)
     checks = {
         "timestamps_valid": attempts.valid,
         "cell_request_counts_valid": cells.valid,
         "capacity_enforced": capacity_observed,
         "baseline_stable": stable,
         "failure_rows_retained": all(row.get("status") is not None for row in rows),
+        "all_logical_requests_succeeded": bool(by_logical_request) and all(
+            any(attempt.get("status") == "pass" for attempt in attempts)
+            for attempts in by_logical_request.values()
+        ),
         "stale_processes_absent": not any(row.get("stale_process_detected", False) for row in rows),
         "output_paths_isolated": len({row.get("output_dir") for row in rows}) == len(rows),
+        "process_telemetry_valid": (
+            all_process_telemetry_declared and process_telemetry_coverage >= 0.95
+            if any_process_telemetry_declared
+            else True
+        ),
     }
     gate_pass = bool(rows) and all(checks.values())
     return {
@@ -133,7 +193,8 @@ def instrumentation_gate(rows: Iterable[dict[str, Any]], design: PilotDesign, wo
         "capacity_levels": list(design.capacities),
         "workloads": list(design.workload_ids),
         "QUEUE_SIGNAL_PRESENT": queue_signal,
-        "SERVICE_SLOWDOWN_PRESENT": False,
+        "SERVICE_SLOWDOWN_PRESENT": service_slowdown,
+        "PROCESS_TELEMETRY_COVERAGE": process_telemetry_coverage,
         "HOST_SATURATION_WARNING": host_warning,
         "checks": checks,
         "errors": list(attempts.errors + cells.errors),

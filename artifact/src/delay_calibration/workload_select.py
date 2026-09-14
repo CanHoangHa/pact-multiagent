@@ -5,7 +5,14 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Callable, Iterable
 
-from .models import VALID_FOLDS, VALID_RUNTIME_CLASSES, VALID_SIZE_STRATA, VALID_WORKSPACE_MODES, WorkloadSpec
+from .models import (
+    VALID_FOLDS,
+    VALID_RESOURCE_CLASSES,
+    VALID_RUNTIME_CLASSES,
+    VALID_SIZE_STRATA,
+    VALID_WORKSPACE_MODES,
+    WorkloadSpec,
+)
 from .repository import preflight_repository
 
 
@@ -44,6 +51,10 @@ def validate_workloads(workloads: Iterable[WorkloadSpec | dict[str, Any]], expec
             errors.append(f"{workload.workload_id}: invalid workspace_mode")
         if workload.locator_mode not in {"working_tree", "bare_cache", "mirror", "local_path"}:
             errors.append(f"{workload.workload_id}: invalid locator_mode")
+        if workload.resource_class not in VALID_RESOURCE_CLASSES:
+            errors.append(f"{workload.workload_id}: invalid resource_class")
+        if not workload.expected_exit_codes:
+            errors.append(f"{workload.workload_id}: expected_exit_codes must not be empty")
     if expected_count is not None and len(values) != expected_count:
         errors.append(f"expected {expected_count} workloads, found {len(values)}")
     return errors

@@ -8,6 +8,7 @@ from .models import ExperimentCell, PilotDesign, WorkloadSpec
 
 
 DEFAULT_K_LEVELS = (1, 2, 4, 8)
+CAPACITY_SWEEP_LEVELS = (1, 2, 4, 8)
 DEFAULT_SEED = 20260911
 
 
@@ -31,15 +32,21 @@ def _build_design(
     k_levels: Iterable[int],
     repetitions: int,
     seed: int,
+    expected_workloads: int,
 ) -> PilotDesign:
     ks, caps = _validate_levels(k_levels, capacities, repetitions)
-    expected = 2 if phase == "micro" else 8
-    if len(workloads) != expected:
-        raise ValueError(f"{phase} design requires exactly {expected} workloads")
+    if len(workloads) != expected_workloads:
+        raise ValueError(
+            f"{phase} design requires exactly {expected_workloads} workloads"
+        )
     calibration = {workload.workload_id for workload in workloads if workload.fold == "calibration"}
     held_out = {workload.workload_id for workload in workloads if workload.fold == "held_out"}
     if phase == "main" and (len(calibration) != 6 or len(held_out) != 2):
         raise ValueError("main design requires six calibration and two held_out workloads")
+    if phase == "capacity-sweep" and (
+        len(calibration) != expected_workloads or held_out
+    ):
+        raise ValueError("capacity-sweep design accepts calibration workloads only")
     cells: list[ExperimentCell] = []
     for workload in workloads:
         for capacity in caps:
@@ -73,17 +80,40 @@ def build_micro_design(
     repetitions: int = 2,
     seed: int = DEFAULT_SEED,
 ) -> PilotDesign:
-    return _build_design(list(workloads), phase="micro", capacities=capacities, k_levels=k_levels, repetitions=repetitions, seed=seed)
+    return _build_design(
+        list(workloads), phase="micro", capacities=capacities,
+        k_levels=k_levels, repetitions=repetitions, seed=seed,
+        expected_workloads=2,
+    )
 
 
-def build_main_design(
+def build_capacity_sweep_design(
     workloads: Iterable[WorkloadSpec],
-    capacities: Iterable[int] = (1, 2),
+    capacities: Iterable[int] = CAPACITY_SWEEP_LEVELS,
     k_levels: Iterable[int] = DEFAULT_K_LEVELS,
     repetitions: int = 3,
     seed: int = DEFAULT_SEED,
 ) -> PilotDesign:
-    return _build_design(list(workloads), phase="main", capacities=capacities, k_levels=k_levels, repetitions=repetitions, seed=seed)
+    """Measure the capacity knee without exposing either held-out workload."""
+    return _build_design(
+        list(workloads), phase="capacity-sweep", capacities=capacities,
+        k_levels=k_levels, repetitions=repetitions, seed=seed,
+        expected_workloads=6,
+    )
+
+
+def build_main_design(
+    workloads: Iterable[WorkloadSpec],
+    capacities: Iterable[int] = (1, 2, 4),
+    k_levels: Iterable[int] = DEFAULT_K_LEVELS,
+    repetitions: int = 3,
+    seed: int = DEFAULT_SEED,
+) -> PilotDesign:
+    return _build_design(
+        list(workloads), phase="main", capacities=capacities,
+        k_levels=k_levels, repetitions=repetitions, seed=seed,
+        expected_workloads=8,
+    )
 
 
 def randomized_execution_order(design: PilotDesign) -> list[ExperimentCell]:

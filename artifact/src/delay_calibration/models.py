@@ -8,6 +8,7 @@ VALID_FOLDS = frozenset({"calibration", "held_out"})
 VALID_SIZE_STRATA = frozenset({"small", "medium", "large"})
 VALID_RUNTIME_CLASSES = frozenset({"short", "medium", "long"})
 VALID_WORKSPACE_MODES = frozenset({"request_directory", "clone_local", "git_worktree"})
+VALID_RESOURCE_CLASSES = frozenset({"CPU_ANALYSIS", "TEST_CI", "HEAVY_FILESYSTEM"})
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,10 @@ class WorkloadSpec:
     workspace_mode: str = "request_directory"
     repository_locator: str = ""
     locator_mode: str = "working_tree"
+    resource_class: str = "TEST_CI"
+    expected_exit_codes: tuple[int, ...] = (0,)
+    travis_profile_stratum: str = ""
+    travis_runtime_quantile: str = ""
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "WorkloadSpec":
@@ -48,6 +53,12 @@ class WorkloadSpec:
             workspace_mode=str(value.get("workspace_mode", "request_directory")),
             repository_locator=str(locator),
             locator_mode=str(value.get("locator_mode", "working_tree")),
+            resource_class=str(value.get("resource_class", "TEST_CI")).upper(),
+            expected_exit_codes=tuple(
+                int(item) for item in value.get("expected_exit_codes", [0])
+            ),
+            travis_profile_stratum=str(value.get("travis_profile_stratum", "")),
+            travis_runtime_quantile=str(value.get("travis_runtime_quantile", "")),
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -66,6 +77,10 @@ class WorkloadSpec:
             "network_required": self.network_required,
             "environment": dict(self.environment),
             "workspace_mode": self.workspace_mode,
+            "resource_class": self.resource_class,
+            "expected_exit_codes": list(self.expected_exit_codes),
+            "travis_profile_stratum": self.travis_profile_stratum,
+            "travis_runtime_quantile": self.travis_runtime_quantile,
         }
 
 
