@@ -1,0 +1,31 @@
+{
+  "cochange_edges": 10809,
+  "decision_record": {
+    "path": "docs\\protocol\\static_allocation_v1\\decision_record.json",
+    "sha256": "b7ffa359ef5e311b0125a787c9fc0b6718819b0db80a6b2dec3465c0c5dac854"
+  },
+  "declared_control_episode_rows": 630,
+  "declared_control_workloads": 35,
+  "episode_rows": 5364,
+  "episode_rows_with_independent_g_edge": 4734,
+  "inputs": {
+    "episodes_all_candidate.parquet": "7c103b3d9f1195fd16dd3838106719a0b898da51f13073db0e61e999798d7fb8",
+    "repository_split.parquet": "e1c3fb7b7b13ebdc4f3482b7f3975bdd333ab833bf34f251043bce8e5706abbe",
+    "resource_projection.parquet": "a552007b8626d996d47a3886d06f4147c80daebc5dd4d4eb145b8c51b2b53e04",
+    "selected_tasks.parquet": "e6a4408833f2dd54890f18de123264c47afd9c6cb6f47fc8d86ed96f84c132b9"
+  },
+  "large_commits_over_100_files_included": 107,
+  "merge_commits_excluded_primary": 9149,
+  "ordinary_commits_scanned": 71776,
+  "outputs": {
+    "episode_g_coverage.parquet": "78349bead98a635a4103bf91abbf925338583beaaca432e269e82ff33bf8fd81",
+    "interaction_weights_candidate.json": "098dc04c95299e56dc6d7326b217c2f159b72609b74b3bdfa703c86a20fffac9",
+    "projected_cochange_edges.parquet": "b5c5c555d6ea1f4e7862954d53963b5d2253a273471c868bd8a343f35f29f97e",
+    "repository_extraction_report.parquet": "3705aba4c47b1baaef41fdeaa5f9052e19dbd51b26f8935d9da208367579ba09"
+  },
+  "projected_resources": 584,
+  "promotion_allowed": false,
+  "repositories": 25,
+  "schema": "pact.projected-cochange-report/v1",
+  "status": "CANDIDATE_NOT_FROZEN"
+}
