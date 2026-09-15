@@ -1,5 +1,49 @@
 # Confirmatory data compiler
 
+## Candidate preparation
+
+Before freezing G or invoking this compiler, build the Frozen64 repository-level
+split, within-repository continuous-density workload candidates, blinded search
+stability evidence, and projected resource universe:
+
+```powershell
+python -m pact_artifact.data.confirmatory.preparation `
+  --config artifact/configs/confirmatory_data_v1.json
+```
+
+The command is intentionally fail-closed and writes the versioned candidate root
+declared by the config (currently `artifact/data/confirmatory_inputs_v4_candidate/`).
+Its outputs remain
+`CANDIDATE_NOT_FROZEN` while the decision record is
+`PROPOSED_FOR_TEAM_FREEZE`; they are not benchmark results and cannot be promoted
+by this command. Primary episodes contain only `N in {4, 8, 16, 32}`. The emitted
+`resource_projection.parquet` is the bounded input for the independent Git
+co-change G builder. `search_stability.parquet` is method-blind structural evidence;
+it does not select or freeze a final search budget by itself.
+
+Candidate preparation may emit multiple distinct task sets for each
+`(repository,N)` at different positions in that repository/N's observed delta
+range. `delta` drives this candidate coverage. `rho` is always retained as a
+structural diagnostic but never breaks a delta-selection tie. If the requested
+targets collapse to the same observed delta, rows are marked
+`DENSITY_SUPPORT_COLLAPSED` instead of being silently presented as distinct density
+conditions.
+
+Build the candidate G evidence after candidate preparation:
+
+```powershell
+python -m pact_artifact.interaction_graph.git_history.projected `
+  --config artifact/configs/confirmatory_data_v1.json
+```
+
+This extractor scans ordinary ancestor commits, excludes the pinned base commit,
+projects every commit to the selected resource universe before pair generation,
+and computes exact co-change Jaccard weights. Merge commits are counted for the
+diagnostic report but excluded from primary weights. Commits over 100 files are
+reported and retained; there is no hidden bulk-commit cutoff.
+
+## Frozen compilation
+
 This package implements the fail-closed boundary described in
 `docs/DATA_FLOW_FINAL.md`:
 
@@ -37,9 +81,10 @@ Target files and G resources must be normalized repository-relative POSIX paths.
     "name": "team-approved-policy-name",
     "version": 1,
     "normalization": "document the exact normalization",
-    "truncation": "document caps or none",
-    "collision_policy": "document same-resource weights",
-    "independent_of_h": true
+      "truncation": "document caps or none",
+      "collision_policy": "document same-resource weights",
+      "independent_of_h": true,
+      "zero_independent_edge_policy": "reject or retain_as_declared_control"
   },
   "source_artifacts": [
     {"path": "relative/or/absolute/evidence.parquet", "sha256": "..."}
@@ -70,9 +115,14 @@ Target files and G resources must be normalized repository-relative POSIX paths.
 
 Allowed evidence types are `IMPORT`, `CALL`, `COCHANGE`, and `COVERAGE`. COCHANGE
 requires `windows_disjoint: true`. Source files are re-hashed, and their hashes may not
-equal the task or H artifact hashes. Every episode must contain at least one selected
-off-diagonal G edge with one of these evidence types. A positive same-file collision
-default alone is structural bookkeeping and is not accepted as independent G evidence.
+equal the task or H artifact hashes. By default every episode must contain at least one
+selected off-diagonal G edge. A frozen policy may set
+`zero_independent_edge_policy: retain_as_declared_control`; such episodes are retained
+with an explicit control class and excluded from claims that require independent G
+evidence. A positive direct same-file collision is labelled
+`collision_only_no_independent_g_evidence`; only an episode for which the compiler
+finds neither an independent edge nor positive direct collision is labelled
+`zero_interaction_control`.
 
 ## Run
 

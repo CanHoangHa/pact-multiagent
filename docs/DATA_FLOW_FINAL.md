@@ -15,9 +15,22 @@ phương pháp phân công chạy trên cùng một đầu vào. Phần data kh�
 - đánh giá khả năng LLM giải quyết merge conflict bằng Merge-Bench;
 - tạo kết quả nghiên cứu trực tiếp từ các builder-smoke hoặc structural audit.
 
-Nguồn quyết định của scope mới là `docs/PLAN.md`, đặc biệt Decision D1 về bundle
-model và Decision P1 về parameter freeze. Proposal cũ được giữ làm provenance,
-không được dùng để ghi đè quyết định đã chốt trong scope mới.
+Thứ tự ưu tiên khi các tài liệu mâu thuẫn nhau là:
+
+1. `audit-v2:docs/PLAN.md` revision e tại commit
+   `38c603068b515deeda7c08c679a61b937454408e`, đặc biệt Decision D1, Decision
+   P1 và protocol tại mục 6;
+2. `artifact/configs/parameters.yaml` và contract executable hiện hành;
+3. `docs/protocol/overlap_v1/DECISIONS.md`, chỉ đối với các nguyên tắc không bị
+   scope `audit-v2` thay thế;
+4. proposal cũ và các báo cáo pilot/audit chỉ làm provenance; riêng Frozen64 được
+   tái sử dụng làm sampling frame vì có deterministic stratified selection, seed và
+   checksum trước khi có method outcome.
+
+Vì vậy các thiết kế cũ như 3.000 task, 1.800 episode, ba mức overlap tuyệt đối,
+TravisTorrent calibration hoặc full coding-agent benchmark không được tự động
+đưa trở lại confirmatory protocol. Tài liệu này dùng `audit-v2` làm nguồn quyết
+định cuối và ghi rõ phần nào đã chốt, phần nào mới là đề xuất cần freeze.
 
 ---
 
@@ -110,8 +123,20 @@ Trước khi chọn episode cuối, nhóm phải chốt:
 - seed, activation-order protocol và capacity grid;
 - schema version và `evidence_class`.
 
-Theo scope mới, `N <= 32` là phạm vi chính. `N = 64` chỉ là scaling extension,
-không được làm chậm hoặc thay đổi thí nghiệm chính.
+Các quyết định đã có và không cần mở lại là:
+
+- thí nghiệm chính là static allocation, không có trục thời gian;
+- task count chính là `N in {4, 8, 16, 32}`;
+- `N = 64` chỉ là scaling extension sau khi toàn bộ pipeline `N <= 32` đã hoàn
+  tất và tái lập được;
+- density được phân tích liên tục; không có nhãn LOW/MEDIUM/HIGH tuyệt đối;
+- `delta` là metric overlap chính, `rho` chỉ là diagnostic cấu trúc;
+- capacity chỉ thay đổi số replica/worker, không thay `alpha`/`beta`;
+- D1 bundle model và P1 `parameters.yaml` là contract của confirmatory run.
+
+Các quantile theo từng `N`, nếu xuất hiện trong bảng/plot, chỉ là bin mô tả sau
+khi tập workload đã freeze. Không dùng Q10/Q30/Q50/Q70/Q90 hoặc các ngưỡng một
+phần ba cũ làm quota bắt buộc để chọn episode.
 
 Không được nhìn kết quả của các phương pháp rồi quay lại đổi threshold, hệ số,
 task pool hoặc manifest.
@@ -157,8 +182,8 @@ commit, không có `target_files`, hoặc không có bằng chứng bắt buộc
 khai báo.
 
 Việc phân tầng repository theo kích thước chỉ phục vụ sampling/coverage. Không
-được chọn lại repository sau khi xem overlap chỉ để cứu một vùng LOW/MEDIUM/HIGH,
-vì như vậy có thể làm overlap bị confound với repository size.
+được chọn lại repository sau khi xem outcome, hoặc chỉ để làm đẹp một vùng
+overlap, vì như vậy có thể làm density bị confound với repository size.
 
 Các con số audit cũ như 59.136 normalized rows, 50.902 Python-curated rows hoặc
 frozen64 là bằng chứng về các giai đoạn trước; chúng không tự động trở thành final
@@ -207,17 +232,36 @@ rho(E)   = 2 * số edge trong H[E] / (N * (N - 1))
 
 `delta` là primary continuous overlap metric. `rho`, Jaccard, số edge, component
 và degree là diagnostic phụ. Hai episode có cùng `delta` vẫn có thể khác mạnh về
-cấu trúc overlap.
+cấu trúc overlap. `rho` không có trong proposal ban đầu; nó được bổ sung trong
+overlap audit để mô tả độ dày cạnh, sau đó được giữ trong decision record và
+compiler. Vì `rho` không tham gia chọn treatment, cost hay primary estimand nên
+không cần xin duyệt lại chỉ để ghi/report nó. Nếu muốn dùng `rho` làm tiêu chí
+sampling, factor hoặc covariate chính thì phải tạo protocol amendment.
 
 Không dùng một bộ ngưỡng LOW/MEDIUM/HIGH tuyệt đối cho mọi `N`. Kết quả audit cho
-thấy `delta` tăng và bão hòa khi `N` lớn; do đó episode construction phải dùng
-target/coverage phụ thuộc `N`, còn phân tích chính giữ `delta` liên tục.
+thấy `delta` tăng và bão hòa khi `N` lớn; do đó episode construction phải phủ miền
+khả thi theo từng `N`, còn phân tích chính giữ `delta` liên tục.
 
 ### Bước 6 — Chọn và đóng băng episode workload
 
 Episode builder lấy task từ population hợp lệ và tìm các episode phủ miền
 `delta` khả thi của từng repository và từng `N`. Mục tiêu là coverage có kiểm
 soát, không phải ép dữ liệu đạt những threshold không khả thi.
+
+Không chốt trước một quota kiểu "50 episode mỗi N" hoặc "đúng 3.000 task". Cỡ
+mẫu phải theo protocol power của `audit-v2`:
+
+- bắt đầu với 20 repository và 6 seed mỗi cell;
+- chỉ mở rộng một lần lên 40 repository nếu power bảo thủ cho hiệu ứng 10% từ
+  method-blinded pilot variance thấp hơn 0,80;
+- chỉ tăng lên 12 seed nếu Monte Carlo error của stochastic method vượt 20% biến
+  thiên giữa repository;
+- 5 pilot repository chỉ dùng ước lượng variance, không dùng để suy luận kết quả.
+
+Việc chia pilot/confirmatory phải ở cấp repository để task cùng repository và Git
+history không rò qua hai tập. Membership, seed và quy tắc sampling phải freeze
+trước khi unblind outcome. Candidate 2.999/3.000 task trước đây là audit artifact,
+không phải release gate của workload mới.
 
 Mỗi episode phải ghi:
 
@@ -257,10 +301,50 @@ Chỉ đưa một loại edge vào production G nếu extractor, schema, provena
 gate của loại đó đã hoàn tất. Nếu chỉ `COCHANGE` được xác nhận thì phải thu hẹp
 tuyên bố về G; không được ghi rằng IMPORT/CALL/COVERAGE đã có chỉ vì schema hỗ trợ.
 
+**Đề xuất cuối cho production G:** dùng Git `COCHANGE` làm tín hiệu trọng số chính
+và duy nhất trong confirmatory G v1. Target-file overlap tiếp tục nằm trong H để
+chọn/mô tả workload, không cộng lại vào primary G. Cách này thỏa contract
+`independent_of_h=true`, tránh dùng cùng một quan hệ vừa tạo workload vừa chấm
+method, và vẫn giữ đủ hai loại bằng chứng mà plan yêu cầu: target overlap trong H,
+Git co-change trong G. Nếu nhóm muốn cộng target overlap vào G, đó phải là một
+sensitivity/protocol version riêng với weight khai báo trước; sensitivity bỏ target
+overlap phải luôn được báo cáo.
+
+Weight policy được đề xuất để freeze là:
+
+```text
+name              = cochange_jaccard
+normalization     = joint_commits / (left_commits + right_commits - joint_commits)
+truncation        = none
+collision_policy  = unit_same_file
+independent_of_h  = true
+```
+
+`unit_same_file` chỉ là collision bookkeeping khi hai placement cùng dùng một
+resource; nó không được tính là independent historical evidence và không thay thế
+yêu cầu có off-diagonal COCHANGE evidence. Episode không có cạnh như vậy chỉ được
+giữ nếu frozen policy khai báo `retain_as_declared_control`; compiler phải phân biệt
+`collision_only_no_independent_g_evidence` với `zero_interaction_control`, và cả hai
+không được đưa vào claim riêng về independent G.
+
+Chỉ sinh pair cho resource xuất hiện trong **union target files của các episode đã
+freeze**, thay vì liệt kê mọi cặp file trong toàn bộ lịch sử repository. Đây là phép
+projection theo workload, không phải cắt xén bằng ngưỡng tùy ý, nên giữ nguyên mọi
+co-change evidence có thể ảnh hưởng confirmatory run và tránh bùng nổ bậc hai ở
+repository lớn.
+
+Primary extraction dùng ordinary commits, bỏ merge commits để merge mechanics không
+áp đảo tín hiệu file cùng được sửa. Không đặt cutoff tùy ý kiểu "commit trên 100
+file" trong primary extraction; thay vào đó phải ghi distribution của commit size
+và chạy sensitivity có/không có large commits nếu chúng chi phối trọng số. Merge
+evidence được giữ làm diagnostic/sensitivity, không trộn âm thầm vào primary G.
+
 Để tránh future leakage và circularity:
 
 - mọi historical evidence phải xảy ra trước cutoff của task/episode;
-- demand/footprint window và historical co-change window phải tách theo protocol;
+- H/demand window và historical co-change window phải không giao nhau: G dùng các
+  ancestor commit cũ hơn cutoff đã freeze, không dùng commit tương lai hoặc chính
+  task patch;
 - evidence phải có timestamp, cutoff, source/target resource ID, confidence và
   checksum;
 - future evidence phải bị từ chối, không chỉ gắn cảnh báo.
@@ -410,10 +494,10 @@ Theo scope mới, data work chỉ thật sự xong khi có đủ:
 
 1. final eligible SWE-Smith task population với provenance;
 2. repository snapshots đúng commit và quality report;
-3. protocol overlap được team/GVHD phê duyệt: continuous `delta`, N-conditioned
-   coverage, không dùng global LOW/MEDIUM/HIGH;
+3. repository-level pilot/confirmatory split và sampling seed được freeze;
 4. final episode set cho các `N` chính;
-5. production G gắn đúng với các episode cuối, chỉ chứa evidence đã xác nhận;
+5. production G policy được ghi vào decision record với trạng thái `FROZEN`, rồi
+   G được dựng lại đúng trên resource union của các episode cuối;
 6. demand `D_i` và candidate set `A_i` hợp lệ;
 7. final `parameters.yaml` checksum;
 8. `evidence_class=confirmatory` manifests bind đủ H/G/parameter/code provenance;
@@ -479,8 +563,9 @@ cho ranh giới cuối của data pipeline. Compiler:
 - tái tính `delta`/`rho` và đối chiếu từng selected-task edge với H;
 - chỉ nhận G specification có trạng thái `FROZEN`, weight policy đầy đủ và
   `independent_of_h=true`;
-- yêu cầu mỗi episode có ít nhất một G edge ngoài đường chéo với provenance độc lập;
-  same-file collision mặc định không đủ để biến episode thành confirmatory;
+- mặc định yêu cầu G edge ngoài đường chéo với provenance độc lập; frozen policy
+  có thể giữ trường hợp không có cạnh làm declared control, nhưng phải gắn nhãn
+  riêng và báo số lượng;
 - xác minh checksum của G source artifacts, timestamp/cutoff và future leakage;
 - kiểm tra capacity level với `parameters.yaml`;
 - tạo `D_i`, `A_i`, bind parameter checksum và gắn
@@ -507,5 +592,340 @@ Contract chi tiết của G input và output nằm trong
 `artifact/pact_artifact/data/confirmatory/README.md`.
 
 Compiler không tự chọn công thức/normalization cho G. Đây là chốt khoa học còn phải
-được team/GVHD phê duyệt; cho tới khi có G specification hợp lệ, pipeline phải FAIL
-thay vì tự biến co-change hoặc H thành confirmatory edge weights.
+được ghi thành decision record `FROZEN`; cho tới khi có G specification hợp lệ,
+pipeline phải FAIL thay vì tự biến co-change hoặc H thành confirmatory edge weights.
+
+---
+
+## 11. Đề xuất cuối cùng sau khi đối chiếu toàn bộ tài liệu
+
+### 11.1 Những gì đã được quyết định, không cần hỏi lại
+
+| Nội dung | Quyết định cuối | Lý do |
+|---|---|---|
+| Scope | Trace-driven static allocation | `audit-v2` đã thay proposal benchmark động/coding-agent |
+| Strategic object | D1 bundle model với `D_i`, `A_i` bất biến giữa methods | Đã đóng trong canonical plan và có executable contract |
+| Parameters | Dùng P1 `parameters.yaml`; SHA-256 hiện tại `f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395` | Không có calibration production hợp lệ để gọi là thời gian thật |
+| Task count | Main `{4,8,16,32}`; `64` chỉ extension | Quy định trực tiếp trong `audit-v2` và compiler |
+| Population | Giữ Frozen64 làm primary sampling frame; population129 chỉ làm structural representativeness sensitivity | Frozen64 đã được chọn từ 129 usable repos bằng deterministic stratified sampling trước method outcomes; tránh tái chọn population post-hoc |
+| Overlap | `delta` liên tục là primary | Tránh ba tier tuyệt đối không khả thi/không so sánh được giữa N |
+| `rho` | Secondary structural diagnostic | Đã có trong overlap audit, decision record, compiler; không thay treatment/cost |
+| Capacity | Chỉ đổi số replica/worker | Tránh confound capacity với giá `alpha`/`beta` |
+| TravisTorrent/Merge-Bench | Deferred extension | Không nằm trong đường chạy confirmatory static-allocation |
+
+Kết luận riêng về `rho`: nhóm không cần họp để quyết định có được lưu `rho` hay
+không. Chỉ cần xin quyết định mới nếu thay đổi vai trò của nó từ diagnostic sang
+sampling factor, treatment hoặc primary analysis variable.
+
+### 11.2 Các nhóm quyết định còn thiếu trước khi chạy confirmatory
+
+1. **Freeze repository split:** xác định 5 pilot repository, 20 confirmatory
+   repository ban đầu, seed và quy tắc mở rộng lên 40. Các tập không giao nhau.
+2. **Freeze G v1 policy:** chấp nhận hoặc sửa đúng một lần policy
+   `cochange_jaccard`, ordinary commits, no arbitrary truncation,
+   `unit_same_file`, workload projection và disjoint historical window.
+3. **Freeze episode plan:** chọn episode cho `N={4,8,16,32}` phủ miền `delta` khả
+   thi theo repository/N, không có quota LOW/MEDIUM/HIGH và không dựa trên method
+   outcome.
+4. **Freeze artifact bundle:** strict tasks, H, episodes, G, parameters, source
+   revisions và code revision phải qua compiler/gates rồi mới tạo 4 shard.
+
+Đây mới là bốn **nhóm** quyết định, không phải bốn checkbox đủ để chuyển ngay sang
+`FROZEN`. Frozen64 membership được giữ nguyên; các lựa chọn cụ thể như exact
+pilot/confirmatory membership, số workload cho mỗi `(repository,N)`, search budget
+128 hoặc dùng toàn bộ lịch sử Git vẫn là implementation candidate, chưa phải quyết
+định khoa học cuối. Trước khi freeze phải hoàn tất các methodological repair và
+release gate tại mục 12.
+
+Mục đích của việc freeze là ngăn researcher degrees of freedom: sau khi thấy PACT
+hoặc baseline chạy tốt/xấu, nhóm không còn quyền đổi repository, density, công thức
+G, cửa sổ lịch sử hoặc sample size theo cảm tính.
+
+### 11.3 Trạng thái dữ liệu hiện tại
+
+| Artifact | Trạng thái | Cách dùng tiếp |
+|---|---|---|
+| 11 SWE-Smith raw shards | Đã tải và kiểm tra ở giai đoạn acquisition | Giữ bất biến, bind revision/checksum |
+| 59.136 normalized rows | Đã có | Nguồn cho curation, không chạy trực tiếp |
+| 50.902 Python-curated rows / 131 repos | Đã có | Population trước checkout gate |
+| 50.066 strict tasks / 129 repos | Đã có | Candidate population cho split và episode selection |
+| Frozen64 + H 25.806 nodes / 826.744 edges | Structural audit đã có | Dùng làm evidence/nguồn xây lại workload; không tự coi là confirmatory |
+| Candidate 2.999-task design | `WORKLOAD_NOT_PROMOTED` | Không dùng làm quota hay final episode set |
+| Candidate split/workloads v1 | Đã sinh: 5 pilot + 20 initial confirmatory + 35 reserve; 100 workload, 1.800 capacity/seed rows | Chỉ là preflight; thiết kế một workload cho mỗi `(repository,N)` phải được sửa/biện minh trước khi freeze |
+| Candidate split/workloads v4 | Đã sinh: 5 pilot + 20 initial confirmatory + 35 reserve; 298 workload, 5.364 capacity/seed rows, 2.856 task unique | Candidate nhiều workload/repo/N; 78/100 repo/N có ba `delta` phân biệt, 22/100 repo/N support collapsed (234/64 workload rows tương ứng) |
+| Projected Git co-change G v4 | Đã sinh trên 584 resources: 71.776 ordinary commits, 10.809 edges, không future leakage | 35 workload/630 episode rows không có independent G edge; chờ compiler phân loại collision-only/zero-interaction và chờ freeze history-window policy |
+| Full-history/co-change artifacts cũ | Preliminary | Chỉ dùng kiểm extractor/provenance; không thay projected G v1 |
+| Confirmatory compiler | Đã hiện thực, fail-closed | Chạy ở ranh giới cuối sau khi episodes và G đã freeze |
+| Confirmatory manifests/shards | Chưa có | Đây mới là output cuối còn phải tạo |
+
+Vì vậy phần fetch/normalize/strict population và structural H không bị bỏ đi.
+Chúng là đầu vào đã hoàn thành phần lớn. Phần chưa xong là chuyển chúng thành một
+episode set có protocol hợp lệ, dựng G độc lập đúng trên episode đó, rồi compile
+ra manifests có thể tái lập.
+
+### 11.4 Thứ tự hiện thực được chốt
+
+1. Thực hiện blinded structural audit theo mục 12, chưa chạy/đọc outcome của PACT
+   hay baseline.
+2. Tạo decision record phiên bản mới, ghi đầy đủ các quyết định ở 11.2 và 12 cùng
+   checksum của canonical `audit-v2` plan.
+3. Freeze quy tắc repository split ở cấp repository; tuyệt đối không split task
+   cùng repo qua pilot và confirmatory. Exact membership được sinh một lần từ seed.
+4. Sinh nhiều episode candidates trong mỗi `(repository,N)` để tạo within-repository
+   variation của continuous `delta`; chạy search-stability và constructability gates.
+5. Chốt pilot episode set và pilot G theo cùng contract dự kiến cho confirmatory;
+   chạy 5 pilot repositories chỉ để lấy method-blinded variance và Monte Carlo error.
+6. Áp dụng đúng một lần các expansion rule đã đăng ký: repository `20 -> 40` nếu
+   power dưới 0,80 và seed `6 -> 12` nếu Monte Carlo error vượt ngưỡng.
+7. Sau pilot, freeze population, exact repository membership, episode-selection
+   algorithm, episode IDs, historical window, G policy, analysis plan và sample size.
+8. Lấy union repository-relative resources từ các confirmatory episode đã freeze;
+   dựng lại G tới cutoff, chạy primary extraction và các sensitivity đã đăng ký.
+9. Chạy confirmatory compiler để tạo manifests, index, `freeze_lock.json` và 4 shard.
+10. Chỉ sau đó mới chạy methods trên confirmatory shards. Data pipeline không được
+    tự sửa task/episode/G khi benchmark đã bắt đầu.
+
+### 11.5 Điểm dừng an toàn
+
+Không chạy benchmark confirmatory ngay sau khi có H hoặc raw co-change output.
+Điểm được phép bàn giao cho runner là khi đồng thời có:
+
+```text
+frozen repository split
++ frozen episodes (N <= 32)
++ frozen independent G v1
++ frozen parameters
++ compiler PASS
++ freeze_lock.json và 4 disjoint shard lists
+```
+
+Nếu thiếu một thành phần, output phải tiếp tục mang nhãn `candidate`,
+`exploratory`, `builder_smoke` hoặc `blocked`; không được gọi là confirmatory.
+
+---
+
+## 12. Methodological repair bắt buộc cho phiên bản hướng tới FSE
+
+Mục này có quyền ưu tiên so với các con số candidate đã sinh ở mục 11.3. Test phần
+mềm PASS chỉ chứng minh implementation tuân contract; nó không chứng minh thiết kế
+thực nghiệm có construct validity, đủ power hoặc không bị confounding.
+
+### 12.1 Population và phạm vi suy rộng
+
+**Quyết định:** giữ Frozen64 làm primary sampling frame. Frozen64 đã được lấy từ 129
+usable repositories bằng deterministic stratified sampling without replacement theo
+repository size, seed `20260905`, trước method outcomes. Không lấy mẫu lại từ 129 chỉ
+để cải thiện overlap, constructability hoặc kết quả method.
+
+Population129 chỉ dùng cho structural representativeness sensitivity; không cần dựng
+production G hoặc chạy methods trên cả 129 repository. Báo cáo phải công bố sampling
+frame, strata `21/21/22`, seed, population/artifact checksum và hai repository đã bị
+loại trước sampling vì `COMMIT_NOT_FOUND`.
+
+Primary grid cần common support cho `N={4,8,16,32}`. Hiện structural audit cho thấy
+60/64 repositories support `N=32`; bốn trường hợp còn lại phải được ghi tên/lý do và
+kiểm tra bằng constructability rule đã đăng ký. Sau gate này, split dự kiến là 5 pilot,
+20 initial confirmatory và reserve đủ để mở rộng một lần lên 40. Không được thay repo
+sau khi xem method outcome. Claim chỉ áp dụng cho strict-eligible Python SWE-Smith
+population mà sampling process đại diện, không cho mọi repository/ngôn ngữ.
+
+### 12.2 Episode design phải có biến thiên overlap trong cùng repository
+
+Thiết kế candidate v1 chỉ có một workload cho mỗi `(repository,N)`. Nếu các repository
+khác nhau nhận các target `delta` khác nhau, quan hệ method-density có thể bị lẫn với
+đặc điểm repository. **Quyết định:** candidate v2 phải tạo nhiều task set trong cùng
+`(repository,N)` khi feasible support cho phép:
+
+1. tạo **nhiều workload đã freeze trong cùng `(repository,N)`** khi miền khả thi
+   cho phép;
+2. phủ các điểm khác nhau trên miền continuous `delta` khả thi của chính cặp
+   `(repository,N)`, không gọi chúng là LOW/MEDIUM/HIGH treatment;
+3. báo within-repository và between-repository support của `delta` theo từng `N`;
+4. đặt số workload bằng blinded support/power/compute decision đã ghi trước, không
+   mặc định lấy một workload hoặc một quota đẹp mắt;
+5. gắn `DENSITY_SUPPORT_COLLAPSED` khi nhiều target rơi vào cùng observed `delta`,
+   thay vì giả vờ rằng chúng là các density condition khác nhau.
+
+Ngay cả khi có within-repository variation, primary wording là association/moderation,
+không phải causal effect tuyệt đối, vì các workload có `delta` khác nhau cũng chứa
+task composition khác nhau. Repo/N không có distinct support bị loại khỏi claim chính
+về method-by-density nhưng vẫn có thể nằm trong overall paired method comparison.
+
+### 12.3 Episode search phải ổn định và không điều khiển ngầm bằng `rho`
+
+Con số `candidate_samples_per_repository_n = 128` là preflight default, chưa có cơ
+sở để freeze. Blinded structural audit phải chạy nhiều search budgets hoặc nhiều
+search seeds và báo:
+
+- coverage/min/max/quantile của `delta` tìm được theo repository và `N`;
+- tỷ lệ episode lặp lại hoặc độ ổn định của selected support;
+- tỷ lệ constructability failure;
+- thời gian/chi phí tìm kiếm;
+- điểm mà tăng budget không còn cải thiện coverage đáng kể.
+
+Episode selector không được dùng `rho` làm tie-break ngầm nếu protocol chỉ khai báo
+`delta` là sampling target. Tie-break mặc định phải độc lập với diagnostic outcome,
+ví dụ canonical task-ID order sau seeded sampling. Nếu muốn dùng `rho` để bảo đảm
+structural diversity, phải preregister nó như sampling dimension và báo joint
+support `(delta,rho)`.
+
+**Kết quả blinded audit v3 hiện tại:** đã chạy 2.880 tổ hợp trên Frozen64 common
+support với budget `{128,256,512,1024}` và ba audit seed. Khi tăng từ 512 lên 1024,
+88,61% repo/N/seed giữ nguyên observed min/max `delta`, còn selected-delta support
+giữ nguyên 86,25%; số trường hợp collapsed giảm từ 118 xuống 112 trên 720 dòng mỗi
+budget. Vì vẫn còn thay đổi đáng kể, chưa được tuyên bố plateau và
+`search_stability_final_budget` tiếp tục là `null`. Đây là bằng chứng structural,
+không có method outcome.
+
+### 12.4 Cửa sổ lịch sử và sensitivity của G
+
+`cochange_jaccard` là primary G hợp lý cho structural interaction, nhưng dùng toàn
+bộ ancestor history có thể làm project age và kiến trúc lỗi thời chi phối trọng số.
+Trước freeze phải dùng blinded descriptive audit để chọn một primary historical
+window có thể tái lập, ví dụ được định nghĩa bằng số ordinary commits hoặc thời gian
+trước cutoff. Decision record phải ghi chính xác:
+
+- cutoff cho từng repository/episode;
+- lookback rule;
+- ordinary/merge commit policy;
+- rename/path normalization;
+- large-commit policy;
+- công thức normalization và zero-denominator behavior.
+
+Ngoài primary G, phải đăng ký trước sensitivity tối thiểu cho một alternative
+lookback window và ảnh hưởng của large commits. Có thể thêm raw/log joint-count
+hoặc merge-inclusive G nếu đủ ngân sách, nhưng không thay primary analysis sau khi
+xem method outcome. Claim chỉ là **structural co-change exposure**, không phải
+conflict, rework hay thời gian CI thực tế.
+
+### 12.5 Phân loại control chính xác
+
+Episode không có off-diagonal co-change edge nhưng có same-file collision không
+phải zero-interaction/zero-routability control. Chúng phải mang nhãn:
+
+```text
+collision_only_no_independent_g_evidence
+```
+
+Các episode này được giữ theo policy đã freeze và phân tích riêng. Chỉ được gọi là
+negative control khi mọi interaction mechanism được dùng trong cost đều bằng 0 và
+điều kiện đó được compiler kiểm chứng.
+
+### 12.6 Oracle footprint và giới hạn construct validity
+
+`target_files` trích từ patch là ground-truth information thường chưa biết đầy đủ
+tại thời điểm scheduler thực tế ra quyết định. Primary experiment vì vậy phải được
+mô tả là:
+
+```text
+oracle trace-driven static allocation using ground-truth change footprints
+```
+
+Không được suy rộng trực tiếp sang deployable online scheduler. Nếu đủ nguồn lực,
+đăng ký một sensitivity arm với footprint bị nhiễu hoặc footprint dự đoán; nếu
+không, giữ claim hẹp và ghi đây là limitation.
+
+### 12.7 Đơn vị suy luận và analysis plan
+
+Các manifest/capacity/seed rows không phải các quan sát độc lập. Repository là
+independent cluster chính; workload, `N`, capacity và seed là repeated observations
+bên trong repository. Analysis plan phải freeze trước confirmatory và tối thiểu ghi:
+
+- primary outcome/estimand và hướng tốt-xấu;
+- primary comparison và baseline;
+- paired comparison trên cùng workload;
+- repository-cluster bootstrap hoặc hierarchical/mixed-effects model;
+- cách xử lý stochastic và deterministic methods;
+- missing/failed run policy;
+- multiplicity correction cho secondary outcomes;
+- confidence interval và effect size, không chỉ p-value;
+- sensitivity analyses và tiêu chí loại run.
+
+Không được dùng 1.440 episode rows như 1.440 independent samples. Seed chỉ đo Monte
+Carlo variation; lặp seed không tự động làm tăng số đơn vị suy luận khoa học.
+
+### 12.8 Blinded power và quy tắc mở rộng
+
+Pilot 5 repository không dùng để ước lượng hiệu quả hoặc chọn phiên bản method tốt
+nhất. Nó chỉ được dùng để ước lượng variance/feasibility mà không đọc method labels
+hoặc comparative outcome. Báo cáo power phải chứa:
+
+- SESOI 10% và lý do chọn;
+- variance estimator và conservative assumptions;
+- estimated power với 20 repository;
+- quyết định có mở rộng đúng một lần lên 40 hay không;
+- Monte Carlo error so với between-repository variation;
+- quyết định giữ 6 hay tăng một lần lên 12 seed.
+
+Quy tắc và code power phải được freeze trước khi unblind pilot. Nếu pilot không thể
+được làm mù ở mức cần thiết, phải ghi rõ phần nào được quan sát và cấm dùng thông tin
+đó để thay đổi hypothesis, outcome hoặc method.
+
+### 12.9 Reproducibility, provenance và AI disclosure
+
+Replication package cuối phải hỗ trợ một lệnh hoặc một chuỗi lệnh được tài liệu hóa
+để tái tạo normalized data, H, episode set, G, manifests, traces, tables và figures
+từ các source revision hợp lệ. Package tối thiểu phải có:
+
+- data/code/protocol revisions và SHA-256;
+- environment/dependency lock;
+- schema và data dictionary;
+- exclusion/quality reports;
+- `freeze_lock.json`, shard membership và random seeds;
+- machine-readable run metadata;
+- Data Availability statement, license và hướng dẫn lấy artifact không thể phân phối;
+- audit log phân biệt pilot, exploratory và confirmatory outputs.
+
+Vì AI đã tham gia thiết kế flow, phân tích dữ liệu và/hoặc sinh code, bản thảo phải
+mô tả cụ thể AI được dùng ở công đoạn nào, đầu ra nào đã được con người kiểm tra và
+biện pháp nào ngăn AI làm thay đổi protocol sau khi unblind. Yêu cầu về Data
+Availability, artifact và disclosure phải được đối chiếu lại với CFP chính thức của
+năm nộp bài trước submission. Tại thời điểm soạn tài liệu, nguồn đối chiếu là
+[FSE 2027 Research Papers](https://conf.researchr.org/track/fse-2027/fse-2027-papers).
+
+### 12.10 Release gates và quyết định GO/NO-GO
+
+#### Gate A — Cho phép chạy pilot
+
+- population option và repository split rule đã được ghi;
+- episode selector không còn tie-break `rho` ngoài protocol;
+- search-stability report PASS;
+- pilot episodes có within-repository `delta` support hoặc claim đã được hạ;
+- primary G history window và control taxonomy đã được ghi;
+- pilot manifest/compiler PASS và tách khỏi confirmatory repositories.
+
+#### Gate B — Cho phép freeze confirmatory data
+
+- blinded power/Monte Carlo report đã sinh và expansion rule đã áp dụng đúng một lần;
+- exact repository membership, sample size và analysis plan đã khóa;
+- H/G/episode/parameter/source checksums đầy đủ;
+- oracle-footprint condition và phạm vi claim được ghi trong protocol;
+- sensitivity analyses được đăng ký trước;
+- team/GVHD ký hoặc ghi nhận decision record `FROZEN`.
+
+#### Gate C — Cho phép chạy confirmatory benchmark
+
+- compiler PASS trên toàn bộ manifest;
+- `freeze_lock.json` và 4 shard rời nhau đã tạo;
+- mọi method chạy cùng workload/capacity/parameter bundle;
+- evaluator chỉ đọc canonical trace và không tái tạo data post-hoc;
+- output path/version tách biệt khỏi pilot và smoke runs.
+
+Nếu một gate FAIL, không được lách bằng cách đổi nhãn file. Phải sửa trên protocol
+version mới, chạy lại các gate bị ảnh hưởng và giữ lại provenance của phiên bản cũ.
+
+### 12.11 Tiêu chí hoàn tất ở mức bài báo
+
+Data workstream chỉ được gọi là sẵn sàng cho bài báo khi ngoài Definition of Done ở
+mục 9 còn có:
+
+1. đủ within-repository support hoặc claim về `delta` đã được giới hạn rõ;
+2. population và external-validity boundary có thể truy nguyên;
+3. không có lựa chọn sampling/G/statistics được đổi sau unblinding;
+4. inference dùng repository-level clustering;
+5. power report, sensitivity plan và failure policy đã freeze;
+6. replication package/Data Availability/AI-use disclosure đã được chuẩn bị;
+7. mọi bảng/figure truy ngược được tới frozen manifests và canonical traces.
+
+Hoàn thành các gate này không bảo đảm bài được nhận tại FSE, nhưng loại bỏ các lỗi
+thiết kế dễ bị reviewer phản biện và làm cho claim khớp với bằng chứng thực sự.
