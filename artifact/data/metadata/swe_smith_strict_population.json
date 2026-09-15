@@ -1,0 +1,60 @@
+{
+  "gates": {
+    "checkout_head_binding": "PASS",
+    "explicit_task_eligibility": "PASS",
+    "full_commit_resolution": "PASS",
+    "git_history_available": "PASS",
+    "repository_tree_measurement": "PASS",
+    "short_full_commit_binding": "PASS",
+    "unique_task_ids": "PASS"
+  },
+  "generated_at": "2026-09-15T10:03:20.603773+00:00",
+  "inputs": {
+    "curated": {
+      "path": "data/curated/swe_smith_python_instances.parquet",
+      "rows": 50902,
+      "sha256": "3642ac606fb56cb23fa41bd46431e85ecaa1797c156faec34fd71d96ca9d08c0"
+    },
+    "resolutions": {
+      "path": "data/metadata/resolved_python_original_repositories.parquet",
+      "rows": 131,
+      "sha256": "8aa3789e426223f00fc06eebfdf903f71ea09c2050c12e0bd3f6b13eab48fc61"
+    }
+  },
+  "outputs": {
+    "repository_size_evidence": {
+      "path": "interaction_graph_v1/audits/swesmith_repository_size_scan_005/repository_size_evidence.parquet",
+      "rows": 129,
+      "sha256": "923d22c117dee14f2327a46d0882ddc011fa3f99838c3a2840f6fdab29a698a1"
+    },
+    "strict_tasks": {
+      "path": "data/curated/swe_smith_python_tasks_strict.parquet",
+      "rows": 50066,
+      "sha256": "edc7d67ef7f054b8295bfff9cdba94e98cd694facdf532b4f908eb53f4ba9859"
+    }
+  },
+  "population": {
+    "excluded_repositories": [
+      {
+        "error": "git rev-parse 036601ba^{commit} failed: fatal: ambiguous argument '036601ba^{commit}': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'",
+        "excluded_tasks": 790,
+        "repository_id": "tobymao/sqlglot",
+        "short_commit": "036601ba",
+        "status": "failed"
+      },
+      {
+        "error": "git rev-parse b316c7e9^{commit} failed: fatal: ambiguous argument 'b316c7e9^{commit}': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'",
+        "excluded_tasks": 46,
+        "repository_id": "vi3k6i5/flashtext",
+        "short_commit": "b316c7e9",
+        "status": "failed"
+      }
+    ],
+    "source_repositories": 131,
+    "source_tasks": 50902,
+    "strict_repositories": 129,
+    "strict_tasks": 50066
+  },
+  "schema": "pact.swesmith-strict-population/v1",
+  "status": "PASS"
+}
