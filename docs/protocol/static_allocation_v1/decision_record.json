@@ -1,0 +1,82 @@
+{
+  "schema": "pact.static-allocation-data-protocol/v1",
+  "status": "PROPOSED_FOR_TEAM_FREEZE",
+  "created_at": "2026-09-15T00:00:00+07:00",
+  "authority": {
+    "plan_ref": "origin/audit-v2:docs/PLAN.md",
+    "plan_commit": "38c603068b515deeda7c08c679a61b937454408e",
+    "data_flow": "docs/DATA_FLOW_FINAL.md"
+  },
+  "scope": {
+    "experiment": "trace_driven_static_allocation",
+    "primary_n": [4, 8, 16, 32],
+    "scaling_n64": "OPTIONAL_AFTER_PRIMARY_PIPELINE",
+    "absolute_overlap_tiers": false,
+    "primary_overlap_metric": "delta",
+    "overlap_claim": "WORKLOAD_CHARACTERIZATION_AND_METHOD_MODERATION_NOT_CAUSAL_EFFECT",
+    "secondary_overlap_diagnostics": ["rho", "edge_count", "degree", "component_structure"]
+  },
+  "repository_protocol": {
+    "unit": "repository",
+    "sampling_frame": "FROZEN64",
+    "sampling_frame_population": 64,
+    "sampling_frame_source_population": 129,
+    "sampling_frame_method": "deterministic_stratified_repository_size_sampling_without_replacement",
+    "sampling_frame_seed": 20260905,
+    "sampling_frame_population_sha256": "c02a80f461c40c7618af7173eb8144829053cf8c154f120c48497d67927d4112",
+    "sampling_frame_historical_artifact_sha256": "717b70f3e3abe80f4d26927d83323cc96bea5b6433fd03d943bc75ae8024bae8",
+    "current_selected_repositories_sha256": "f27b7ff56f14fdb878083f517571347c2016a3de641d4317f10b34d813ee7b9d",
+    "sampling_frame_strata": {"SMALL": 21, "MEDIUM": 21, "LARGE": 22},
+    "population129_role": "STRUCTURAL_REPRESENTATIVENESS_SENSITIVITY_ONLY",
+    "common_support_rule": "AT_LEAST_MAX_PRIMARY_N_ELIGIBLE_H_TASKS",
+    "post_outcome_repository_reselection": false,
+    "pilot_repositories": 5,
+    "initial_confirmatory_repositories": 20,
+    "maximum_confirmatory_repositories": 40,
+    "split_seed": 20260915,
+    "split_namespace": "pact-static-allocation-v1",
+    "stratify_by": ["repository_size_stratum"],
+    "pilot_and_confirmatory_disjoint": true
+  },
+  "episode_protocol": {
+    "workloads_per_repository_n": "PENDING_BLINDED_SUPPORT_POWER_AND_COMPUTE_FREEZE",
+    "candidate_target_fractions": [0.2, 0.5, 0.8],
+    "candidate_samples_per_repository_n": 128,
+    "candidate_samples_role": "STARTING_BUDGET_NOT_FROZEN",
+    "search_stability_budgets": [128, 256, 512, 1024],
+    "search_stability_seeds": [2026091501, 2026091502, 2026091503],
+    "search_stability_final_budget": null,
+    "coverage": "multiple_distinct_workloads_across_continuous_delta_within_each_repository_n_feasible_range",
+    "rho_selection_role": "DIAGNOSTIC_ONLY_NOT_A_TIE_BREAK",
+    "density_support_collapse_policy": "RETAIN_AND_FLAG_EXCLUDE_FROM_PRIMARY_METHOD_BY_DENSITY_CLAIM",
+    "activation_seeds": [2026091501, 2026091502, 2026091503, 2026091504, 2026091505, 2026091506],
+    "workspace_replicas": 2,
+    "validation_worker_multipliers": [0.5, 1.0, 2.0]
+  },
+  "power_protocol": {
+    "sesoi_relative_cost_reduction": 0.1,
+    "target_power": 0.8,
+    "alpha": 0.05,
+    "repository_expansion": "20_TO_40_ONLY_IF_METHOD_BLINDED_POWER_BELOW_0_80",
+    "seed_expansion": "6_TO_12_ONLY_IF_MONTE_CARLO_ERROR_EXCEEDS_20_PERCENT_BETWEEN_REPOSITORY_VARIATION",
+    "pilot_supports_inference": false
+  },
+  "interaction_graph_v1": {
+    "status": "PROPOSED_FOR_TEAM_FREEZE",
+    "primary_evidence": ["COCHANGE"],
+    "name": "cochange_jaccard",
+    "version": 1,
+    "normalization": "joint_commits/(left_commits+right_commits-joint_commits)",
+    "truncation": "none",
+    "collision_policy": "unit_same_file",
+    "independent_of_h": true,
+    "ordinary_commits_only": true,
+    "merge_policy": "exclude_primary_retain_diagnostic",
+    "resource_universe": "union_of_target_files_in_frozen_episodes",
+    "windows_disjoint": true,
+    "zero_independent_edge_policy": "retain_as_declared_control",
+    "zero_independent_edge_label": "collision_only_no_independent_g_evidence",
+    "history_window_status": "NEEDS_BLINDED_AUDIT_BEFORE_FREEZE"
+  },
+  "freeze_rule": "This record must be explicitly changed to FROZEN before candidate artifacts are promoted or the confirmatory compiler is run."
+}
