@@ -298,7 +298,7 @@ def test_compiler_rejects_future_leakage(tmp_path):
         )
 
 
-def test_compiler_rejects_default_collision_without_independent_g_edge(tmp_path):
+def test_compiler_rejects_unapproved_missing_independent_g_edge(tmp_path):
     inputs = make_inputs(tmp_path)
     payload = json.loads(inputs["interaction_path"].read_text(encoding="utf-8"))
     payload["repositories"][0]["edges"] = []
@@ -311,6 +311,58 @@ def test_compiler_rejects_default_collision_without_independent_g_edge(tmp_path)
             code_revision=CODE_REVISION,
             output_root=tmp_path / "out",
         )
+
+
+def test_compiler_retains_predeclared_no_independent_edge_control(tmp_path):
+    inputs = make_inputs(tmp_path)
+    payload = json.loads(inputs["interaction_path"].read_text(encoding="utf-8"))
+    payload["repositories"][0]["edges"] = []
+    payload["weight_policy"]["zero_independent_edge_policy"] = (
+        "retain_as_declared_control"
+    )
+    write_json(inputs["interaction_path"], payload)
+
+    report = compile_confirmatory(
+        **inputs,
+        code_revision=CODE_REVISION,
+        output_root=tmp_path / "out",
+    )
+
+    assert report["declared_no_independent_g_edge_controls"] == 1
+    assert report["collision_only_no_independent_g_evidence"] == 1
+    assert report["zero_interaction_controls"] == 0
+    manifest = EpisodeManifest.from_path(
+        tmp_path / "out/manifests/example-n4-seed17.json"
+    )
+    assert manifest.notes["interaction_control_class"] == (
+        "collision_only_no_independent_g_evidence"
+    )
+    assert manifest.notes["direct_collision_resources"] == ["shared.py"]
+
+
+def test_compiler_calls_control_zero_interaction_only_after_cost_check(tmp_path):
+    inputs = make_inputs(tmp_path)
+    payload = json.loads(inputs["interaction_path"].read_text(encoding="utf-8"))
+    payload["repositories"][0]["edges"] = []
+    payload["repositories"][0]["default_collision"] = 0.0
+    payload["weight_policy"]["zero_independent_edge_policy"] = (
+        "retain_as_declared_control"
+    )
+    write_json(inputs["interaction_path"], payload)
+
+    report = compile_confirmatory(
+        **inputs,
+        code_revision=CODE_REVISION,
+        output_root=tmp_path / "out",
+    )
+
+    assert report["collision_only_no_independent_g_evidence"] == 0
+    assert report["zero_interaction_controls"] == 1
+    manifest = EpisodeManifest.from_path(
+        tmp_path / "out/manifests/example-n4-seed17.json"
+    )
+    assert manifest.notes["interaction_control_class"] == "zero_interaction_control"
+    assert manifest.notes["direct_collision_resources"] == []
 
 
 def test_compiler_rejects_task_without_explicit_eligibility(tmp_path):

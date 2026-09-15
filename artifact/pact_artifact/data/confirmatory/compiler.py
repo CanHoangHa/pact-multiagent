@@ -349,6 +349,11 @@ def _load_interaction_spec(
         raise ConfirmatoryDataError(
             "interaction weight_policy must declare independent_of_h=true"
         )
+    control_policy = policy.get("zero_independent_edge_policy", "reject")
+    if control_policy not in {"reject", "retain_as_declared_control"}:
+        raise ConfirmatoryDataError(
+            "interaction weight_policy has invalid zero_independent_edge_policy"
+        )
 
     artifacts = payload.get("source_artifacts")
     if not isinstance(artifacts, list) or not artifacts:
@@ -674,6 +679,9 @@ def compile_confirmatory(
 
     compiled: list[tuple[Any, dict[str, Any]]] = []
     seen_episode_ids: set[str] = set()
+    declared_control_count = 0
+    collision_only_control_count = 0
+    zero_interaction_control_count = 0
     allowed_n = set(PRIMARY_N)
     if allow_scaling_n64:
         allowed_n.add(64)
@@ -822,13 +830,34 @@ def compile_confirmatory(
         interaction, evidence_types, g_edge_count = _interaction_for_episode(
             repository_g[repository], resources
         )
-        # Same-file collision is a structural default, not independent evidence
-        # for G.  A confirmatory episode therefore needs at least one admitted
-        # off-diagonal edge whose provenance survived the leakage checks above.
-        if not evidence_types or g_edge_count == 0:
+        # Same-file collision is structural bookkeeping, not independent G
+        # evidence.  The default is fail-closed.  A frozen protocol may instead
+        # retain no-independent-edge episodes as explicitly labelled controls;
+        # this prevents post-hoc replacement while keeping them out of claims
+        # that require an independently evidenced interaction edge.
+        no_independent_edge = not evidence_types or g_edge_count == 0
+        direct_collision_resources = sorted(
+            resource
+            for resource in resources
+            if sum(resource in demand.repo_resources for demand in demands) > 1
+            and interaction.collision(resource) > 0
+        )
+        control_policy = interaction_spec["weight_policy"].get(
+            "zero_independent_edge_policy", "reject"
+        )
+        if no_independent_edge and control_policy != "retain_as_declared_control":
             raise ConfirmatoryDataError(
                 f"episode {episode_id} has no independently evidenced G edge"
             )
+        if no_independent_edge and direct_collision_resources:
+            interaction_control_class = "collision_only_no_independent_g_evidence"
+            collision_only_control_count += 1
+        elif no_independent_edge:
+            interaction_control_class = "zero_interaction_control"
+            zero_interaction_control_count += 1
+        else:
+            interaction_control_class = "interaction_evidenced"
+        declared_control_count += int(no_independent_edge)
 
         generation = CandidateGeneration(
             generator=GENERATOR_NAME,
@@ -862,6 +891,8 @@ def compile_confirmatory(
                 "interaction_weight_policy": interaction_spec["weight_policy"],
                 "interaction_evidence_types": list(evidence_types),
                 "interaction_edges_in_episode": g_edge_count,
+                "interaction_control_class": interaction_control_class,
+                "direct_collision_resources": direct_collision_resources,
                 "overlap": overlap,
                 "source_refs": list(source_refs),
                 "activation_order_policy": "explicit-or-python-random-v1",
@@ -884,6 +915,9 @@ def compile_confirmatory(
                     "validation_workers": worker_count,
                     "seed": seed,
                     "interaction_evidence_types": list(evidence_types),
+                    "interaction_edges_in_episode": g_edge_count,
+                    "interaction_control_class": interaction_control_class,
+                    "direct_collision_resource_count": len(direct_collision_resources),
                 },
             )
         )
@@ -954,6 +988,9 @@ def compile_confirmatory(
             "disjoint_shards": "PASS",
         },
         "episodes": len(index_rows),
+        "declared_no_independent_g_edge_controls": declared_control_count,
+        "collision_only_no_independent_g_evidence": collision_only_control_count,
+        "zero_interaction_controls": zero_interaction_control_count,
         "repositories": len(
             {row["repository_id"] for row in index_rows}
         ),
