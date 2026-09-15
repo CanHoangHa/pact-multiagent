@@ -1,0 +1,413 @@
+"""Build candidate Git co-change G over a frozen workload resource projection.
+
+Only ordinary ancestor commits strictly before the pinned base timestamp contribute to
+the primary weight.  Each commit is projected to the target-file resource universe
+before pairs are enumerated, avoiding the all-repository quadratic explosion without
+discarding relevant co-change evidence.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+REPORT_SCHEMA = "pact.projected-cochange-report/v1"
+INTERACTION_SCHEMA = "pact.confirmatory-interaction/v1"
+CANDIDATE_STATUS = "CANDIDATE_NOT_FROZEN"
+
+
+class ProjectedHistoryError(ValueError):
+    """Projected Git evidence cannot satisfy its declared contract."""
+
+
+@dataclass(frozen=True)
+class ProjectedCommit:
+    sha: str
+    timestamp: str
+    changed_files: tuple[str, ...]
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _timestamp(value: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ProjectedHistoryError(f"invalid Git timestamp: {value!r}") from exc
+
+
+def _git(repo: Path, *args: str) -> str:
+    try:
+        completed = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        detail = getattr(exc, "stderr", "") or str(exc)
+        raise ProjectedHistoryError(f"git {' '.join(args)} failed in {repo}: {detail}") from exc
+    return completed.stdout
+
+
+def stream_ordinary_ancestors(repo: Path, base_commit: str) -> Iterator[ProjectedCommit]:
+    """Yield non-merge ancestors, excluding the pinned base commit itself."""
+
+    output = _git(
+        repo,
+        "log",
+        f"{base_commit}^",
+        "--no-merges",
+        "--date=iso-strict",
+        "--format=%x00%H%x09%cI",
+        "--name-only",
+    )
+    for block in output.split("\x00"):
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        header = lines[0].split("\t", 1)
+        if len(header) != 2 or len(header[0]) != 40:
+            raise ProjectedHistoryError("malformed projected Git history header")
+        yield ProjectedCommit(
+            sha=header[0],
+            timestamp=header[1],
+            changed_files=tuple(sorted({path.replace("\\", "/") for path in lines[1:]})),
+        )
+
+
+def aggregate_projected_history(
+    commits: Iterable[ProjectedCommit],
+    resources: Iterable[str],
+    *,
+    cutoff_timestamp: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Compute exact Jaccard weights after projection to relevant resources."""
+
+    universe = set(resources)
+    if not universe or any(not resource or "\\" in resource for resource in universe):
+        raise ProjectedHistoryError("resource projection must contain normalized POSIX paths")
+    cutoff = _timestamp(cutoff_timestamp)
+    file_counts: Counter[str] = Counter()
+    pair_counts: Counter[tuple[str, str]] = Counter()
+    pair_latest: dict[tuple[str, str], tuple[datetime, str, str]] = {}
+    ordinary_commits = projected_commits = excluded_by_time = pair_events = 0
+    large_commits = 0
+    largest_commit_files = 0
+    for commit in commits:
+        ordinary_commits += 1
+        changed_count = len(commit.changed_files)
+        largest_commit_files = max(largest_commit_files, changed_count)
+        large_commits += int(changed_count > 100)
+        commit_time = _timestamp(commit.timestamp)
+        if commit_time >= cutoff:
+            excluded_by_time += 1
+            continue
+        present = sorted(universe.intersection(commit.changed_files))
+        if not present:
+            continue
+        projected_commits += 1
+        file_counts.update(present)
+        for pair in combinations(present, 2):
+            pair_counts[pair] += 1
+            pair_events += 1
+            old = pair_latest.get(pair)
+            current = (commit_time, commit.timestamp, commit.sha)
+            if old is None or current[0] > old[0]:
+                pair_latest[pair] = current
+    rows = []
+    for left, right in sorted(pair_counts):
+        joint = pair_counts[(left, right)]
+        union = file_counts[left] + file_counts[right] - joint
+        if union <= 0:
+            raise ProjectedHistoryError("co-change union must be positive")
+        latest = pair_latest[(left, right)]
+        rows.append(
+            {
+                "file_a": left,
+                "file_b": right,
+                "ordinary_joint_commit_count": joint,
+                "file_a_ordinary_commit_count": file_counts[left],
+                "file_b_ordinary_commit_count": file_counts[right],
+                "union_ordinary_commit_count": union,
+                "cochange_jaccard": joint / union,
+                "latest_evidence_commit": latest[2],
+                "latest_evidence_timestamp": latest[1],
+                "cutoff_timestamp": cutoff_timestamp,
+            }
+        )
+    diagnostics = {
+        "ordinary_commits_scanned": ordinary_commits,
+        "ordinary_commits_with_projected_resources": projected_commits,
+        "commits_excluded_by_timestamp": excluded_by_time,
+        "projected_resources_observed": len(file_counts),
+        "cochange_edges": len(rows),
+        "pair_events": pair_events,
+        "large_commits_over_100_files_included": large_commits,
+        "largest_commit_file_count": largest_commit_files,
+        "truncation_applied": False,
+    }
+    return rows, diagnostics
+
+
+def _read_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
+    available = set(pq.read_schema(path).names)
+    missing = set(columns) - available
+    if missing:
+        raise ProjectedHistoryError(f"{path} is missing columns: {sorted(missing)}")
+    return [
+        row
+        for batch in pq.ParquetFile(path).iter_batches(columns=list(columns), batch_size=4096)
+        for row in batch.to_pylist()
+    ]
+
+
+def _base_timestamp(repo: Path, revision: str) -> str:
+    value = _git(repo, "show", "-s", "--format=%cI", revision).strip()
+    _timestamp(value)
+    return value
+
+
+def _merge_count(repo: Path, revision: str) -> int:
+    return int(_git(repo, "rev-list", "--count", "--merges", f"{revision}^").strip())
+
+
+def _episode_g_coverage(
+    episodes: list[dict[str, Any]],
+    task_resources: dict[str, set[str]],
+    edge_pairs: dict[str, set[tuple[str, str]]],
+) -> list[dict[str, Any]]:
+    rows = []
+    for episode in episodes:
+        resources = set().union(*(task_resources[task] for task in episode["task_ids"]))
+        present = sum(left in resources and right in resources for left, right in edge_pairs[episode["repository_id"]])
+        rows.append(
+            {
+                "episode_id": episode["episode_id"],
+                "workload_id": episode["workload_id"],
+                "repository_id": episode["repository_id"],
+                "partition": episode["partition"],
+                "N": episode["N"],
+                "independent_g_edges": present,
+                "compiler_g_edge_gate": "PASS" if present > 0 else "DECLARED_CONTROL",
+            }
+        )
+    return rows
+
+
+def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
+    config_path = Path(config_path)
+    config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    candidate_root = Path(config["output_root"])
+    output = Path(config["g_output_root"])
+    if output.exists():
+        raise FileExistsError(f"refusing to overwrite candidate G output: {output}")
+    decision_path = Path(config["decision_record"])
+    decision = json.loads(decision_path.read_text(encoding="utf-8-sig"))
+    policy = decision["interaction_graph_v1"]
+    if decision.get("status") == "FROZEN" or policy.get("status") == "FROZEN":
+        raise ProjectedHistoryError("candidate G builder cannot publish frozen evidence")
+    required_policy = {
+        "name": "cochange_jaccard",
+        "truncation": "none",
+        "collision_policy": "unit_same_file",
+        "independent_of_h": True,
+        "ordinary_commits_only": True,
+        "windows_disjoint": True,
+        "zero_independent_edge_policy": "retain_as_declared_control",
+    }
+    if any(policy.get(key) != value for key, value in required_policy.items()):
+        raise ProjectedHistoryError("decision record does not match projected G v1 contract")
+
+    split = _read_rows(
+        candidate_root / "repository_split.parquet",
+        ["repository_id", "base_commit_full", "repository_local_path", "partition"],
+    )
+    active = [row for row in split if row["partition"] != "reserve"]
+    projection = _read_rows(
+        candidate_root / "resource_projection.parquet",
+        ["repository_id", "base_commit_full", "resource"],
+    )
+    selected_tasks = _read_rows(
+        candidate_root / "selected_tasks.parquet",
+        ["instance_id", "repository_id", "target_files"],
+    )
+    episodes = _read_rows(
+        candidate_root / "episodes_all_candidate.parquet",
+        ["episode_id", "workload_id", "repository_id", "partition", "task_ids", "N"],
+    )
+    resources_by_repo: dict[str, set[str]] = defaultdict(set)
+    for row in projection:
+        resources_by_repo[row["repository_id"]].add(row["resource"])
+    task_resources = {
+        row["instance_id"]: set(row["target_files"] or []) for row in selected_tasks
+    }
+
+    output.mkdir(parents=True)
+    all_edges: list[dict[str, Any]] = []
+    repository_reports = []
+    repository_payloads = []
+    edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for row in sorted(active, key=lambda value: value["repository_id"]):
+        repository = row["repository_id"]
+        revision = row["base_commit_full"]
+        repo_path = Path(row["repository_local_path"])
+        if not repo_path.is_dir():
+            raise ProjectedHistoryError(f"repository cache is missing: {repo_path}")
+        cutoff = _base_timestamp(repo_path, revision)
+        edges, diagnostics = aggregate_projected_history(
+            stream_ordinary_ancestors(repo_path, revision),
+            resources_by_repo[repository],
+            cutoff_timestamp=cutoff,
+        )
+        for edge in edges:
+            edge["repository_id"] = repository
+            edge["base_commit_full"] = revision
+            edge["evidence_type"] = "COCHANGE"
+            edge_pairs[repository].add((edge["file_a"], edge["file_b"]))
+        all_edges.extend(edges)
+        merge_count = _merge_count(repo_path, revision)
+        repository_reports.append(
+            {
+                "repository_id": repository,
+                "partition": row["partition"],
+                "base_commit_full": revision,
+                "projected_resource_count": len(resources_by_repo[repository]),
+                "merge_commits_excluded_primary": merge_count,
+                **diagnostics,
+            }
+        )
+        repository_payloads.append(
+            {
+                "repository_id": repository,
+                "revision": revision,
+                "default_collision": 1.0,
+                "collision": {},
+                "windows_disjoint": True,
+                "edges": [
+                    {
+                        "left": edge["file_a"],
+                        "right": edge["file_b"],
+                        "weight": edge["cochange_jaccard"],
+                        "evidence_types": ["COCHANGE"],
+                        "evidence_refs": [
+                            f"projected_cochange_edges.parquet:{repository}:{edge['file_a']}|{edge['file_b']}"
+                        ],
+                        "evidence_timestamp": edge["latest_evidence_timestamp"],
+                        "cutoff_timestamp": edge["cutoff_timestamp"],
+                        "future_leakage": False,
+                    }
+                    for edge in edges
+                ],
+            }
+        )
+
+    if all_edges:
+        pq.write_table(
+            pa.Table.from_pylist(all_edges),
+            output / "projected_cochange_edges.parquet",
+            compression="zstd",
+        )
+    else:
+        raise ProjectedHistoryError("projected history produced no co-change edges")
+    pq.write_table(
+        pa.Table.from_pylist(repository_reports),
+        output / "repository_extraction_report.parquet",
+        compression="zstd",
+    )
+    coverage = _episode_g_coverage(episodes, task_resources, edge_pairs)
+    pq.write_table(
+        pa.Table.from_pylist(coverage),
+        output / "episode_g_coverage.parquet",
+        compression="zstd",
+    )
+    evidence_path = output / "projected_cochange_edges.parquet"
+    interaction = {
+        "schema": INTERACTION_SCHEMA,
+        "status": "CANDIDATE",
+        "weight_policy": {
+            "name": policy["name"],
+            "version": int(policy["version"]),
+            "normalization": policy["normalization"],
+            "truncation": policy["truncation"],
+            "collision_policy": policy["collision_policy"],
+            "independent_of_h": True,
+            "zero_independent_edge_policy": policy["zero_independent_edge_policy"],
+        },
+        "source_artifacts": [
+            {"path": evidence_path.name, "sha256": _sha256(evidence_path)}
+        ],
+        "repositories": repository_payloads,
+    }
+    interaction_path = output / "interaction_weights_candidate.json"
+    interaction_path.write_text(
+        json.dumps(interaction, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    controls = [row for row in coverage if row["compiler_g_edge_gate"] == "DECLARED_CONTROL"]
+    report = {
+        "schema": REPORT_SCHEMA,
+        "status": CANDIDATE_STATUS,
+        "promotion_allowed": False,
+        "repositories": len(active),
+        "projected_resources": sum(len(value) for value in resources_by_repo.values()),
+        "cochange_edges": len(all_edges),
+        "episode_rows": len(episodes),
+        "episode_rows_with_independent_g_edge": len(coverage) - len(controls),
+        "declared_control_episode_rows": len(controls),
+        "declared_control_workloads": len({row["workload_id"] for row in controls}),
+        "ordinary_commits_scanned": sum(row["ordinary_commits_scanned"] for row in repository_reports),
+        "merge_commits_excluded_primary": sum(row["merge_commits_excluded_primary"] for row in repository_reports),
+        "large_commits_over_100_files_included": sum(row["large_commits_over_100_files_included"] for row in repository_reports),
+        "decision_record": {"path": str(decision_path), "sha256": _sha256(decision_path)},
+        "inputs": {
+            name: _sha256(candidate_root / name)
+            for name in (
+                "repository_split.parquet",
+                "resource_projection.parquet",
+                "selected_tasks.parquet",
+                "episodes_all_candidate.parquet",
+            )
+        },
+        "outputs": {
+            path.name: _sha256(path)
+            for path in sorted(output.iterdir())
+            if path.is_file()
+        },
+    }
+    report_path = output / "projected_g_report.json"
+    report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    return report
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="artifact/configs/confirmatory_data_v1.json")
+    args = parser.parse_args(argv)
+    print(json.dumps(build_candidate_g(args.config), indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
