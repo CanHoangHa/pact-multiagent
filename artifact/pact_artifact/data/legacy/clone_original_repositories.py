@@ -10,12 +10,15 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from ..common import sha256_file, utc_now, write_json
 from ..maintenance.clone_repositories import (
-    CLONE_VERSION, PRINT_LOCK, directory_bytes, guarded_remove, license_files, run_git,
+    PRINT_LOCK,
+    directory_bytes,
+    guarded_remove,
+    license_files,
+    run_git,
     safe_directory_name,
 )
-from ..common import sha256_file, utc_now, write_json
-
 
 ORIGINAL_CLONE_VERSION = "pact.original-full-clone/v1"
 RESULT_SCHEMA = pa.schema([
@@ -44,6 +47,7 @@ def clone_original(row: dict[str, Any], root: Path, min_free_bytes: int) -> dict
             except Exception:
                 guarded_remove(partial, root)
                 raise
+        run_git(["config", "core.longpaths", "true"], cwd=destination)
         full_commit = run_git(["rev-parse", f"{row['short_commit']}^{{commit}}"], cwd=destination)
         run_git(["checkout", "--detach", "--force", full_commit], cwd=destination)
         observed = run_git(["rev-parse", "HEAD"], cwd=destination)

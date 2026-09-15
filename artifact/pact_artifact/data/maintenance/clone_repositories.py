@@ -4,10 +4,10 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ..common import sha256_file, utc_now, write_json
-
 
 CLONE_VERSION = "pact.full-clone/v1"
 PRINT_LOCK = threading.Lock()
@@ -63,7 +62,17 @@ def guarded_remove(path: Path, root: Path) -> None:
     if resolved.parent != resolved_root or not path.name.endswith(".partial"):
         raise RuntimeError(f"Refusing to remove unguarded path: {resolved}")
     if path.exists():
-        shutil.rmtree(path)
+        shutil.rmtree(path, onerror=_remove_readonly)
+
+
+def _remove_readonly(function, path: str, error_info) -> None:
+    """Retry removal after clearing Git's readonly bit on Windows pack files."""
+
+    error = error_info[1]
+    if not isinstance(error, PermissionError):
+        raise error
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
 
 
 def clone_one(row: dict[str, Any], root: Path, min_free_bytes: int) -> dict[str, Any]:
@@ -97,6 +106,7 @@ def clone_one(row: dict[str, Any], root: Path, min_free_bytes: int) -> dict[str,
             selected_url = run_git(["remote", "get-url", "origin"], cwd=destination)
             selected_source = "existing_checkout"
 
+        run_git(["config", "core.longpaths", "true"], cwd=destination)
         full_commit = run_git(["rev-parse", f"{row['short_commit']}^{{commit}}"], cwd=destination)
         run_git(["checkout", "--detach", "--force", full_commit], cwd=destination)
         observed = run_git(["rev-parse", "HEAD"], cwd=destination)
