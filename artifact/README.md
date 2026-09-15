@@ -1,5 +1,18 @@
 # PACT artifact
 
+## Active confirmatory data boundary
+
+The current registered scope uses strict SWE-Smith tasks, Task-Overlap Graph `H`,
+and an independently evidenced, frozen Interaction Graph `G`. The fail-closed
+compiler that binds these inputs to executable confirmatory manifests is documented
+in `pact_artifact/data/confirmatory/README.md`; the complete rationale and data flow
+are in `../docs/DATA_FLOW_FINAL.md`.
+
+TravisTorrent and Merge-Bench are retained as deferred extension/audit sources. They
+must not be described as inputs to the current confirmatory run. Likewise, the
+dimensionless values in `configs/parameters.yaml` are frozen model parameters, not
+elapsed-time coefficients fitted from TravisTorrent.
+
 This artifact fetches the three public datasets used by the registered evaluation design without
 mutating their raw contents. Every snapshot is stored beneath an immutable version directory and
 accompanied by source metadata, SHA-256 checksums, licensing information, semantic labels, and the

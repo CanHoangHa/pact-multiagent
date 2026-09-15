@@ -1,7 +1,9 @@
-# Dataset provenance and labels
+# Dataset provenance and active scope
 
-The acquisition pipeline follows `Proposal/PLAN.md` section 2 and the registered design in
-`Proposal/main.pdf` section 5.1.
+The acquisition code preserves the original proposal's dataset provenance, while the
+active confirmatory protocol is the trace-driven static-allocation scope documented in
+`docs/DATA_FLOW_FINAL.md`. Proposal files are historical provenance and do not override
+the active scope.
 
 ## Commands
 
@@ -13,6 +15,17 @@ python -m pact_artifact.data.fetch_all --output-root artifact/data/raw
 python -m pact_artifact.data.audit --raw-root artifact/data/raw --metadata-root artifact/data/metadata
 python -m pact_artifact.data.repair_travistorrent --raw-root artifact/data/raw --output-root artifact/data/normalized --metadata-root artifact/data/metadata
 ```
+
+The final confirmatory boundary is compiled separately:
+
+```powershell
+python -m pact_artifact.data.confirmatory --help
+```
+
+Its complete input contract is in
+`pact_artifact/data/confirmatory/README.md`. It requires strict SWE-Smith tasks,
+cross-checked Graph H edges, an independently frozen Graph G weight specification, the
+frozen parameter file, and the active protocol checksum.
 
 The fetch is resumable: existing files are reused only after source size and available source MD5
 checks pass. SHA-256 is always recorded. `--force` replaces cached assets; `--metadata-only` resolves
@@ -37,3 +50,14 @@ missing values remain unknown rather than being guessed.
 
 `data/metadata/validation_findings.json` records observed population mismatches against the proposal.
 These findings must be reconciled before corpus sizes are generated into the manuscript.
+
+## Active versus deferred datasets
+
+- SWE-Smith plus pinned repository snapshots and approved Git/static evidence form the
+  active confirmatory data path.
+- Merge-Bench is retained for the deferred historical merge-conflict replay extension.
+- TravisTorrent and controlled delay-pilot outputs are retained for a deferred empirical
+  wall-clock calibration extension.
+- `artifact/configs/parameters.yaml` contains declared dimensionless parameters for the
+  active static study. They are not fitted from TravisTorrent and must not be described
+  as seconds, CI minutes, or calibrated wall-clock delay.
