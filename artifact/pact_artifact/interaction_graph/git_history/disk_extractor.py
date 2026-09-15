@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import os
 import shutil
+import stat
 import time
 from pathlib import Path
 from typing import Any
@@ -14,8 +15,18 @@ import pyarrow.parquet as pq
 from .aggregate import reduce_pairs
 from .extractor import stream_commits
 from .file_stats import FileAccumulator, update_file_stats
-from .schemas import COCHANGE_SCHEMA, FILE_STATS_SCHEMA
+from .schemas import FILE_STATS_SCHEMA
 from .spill import PairSpillBuffer
+
+
+def _remove_readonly(function, path: str, error_info) -> None:
+    """Retry cleanup after clearing a readonly temporary chunk on Windows."""
+
+    error = error_info[1]
+    if not isinstance(error, PermissionError):
+        raise error
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
 
 
 def _atomic_table(rows: list[dict[str, Any]], schema: pa.Schema, path: Path) -> None:
@@ -31,7 +42,7 @@ def extract_repository_disk(repository: str, cache_path: Path, base_commit: str,
     started = time.perf_counter()
     pair_work = work_dir / "pair_chunks"
     if pair_work.exists():
-        shutil.rmtree(pair_work)
+        shutil.rmtree(pair_work, onerror=_remove_readonly)
     pair_work.mkdir(parents=True, exist_ok=True)
     stats: dict[str, FileAccumulator] = {}
     spill = PairSpillBuffer(repository, pair_work, pair_buffer_events)
