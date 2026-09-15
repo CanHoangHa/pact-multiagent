@@ -1,0 +1,10 @@
+{
+  "branch_manifest": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\manifest.json",
+  "branch_policy": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3\\full_run_20260913\\policy_config.json",
+  "empty_union_policy": "NOT_APPLICABLE_not_scored; no zero imputation",
+  "missing_policy": "null_and_exclude_from_primary_score",
+  "protocol_resolution": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\branch_change_v3_audit_v1\\protocol_resolution.json",
+  "schema": "pact.mergebench-v2-fixed-baseline-policy/1",
+  "score_field": "branch_change_file_jaccard",
+  "signal_version": "branch-change-v3/1"
+}

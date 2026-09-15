@@ -1,0 +1,12 @@
+{
+  "cutoff_definition": "recorded cutoff_commit (parent_1); inputs are parent_1,parent_2,unique_merge_base",
+  "diff_mode": "name-status-nul",
+  "external_diff": "disabled",
+  "git_timeout_seconds": 120,
+  "lazy_fetch": "disabled",
+  "path_encoding": "utf-8-surrogateescape",
+  "policy_hash": "87b9c237c9b6dcf1d483ed25cc2b14a65fa1333032fbeb703a63c917f17d9150",
+  "rename_detection": "disabled",
+  "version": "branch-change-v3/1",
+  "workers": 4
+}

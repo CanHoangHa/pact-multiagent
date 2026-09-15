@@ -1,0 +1,47 @@
+{
+  "ambiguous": 17,
+  "ambiguous_only_official_case_ids": 19,
+  "duplicate_raw_cases": 0,
+  "exact_unique_official_case_ids": 258,
+  "exact_verified": 263,
+  "mapping_evidence": {
+    "conditions": [
+      "language equality",
+      "normalized raw conflict marker containment",
+      "normalized answer containment in resolved artifact"
+    ],
+    "file_path_checked": false,
+    "level": "CONTENT_EXACT",
+    "merge_identity_checked": false,
+    "repository_identity_checked": false
+  },
+  "official_coverage_denominator": 12331,
+  "official_coverage_numerator_exact_unique_ids": 258,
+  "official_coverage_rate": 0.02092287730111102,
+  "official_ids_not_seen": 12054,
+  "official_ids_seen_in_any_candidate": 277,
+  "official_source_eligible_case_ids": 12331,
+  "official_source_path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet",
+  "official_source_schema": "pact.mergebench-v2-official-source/1",
+  "official_source_sha256": "b870d5bf172b3a744a40b56a33b6fc02a1f02791f610902ea78d5597d97300d7",
+  "raw_case_integrity": {
+    "duplicate_source_case_ids": 0,
+    "invalid": 0,
+    "raw_cases_total": 22753,
+    "reasons": {
+      "missing_conflict_or_resolution_artifact": 3
+    },
+    "source_artifacts_audited": 744,
+    "uncertain": 3,
+    "valid": 22750
+  },
+  "raw_cases": 22753,
+  "raw_cases_path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\raw_cases.jsonl",
+  "repositories": 800,
+  "repository_summary_path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl",
+  "schema": "pact.mergebench-v2-pilot-bridge/2",
+  "source_freeze": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json",
+  "source_freeze_sha256": "900943b4ce2bd1fed977aa086afd9f6d5613ea85c0b8f15cb6d81024c53c0eeb",
+  "standardization_version": "mergebench-v2-standardization/2",
+  "unresolved": 22473
+}

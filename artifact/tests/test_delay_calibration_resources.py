@@ -4,7 +4,7 @@ import types
 import unittest
 from pathlib import Path
 
-from src.delay_calibration.resource_probe import probe_resources
+from pact_artifact.data.delay_calibration.resource_probe import probe_resources
 
 
 class ResourceProbeTests(unittest.TestCase):

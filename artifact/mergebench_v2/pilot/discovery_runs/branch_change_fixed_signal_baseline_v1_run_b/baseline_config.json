@@ -1,0 +1,16 @@
+{
+  "feature_list": [
+    "branch_change_file_jaccard"
+  ],
+  "fit_parameters": false,
+  "formula_version": "branch-change-v3/1",
+  "full_graph_formula": "BLOCKED_FORMULA_SPEC_MISSING",
+  "group_field": "repository_uid",
+  "heldout_evaluation": "NOT_RUN",
+  "higher_score_means": "MORE_BRANCH_CHANGE_OVERLAP",
+  "positive_label": "CONFLICT",
+  "run_type": "FIXED_SIGNAL_BASELINE",
+  "score_field": "branch_change_file_jaccard",
+  "seed": 20260913,
+  "threshold_selection": false
+}

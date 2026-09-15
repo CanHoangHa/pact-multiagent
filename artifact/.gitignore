@@ -7,7 +7,16 @@ data/normalized/**
 !data/normalized/.gitignore
 data/repos/**
 !data/repos/.gitignore
+data/processed/**
+!data/processed/**/.gitkeep
 data/metadata/*.parquet
+data/metadata/*.arrow
+data/metadata/*.feather
+
+# Delay-pilot payloads are local generated data; keep only the small contract files.
+data/delay_pilot/**
+!data/delay_pilot/README.md
+!data/delay_pilot/workload_manifest.json
 
 # Generated delay-calibration runs and local repository caches. Selected
 # aggregate evidence files may still be force-added when they are publishable.
@@ -33,7 +42,18 @@ mergebench_v2/logs/**
 mergebench_v2/manifests/**
 mergebench_v2/staging/**
 
+# Local run traces and derived result payloads.
+runs/raw/**
+runs/failed/**
+results/episode_level/**
+results/statistics/**
+results/aggregated/**
+results/final/**
+!runs/**/.gitkeep
+!results/**/.gitkeep
+
 # Local temporary files and Python build artefacts.
 *.part
+.tmp/
 __pycache__/
 *.pyc

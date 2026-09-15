@@ -6,8 +6,8 @@ import time
 import unittest
 from pathlib import Path
 
-from src.delay_calibration.harness import CapacityHarness, run_cell
-from src.delay_calibration.models import ExperimentCell, WorkloadSpec
+from pact_artifact.data.delay_calibration.harness import CapacityHarness, run_cell
+from pact_artifact.data.delay_calibration.models import ExperimentCell, WorkloadSpec
 
 
 class DelayPilotHarnessTests(unittest.TestCase):

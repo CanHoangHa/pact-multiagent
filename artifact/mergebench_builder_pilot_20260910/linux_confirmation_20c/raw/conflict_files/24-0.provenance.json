@@ -1,0 +1,13 @@
+{
+  "repository": "gin-gonic/gin",
+  "merge_commit": "25e7330e6519f98bd2480c2417085f400a34284d",
+  "parent_1": "058201713b5badcabe7a5f200bb9008b590e3307",
+  "parent_2": "3e4033673eb26f63e1b38b3870afc8e1fdc31469",
+  "branch_name": "",
+  "conflict_artifact_id": "24-0",
+  "original_file_path": "logger.go",
+  "cache_key": "ff87b7c4777a3558__logger.go",
+  "replay_exit_code": 1,
+  "replay_verified": true,
+  "final_file_present": true
+}

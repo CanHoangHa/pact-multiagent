@@ -1,0 +1,15 @@
+func (c *Context) ClientIP() string {
+	return c.Request.RemoteAddr
+}
+
+/************************************/
+<<<<<<< HEAD
+/******** ENCODING MANAGEMENT********/
+=======
+/********* PARSING REQUEST **********/
+>>>>>>> d936320e0e15f008e537c952051c2d507b102ef7
+/************************************/
+
+// This function checks the Content-Type to select a binding engine automatically,
+// Depending the "Content-Type" header different bindings are used:
+// "application/json" --> JSON binding

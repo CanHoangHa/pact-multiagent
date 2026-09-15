@@ -5,16 +5,16 @@ mutating their raw contents. Every snapshot is stored beneath an immutable versi
 accompanied by source metadata, SHA-256 checksums, licensing information, semantic labels, and the
 proposal's planned curation rules.
 
-Run from this directory:
+Run from the repository root after installing the package:
 
 ```powershell
-python -m src.data.fetch_all --output-root data/raw
+python -m pact_artifact.data.fetch_all --output-root artifact/data/raw
 ```
 
 To resolve and record versions without downloading the large assets:
 
 ```powershell
-python -m src.data.fetch_all --output-root data/raw --metadata-only
+python -m pact_artifact.data.fetch_all --output-root artifact/data/raw --metadata-only
 ```
 
 `LATEST.json` is only a convenience pointer. Scientific runs must cite the immutable revision
@@ -57,12 +57,12 @@ absence of LOW/MEDIUM/HIGH threshold labels. Expected result: seven tests,
 Command-line entry points:
 
 ```powershell
-python -m src.data.benchmark.concurrent_swe.build
-python -m src.data.benchmark.concurrent_swe.calibration
-python -m src.data.benchmark.concurrent_swe.feasibility_frontier
-python -m src.data.benchmark.concurrent_swe.confirmatory_adaptive --workers 4
-python -m src.data.benchmark.concurrent_swe.half_region_check --workers 4
-python -m src.data.benchmark.concurrent_swe.population_sensitivity --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.build
+python -m pact_artifact.data.benchmark.concurrent_swe.calibration
+python -m pact_artifact.data.benchmark.concurrent_swe.feasibility_frontier
+python -m pact_artifact.data.benchmark.concurrent_swe.confirmatory_adaptive --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.half_region_check --workers 4
+python -m pact_artifact.data.benchmark.concurrent_swe.population_sensitivity --workers 4
 ```
 
 The confirmatory/population scripts use per-cell checkpoints. Preserve their
@@ -224,6 +224,38 @@ no production coefficient or `C_max` is claimed from the historical corpus
 alone. From the repository root, use `run_travis_capacity_sweep.cmd`, inspect its
 measured evidence, then use `run_travis_production_calibration.cmd`.
 
+The provenance control plane is now bounded for the 16 GiB host: 4 logical
+workers, 2 active repositories, 2 Git/network slots, 2 CPU extraction slots,
+1 heavy-filesystem slot, and no build/test slot in the provenance pass. RAM
+limits are 12 GiB soft and 14 GiB hard; the cache ceiling is 60 GiB and the
+disk safety floor is 25 GiB. To create a non-executing run manifest, use:
+
+```powershell
+python -m pact_artifact.data.mergebench_v2.cli plan --run-id <run-id>
+```
+
+The command reads the pinned partition CSVs and writes
+`mergebench_v2/manifests/provenance_run_plan.json`; it does not hydrate Git,
+replay merges, or start production workers.
+
+For a bounded Git replay over already hydrated local repositories, use the
+virtual environment and provide one `--repo-path`, `--repository`, and
+`--language` per repository:
+
+```powershell
+python -m pact_artifact.data.mergebench_v2.cli replay `
+  --repo-path <local-git-repository> `
+  --repository <owner/name> `
+  --language <language> `
+  --worktree-root <temporary-worktree-root> `
+  --source-parquet mergebench_v2/00_source/official_cases.parquet `
+  --output mergebench_v2/audits/<run>/replay_result.json
+```
+
+The replay result distinguishes `REPLAYED`, `MISSING_GIT_OBJECT`,
+`NO_OFFICIAL_MATCH`, and `AMBIGUOUS`; it never assigns an official case from a
+non-unique fingerprint.
+
 ```text
 SWE-Smith normalization/population             COMPLETE
 Historical snapshot audit                      COMPLETE
@@ -240,4 +272,21 @@ SWE-Smith execution harness                    NOT COMPLETE
 PACT production experiment                     NOT STARTED
 Merge-Bench replay                             DEFERRED
 ```
+
+### Merge-Bench runtime/concurrency note (2026-09-10)
+
+The bounded `batch-replay` path now supports independent `--git-root` and
+`--worktree-root` values. With `--git-root`, a repository is used only from
+`<git-root>/<repository_uid>` after fail-closed identity/snapshot validation;
+missing checkouts are atomically hydrated through a verified temporary
+directory, with no silent fallback to the manifest checkout. Worktrees are
+namespaced as `<worktree-root>/<repository_uid>/<merge_index>_<sha-prefix>`.
+
+Repository scheduling reuses `PartitionScheduler` and the approved supervisor
+profile. Only repositories run concurrently; merge candidates inside one
+repository remain serial. `batch_checkpoint.json` records manifest/config/
+pipeline/schema/snapshot identities and out-of-order completed artifacts, so
+resume skips only compatible results. See
+`mergebench_v2/PIPELINE_DESIGN.md` and the runtime/concurrency design spec for
+the full slot, cleanup, and correctness-oracle contract.
 

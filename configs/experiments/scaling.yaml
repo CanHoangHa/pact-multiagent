@@ -1,0 +1,6 @@
+experiment:
+  name: scaling
+
+agent_counts: [4, 8, 16, 32]
+overlap_levels: [medium]
+ci_capacity_multipliers: [1.0]

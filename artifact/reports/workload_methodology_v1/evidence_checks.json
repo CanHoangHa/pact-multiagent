@@ -1,0 +1,92 @@
+{
+  "schema": "pact.workload-methodology-small-checks/v1",
+  "review_date_local": "2026-09-13",
+  "status": "METHODS_REVIEW_ONLY_NO_PROMOTION",
+  "source_audit_design_id": "93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458",
+  "source_candidate_design_id": "45b87c7246e848f671a390e5dfd7802eae86b6aa3dc91cca19d51169b673a4a4",
+  "balanced_design_id": "4f9482ecf9b0fa545b30fa645d9fdb1eb68bf86c8b7416985c61c030df284ae9",
+  "population_hash": "c02a80f461c40c7618af7173eb8144829053cf8c154f120c48497d67927d4112",
+  "input_hashes": [
+    {"path": "Proposal/main.pdf", "sha256": "c5fefa148799de7caf56b20566ea27b93ab805ed008325be65637d262f5e378d"},
+    {"path": "Proposal/supplement.pdf", "sha256": "f06a14bc7f52658e02d565f7b300734546e7470471e81be197921d27e7f92dee"},
+    {"path": "Proposal/PLAN.md", "sha256": "8defef1ce4eaaaeba23289a97a7cc740ab2a3c7918d7a70b350435968404f5d8"},
+    {"path": "artifact/interaction_graph_v1/benchmark_sampling/selected_repositories.parquet", "sha256": "717b70f3e3abe80f4d26927d83323cc96bea5b6433fd03d943bc75ae8024bae8"},
+    {"path": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_nodes.parquet", "sha256": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361"},
+    {"path": "artifact/interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/clique_cover_certificates.json", "sha256": "d2c03e2490ac07d1839fcf3a64d6bd62a8a57e03c68f9e6d7fa1a82d942b5bb5"},
+    {"path": "artifact/interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/all_validated_witnesses.parquet", "sha256": "d8a55bebaf0fe884ce7899aa2b24bc1b3e14c1e885f385472157f5636ba2d37d"},
+    {"path": "artifact/interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/episode_manifest.parquet", "sha256": "155cf9bd735ca912a117b4a03f0d07f417d85d8e596af354989582e16ff43f65"}
+  ],
+  "certificate_recheck": {
+    "valid_covers": 64,
+    "frozen_repositories": 64,
+    "eligible_tasks": 25806,
+    "all_full_base_commits_40_hex": true,
+    "all_node_bases_match_freeze": true,
+    "all_existing_witness_bases_match_freeze": true,
+    "scope": "all non-repeating N-subsets of eligible tasks at each fixed Frozen-64 full base; binary shared target-file overlap; thirds cutoffs",
+    "global_task_budget_required_for_exclusion_proof": false,
+    "does_not_prove_infeasibility_for_other_thresholds": true,
+    "cells": [
+      {"N": 32, "tier": "LOW", "witness_repo_support": 19, "proven_excluded_repos": 45, "support_lower_bound": 19, "support_upper_bound": 19, "required_alpha_lower_bound": 23},
+      {"N": 64, "tier": "LOW", "witness_repo_support": 11, "proven_excluded_repos": 53, "support_lower_bound": 11, "support_upper_bound": 11, "required_alpha_lower_bound": 44},
+      {"N": 64, "tier": "MEDIUM", "witness_repo_support": 18, "proven_excluded_repos": 45, "support_lower_bound": 18, "support_upper_bound": 19, "required_alpha_lower_bound": 23}
+    ],
+    "unresolved_repo": {"repository_id": "mozillazg/python-pinyin", "base_commit_full": "e42dede51abbc40e225da9a8ec8e5bd0043eed21", "N": 64, "tier": "MEDIUM", "prior_candidates_evaluated": 2457, "best_delta": 0.671875, "status": "SEARCH_EXHAUSTED_WITHIN_BUDGET"}
+  },
+  "cutoff_probe": {
+    "status": "EXPLORATORY_SUPPORT_ONLY_NOT_SELECTED_DESIGN",
+    "pool_unique_episodes": 8769,
+    "new_witness_search": false,
+    "model_outcomes_used": false,
+    "rule": "LOW: delta<t1; MEDIUM: t1<=delta<t2; HIGH: delta>=t2",
+    "N_order": [4,8,16,32,64],
+    "tier_order": ["LOW","MEDIUM","HIGH"],
+    "probes": [
+      {"t1": "1/3", "t2": "2/3", "support": [[50,52,64],[41,50,64],[32,41,62],[19,32,60],[11,18,57]]},
+      {"t1": "5/8", "t2": "7/8", "support": [[52,52,64],[49,52,64],[40,50,62],[29,44,60],[14,32,57]]},
+      {"t1": "11/16", "t2": "7/8", "support": [[52,52,64],[50,52,64],[41,50,62],[32,44,60],[19,32,57]]},
+      {"t1": "3/4", "t2": "7/8", "support": [[52,52,64],[50,52,64],[44,50,62],[34,44,60],[23,32,57]], "common_repos_all_15_cells": 23},
+      {"t1": "3/4", "t2": "15/16", "support": [[52,52,64],[50,52,64],[44,52,62],[34,50,60],[23,41,57]]}
+    ],
+    "joint_task_budget_reuse_selection_for_new_cutoffs": "NOT_EVALUATED",
+    "scientifically_meaningful_tier_separation": "NOT_VALIDATED"
+  },
+  "balanced_recheck": {
+    "assignments": 288,
+    "unique_tasks_before": 3090,
+    "unique_tasks_after": 2999,
+    "changed_episodes": 29,
+    "same_file_footprint_multiset_assignments": 288,
+    "max_abs_eta_file_change": 0.0,
+    "task_difficulty_semantic_interaction": "NOT_VALIDATED",
+    "prior_audit_reused_not_reexecuted": {"workload_slots": 1728, "scenarios": 5184, "max_reuse_before": 13, "max_reuse_after": 13, "effective_diversity_before": 2054.8471104608634, "effective_diversity_after": 1989.0076119667199, "effective_diversity_change_fraction": -0.03204106921579042, "within_repo_jaccard_mean_change": 0.010080682053496437}
+  },
+  "mathematical_examples": {
+    "one_shared_file_triangle": {"delta": 1, "rho": 1, "lcc_fraction": 1, "max_degree_fraction": 1, "eta_file": 1},
+    "three_pairwise_shared_files_triangle": {"delta": 1, "rho": 1, "lcc_fraction": 1, "max_degree_fraction": 1, "eta_file": "2/3"},
+    "chain_N6_random_batch_A3": {"batch_count": 20, "exhaustive_mean_overlap_pairs": 1, "formula_mean_overlap_pairs": 1},
+    "twenty_tasks_disjoint_pairs": {"delta": 1, "edges": 10, "rho": "1/19"},
+    "twenty_tasks_same_file": {"delta": 1, "edges": 190, "rho": 1}
+  },
+  "approval_evidence": {
+    "main_proposal_N": "concurrently active coding agents",
+    "manifest_N": "number of task_ids",
+    "workload_numeric_thirds_in_main_or_supplement": "NOT_FOUND_IN_WORKLOAD_SECTIONS",
+    "amendment_path_referenced": "docs/protocol/frozen64_shortfall_amendment.md",
+    "amendment_path_exists": false,
+    "formal_approval_of_continuous_primary_or_shortfall": "NOT_VERIFIED",
+    "official_files_changed": false
+  },
+  "execution": {
+    "new_search_budget": 0,
+    "benchmark_runs": 0,
+    "workers": 1,
+    "random_seed": null,
+    "seed_namespace": "NOT_APPLICABLE_DETERMINISTIC_METADATA_CHECKS",
+    "termination_reason": "BOUNDED_READ_ONLY_METHODS_CHECKS_FINISHED",
+    "largest_check_command_observed_wall_seconds": 0.6901069,
+    "runtime_note": "successful certificate/support probe command; not total research time",
+    "diagnostic_failure": "Initial whole-node-table Arrow read failed on large nested/chunked data; retried only necessary columns. No source data were changed.",
+    "reproduction": "REPRODUCE.md"
+  }
+}

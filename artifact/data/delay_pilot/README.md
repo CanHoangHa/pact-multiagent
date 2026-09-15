@@ -1,5 +1,12 @@
 # TravisTorrent-backed controlled delay calibration
 
+> **Scope status:** this package is retained as a deferred data-workstream
+> extension. The confirmatory allocation study currently consumes the declared,
+> pre-registered values in `artifact/configs/parameters.yaml`; it does not consume
+> coefficients from TravisTorrent or any output in this directory. Nothing below
+> should be described as a source of the frozen confirmatory parameters unless a
+> later protocol explicitly reactivates, validates, and freezes this pipeline.
+
 This pipeline turns the frozen TravisTorrent build sample into a historical
 workload prior, then estimates delay from a controlled concurrency experiment.
 TravisTorrent is not treated as direct evidence for queue coefficients because
@@ -47,29 +54,29 @@ main run with `--resume`.
    its metadata.
 
    ```powershell
-   python -m src.data.pipeline.normalize_all
+   python -m pact_artifact.data.pipeline.normalize_all
    ```
 
 2. Freeze the TravisTorrent historical profile.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot profile --sample data/normalized/travis_delay_sample.parquet --output data/delay_pilot/travis_historical_profile.json --language python
+   python -m pact_artifact.data.delay_calibration.run_pilot profile --sample data/normalized/travis_delay_sample.parquet --output data/delay_pilot/travis_historical_profile.json --language python
    ```
 
 3. Run the two-workload smoke pilot. Screening must complete and every workload
    must have a stable measured `k=1` baseline before micro can run.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot dry-run --manifest data/delay_pilot/workload_manifest.json --phase micro --output-root data/delay_pilot/dry_run_micro
-   python -m src.delay_calibration.run_pilot screen --manifest data/delay_pilot/workload_manifest.json --output-root data/delay_pilot/phase0_micro --repetitions 3 --warmup
-   python -m src.delay_calibration.run_pilot micro --manifest data/delay_pilot/workload_manifest.json --screening data/delay_pilot/phase0_micro/phase0_screening.json --output-root data/delay_pilot/micro
+   python -m pact_artifact.data.delay_calibration.run_pilot dry-run --manifest data/delay_pilot/workload_manifest.json --phase micro --output-root data/delay_pilot/dry_run_micro
+   python -m pact_artifact.data.delay_calibration.run_pilot screen --manifest data/delay_pilot/workload_manifest.json --output-root data/delay_pilot/phase0_micro --repetitions 3 --warmup
+   python -m pact_artifact.data.delay_calibration.run_pilot micro --manifest data/delay_pilot/workload_manifest.json --screening data/delay_pilot/phase0_micro/phase0_screening.json --output-root data/delay_pilot/micro
    ```
 
 4. Prepare and review `data/delay_pilot/main_workload_manifest.json`, then screen
    all eight workloads. Do not reuse the two-workload smoke screening artifact.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot screen --manifest data/delay_pilot/main_workload_manifest.json --output-root data/delay_pilot/phase0_main --repetitions 3 --warmup
+   python -m pact_artifact.data.delay_calibration.run_pilot screen --manifest data/delay_pilot/main_workload_manifest.json --output-root data/delay_pilot/phase0_main --repetitions 3 --warmup
    ```
 
 5. Review and execute the calibration-only capacity sweep. It writes
@@ -77,8 +84,8 @@ main run with `--resume`.
    the locked 10% saturation rule. Measurement is offline and resumable.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot capacity-design --manifest data/delay_pilot/main_workload_manifest.json --output-root data/delay_pilot/capacity_design
-   python -m src.delay_calibration.run_pilot capacity-sweep --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-preregistration data/delay_pilot/capacity_design/capacity_sweep_execution_config.json --output-root data/delay_pilot/capacity_sweep --repetitions 3
+   python -m pact_artifact.data.delay_calibration.run_pilot capacity-design --manifest data/delay_pilot/main_workload_manifest.json --output-root data/delay_pilot/capacity_design
+   python -m pact_artifact.data.delay_calibration.run_pilot capacity-sweep --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-preregistration data/delay_pilot/capacity_design/capacity_sweep_execution_config.json --output-root data/delay_pilot/capacity_sweep --repetitions 3
    ```
 
 6. Generate the proposal-compatible main design, then run the six calibration
@@ -87,15 +94,15 @@ main run with `--resume`.
    artifact rule of `0.20` and is frozen in the model lock.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot main-design --manifest data/delay_pilot/main_workload_manifest.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --output-root data/delay_pilot/main_design
-   python -m src.delay_calibration.run_pilot main-calibration --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --output-root data/delay_pilot/main_calibration --repetitions 3 --cmax-mode measured --max-heldout-relative-mae 0.20
+   python -m pact_artifact.data.delay_calibration.run_pilot main-design --manifest data/delay_pilot/main_workload_manifest.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --output-root data/delay_pilot/main_design
+   python -m pact_artifact.data.delay_calibration.run_pilot main-calibration --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --output-root data/delay_pilot/main_calibration --repetitions 3 --cmax-mode measured --max-heldout-relative-mae 0.20
    ```
 
 7. Run the untouched held-out workloads using the calibration lock. Checkpoints
    are validated before reuse.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot main-heldout --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --calibration-lock data/delay_pilot/main_calibration/calibration_model_lock.json --output-root data/delay_pilot/main_heldout --repetitions 3
+   python -m pact_artifact.data.delay_calibration.run_pilot main-heldout --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --screening data/delay_pilot/phase0_main/phase0_screening.json --micro-validation data/delay_pilot/micro/micro_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --calibration-lock data/delay_pilot/main_calibration/calibration_model_lock.json --output-root data/delay_pilot/main_heldout --repetitions 3
    ```
 
 8. Freeze consumer parameters. Finalization refuses a modified calibration
@@ -103,7 +110,7 @@ main run with `--resume`.
    threshold. It emits `FINAL` only when every gate passes.
 
    ```powershell
-   python -m src.delay_calibration.run_pilot finalize --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --calibration-summary data/delay_pilot/main_calibration/main_calibration_pilot_summary.parquet --heldout-summary data/delay_pilot/main_heldout/main_held_out_pilot_summary.parquet --heldout-validation data/delay_pilot/main_heldout/main_held_out_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --calibration-lock data/delay_pilot/main_calibration/calibration_model_lock.json --cmax-mode measured --max-heldout-relative-mae 0.20 --output data/delay_pilot/delay_parameters.json
+   python -m pact_artifact.data.delay_calibration.run_pilot finalize --manifest data/delay_pilot/main_workload_manifest.json --historical-profile data/delay_pilot/travis_historical_profile.json --calibration-summary data/delay_pilot/main_calibration/main_calibration_pilot_summary.parquet --heldout-summary data/delay_pilot/main_heldout/main_held_out_pilot_summary.parquet --heldout-validation data/delay_pilot/main_heldout/main_held_out_pilot_validation.json --capacity-evidence data/delay_pilot/capacity_sweep/capacity_evidence.json --calibration-lock data/delay_pilot/main_calibration/calibration_model_lock.json --cmax-mode measured --max-heldout-relative-mae 0.20 --output data/delay_pilot/delay_parameters.json
    ```
 
 ## Outputs and interpretation

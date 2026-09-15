@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.data.benchmark.concurrent_swe.confirmatory_adaptive import (
+from pact_artifact.data.benchmark.concurrent_swe.confirmatory_adaptive import (
     N64_TARGETS, checkpoint_path, discrete_targets, region,
 )
 

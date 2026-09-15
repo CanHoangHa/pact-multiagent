@@ -56,12 +56,58 @@ Primary keys and foreign keys are checked by the quality gates.
 
 ## Concurrency and locking
 
-`SupervisorConfig` exposes the initial limits: 8 logical workers, 4 active
-repositories, 4 Git network slots, 4 CPU analysis slots, 2 heavy filesystem
-slots, and 1 build/test slot. The supervisor parallelizes repositories, not
-cases. `LeaseBook` protects short lease operations; handlers must acquire
-stage-specific semaphores for expensive work. Global locks must never surround
-Git, traversal, replay, parsing, build, test, coverage, or deletion.
+`SupervisorConfig.provenance_pass(...)` is the approved profile for the 16 GiB
+host: 4 logical workers, 2 active repositories, 2 Git network slots, 2 CPU
+analysis slots, 1 heavy filesystem slot, and 0 build/test slots. The profile
+uses a 12 GiB RAM soft limit, 14 GiB hard limit, 1 GiB Parquet/DuckDB budget,
+60 GiB cache ceiling, and 25 GiB disk safety floor. At the soft limit no new
+repository is scheduled; at the hard limit active work is checkpointed and
+paused. The supervisor parallelizes repositories, not cases. `LeaseBook`
+protects short lease operations; handlers must acquire stage-specific
+semaphores for expensive work. Global locks must never surround Git,
+traversal, replay, parsing, build, test, coverage, or deletion.
+
+The non-executing command
+`python -m src.data.mergebench_v2.cli plan --run-id <id>` reads the pinned
+partition input CSVs and writes a JSON manifest. It does not invoke a replay,
+Git hydration, enrichment handler, or production worker.
+Each input must contain a `repository` column and at least one repository row;
+an HTTP placeholder such as `404: Not Found` is a hard input error and cannot
+be represented as zero candidates.
+
+The bounded replay command accepts explicit hydrated local repositories:
+`python -m src.data.mergebench_v2.cli replay --repo-path <path>
+--repository <owner/name> --language <language> --worktree-root <path>
+--output <path>`. It discovers two-parent merges, reproduces them in a
+detached worktree, extracts conflict blocks, reads the resolution from the
+recorded merge commit, and optionally annotates exact official fingerprints
+from `--source-parquet`. Passing `--fetch-pr-refs` explicitly fetches
+`refs/pull/*/head` into `refs/remotes/origin/pull/*` before discovery; the
+fetch command and discovered containing refs are retained in the result
+audit. Missing objects are terminal evidence unless the operator explicitly
+opts into `--allow-unfiltered-fallback`.
+
+An existing JSON replay result can be promoted without Git access with
+`python -m src.data.mergebench_v2.cli promote --input <replay.json>
+--output <promoted.json> --source-parquet <official_cases.parquet>`. This
+operation only recomputes exact fingerprint assignment and, for old
+block-only results, derives candidate hunk rows from the already stored raw
+conflict text. The input artifact is never overwritten.
+
+Each new replay result also contains a `hunks` collection. A hunk is a single
+valid Git conflict-marker block and retains `ours_content`, `theirs_content`,
+the raw marker block, one-based inclusive line ranges in the replayed
+conflict file, and independent SHA-256 values. The stable `candidate_key` and
+`hunk_key` use repository, merge commit, file, and hunk index; they do not
+depend on `case_id`. Therefore a candidate with no exact official match is
+not discarded: it remains available for a later promotion pass. Such a row
+has `case_id: null`, `mapping_status: NO_OFFICIAL_MATCH`, and
+`provenance_verified: false`.
+
+Replay metadata records `branch_ref`/`branch_refs`, the parent-1 cutoff
+commit and timestamp, `resolution_commit`, the actual `merge_exit_code`, and
+the scope of the replay verification. These fields are candidate evidence;
+they do not by themselves establish official Merge-Bench case provenance.
 
 ## Storage and cache
 
@@ -124,6 +170,64 @@ Finalization must prove:
 No final table reads staging directly. A source case with any missing
 mandatory field stays outside `final/` and appears exactly once in the status
 ledger with its failure class.
+
+## Bounded Git replay batch
+
+`replay_batch.py` runs explicit local Git checkouts through the bounded
+`PartitionScheduler`: repositories may run concurrently, while merge
+candidates inside each repository remain serial. It validates the manifest,
+checks the approved RAM/disk guard before scheduling, removes temporary
+worktrees, and writes one atomic result per repository. Re-running with the
+same compatible run identity resumes completed repository results instead of
+duplicating them. The overnight manifest prepared for the current machine is
+`mergebench_v2/manifests/replay_overnight_004.json`.
+
+Run from `artifact/` with the project virtualenv:
+
+```bash
+/tmp/pact-mergebench-venv/bin/python -m src.data.mergebench_v2.cli batch-replay \
+  --manifest mergebench_v2/manifests/replay_overnight_004.json \
+  --output-root mergebench_v2/audits/replay_overnight_004 \
+  --source-parquet mergebench_v2/00_source/official_cases.parquet \
+  --max-merges 100 \
+  --timeout-seconds 300
+```
+
+The prepared manifest contains five repositories and at most 500 inspected
+merges. `BATCH_PAUSED_RESOURCE_GUARD` means the scheduler stopped submitting
+new repositories while active work was allowed to finish. Re-running validates
+manifest/config/source/snapshot identity and resumes only compatible
+per-repository JSON artifacts; incompatible artifacts are replayed again.
+This batch remains a bounded Git replay audit and does not establish full
+12,331-case official provenance.
+
+## Native runtime separation and checkpoint invariants (2026-09-10)
+
+For production callers, pass independent runtime roots:
+
+```text
+Git/cache:  <git_root>/<repository_uid>
+Worktrees:  <worktree_root>/<repository_uid>/<merge_index>_<merge_sha_prefix>
+Artifacts:  <output_root>/repositories/ and <output_root>/batch_result.json
+```
+
+`--git-root` is fail-closed. An existing UID directory is reusable only after
+canonical remote/identity, valid Git structure, snapshot, and required-object
+checks. A missing checkout is copied into a UID-scoped temporary partial
+directory, verified, and atomically published; partial/stale directories are
+never replay sources and there is no silent fallback to the manifest path.
+`--worktree-root` is repository-scoped, and orphan cleanup is limited to the
+current UID and expected merge namespace.
+
+The global `batch_checkpoint.json` records `manifest_hash`,
+`effective_config_hash`, pipeline/schema versions, repository snapshot
+identities, completed artifact identities, contiguous `next_repository_index`,
+and resource-guard pause state. The coordinator alone writes the checkpoint
+and `batch_result.json`; workers write only atomic per-repository artifacts.
+Out-of-order completion is retained without advancing the contiguous prefix.
+`ResourceSlots` use fixed acquisition order and report thread-safe wait/hold
+seconds and acquisition counts for active repositories, Git/network, and
+heavy-filesystem stages.
 
 ## Official release input scope (audit 2026-09-04)
 

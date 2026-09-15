@@ -1,0 +1,13 @@
+{
+  "elapsed_seconds": 0.8950852999987546,
+  "numpy_version": "2.5.3",
+  "outputs": {
+    "exploratory_membership.csv": "4663993f652f67a1cd575884bd1376333d424d6607d23b6dd53f58d25d5316b0",
+    "local_neighborhoods.jsonl": "c0e4e32e1c75060958eb73702b8380bee25955e0400d433d5978ad6be077cfc7",
+    "random_trials.jsonl": "13c7f89f6afd88d25f6b5ec3b955214cd614eb7e10fd614104dfc4ab53135a42",
+    "summary.json": "9bd7b7ed2b06500fab3924210f76c81a0082da75c1b2956025c171b33859c52e",
+    "support.csv": "fc888eb7df22d311b92900b73486feb19863948fd3b3b5f605a0b7792d83a373"
+  },
+  "source_hashes_unchanged": true,
+  "termination": "BOUNDED_METADATA_STUDY_FINISHED"
+}

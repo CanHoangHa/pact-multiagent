@@ -1,0 +1,22 @@
+{
+  "status": "EXPLORATORY_METADATA_ONLY_NOT_A_LOCKED_SPLIT",
+  "namespace": "pact-overlap-32-32-metadata-study-v1-20260913",
+  "ratio_source": "user_current_conversation",
+  "inputs": "../decision_record.json provenance: balanced_manifest_path and freeze_path",
+  "partition_unit": "repository",
+  "random_trials": 4096,
+  "quotas": [{"SMALL": 10, "MEDIUM": 11, "LARGE": 11}, {"SMALL": 11, "MEDIUM": 10, "LARGE": 11}],
+  "construction": "Trial index alternates quota orientation. Rank each stratum by SHA256(namespace|trial|repository_id); take the quota for calibration.",
+  "objective_lexicographic": ["max_cell_abs_calibration_minus_heldout_divided_by_total_support", "sum_squared_normalized_cell_gaps", "sum_absolute_cell_by_stratum_support_gaps"],
+  "objective_integer_scale": 37620,
+  "local_starts": 32,
+  "local_max_steps_per_start": 64,
+  "local_rule": "Start from the best 32 random trials. Evaluate every within-stratum calibration/heldout swap; accept the strict lexicographic improvement with smallest objective, breaking ties by sorted repo pair. Stop at no improvement or step budget.",
+  "final_tiebreak": "SHA256 of newline-joined sorted calibration repository IDs",
+  "ledger": "Retain all random memberships and scores; retain every local neighborhood with base membership, each swap pair and objective, and chosen move.",
+  "descriptor_policy": "Report delta, rho, lcc_fraction, max_degree_fraction and log1p source_file_count after selection; do not tune objective using these diagnostics in this study.",
+  "benchmark_runs": 0,
+  "outcomes_read": false,
+  "candidate_promoted": false,
+  "official_split_frozen": false
+}

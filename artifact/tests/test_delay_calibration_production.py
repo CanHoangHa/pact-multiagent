@@ -8,18 +8,18 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from src.data.common import sha256_file
-from src.delay_calibration.capacity import (
+from pact_artifact.data.common import sha256_file
+from pact_artifact.data.delay_calibration.capacity import (
     derive_capacity_evidence,
     production_capacity_levels,
 )
-from src.delay_calibration.class_aware import (
+from pact_artifact.data.delay_calibration.class_aware import (
     bootstrap_parameter_intervals,
     fit_delay_models,
     predict_delay,
 )
-from src.delay_calibration.finalize import freeze_parameters
-from src.delay_calibration.historical_profile import build_profile, weighted_quantile
+from pact_artifact.data.delay_calibration.finalize import freeze_parameters
+from pact_artifact.data.delay_calibration.historical_profile import build_profile, weighted_quantile
 
 
 class TravisHistoricalProfileTests(unittest.TestCase):

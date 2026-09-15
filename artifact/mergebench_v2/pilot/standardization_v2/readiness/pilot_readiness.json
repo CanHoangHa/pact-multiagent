@@ -1,0 +1,68 @@
+{
+  "gates": {
+    "BRIDGE_ACCOUNTING_VALID": {
+      "evidence": "raw disposition conservation",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "COUNTER_SEMANTICS_VALID": {
+      "evidence": "one v2 repository summary row per UID",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "COVERAGE_FEATURE_STATUS_EXPLICIT": {
+      "evidence": "coverage feature is NOT_RUN, not numeric zero",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "DISCOVERY_HELDOUT_DISJOINT": {
+      "evidence": "repository-level cohort split",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "ECOSYSTEM_MAPPING_VALID": {
+      "evidence": "cohort v2 explicit mapping",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "FEATURE_SUPPORT_REPORTED": {
+      "evidence": "feature_support table emitted",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "HELDOUT_NOT_CONSUMED": {
+      "evidence": "formula fitting and held-out evaluation not run",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "LABELS_PRESENT_CLEAN_AND_CONFLICT": {
+      "evidence": "CLEAN=34836, CONFLICT=3662",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "MERGE_ID_UNIQUENESS_VALID": {
+      "evidence": "one eligible modeling row per merge identity",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "MISSING_VALUES_MASKED": {
+      "evidence": "feature status/support masks",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "NO_POST_CUTOFF_FEATURES": {
+      "evidence": "all feature rows pass explicit cutoff audit",
+      "next_action": "none",
+      "status": "PASS"
+    },
+    "PARTIAL_CASES_AUDITED": {
+      "evidence": "valid=22750, uncertain=3, invalid=0",
+      "next_action": "none",
+      "status": "PASS"
+    }
+  },
+  "heldout_evaluation": "NOT_READY_FOR_HELDOUT_EVALUATION",
+  "preparation_status": "PREPARATION_COMPLETE",
+  "schema": "pact.mergebench-v2-pilot-readiness/2",
+  "status": "READY_FOR_DISCOVERY_FIT"
+}

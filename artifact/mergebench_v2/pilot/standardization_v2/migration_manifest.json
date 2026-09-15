@@ -1,0 +1,145 @@
+{
+  "frozen_production_artifacts_modified": false,
+  "generated_at": "2026-09-12T14:11:10.161961+00:00",
+  "generator_version": "standardization-v2/0.1.0",
+  "inputs": [
+    {
+      "artifact_type": "frozen_replay_input",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json",
+      "sha256": "900943b4ce2bd1fed977aa086afd9f6d5613ea85c0b8f15cb6d81024c53c0eeb",
+      "size_bytes": 388072
+    },
+    {
+      "artifact_type": "official_source",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\00_source\\official_cases.parquet",
+      "sha256": "b870d5bf172b3a744a40b56a33b6fc02a1f02791f610902ea78d5597d97300d7",
+      "size_bytes": 8233821
+    },
+    {
+      "artifact_type": "cohort_v1",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\pilot_cohort_v1.json",
+      "sha256": "830cd84c7f783bbf86d17369cff9572b455c0c7f36b655cb949fbe147dcb0739",
+      "size_bytes": 32905
+    }
+  ],
+  "outputs": [
+    {
+      "artifact_type": "schema",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\schema\\standardization_schema.json",
+      "sha256": "dd2e6b16ea4a82247ae8d47c00ab08606a276bb49b8943dc2577ad1fa2173091",
+      "size_bytes": 944
+    },
+    {
+      "artifact_type": "cohort_v2",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\pilot_cohort_v2.json",
+      "sha256": "5ccff4d194dceaf816b6f60d8e24891e7ccf5f0ba474a7e7efcc1eaccae9ebb0",
+      "size_bytes": 33866
+    },
+    {
+      "artifact_type": "cohort_diff",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\cohort\\cohort_diff.json",
+      "sha256": "c024186ce1e38358744e97ee9f353facaa4f5839a2ed112abbbe113128b5eb0e",
+      "size_bytes": 2848
+    },
+    {
+      "artifact_type": "bridge_report",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\bridge_report.json",
+      "sha256": "29037ff1b5fe30cf08e160b014a57f2947fd261bbd7c04f979856efeca46a924",
+      "size_bytes": 2064
+    },
+    {
+      "artifact_type": "raw_case_bridge",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\raw_cases.jsonl",
+      "sha256": "8771f1506279413bf29e50d9f94b69a7d7db6f1c55e6f855793b70ce07934bdd",
+      "size_bytes": 30322400
+    },
+    {
+      "artifact_type": "repository_summary",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\bridge\\repository_summary.jsonl",
+      "sha256": "b1e6248514fb86a39aa52377444ca01014c8d0356d3e3f4e6159ca99dfa8c297",
+      "size_bytes": 779259
+    },
+    {
+      "artifact_type": "canonical_merge_modeling",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\canonical_merge_modeling.jsonl",
+      "sha256": "698f039d8e29ad2264a44e124a6cc54a465d48f7712fd9bdffefee61c06c0448",
+      "size_bytes": 49121417
+    },
+    {
+      "artifact_type": "conflict_block_relation",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\conflict_block_relation.jsonl",
+      "sha256": "aece67057c3cc9aac02e88efb676b116275bbd1a0f041c39c57c0d95deaaf764",
+      "size_bytes": 17767243
+    },
+    {
+      "artifact_type": "merge_exclusion_ledger",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\modeling\\merge_exclusion_ledger.jsonl",
+      "sha256": "8f784fbbad0ec7c9a84c9e44e52050f020794f61d1f6094dd832433982955cf9",
+      "size_bytes": 395302
+    },
+    {
+      "artifact_type": "raw_case_integrity",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\integrity\\raw_case_integrity.json",
+      "sha256": "357bc202ed1d0aed6d727bf6da862d9d9739ef2011279592d1e4f67ad3a1ceab",
+      "size_bytes": 232
+    },
+    {
+      "artifact_type": "graph_feature_table",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\graph_feature_table.jsonl",
+      "sha256": "c201772ace3145b5095ca3194f8f4dfe90dde627824837ef03bd114f89b66a48",
+      "size_bytes": 108054570
+    },
+    {
+      "artifact_type": "feature_support",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\feature_support\\feature_support.jsonl",
+      "sha256": "6e350b5f73d449cb52450095a4da4f77ab0af8ccead1cc224b19f1c4fdf30a18",
+      "size_bytes": 50786
+    },
+    {
+      "artifact_type": "readiness",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\readiness\\pilot_readiness.json",
+      "sha256": "874184f49f4a271dbf71a0b40b54737ceb99da97acbd7a7c906540bb953ebfd7",
+      "size_bytes": 2090
+    },
+    {
+      "artifact_type": "raw_case_distribution",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\distribution\\raw_case_distribution_target100_800_v2.json",
+      "sha256": "578ca0b91808c4f2803747622d97e6e5eaa268eb191321b21ab471ebe2b03a8b",
+      "size_bytes": 284173
+    },
+    {
+      "artifact_type": "enrichment_manifest",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\enrichment_target32_v2\\enrichment_manifest.json",
+      "sha256": "23786e2449f99d31d3ec5cc80500f663d8de9270e9aa77841c14287d94907315",
+      "size_bytes": 2499
+    },
+    {
+      "artifact_type": "standardization_report",
+      "batch": "target800",
+      "path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\standardization_v2\\STANDARDIZATION_REPORT.md",
+      "sha256": "c3055f37ee4babbfd6a1c28843ddd062987b8f2c02993da5d2949bd936020751",
+      "size_bytes": 2883
+    }
+  ],
+  "rows_changed": true,
+  "schema": "pact.mergebench-v2-standardization-migration/2",
+  "transformation_reason": "correct ecosystem, replay counters, official bridge accounting, raw distribution naming, merge modeling, feature support and leakage status"
+}

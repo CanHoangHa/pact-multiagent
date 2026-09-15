@@ -1,0 +1,13 @@
+experiment:
+  name: main
+
+seeds: [17, 42, 101, 2024, 31415, 8888]
+agent_counts: [4, 8, 16, 32]
+overlap_levels: [low, medium, high]
+ci_capacity_multipliers: [0.5, 1.0, 2.0]
+
+episode:
+  timeout_seconds: 3600
+
+verification:
+  timeout_seconds: 1200

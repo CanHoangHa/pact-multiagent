@@ -6,14 +6,14 @@ from unittest.mock import patch
 import pyarrow.parquet as pq
 import pyarrow as pa
 
-from src.interaction_graph.common.concurrency import run_workers
-from src.interaction_graph.git_history.cochange import canonical_pair, update_cochange
-from src.interaction_graph.git_history.commit_parser import parse_log
-from src.interaction_graph.git_history.file_stats import FileAccumulator, update_file_stats
-from src.interaction_graph.git_history.spill import PairSpillBuffer
-from src.interaction_graph.git_history.aggregate import reduce_pairs
-from src.interaction_graph.git_history.schemas import FILE_STATS_SCHEMA
-from src.interaction_graph.git_history.validator import metadata_matches, pair_partition, validate_shard_pair
+from pact_artifact.interaction_graph.common.concurrency import run_workers
+from pact_artifact.interaction_graph.git_history.cochange import canonical_pair, update_cochange
+from pact_artifact.interaction_graph.git_history.commit_parser import parse_log
+from pact_artifact.interaction_graph.git_history.file_stats import FileAccumulator, update_file_stats
+from pact_artifact.interaction_graph.git_history.spill import PairSpillBuffer
+from pact_artifact.interaction_graph.git_history.aggregate import reduce_pairs
+from pact_artifact.interaction_graph.git_history.schemas import FILE_STATS_SCHEMA
+from pact_artifact.interaction_graph.git_history.validator import metadata_matches, pair_partition, validate_shard_pair
 
 TEST_BASE_COMMIT = "a" * 40
 
@@ -31,7 +31,7 @@ class GitHistoryTests(unittest.TestCase):
                       "ordinary_joint_commit_count": 1, "merge_joint_commit_count": 0, "joint_commit_count": 1,
                       "file_a_commit_count": 2, "file_b_commit_count": 2, "union_commit_count": 3,
                       "cochange_jaccard": 1 / 3} for a, b in pairs]
-        from src.interaction_graph.git_history.schemas import COCHANGE_SCHEMA
+        from pact_artifact.interaction_graph.git_history.schemas import COCHANGE_SCHEMA
         pq.write_table(pa.Table.from_pylist(files, schema=FILE_STATS_SCHEMA), fp, row_group_size=1)
         pq.write_table(pa.Table.from_pylist(pair_rows, schema=COCHANGE_SCHEMA), cp, row_group_size=1)
         return fp, cp
@@ -107,11 +107,11 @@ class GitHistoryTests(unittest.TestCase):
                       "ordinary_commit_count": 2, "merge_commit_count": 0, "first_seen_commit": "a", "last_seen_commit": "b", "first_seen_time": "1", "last_seen_time": "2", "additions_total": 0, "deletions_total": 0, "rename_events": 0, "deletion_events": 0, "copy_events": 0} for p in ("a", "b")]
             pairs = [{"repository": "o/r", "file_a": "a", "file_b": "b", "population_hash": "h", "ordinary_joint_commit_count": 1, "merge_joint_commit_count": 0, "joint_commit_count": 1, "file_a_commit_count": 2, "file_b_commit_count": 2, "union_commit_count": 3, "cochange_jaccard": 1/3}]
             pq.write_table(pa.Table.from_pylist(files, schema=FILE_STATS_SCHEMA), fp)
-            pq.write_table(pa.Table.from_pylist(pairs, schema=__import__("src.interaction_graph.git_history.schemas", fromlist=["COCHANGE_SCHEMA"]).COCHANGE_SCHEMA), cp)
+            pq.write_table(pa.Table.from_pylist(pairs, schema=__import__("pact_artifact.interaction_graph.git_history.schemas", fromlist=["COCHANGE_SCHEMA"]).COCHANGE_SCHEMA), cp)
             result = validate_shard_pair("o/r", "h", TEST_BASE_COMMIT, fp, cp)
             self.assertEqual(result["status"], "COMPLETE")
             pairs.append(pairs[0])
-            pq.write_table(pa.Table.from_pylist(pairs, schema=__import__("src.interaction_graph.git_history.schemas", fromlist=["COCHANGE_SCHEMA"]).COCHANGE_SCHEMA), cp)
+            pq.write_table(pa.Table.from_pylist(pairs, schema=__import__("pact_artifact.interaction_graph.git_history.schemas", fromlist=["COCHANGE_SCHEMA"]).COCHANGE_SCHEMA), cp)
             with self.assertRaises(ValueError):
                 validate_shard_pair("o/r", "h", TEST_BASE_COMMIT, fp, cp)
 
@@ -143,7 +143,7 @@ class GitHistoryTests(unittest.TestCase):
             root = Path(temp)
             # File-stat rows must cover the colliding keys used by the pair rows.
             fp, cp = self._validation_shards(root)
-            from src.interaction_graph.git_history.schemas import COCHANGE_SCHEMA
+            from pact_artifact.interaction_graph.git_history.schemas import COCHANGE_SCHEMA
             rows = []
             for a, b in collision:
                 rows.append({"repository": "o/r", "file_a": a, "file_b": b, "population_hash": "h",

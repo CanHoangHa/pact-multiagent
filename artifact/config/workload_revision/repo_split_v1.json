@@ -1,0 +1,12 @@
+{
+  "schema": "pact.repo-split-dry-run/v1",
+  "decision_record": "docs/protocol/overlap_v1/decision_record.json",
+  "output": "artifact/interaction_graph_v1/repo_split_v1/dry_run_20260913",
+  "calibration_sizes": [16, 24, 32],
+  "trials_per_size": 256,
+  "seed": 20260913,
+  "seed_namespace": "pact.overlap-v1.repo-split.metadata-only.v1",
+  "workers": 1,
+  "selection_rule": "lexicographic: empty cells on either side; max absolute repo-support deviation from proportional allocation; sum squared deviations; mean within-cell delta ECDF distance; trial index",
+  "status": "EXPLORATORY_PARTITIONS_NOT_LOCKED"
+}

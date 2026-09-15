@@ -6,27 +6,27 @@ import unittest
 import subprocess
 from pathlib import Path
 
-from src.data.mergebench_v2.finalize import reject_weights_without_formula, validate_source_accounting
-from src.data.mergebench_v2.git_verify import verify_git_evidence
-from src.data.mergebench_v2.legacy import compare_legacy
-from src.data.mergebench_v2.git_cache import CacheManager, CachePolicy, FailureClass, can_evict, ensure_cache_layout
-from src.data.mergebench_v2.hunks import digest, validate_hunks
-from src.data.mergebench_v2.provenance import MappingClass, ProvenanceCandidate, choose_verified
-from src.data.mergebench_v2.quality import gate_case
-from src.data.mergebench_v2.source import case_id, content_hash, validate_source_rows
-from src.data.mergebench_v2.supervisor import LeaseBook, SupervisorConfig
-from src.data.mergebench_v2.worker import RetryPolicy, begin_transaction, promote_transaction
-from src.data.mergebench_v2.finalizer import assign_official_identity, finalize_without_git
-from src.data.mergebench_v2.streaming import BuilderConflictBlock, BuilderMerge, StreamingBuilderAdapter, build_query
-from src.data.mergebench_v2.ordering import order_blocks, order_conflict_files, order_merges
-from src.data.mergebench_v2.hydration import ensure_required_blob, read_blob
-from src.data.mergebench_v2.smoke_runner import _marker_blocks
-from src.data.mergebench_v2.partition_engine import (ExecutionMode, PartitionCheckpoint,
+from pact_artifact.data.mergebench_v2.finalize import reject_weights_without_formula, validate_source_accounting
+from pact_artifact.data.mergebench_v2.git_verify import verify_git_evidence
+from pact_artifact.data.mergebench_v2.legacy import compare_legacy
+from pact_artifact.data.mergebench_v2.git_cache import CacheManager, CachePolicy, FailureClass, can_evict, ensure_cache_layout
+from pact_artifact.data.mergebench_v2.hunks import digest, validate_hunks
+from pact_artifact.data.mergebench_v2.provenance import MappingClass, ProvenanceCandidate, choose_verified
+from pact_artifact.data.mergebench_v2.quality import gate_case
+from pact_artifact.data.mergebench_v2.source import case_id, content_hash, validate_source_rows
+from pact_artifact.data.mergebench_v2.supervisor import LeaseBook, SupervisorConfig
+from pact_artifact.data.mergebench_v2.worker import RetryPolicy, begin_transaction, promote_transaction
+from pact_artifact.data.mergebench_v2.finalizer import assign_official_identity, finalize_without_git
+from pact_artifact.data.mergebench_v2.streaming import BuilderConflictBlock, BuilderMerge, StreamingBuilderAdapter, build_query
+from pact_artifact.data.mergebench_v2.ordering import order_blocks, order_conflict_files, order_merges
+from pact_artifact.data.mergebench_v2.hydration import ensure_required_blob, read_blob
+from pact_artifact.data.mergebench_v2.smoke_runner import _marker_blocks
+from pact_artifact.data.mergebench_v2.partition_engine import (ExecutionMode, PartitionCheckpoint,
     PartitionScheduler, PartitionState, SupervisorConfig as EngineSupervisorConfig,
     SharedHydrationCache, official_partitions, partition_targets, total_official_target)
-from src.data.mergebench_v2.partition_finalizer import validate_global_case_identity, validate_partition_accounting
-from src.data.swesmith_sampler import select_rows
-from src.data.interaction_graph import GraphBuilder, write_graph
+from pact_artifact.data.mergebench_v2.partition_finalizer import validate_global_case_identity, validate_partition_accounting
+from pact_artifact.data.swesmith_sampler import select_rows
+from pact_artifact.data.interaction_graph import GraphBuilder, write_graph
 
 class V2Tests(unittest.TestCase):
     def source_row(self, i=0):
@@ -66,7 +66,7 @@ class V2Tests(unittest.TestCase):
         validate_hunks([c],[h])
 
     def test_temporal_leakage_and_graph_refs(self):
-        from src.data.mergebench_v2.history_n50 import validate_history
+        from pact_artifact.data.mergebench_v2.history_n50 import validate_history
         with self.assertRaises(ValueError): validate_history([{"history_requested":50,"history_used":0,"historical_commits":[],"commit_timestamps":[],"future_leakage":True}])
 
     def test_cache_eviction_guard(self):
@@ -104,7 +104,7 @@ class V2Tests(unittest.TestCase):
         self.assertTrue(build_query("x","python").endswith("```python\nx\n```"))
 
     def test_builder_lexical_filename_order(self):
-        from src.data.mergebench_v2.ordering import builder_order
+        from pact_artifact.data.mergebench_v2.ordering import builder_order
         rows=[{"conflict_filename":"10-0.conflict","merge_idx":10,"file_index":0,"block_index":0,"candidate_key":"10"},
               {"conflict_filename":"2-0.conflict","merge_idx":2,"file_index":0,"block_index":0,"candidate_key":"2"}]
         self.assertEqual([r["conflict_filename"] for r in builder_order(rows)], ["10-0.conflict","2-0.conflict"])
@@ -178,6 +178,27 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(checkpoint.state, PartitionState.SOURCE_COMPLETE)
         self.assertEqual(checkpoint.next_repository_index, 2)
         self.assertEqual(len(seen), 2)
+
+    def test_partition_scheduler_tracks_only_valid_completed_prefix_and_calls_coordinator(self):
+        scheduler = PartitionScheduler(EngineSupervisorConfig(max_logical_workers=2, max_active_repositories=2), ExecutionMode.DISCOVERY_ONLY)
+        spec = official_partitions()[0]
+        checkpoint = PartitionCheckpoint(spec.partition_id, official_target=99)
+        callbacks = []
+
+        def handler(job, *_):
+            status = "BATCH_ERROR" if job.index == 0 else "DISCOVERY_COMPLETE"
+            return {"index": job.index, "repository_uid": job.repository_uid, "status": status, "case_statuses": []}
+
+        scheduler.run_partition(
+            spec,
+            ["a/r", "b/r", "c/r"],
+            checkpoint,
+            handler,
+            on_result=lambda result, state: callbacks.append((result["index"], state.next_repository_index)),
+        )
+        self.assertEqual(checkpoint.next_repository_index, 0)
+        self.assertEqual(checkpoint.completed_repository_indices, {1, 2})
+        self.assertEqual({index for index, _ in callbacks}, {0, 1, 2})
 
     def test_shared_hydration_reused_across_partitions(self):
         cache = SharedHydrationCache(); calls = []

@@ -1,0 +1,1 @@
+"""Small-scale optimization oracle."""

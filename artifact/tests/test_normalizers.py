@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from src.data.swesmith import infer_language, parse_repository, target_files
-from src.data.travistorrent import as_bool, as_float, era_of, year_of
+from pact_artifact.data.swesmith import infer_language, parse_repository, target_files
+from pact_artifact.data.travistorrent import as_bool, as_float, era_of, year_of
+from pact_artifact.data.sources.travistorrent.schema import RAW_COLUMNS, validate_header
 
 
 class SweSmithNormalizerTests(unittest.TestCase):
@@ -28,6 +29,12 @@ class TravisTorrentNormalizerTests(unittest.TestCase):
     def test_era(self) -> None:
         self.assertEqual(year_of("2015-02-03 10:00:00"), 2015)
         self.assertEqual(era_of(2015), "middle_2015")
+
+    def test_travistorrent_schema_is_pinned(self) -> None:
+        self.assertEqual(len(RAW_COLUMNS), 66)
+        validate_header(list(RAW_COLUMNS))
+        with self.assertRaises(ValueError):
+            validate_header(list(RAW_COLUMNS[:-1]))
 
 
 if __name__ == "__main__":

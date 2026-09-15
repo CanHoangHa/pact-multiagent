@@ -1,0 +1,13 @@
+{
+  "ambiguous": 17,
+  "duplicate_raw_cases": 0,
+  "exact_verified": 263,
+  "official_unique_matches": 277,
+  "raw_cases": 22753,
+  "repositories": 800,
+  "schema": "pact.mergebench-v2-pilot-bridge/1",
+  "source_freeze": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\audits\\production_target_800_windows_native_20260911\\freeze\\target_800_freeze.json",
+  "source_freeze_sha256": "900943b4ce2bd1fed977aa086afd9f6d5613ea85c0b8f15cb6d81024c53c0eeb",
+  "unresolved": 22473,
+  "unverified_replay_blocks": 0
+}

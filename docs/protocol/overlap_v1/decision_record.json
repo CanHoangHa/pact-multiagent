@@ -1,0 +1,64 @@
+{
+  "schema": "pact.overlap-protocol-decision/v1",
+  "protocol_record_id": "pact-overlap-protocol-v1-20260913",
+  "date_local": "2026-09-13",
+  "timezone": "Asia/Saigon",
+  "status": "TEAM_ACCEPTED_PRINCIPLES_SPLIT_PENDING_NO_PROMOTION",
+  "approval": {
+    "authority": "research_team_via_user",
+    "source": "current_conversation",
+    "verbatim": "Accept cả 2 quyết định trên. Không nhất thiết phải fill đủ các cell bất khả thi vì nó không phải mục tiêu chính của PACT",
+    "accepted_decisions": ["initial_thirds_then_calibration_lock_heldout_confirmation", "waive_full_cell_release_requirement_for_certified_shortfalls"],
+    "supervisor_approval_required": false
+  },
+  "initial_tiers": {
+    "construct": "shared_target_file_overlap_breadth",
+    "delta": "m/N",
+    "LOW": "3*m < N",
+    "MEDIUM": "N <= 3*m < 2*N",
+    "HIGH": "3*m >= 2*N",
+    "validated_conflict_severity": false,
+    "quantile_promoted": false
+  },
+  "execution_design": {"relation": "M=N", "M": "assigned_tasks", "N": "episode_agents", "N_values": [4,8,16,32,64], "fixed_M_vary_N_in_scope": false},
+  "shortfall_scope": "Fixed Frozen-64 eligible task population and pinned full bases; all non-repeating N-subsets; binary shared target-file overlap; thirds thresholds",
+  "certified_cells_reused_from_prior_evidence": [
+    {"N": 32, "tier": "LOW", "observed_repos": 19, "support_lower_bound": 19, "support_upper_bound": 19},
+    {"N": 64, "tier": "LOW", "observed_repos": 11, "support_lower_bound": 11, "support_upper_bound": 11},
+    {"N": 64, "tier": "MEDIUM", "observed_repos": 18, "support_lower_bound": 18, "support_upper_bound": 19}
+  ],
+  "split": {"status": "PROPOSED_NOT_EXECUTED", "recommended_unit": "repository", "fraction": null, "seed": null, "partition_path": null, "approved": false},
+  "pending": ["split_unit_approval_and_metadata_dry_run", "split_fraction_and_membership", "candidate_manifest_approval", "reference_execution_policy", "calibration_endpoint_and_attribution", "efficacy_endpoint_and_estimand", "scheduler_oracle_contract", "calibration_selection_criterion", "heldout_analysis_plan", "harness_readiness"],
+  "provenance": {
+    "prior_evidence_path": "artifact/reports/workload_methodology_v1/evidence_checks.json",
+    "audit_run_id": "93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458",
+    "balanced_design_id": "4f9482ecf9b0fa545b30fa645d9fdb1eb68bf86c8b7416985c61c030df284ae9",
+    "balanced_manifest_path": "artifact/interaction_graph_v1/workload_revision_v1/93a41bec1c2d72e9d303277141a3973ae0775e43162fddf52924cb479ad0a458/data/candidates/balanced/episode_manifest.parquet",
+    "balanced_manifest_sha256": "155cf9bd735ca912a117b4a03f0d07f417d85d8e596af354989582e16ff43f65",
+    "freeze_path": "artifact/interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
+    "freeze_sha256": "717b70f3e3abe80f4d26927d83323cc96bea5b6433fd03d943bc75ae8024bae8",
+    "population_hash": "c02a80f461c40c7618af7173eb8144829053cf8c154f120c48497d67927d4112"
+  },
+  "small_metadata_check": {
+    "status": "EXECUTED_READ_ONLY",
+    "source_input_hashes_matched": 8,
+    "assignments": 288,
+    "represented_repositories": 64,
+    "represented_repo_strata": {"SMALL": 21, "MEDIUM": 21, "LARGE": 22},
+    "unique_tasks": 2999,
+    "tasks_reused_across_episodes": 1636,
+    "max_episode_reuse": 13,
+    "task_ids_in_multiple_repository_ids": 0,
+    "certificate_proofs_rerun": false,
+    "benchmark_runs": 0,
+    "new_witness_search": false,
+    "worker_count": 1,
+    "random_seed": null,
+    "seed_namespace": "NOT_APPLICABLE_DETERMINISTIC_METADATA_CHECK",
+    "search_budget": 0,
+    "termination_reason": "BOUNDED_METADATA_CHECK_FINISHED",
+    "command_wall_seconds": 0.6839877,
+    "runtime_scope": "single metadata and input hash check, not total task runtime"
+  },
+  "mutations": {"proposal_modified": false, "freeze_modified": false, "source_manifest_modified": false, "candidate_promoted": false, "split_created": false}
+}

@@ -1,0 +1,30 @@
+{
+  "macro_repository": {
+    "average_precision": 0.43688700306078726,
+    "average_precision_repository_denominator": 11,
+    "repository_count": 20,
+    "roc_auc": 0.885441276709686,
+    "roc_auc_repository_denominator": 11
+  },
+  "metric_implementation": {
+    "average_precision": "distinct-score threshold groups; sum(recall_delta * precision), ties kept in one group",
+    "roc_auc": "Mann-Whitney pairwise ranking; tied positive/negative pairs receive 0.5 credit"
+  },
+  "not_conflict_probability": true,
+  "not_textual_overlap": true,
+  "pooled": {
+    "average_precision": 0.31276563747628466,
+    "average_precision_reason": null,
+    "negatives": 1216,
+    "positive_prevalence": 0.09925925925925926,
+    "positives": 134,
+    "roc_auc": 0.8900941427729773,
+    "roc_auc_reason": null,
+    "rows": 1350,
+    "tie_groups": 48,
+    "tie_rows": 1242,
+    "zero_score_rows": 986
+  },
+  "schema": "pact.mergebench-v2-fixed-baseline-aggregate/1",
+  "score_semantics": "higher_score_means_more_branch_change_overlap"
+}

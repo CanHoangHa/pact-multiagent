@@ -1,0 +1,233 @@
+{
+  "groups": [
+    {
+      "available": 9826,
+      "ecosystem": "None",
+      "input_rows": 9854,
+      "label": "CLEAN",
+      "missing_input": 18,
+      "not_applicable": 10,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 768,
+      "ecosystem": "None",
+      "input_rows": 771,
+      "label": "CONFLICT",
+      "missing_input": 3,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 3827,
+      "ecosystem": "c_cpp",
+      "input_rows": 3857,
+      "label": "CLEAN",
+      "missing_input": 27,
+      "not_applicable": 3,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 622,
+      "ecosystem": "c_cpp",
+      "input_rows": 628,
+      "label": "CONFLICT",
+      "missing_input": 6,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 169,
+      "ecosystem": "c_cpp",
+      "input_rows": 172,
+      "label": "CLEAN",
+      "missing_input": 3,
+      "split": "discovery"
+    },
+    {
+      "available": 36,
+      "ecosystem": "c_cpp",
+      "input_rows": 37,
+      "label": "CONFLICT",
+      "missing_input": 1,
+      "split": "discovery"
+    },
+    {
+      "available": 181,
+      "ecosystem": "c_cpp",
+      "input_rows": 181,
+      "label": "CLEAN",
+      "split": "held_out"
+    },
+    {
+      "available": 19,
+      "ecosystem": "c_cpp",
+      "input_rows": 19,
+      "label": "CONFLICT",
+      "split": "held_out"
+    },
+    {
+      "available": 2288,
+      "ecosystem": "csharp",
+      "input_rows": 2314,
+      "label": "CLEAN",
+      "missing_input": 22,
+      "not_applicable": 4,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 266,
+      "ecosystem": "csharp",
+      "input_rows": 267,
+      "label": "CONFLICT",
+      "missing_input": 1,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 9436,
+      "ecosystem": "java",
+      "input_rows": 9627,
+      "label": "CLEAN",
+      "missing_input": 163,
+      "not_applicable": 28,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 997,
+      "ecosystem": "java",
+      "input_rows": 1022,
+      "label": "CONFLICT",
+      "missing_input": 25,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 216,
+      "ecosystem": "java",
+      "input_rows": 218,
+      "label": "CLEAN",
+      "missing_input": 2,
+      "split": "discovery"
+    },
+    {
+      "available": 53,
+      "ecosystem": "java",
+      "input_rows": 54,
+      "label": "CONFLICT",
+      "missing_input": 1,
+      "split": "discovery"
+    },
+    {
+      "available": 47,
+      "ecosystem": "java",
+      "input_rows": 47,
+      "label": "CLEAN",
+      "split": "held_out"
+    },
+    {
+      "available": 4,
+      "ecosystem": "java",
+      "input_rows": 4,
+      "label": "CONFLICT",
+      "split": "held_out"
+    },
+    {
+      "available": 5090,
+      "ecosystem": "js_ts",
+      "input_rows": 5111,
+      "label": "CLEAN",
+      "missing_input": 17,
+      "not_applicable": 4,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 563,
+      "ecosystem": "js_ts",
+      "input_rows": 566,
+      "label": "CONFLICT",
+      "missing_input": 3,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 389,
+      "ecosystem": "js_ts",
+      "input_rows": 389,
+      "label": "CLEAN",
+      "split": "discovery"
+    },
+    {
+      "available": 10,
+      "ecosystem": "js_ts",
+      "input_rows": 10,
+      "label": "CONFLICT",
+      "split": "discovery"
+    },
+    {
+      "available": 53,
+      "ecosystem": "js_ts",
+      "input_rows": 53,
+      "label": "CLEAN",
+      "split": "held_out"
+    },
+    {
+      "available": 1,
+      "ecosystem": "js_ts",
+      "input_rows": 1,
+      "label": "CONFLICT",
+      "split": "held_out"
+    },
+    {
+      "available": 2385,
+      "ecosystem": "python",
+      "input_rows": 2400,
+      "label": "CLEAN",
+      "missing_input": 14,
+      "not_applicable": 1,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 242,
+      "ecosystem": "python",
+      "input_rows": 243,
+      "label": "CONFLICT",
+      "missing_input": 1,
+      "split": "NOT_IN_PILOT"
+    },
+    {
+      "available": 442,
+      "ecosystem": "python",
+      "input_rows": 444,
+      "label": "CLEAN",
+      "missing_input": 2,
+      "split": "discovery"
+    },
+    {
+      "available": 35,
+      "ecosystem": "python",
+      "input_rows": 35,
+      "label": "CONFLICT",
+      "split": "discovery"
+    },
+    {
+      "available": 169,
+      "ecosystem": "python",
+      "input_rows": 169,
+      "label": "CLEAN",
+      "split": "held_out"
+    },
+    {
+      "available": 5,
+      "ecosystem": "python",
+      "input_rows": 5,
+      "label": "CONFLICT",
+      "split": "held_out"
+    }
+  ],
+  "overall": {
+    "available_jaccard": 38139,
+    "eligible_rows": 38498,
+    "empty_union_not_applicable": 50,
+    "failed_or_excluded": 309,
+    "input_rows": 39276,
+    "successful_footprint_pairs": 38189
+  },
+  "policy": "branch-change-v3/1",
+  "schema": "pact.mergebench-v3-branch-change-support/1"
+}

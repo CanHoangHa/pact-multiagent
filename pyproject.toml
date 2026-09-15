@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pact-multiagent"
+version = "0.1.0"
+description = "Experimental harness for PACT multi-agent coordination"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9", "hypothesis>=6,<7"]
+data = ["duckdb>=1", "pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]
+analysis = ["numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8"]
+solver = ["pulp>=2.8"]
+all = [
+    "pact-multiagent[test]",
+    "pact-multiagent[data]",
+    "pact-multiagent[analysis]",
+    "pact-multiagent[solver]",
+]
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers"
+pythonpath = ["artifact"]
+testpaths = ["artifact/tests"]
+markers = [
+    "requires_data: needs the data extra or a local data snapshot",
+    "requires_git: shells out to a real git binary",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["artifact/pact_artifact"]

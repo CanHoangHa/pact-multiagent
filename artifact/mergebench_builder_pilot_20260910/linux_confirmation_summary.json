@@ -1,0 +1,127 @@
+{
+  "same_merges_compared": 5,
+  "conflict_content_match": 4,
+  "resolved_snippet_match": 0,
+  "qa_fingerprint_match": 0,
+  "builder_official_match": {
+    "exact_unique": 0,
+    "ambiguous": 0,
+    "no_match": 4
+  },
+  "pact_official_match": {
+    "exact_unique": 0,
+    "ambiguous": 0,
+    "no_match": 7
+  },
+  "records": [
+    {
+      "repository": "gin-gonic/gin",
+      "merge_commit": "208e1f5569f6dce1e4d5fecfb54e6db51e90c4a5",
+      "parent_1": "eb91af753db3d2bc6b86eb3ed3f94fac76a67eb4",
+      "parent_2": "0569c5fb95a49ce4b9a7cc7bc3bad3ee3e152da8",
+      "original_file_path": "binding/binding.go",
+      "replay_exit_code": 1,
+      "replay_verified": true,
+      "conflict_content_match": true,
+      "resolved_snippet_match": false,
+      "resolved_containment_match": false,
+      "qa_fingerprint_match": false,
+      "blocks": []
+    },
+    {
+      "repository": "gin-gonic/gin",
+      "merge_commit": "25e7330e6519f98bd2480c2417085f400a34284d",
+      "parent_1": "058201713b5badcabe7a5f200bb9008b590e3307",
+      "parent_2": "3e4033673eb26f63e1b38b3870afc8e1fdc31469",
+      "original_file_path": "logger.go",
+      "replay_exit_code": 1,
+      "replay_verified": true,
+      "conflict_content_match": true,
+      "resolved_snippet_match": false,
+      "resolved_containment_match": false,
+      "qa_fingerprint_match": false,
+      "blocks": []
+    },
+    {
+      "repository": "gin-gonic/gin",
+      "merge_commit": "393f723cd00e9d5b2a1b96e04d3fb192960ed863",
+      "parent_1": "c2abae684033088c94d39b652006dde3ea504532",
+      "parent_2": "832d3b9ecba2f373f42be211fecb01f2051c4a8e",
+      "original_file_path": "gin.go",
+      "replay_exit_code": 1,
+      "replay_verified": true,
+      "conflict_content_match": false,
+      "resolved_snippet_match": false,
+      "resolved_containment_match": true,
+      "qa_fingerprint_match": false,
+      "blocks": [
+        {
+          "file": "41-0-1.conflict",
+          "question_match": false,
+          "answer_match": false,
+          "qa_fingerprint_match": false,
+          "builder_official": "NO_MATCH",
+          "pact_official": "NO_OFFICIAL_MATCH",
+          "resolved_contained": true
+        },
+        {
+          "file": "41-0-2.conflict",
+          "question_match": false,
+          "answer_match": false,
+          "qa_fingerprint_match": false,
+          "builder_official": "NO_MATCH",
+          "pact_official": "NO_OFFICIAL_MATCH",
+          "resolved_contained": true
+        }
+      ]
+    },
+    {
+      "repository": "gin-gonic/gin",
+      "merge_commit": "07fe0d9944e8848b4d369157e5a001041f49e9ec",
+      "parent_1": "e2ecb03c167be415a6f53f07f43fdadd0cff0e2a",
+      "parent_2": "d90868e5bdc4091840bebe78c97ed923455abb21",
+      "original_file_path": "gin.go",
+      "replay_exit_code": 1,
+      "replay_verified": true,
+      "conflict_content_match": true,
+      "resolved_snippet_match": false,
+      "resolved_containment_match": true,
+      "qa_fingerprint_match": false,
+      "blocks": [
+        {
+          "file": "5-0-1.conflict",
+          "question_match": false,
+          "answer_match": false,
+          "qa_fingerprint_match": false,
+          "builder_official": "NO_MATCH",
+          "pact_official": "NO_OFFICIAL_MATCH",
+          "resolved_contained": true
+        }
+      ]
+    },
+    {
+      "repository": "gin-gonic/gin",
+      "merge_commit": "5cfe2c56dd0692c474c3d97665d8de278ac69c61",
+      "parent_1": "28b9ff9e3495dabeaea2da86c100effbf1a68346",
+      "parent_2": "d936320e0e15f008e537c952051c2d507b102ef7",
+      "original_file_path": "context.go",
+      "replay_exit_code": 1,
+      "replay_verified": true,
+      "conflict_content_match": true,
+      "resolved_snippet_match": false,
+      "resolved_containment_match": true,
+      "qa_fingerprint_match": false,
+      "blocks": [
+        {
+          "file": "69-0-1.conflict",
+          "question_match": false,
+          "answer_match": false,
+          "qa_fingerprint_match": false,
+          "builder_official": "NO_MATCH",
+          "pact_official": "NO_OFFICIAL_MATCH",
+          "resolved_contained": true
+        }
+      ]
+    }
+  ]
+}

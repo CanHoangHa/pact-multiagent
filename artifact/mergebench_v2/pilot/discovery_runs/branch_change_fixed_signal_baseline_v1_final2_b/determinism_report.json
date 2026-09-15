@@ -1,0 +1,12 @@
+{
+  "extractor_worker_count_invariance": "UNVERIFIED; no corpus extraction rerun",
+  "git_sample": "PASS",
+  "git_sample_evidence_path": "F:\\Paper\\pact-multiagent\\artifact\\mergebench_v2\\pilot\\discovery_runs\\branch_change_fixed_signal_baseline_v1_final2_b\\determinism_git_sample.json",
+  "git_sample_size_requested": 12,
+  "note": "Fixed scorer is single-threaded; upstream v3 worker-count invariance is not claimed.",
+  "runtime_timestamp_excluded_from_score_hash": true,
+  "score_input_order_invariance": "PASS",
+  "score_repeated_canonical_output": "PASS",
+  "seed": 20260913,
+  "status": "PASS"
+}

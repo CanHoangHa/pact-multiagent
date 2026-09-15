@@ -1,6 +1,6 @@
 import unittest
 
-from src.data.benchmark.concurrent_swe.population_sensitivity import (
+from pact_artifact.data.benchmark.concurrent_swe.population_sensitivity import (
     N_LEVELS, REGIONS, lattice_targets, _resample,
 )
 
