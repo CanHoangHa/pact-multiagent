@@ -1,0 +1,4 @@
+artifact/data/pilot_manifests_v5/*.json text eol=lf
+artifact/data/pilot_manifests_v5/*.jsonl text eol=lf
+artifact/data/pilot_manifests_v5/shards/*.txt text eol=lf
+artifact/data/pilot_manifests_v5/manifests/*.json.gz binary
