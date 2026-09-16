@@ -315,7 +315,9 @@ Weight policy được đề xuất để freeze là:
 ```text
 name              = cochange_jaccard
 normalization     = joint_commits / (left_commits + right_commits - joint_commits)
-truncation        = none
+lookback          = 365 days before the pinned repository base commit
+truncation        = exclude commits changing more than 100 files
+rename_tracking   = 50% similarity, mapped back to the frozen resource path
 collision_policy  = unit_same_file
 independent_of_h  = true
 ```
@@ -333,11 +335,14 @@ projection theo workload, không phải cắt xén bằng ngưỡng tùy ý, nê
 co-change evidence có thể ảnh hưởng confirmatory run và tránh bùng nổ bậc hai ở
 repository lớn.
 
-Primary extraction dùng ordinary commits, bỏ merge commits để merge mechanics không
-áp đảo tín hiệu file cùng được sửa. Không đặt cutoff tùy ý kiểu "commit trên 100
-file" trong primary extraction; thay vào đó phải ghi distribution của commit size
-và chạy sensitivity có/không có large commits nếu chúng chi phối trọng số. Merge
-evidence được giữ làm diagnostic/sensitivity, không trộn âm thầm vào primary G.
+Primary extraction dùng ordinary commits trong 365 ngày trước pinned base commit,
+bỏ merge commits và commit thay đổi trên 100 file để merge mechanics, vendoring,
+format hoặc refactor diện rộng không áp đảo tín hiệu file cùng được sửa. Ngưỡng này
+được đăng ký trước khi chạy method và không được chỉnh theo outcome. Hai sensitivity
+được tạo cùng lúc: cửa sổ 730 ngày với cùng large-commit policy, và cửa sổ 365 ngày
+giữ mọi large commit. Rename được lần ngược với similarity 50% để lịch sử của tên
+file cũ được ánh xạ vào resource path đã freeze. Merge chỉ được giữ làm diagnostic,
+không trộn vào primary G.
 
 Để tránh future leakage và circularity:
 
@@ -621,8 +626,8 @@ sampling factor, treatment hoặc primary analysis variable.
 
 1. **Freeze repository split:** xác định 5 pilot repository, 20 confirmatory
    repository ban đầu, seed và quy tắc mở rộng lên 40. Các tập không giao nhau.
-2. **Freeze G v1 policy:** chấp nhận hoặc sửa đúng một lần policy
-   `cochange_jaccard`, ordinary commits, no arbitrary truncation,
+2. **Freeze G v1 policy:** xác nhận policy đã hiện thực: `cochange_jaccard`, cửa
+   sổ 365 ngày, ordinary commits, loại commit trên 100 file, rename 50%,
    `unit_same_file`, workload projection và disjoint historical window.
 3. **Freeze episode plan:** chọn episode cho `N={4,8,16,32}` phủ miền `delta` khả
    thi theo repository/N, không có quota LOW/MEDIUM/HIGH và không dựa trên method
@@ -631,11 +636,11 @@ sampling factor, treatment hoặc primary analysis variable.
    revisions và code revision phải qua compiler/gates rồi mới tạo 4 shard.
 
 Đây mới là bốn **nhóm** quyết định, không phải bốn checkbox đủ để chuyển ngay sang
-`FROZEN`. Frozen64 membership được giữ nguyên; các lựa chọn cụ thể như exact
-pilot/confirmatory membership, số workload cho mỗi `(repository,N)`, search budget
-128 hoặc dùng toàn bộ lịch sử Git vẫn là implementation candidate, chưa phải quyết
-định khoa học cuối. Trước khi freeze phải hoàn tất các methodological repair và
-release gate tại mục 12.
+`FROZEN`. Frozen64 membership được giữ nguyên. Phiên bản đề xuất hiện tại đã chốt
+hard cap search 4096, tối đa ba distinct-`delta` workload cho mỗi `(repository,N)`
+và G 365 ngày; phần còn lại trước freeze là chạy audit/pilot bằng đúng policy này,
+áp dụng expansion gate một lần và ghi phê duyệt của nhóm. Trước khi freeze phải hoàn
+tất các release gate tại mục 12.
 
 Mục đích của việc freeze là ngăn researcher degrees of freedom: sau khi thấy PACT
 hoặc baseline chạy tốt/xấu, nhóm không còn quyền đổi repository, density, công thức
@@ -654,6 +659,8 @@ G, cửa sổ lịch sử hoặc sample size theo cảm tính.
 | Candidate split/workloads v1 | Đã sinh: 5 pilot + 20 initial confirmatory + 35 reserve; 100 workload, 1.800 capacity/seed rows | Chỉ là preflight; thiết kế một workload cho mỗi `(repository,N)` phải được sửa/biện minh trước khi freeze |
 | Candidate split/workloads v4 | Đã sinh: 5 pilot + 20 initial confirmatory + 35 reserve; 298 workload, 5.364 capacity/seed rows, 2.856 task unique | Candidate nhiều workload/repo/N; 78/100 repo/N có ba `delta` phân biệt, 22/100 repo/N support collapsed (234/64 workload rows tương ứng) |
 | Projected Git co-change G v4 | Đã sinh trên 584 resources: 71.776 ordinary commits, 10.809 edges, không future leakage | 35 workload/630 episode rows không có independent G edge; chờ compiler phân loại collision-only/zero-interaction và chờ freeze history-window policy |
+| Candidate split/workloads v5 | Đã sinh theo hard cap 4096: 276 workload, 4.968 capacity/seed rows, 2.696 task unique | 88/100 repo/N có đủ ba distinct `delta`; 12/100 collapsed và chỉ giữ một workload tại `delta` trùng |
+| Projected Git co-change G v5 | Đã sinh trên 569 resources: primary 365 ngày có 2.373 edges; sensitivity 730 ngày có 4.783 edges; include-large có 4.930 edges | Primary: 2.934/4.968 rows có independent G edge, 113 workload control; 730 ngày: 4.140/4.968 rows, 46 workload control; vẫn chưa `FROZEN` |
 | Full-history/co-change artifacts cũ | Preliminary | Chỉ dùng kiểm extractor/provenance; không thay projected G v1 |
 | Confirmatory compiler | Đã hiện thực, fail-closed | Chạy ở ranh giới cuối sau khi episodes và G đã freeze |
 | Confirmatory manifests/shards | Chưa có | Đây mới là output cuối còn phải tạo |
@@ -753,9 +760,10 @@ về method-by-density nhưng vẫn có thể nằm trong overall paired method 
 
 ### 12.3 Episode search phải ổn định và không điều khiển ngầm bằng `rho`
 
-Con số `candidate_samples_per_repository_n = 128` là preflight default, chưa có cơ
-sở để freeze. Blinded structural audit phải chạy nhiều search budgets hoặc nhiều
-search seeds và báo:
+Preflight cho thấy budget 128--1024 chưa đạt plateau. Để tránh kéo dài search cho
+đến khi dữ liệu trông thuận lợi, production rule được đăng ký trước là hard cap
+`candidate_samples_per_repository_n = 4096`. Blinded structural audit chạy các
+budget `{128,256,512,1024,2048,4096}` trên ba audit seed và báo:
 
 - coverage/min/max/quantile của `delta` tìm được theo repository và `N`;
 - tỷ lệ episode lặp lại hoặc độ ổn định của selected support;
@@ -769,21 +777,22 @@ ví dụ canonical task-ID order sau seeded sampling. Nếu muốn dùng `rho` �
 structural diversity, phải preregister nó như sampling dimension và báo joint
 support `(delta,rho)`.
 
-**Kết quả blinded audit v3 hiện tại:** đã chạy 2.880 tổ hợp trên Frozen64 common
+**Bằng chứng dẫn đến quyết định:** audit v3 đã chạy 2.880 tổ hợp trên Frozen64 common
 support với budget `{128,256,512,1024}` và ba audit seed. Khi tăng từ 512 lên 1024,
 88,61% repo/N/seed giữ nguyên observed min/max `delta`, còn selected-delta support
 giữ nguyên 86,25%; số trường hợp collapsed giảm từ 118 xuống 112 trên 720 dòng mỗi
-budget. Vì vẫn còn thay đổi đáng kể, chưa được tuyên bố plateau và
-`search_stability_final_budget` tiếp tục là `null`. Đây là bằng chứng structural,
-không có method outcome.
+budget. Vì vẫn còn thay đổi đáng kể ở 1024, audit tiếp theo bổ sung 2048 và 4096.
+`search_stability_final_budget = 4096` là giới hạn tính toán đăng ký trước, không
+phải tuyên bố rằng 4096 chắc chắn đạt plateau. Nếu vẫn còn bất ổn tại hard cap, báo
+con số đó thành limitation và không tăng budget sau khi đã xem method outcome.
 
 ### 12.4 Cửa sổ lịch sử và sensitivity của G
 
 `cochange_jaccard` là primary G hợp lý cho structural interaction, nhưng dùng toàn
 bộ ancestor history có thể làm project age và kiến trúc lỗi thời chi phối trọng số.
-Trước freeze phải dùng blinded descriptive audit để chọn một primary historical
-window có thể tái lập, ví dụ được định nghĩa bằng số ordinary commits hoặc thời gian
-trước cutoff. Decision record phải ghi chính xác:
+Policy được đề xuất và đã hiện thực dùng 365 ngày trước pinned base commit, ordinary
+commits, loại commit trên 100 file và theo rename ở similarity 50%. Decision record
+ghi chính xác:
 
 - cutoff cho từng repository/episode;
 - lookback rule;
@@ -792,11 +801,10 @@ trước cutoff. Decision record phải ghi chính xác:
 - large-commit policy;
 - công thức normalization và zero-denominator behavior.
 
-Ngoài primary G, phải đăng ký trước sensitivity tối thiểu cho một alternative
-lookback window và ảnh hưởng của large commits. Có thể thêm raw/log joint-count
-hoặc merge-inclusive G nếu đủ ngân sách, nhưng không thay primary analysis sau khi
-xem method outcome. Claim chỉ là **structural co-change exposure**, không phải
-conflict, rework hay thời gian CI thực tế.
+Hai sensitivity đã đăng ký và được builder sinh riêng là: 730 ngày với cùng ngưỡng
+100 file, và 365 ngày nhưng giữ mọi large commit. Chúng không thay primary analysis
+sau khi xem method outcome. Claim chỉ là **structural co-change exposure**, không
+phải conflict, rework hay thời gian CI thực tế.
 
 ### 12.5 Phân loại control chính xác
 
@@ -889,7 +897,8 @@ năm nộp bài trước submission. Tại thời điểm soạn tài liệu, ng
 
 - population option và repository split rule đã được ghi;
 - episode selector không còn tie-break `rho` ngoài protocol;
-- search-stability report PASS;
+- search-stability audit đã chạy tới hard cap 4096 và residual instability đã được
+  ghi thành limitation;
 - pilot episodes có within-repository `delta` support hoặc claim đã được hạ;
 - primary G history window và control taxonomy đã được ghi;
 - pilot manifest/compiler PASS và tách khỏi confirmatory repositories.
@@ -929,3 +938,70 @@ mục 9 còn có:
 
 Hoàn thành các gate này không bảo đảm bài được nhận tại FSE, nhưng loại bỏ các lỗi
 thiết kế dễ bị reviewer phản biện và làm cho claim khớp với bằng chứng thực sự.
+
+---
+
+## 13. Đề xuất cuối đã được hiện thực ngày 2026-09-16
+
+Mục này là bản tóm tắt duy nhất để nhóm review. Các con số dưới đây thay thế những
+candidate default 128/toàn-history trước đó, nhưng chưa tự biến artifact thành
+confirmatory hoặc `FROZEN`.
+
+### 13.1 Quyết định được đề xuất
+
+1. Giữ Frozen64 làm sampling frame; lấy 60 repository có common support cho
+   `N={4,8,16,32}`, chia 5 pilot, 20 confirmatory ban đầu và 35 reserve ở cấp
+   repository.
+2. Mỗi `(repository,N)` giữ tối đa ba workload có **giá trị `delta` khác nhau**.
+   Ba target fraction `0.2/0.5/0.8` là vị trí 20%/50%/80% trong observed feasible
+   range của chính `(repository,N)`, không phải ngưỡng `delta` tuyệt đối và không
+   mang nhãn LOW/MEDIUM/HIGH. Khi nhiều target rơi vào cùng `delta`, chỉ giữ một
+   workload và đánh dấu support collapsed.
+3. Episode search dùng hard cap 4096 candidate draw cho mỗi `(repository,N)`.
+   Audit chạy `{128,256,512,1024,2048,4096}` với ba seed. 4096 là giới hạn tính
+   toán đăng ký trước; nếu chưa plateau thì báo limitation, không tiếp tục tăng sau
+   khi nhìn method outcome. `rho` chỉ được lưu diagnostic; tie-break dùng canonical
+   task-ID tuple.
+4. Primary G chỉ dùng historical `COCHANGE` với Jaccard, độc lập với H. Cửa sổ
+   primary là 365 ngày trước pinned base commit, không chứa base commit; bỏ merge,
+   bỏ commit thay đổi trên 100 file và lần rename ngược với similarity 50%.
+5. Hai G sensitivity được sinh riêng: 730 ngày với cùng large-commit policy; và
+   365 ngày nhưng giữ mọi large commit. Sensitivity không được thay primary sau
+   khi xem outcome.
+6. Pilot chỉ dùng 5 repository để lấy variance/power/Monte Carlo error ở chế độ
+   method-blinded. Power dưới 0,80 thì mở rộng 20->40 repository đúng một lần;
+   Monte Carlo error lớn hơn 20% between-repository variation thì tăng 6->12 seed
+   đúng một lần. Pilot không chọn winner và không hỗ trợ confirmatory inference.
+7. Episode không có independent G edge nhưng còn same-resource collision mang nhãn
+   `collision_only_no_independent_g_evidence`; chỉ compiler-verified all-zero mới
+   được gọi `zero_interaction_control`.
+
+### 13.2 Phần code đã hiện thực
+
+- `artifact/pact_artifact/data/confirmatory/preparation.py`: enforce production
+  budget bằng final registered budget; chỉ giữ distinct-`delta` workload; ghi hard
+  cap và selection rule vào report.
+- `artifact/pact_artifact/interaction_graph/git_history/projected.py`: parse Git
+  name-status, theo rename ngược, áp dụng lookback/large-commit policy, sinh primary
+  và hai sensitivity G artifact.
+- `artifact/pact_artifact/data/confirmatory/pilot_gate.py`: CLI thuần rule-based
+  để quyết định 20/40 repository và 6/12 seed; từ chối input chứa winner, method
+  ranking hoặc comparative effect estimate.
+- `docs/protocol/static_allocation_v1/decision_record.json`: machine-readable
+  policy cho toàn bộ quyết định trên.
+- `artifact/configs/confirmatory_data_v1.json`: candidate output mới dùng namespace
+  `v5` để không ghi đè v4 và giữ provenance.
+- Test confirmatory kiểm tra distinct `delta`, budget contract, 12/24-month policy,
+  large-commit exclusion/sensitivity, rename mapping và pilot expansion gate.
+
+### 13.3 Những gì chưa được phép gọi là xong
+
+Code và policy candidate không thay thế evidence. Audit 2048/4096 và candidate G v5
+đã chạy; trước `FROZEN` vẫn phải:
+
+1. nhóm review báo cáo v5 và xác nhận policy candidate;
+2. chạy 5 pilot repository, tạo method-blinded pilot summary và áp dụng pilot gate;
+3. nhóm/GVHD ghi nhận quyết định cuối trong decision record;
+4. compiler tạo final manifests, `freeze_lock.json` và bốn shard rời nhau.
+
+Không chạy confirmatory methods trước khi bốn bước này hoàn tất.

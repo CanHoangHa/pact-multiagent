@@ -12,22 +12,23 @@ python -m pact_artifact.data.confirmatory.preparation `
 ```
 
 The command is intentionally fail-closed and writes the versioned candidate root
-declared by the config (currently `artifact/data/confirmatory_inputs_v4_candidate/`).
+declared by the config (currently `artifact/data/confirmatory_inputs_v5_candidate/`).
 Its outputs remain
 `CANDIDATE_NOT_FROZEN` while the decision record is
 `PROPOSED_FOR_TEAM_FREEZE`; they are not benchmark results and cannot be promoted
 by this command. Primary episodes contain only `N in {4, 8, 16, 32}`. The emitted
 `resource_projection.parquet` is the bounded input for the independent Git
 co-change G builder. `search_stability.parquet` is method-blind structural evidence;
-it does not select or freeze a final search budget by itself.
+it records the preregistered 4096 hard cap and the 2048/4096 stability evidence;
+4096 is not represented as proof of a plateau.
 
 Candidate preparation may emit multiple distinct task sets for each
 `(repository,N)` at different positions in that repository/N's observed delta
 range. `delta` drives this candidate coverage. `rho` is always retained as a
-structural diagnostic but never breaks a delta-selection tie. If the requested
-targets collapse to the same observed delta, rows are marked
-`DENSITY_SUPPORT_COLLAPSED` instead of being silently presented as distinct density
-conditions.
+structural diagnostic but never breaks a delta-selection tie. If requested targets
+collapse to the same observed delta, only one workload at that delta is retained and
+the repository/N support is marked `DENSITY_SUPPORT_COLLAPSED` instead of being
+silently presented as distinct density conditions.
 
 Build the candidate G evidence after candidate preparation:
 
@@ -38,9 +39,33 @@ python -m pact_artifact.interaction_graph.git_history.projected `
 
 This extractor scans ordinary ancestor commits, excludes the pinned base commit,
 projects every commit to the selected resource universe before pair generation,
-and computes exact co-change Jaccard weights. Merge commits are counted for the
-diagnostic report but excluded from primary weights. Commits over 100 files are
-reported and retained; there is no hidden bulk-commit cutoff.
+and computes exact co-change Jaccard weights. Primary G uses a 365-day lookback,
+excludes merge commits and commits changing more than 100 files, and follows renames
+backward at 50% similarity. It also emits separate 730-day and include-large
+sensitivity Parquet files.
+
+After the five-repository method-blinded pilot has produced its summary, apply the
+registered expansion rules with:
+
+```json
+{
+  "schema": "pact.method-blinded-pilot-summary/v1",
+  "method_blinded": true,
+  "pilot_repository_count": 5,
+  "estimated_power_at_initial_repositories": 0.0,
+  "monte_carlo_error_to_between_repository_variation": 0.0
+}
+```
+
+```powershell
+python -m pact_artifact.data.confirmatory.pilot_gate `
+  --decision-record docs/protocol/static_allocation_v1/decision_record.json `
+  --summary <method-blinded-pilot-summary.json> `
+  --output <pilot-expansion-decision.json>
+```
+
+The gate rejects winner/ranking/effect fields and only decides 20 versus 40
+repositories and 6 versus 12 activation seeds.
 
 ## Frozen compilation
 

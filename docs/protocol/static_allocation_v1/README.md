@@ -12,13 +12,15 @@ Những điểm đã kế thừa trực tiếp từ canonical `audit-v2` plan:
 - continuous `delta`, không có absolute LOW/MEDIUM/HIGH tier;
 - Frozen64 làm sampling frame đã chọn trước outcome; population129 chỉ là
   structural representativeness sensitivity;
-- nhiều candidate workload trong cùng `(repository,N)` để tạo within-repository
-  density support; exact workload count chờ blinded audit;
+- tối đa ba workload có `delta` khác nhau trong cùng `(repository,N)`, nhắm tới vị
+  trí 20%/50%/80% của miền khả thi; support trùng chỉ giữ một lần;
 - `rho` luôn được lưu làm structural diagnostic nhưng không dùng để tie-break;
 - 20 repository và 6 seed ban đầu với bounded expansion rules;
 - P1 `parameters.yaml` và capacity bằng replica count.
 
-Điểm còn cần nhóm xác nhận trước khi đổi trạng thái thành `FROZEN` là exact
-pilot/confirmatory membership, final search budget, workload count/support, và G v1
-lookback/weight specification. Không sửa record sau khi xem unblinded method
-outcomes; thay đổi phải tạo protocol version mới.
+Đề xuất đã được hiện thực ở trạng thái candidate gồm hard cap search 4096 và audit
+2048/4096; G v1 `cochange_jaccard` với lookback 365 ngày, loại commit trên 100 file,
+rename similarity 50%; sensitivity 730 ngày và include-large; cùng pilot gate
+20->40 repository và 6->12 seed. Trước khi đổi thành `FROZEN`, nhóm vẫn phải chạy
+audit/pilot, xem báo cáo method-blinded và ghi nhận phê duyệt. Không sửa record sau
+khi xem unblinded method outcomes; thay đổi phải tạo protocol version mới.
