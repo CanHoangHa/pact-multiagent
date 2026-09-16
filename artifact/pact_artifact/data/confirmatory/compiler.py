@@ -43,6 +43,8 @@ from ..common import sha256_file, utc_now, write_json
 
 CONFIRMATORY_INTERACTION_SCHEMA = "pact.confirmatory-interaction/v1"
 FREEZE_REPORT_SCHEMA = "pact.confirmatory-data-freeze/v1"
+PILOT_REPORT_SCHEMA = "pact.pilot-data-compile/v1"
+PILOT_LOCK_SCHEMA = "pact.pilot-data-lock/v1"
 ALLOWED_EDGE_TYPES = frozenset({"IMPORT", "CALL", "COCHANGE", "COVERAGE"})
 PRIMARY_N = frozenset({4, 8, 16, 32})
 FULL_COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -316,7 +318,10 @@ def _timestamp(value: Any, label: str) -> datetime:
 
 
 def _load_interaction_spec(
-    path: Path, forbidden_hashes: set[str]
+    path: Path,
+    forbidden_hashes: set[str],
+    *,
+    required_status: str,
 ) -> dict[str, Any]:
     if not path.is_file():
         raise ConfirmatoryDataError(
@@ -329,8 +334,10 @@ def _load_interaction_spec(
         raise ConfirmatoryDataError(
             f"interaction schema must be {CONFIRMATORY_INTERACTION_SCHEMA}"
         )
-    if payload.get("status") != "FROZEN":
-        raise ConfirmatoryDataError("interaction specification status must be FROZEN")
+    if payload.get("status") != required_status:
+        raise ConfirmatoryDataError(
+            f"interaction specification status must be {required_status}"
+        )
 
     policy = payload.get("weight_policy")
     if not isinstance(policy, dict):
@@ -587,7 +594,7 @@ def _shard_rows(
     return shards
 
 
-def compile_confirmatory(
+def _compile_manifests(
     *,
     tasks_path: str | Path,
     episodes_path: str | Path,
@@ -599,11 +606,18 @@ def compile_confirmatory(
     output_root: str | Path,
     shards: int = 4,
     allow_scaling_n64: bool = False,
+    evidence_class: str,
+    required_interaction_status: str,
+    required_partition: str | None,
+    report_schema: str,
+    report_filename: str,
+    lock_schema: str,
+    lock_filename: str,
 ) -> dict[str, Any]:
-    """Validate all inputs and emit frozen confirmatory manifests.
+    """Validate all inputs and emit provenance-bound episode manifests.
 
     No output directory is created until every input episode passes every gate.
-    Existing non-empty output directories are refused to preserve frozen evidence.
+    Existing non-empty output directories are refused to preserve prior evidence.
     """
 
     tasks_path = Path(tasks_path).resolve()
@@ -657,7 +671,9 @@ def compile_confirmatory(
         inputs["h_edges"]["sha256"],
     }
     interaction_spec = _load_interaction_spec(
-        interaction_path, forbidden_g_hashes
+        interaction_path,
+        forbidden_g_hashes,
+        required_status=required_interaction_status,
     )
     repository_g = {
         entry["repository_id"]: entry
@@ -687,6 +703,13 @@ def compile_confirmatory(
         allowed_n.add(64)
 
     for row_number, row in enumerate(episode_rows, 1):
+        if (
+            required_partition is not None
+            and row.get("partition") != required_partition
+        ):
+            raise ConfirmatoryDataError(
+                f"episode row {row_number} partition must be {required_partition!r}"
+            )
         raw_task_ids = _ordered_strings(
             row.get("task_ids"), f"episode row {row_number} task_ids"
         )
@@ -708,7 +731,7 @@ def compile_confirmatory(
         repository = row.get("repository_id")
         if not isinstance(repository, str) or repository not in repository_g:
             raise ConfirmatoryDataError(
-                f"episode row {row_number} lacks frozen G for repository"
+                f"episode row {row_number} lacks required G for repository"
             )
         episode_revision = _commit(
             row.get("base_commit_full") or row.get("revision"),
@@ -731,7 +754,7 @@ def compile_confirmatory(
                 )
         if repository_g[repository]["revision"] != episode_revision:
             raise ConfirmatoryDataError(
-                f"episode row {row_number} revision differs from frozen G"
+                f"episode row {row_number} revision differs from required G"
             )
 
         overlap = _overlap(repository, task_ids, tasks, h_edges)
@@ -882,7 +905,7 @@ def compile_confirmatory(
             activation_order=order,
             parameters_file_checksum=parameters.file_checksum,
             notes={
-                "evidence_class": "confirmatory",
+                "evidence_class": evidence_class,
                 "code_revision": revision,
                 "protocol_sha256": inputs["protocol"]["sha256"],
                 "tasks_sha256": inputs["tasks"]["sha256"],
@@ -963,10 +986,12 @@ def compile_confirmatory(
         shard_files.append(shard_path)
 
     report = {
-        "schema": FREEZE_REPORT_SCHEMA,
+        "schema": report_schema,
         "status": "PASS",
         "created_at": utc_now(),
-        "evidence_class": "confirmatory",
+        "evidence_class": evidence_class,
+        "required_partition": required_partition,
+        "interaction_status": required_interaction_status,
         "code_revision": revision,
         "inputs": inputs,
         "parameter_identity": parameters.to_json(),
@@ -978,13 +1003,13 @@ def compile_confirmatory(
             "h_recomputed_and_cross_checked": "PASS",
             "continuous_delta_primary": "PASS",
             "n_conditioned_primary_grid": "PASS",
-            "g_frozen_and_independent_of_h": "PASS",
+            "g_required_status_and_independent_of_h": "PASS",
             "g_source_checksums": "PASS",
             "future_leakage": "PASS",
             "capacity_from_parameters": "PASS",
             "demand_candidate_equivalence": "PASS",
             "parameter_binding": "PASS",
-            "confirmatory_evidence_class": "PASS",
+            f"{evidence_class}_evidence_class": "PASS",
             "disjoint_shards": "PASS",
         },
         "episodes": len(index_rows),
@@ -1007,7 +1032,7 @@ def compile_confirmatory(
             for path, rows in zip(shard_files, shard_rows, strict=True)
         ],
     }
-    report_path = output_root / "freeze_report.json"
+    report_path = output_root / report_filename
     write_json(report_path, report)
 
     lock_artifacts = [
@@ -1017,7 +1042,9 @@ def compile_confirmatory(
         *sorted(manifests_dir.iterdir()),
     ]
     lock = {
-        "schema": "pact.confirmatory-data-lock/v1",
+        "schema": lock_schema,
+        "evidence_class": evidence_class,
+        "interaction_status": required_interaction_status,
         "code_revision": revision,
         "input_checksums": {
             name: value["sha256"] for name, value in inputs.items()
@@ -1031,8 +1058,85 @@ def compile_confirmatory(
             for path in lock_artifacts
         },
     }
-    write_json(output_root / "freeze_lock.json", lock)
+    write_json(output_root / lock_filename, lock)
     return report
+
+
+def compile_confirmatory(
+    *,
+    tasks_path: str | Path,
+    episodes_path: str | Path,
+    h_edges_path: str | Path,
+    interaction_path: str | Path,
+    parameters_path: str | Path,
+    protocol_path: str | Path,
+    code_revision: str,
+    output_root: str | Path,
+    shards: int = 4,
+    allow_scaling_n64: bool = False,
+) -> dict[str, Any]:
+    """Validate frozen inputs and emit confirmatory manifests plus a freeze lock."""
+
+    return _compile_manifests(
+        tasks_path=tasks_path,
+        episodes_path=episodes_path,
+        h_edges_path=h_edges_path,
+        interaction_path=interaction_path,
+        parameters_path=parameters_path,
+        protocol_path=protocol_path,
+        code_revision=code_revision,
+        output_root=output_root,
+        shards=shards,
+        allow_scaling_n64=allow_scaling_n64,
+        evidence_class="confirmatory",
+        required_interaction_status="FROZEN",
+        required_partition=None,
+        report_schema=FREEZE_REPORT_SCHEMA,
+        report_filename="freeze_report.json",
+        lock_schema="pact.confirmatory-data-lock/v1",
+        lock_filename="freeze_lock.json",
+    )
+
+
+def compile_pilot(
+    *,
+    tasks_path: str | Path,
+    episodes_path: str | Path,
+    h_edges_path: str | Path,
+    interaction_path: str | Path,
+    parameters_path: str | Path,
+    protocol_path: str | Path,
+    code_revision: str,
+    output_root: str | Path,
+    shards: int = 4,
+    allow_scaling_n64: bool = False,
+) -> dict[str, Any]:
+    """Compile pilot-only manifests from candidate G without creating a freeze lock.
+
+    Every episode must explicitly carry ``partition=pilot``.  This path accepts only
+    an interaction specification with ``status=CANDIDATE`` and labels every manifest
+    ``evidence_class=pilot`` so its traces cannot be mistaken for confirmatory data.
+    """
+
+    return _compile_manifests(
+        tasks_path=tasks_path,
+        episodes_path=episodes_path,
+        h_edges_path=h_edges_path,
+        interaction_path=interaction_path,
+        parameters_path=parameters_path,
+        protocol_path=protocol_path,
+        code_revision=code_revision,
+        output_root=output_root,
+        shards=shards,
+        allow_scaling_n64=allow_scaling_n64,
+        evidence_class="pilot",
+        required_interaction_status="CANDIDATE",
+        required_partition="pilot",
+        report_schema=PILOT_REPORT_SCHEMA,
+        report_filename="pilot_compile_report.json",
+        lock_schema=PILOT_LOCK_SCHEMA,
+        lock_filename="pilot_lock.json",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:

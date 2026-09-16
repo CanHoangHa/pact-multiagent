@@ -9,6 +9,7 @@ from pact_artifact.coordination.workload import EpisodeManifest
 from pact_artifact.data.confirmatory import (
     ConfirmatoryDataError,
     compile_confirmatory,
+    compile_pilot,
 )
 
 REVISION = "a" * 40
@@ -280,6 +281,52 @@ def test_compiler_rejects_non_frozen_g(tmp_path):
             **inputs,
             code_revision=CODE_REVISION,
             output_root=tmp_path / "out",
+        )
+
+
+def test_pilot_compiler_accepts_candidate_g_without_freeze_artifacts(tmp_path):
+    inputs = make_inputs(tmp_path)
+    episodes = episode_rows()
+    episodes[0]["partition"] = "pilot"
+    write_jsonl(inputs["episodes_path"], episodes)
+    interaction = json.loads(inputs["interaction_path"].read_text(encoding="utf-8"))
+    interaction["status"] = "CANDIDATE"
+    write_json(inputs["interaction_path"], interaction)
+
+    report = compile_pilot(
+        **inputs,
+        code_revision=CODE_REVISION,
+        output_root=tmp_path / "pilot-out",
+        shards=2,
+    )
+
+    manifest = EpisodeManifest.from_path(
+        tmp_path / "pilot-out/manifests/example-n4-seed17.json"
+    )
+    assert report["schema"] == "pact.pilot-data-compile/v1"
+    assert report["evidence_class"] == "pilot"
+    assert report["required_partition"] == "pilot"
+    assert manifest.evidence_class == "pilot"
+    assert (tmp_path / "pilot-out/pilot_lock.json").is_file()
+    assert (tmp_path / "pilot-out/pilot_compile_report.json").is_file()
+    assert not (tmp_path / "pilot-out/freeze_lock.json").exists()
+    assert not (tmp_path / "pilot-out/freeze_report.json").exists()
+
+
+def test_pilot_compiler_rejects_non_pilot_partition(tmp_path):
+    inputs = make_inputs(tmp_path)
+    episodes = episode_rows()
+    episodes[0]["partition"] = "confirmatory_initial"
+    write_jsonl(inputs["episodes_path"], episodes)
+    interaction = json.loads(inputs["interaction_path"].read_text(encoding="utf-8"))
+    interaction["status"] = "CANDIDATE"
+    write_json(inputs["interaction_path"], interaction)
+
+    with pytest.raises(ConfirmatoryDataError, match="partition must be 'pilot'"):
+        compile_pilot(
+            **inputs,
+            code_revision=CODE_REVISION,
+            output_root=tmp_path / "pilot-out",
         )
 
 
