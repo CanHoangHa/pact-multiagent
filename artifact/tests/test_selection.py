@@ -106,6 +106,8 @@ class SelectionTests(unittest.TestCase):
         root = Path(__file__).parents[1] / "mergebench_v2"
         candidate = root / "01_candidate_provenance" / "candidate_repository_index.parquet"
         official = root / "00_source" / "official_cases.parquet"
+        if not candidate.is_file() or not official.is_file():
+            self.skipTest("requires local MergeBench candidate and official Parquet inputs")
         with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
             generate_selection_v1(candidate, official, Path(first_dir))
             generate_selection_800(candidate, official, Path(first_dir))
