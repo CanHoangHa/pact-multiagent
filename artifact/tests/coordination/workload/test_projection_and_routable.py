@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from pact_artifact.coordination.workload import (
     AbstractInteraction,
     CandidateGeneration,
@@ -205,3 +204,33 @@ class TestRoutableConflict:
         assert report.pair_count == 3
         assert report.x_max == pytest.approx(7.0)
         assert report.x_min == 0.0
+
+    @pytest.mark.parametrize(
+        ("left", "right", "expected_low", "expected_high"),
+        [
+            ([Placement(0, 0)], [Placement(0, 7)], 3.0, 3.0),
+            ([Placement(0, 0)], [Placement(1, 7)], 0.0, 0.0),
+            (
+                [Placement(0, worker) for worker in range(64)],
+                [Placement(workspace, worker) for workspace in (0, 1) for worker in range(64)],
+                0.0,
+                3.0,
+            ),
+        ],
+    )
+    def test_workspace_predicates_match_candidate_envelopes(
+        self, left, right, expected_low, expected_high
+    ):
+        demands = {
+            "t1": make_demand("t1", ("a.py",)),
+            "t2": make_demand("t2", ("b.py",)),
+        }
+        interaction = AbstractInteraction(edges={("a.py", "b.py"): 3.0})
+        report = routable_conflict(
+            demands,
+            {"t1": left, "t2": right},
+            interaction,
+        )
+
+        assert report.x_min == pytest.approx(expected_low)
+        assert report.x_max == pytest.approx(expected_high)

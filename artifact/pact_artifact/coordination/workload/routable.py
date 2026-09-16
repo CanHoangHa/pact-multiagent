@@ -23,9 +23,9 @@ nothing to ``c_ij``.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
-from typing import Mapping, Sequence
 
 from .demand import TaskDemand
 from .placement import Placement
@@ -92,7 +92,7 @@ class AbstractInteraction:
         }
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, object]) -> "AbstractInteraction":
+    def from_json(cls, payload: Mapping[str, object]) -> AbstractInteraction:
         edges = {
             (entry["left"], entry["right"]): entry["weight"]
             for entry in payload.get("edges", [])  # type: ignore[union-attr]
@@ -167,16 +167,23 @@ def routable_conflict(
 
     for left_id, right_id in combinations(task_ids, 2):
         left_demand, right_demand = demands[left_id], demands[right_id]
-        values = [
-            pair_conflict(
-                left_demand, left_placement, right_demand, right_placement, interaction
-            )
-            for left_placement in candidates[left_id]
-            for right_placement in candidates[right_id]
-        ]
-        if not values:
+        left_candidates = candidates[left_id]
+        right_candidates = candidates[right_id]
+        if not left_candidates or not right_candidates:
             raise ValueError(f"pair ({left_id}, {right_id}) has no feasible placements")
-        low, high = min(values), max(values)
+
+        # Under the frozen lift, pair conflict depends on workspace equality only;
+        # validation-worker IDs never contribute to h.  Computing the two workspace
+        # predicates is therefore exactly equivalent to enumerating the full
+        # candidate Cartesian product, while avoiding up to 256^2 duplicate values
+        # for every task pair in a production manifest.
+        left_workspaces = {placement.workspace_id for placement in left_candidates}
+        right_workspaces = {placement.workspace_id for placement in right_candidates}
+        weight = interaction.pair_weight(left_demand, right_demand)
+        can_share_workspace = bool(left_workspaces & right_workspaces)
+        can_use_distinct_workspaces = len(left_workspaces | right_workspaces) > 1
+        low = 0.0 if can_use_distinct_workspaces else weight
+        high = weight if can_share_workspace else 0.0
         minimum_total += low
         maximum_total += high
         if math.isclose(low, high, rel_tol=1e-12, abs_tol=1e-12):
