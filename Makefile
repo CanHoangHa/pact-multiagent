@@ -7,4 +7,4 @@ runtime-test:
 	PYTHONPATH=src python -m pytest tests
 
 pilot:
-	PYTHONPATH=src python -m pact.cli.pilot --method $(METHOD)
+	PYTHONPATH=artifact python -m pact_artifact.pact.cli.pilot --method $(METHOD) --output-root artifact/runs/raw

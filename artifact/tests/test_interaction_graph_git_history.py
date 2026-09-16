@@ -1,3 +1,10 @@
+import pytest
+
+pytest.importorskip("pandas", reason="needs the `data` extra: pip install -e '.[data]'")
+pytest.importorskip("pyarrow", reason="needs the `data` extra: pip install -e '.[data]'")
+
+pytestmark = pytest.mark.requires_data
+
 import unittest
 import tempfile
 from pathlib import Path

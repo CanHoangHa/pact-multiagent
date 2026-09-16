@@ -1,6 +1,0 @@
-model:
-  provider: fake
-  model_id: scripted
-  temperature: 0.0
-  max_output_tokens: 2048
-  timeout_seconds: 60
