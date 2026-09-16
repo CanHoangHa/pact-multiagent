@@ -641,6 +641,7 @@ def _compile_manifests(
         if not path.is_file():
             raise ConfirmatoryDataError(f"input does not exist: {path}")
 
+    parameters = load_parameters(parameters_path)
     inputs = {
         "tasks": {
             "path": tasks_path.as_posix(),
@@ -660,7 +661,7 @@ def _compile_manifests(
         },
         "parameters": {
             "path": parameters_path.as_posix(),
-            "sha256": sha256_file(parameters_path),
+            "sha256": parameters.file_checksum,
         },
         "protocol": {
             "path": protocol_path.as_posix(),
@@ -682,11 +683,6 @@ def _compile_manifests(
     }
     interaction_checksum = inputs["interaction"]["sha256"]
 
-    parameters = load_parameters(parameters_path)
-    if parameters.file_checksum != inputs["parameters"]["sha256"]:
-        raise ConfirmatoryDataError(
-            "parameter loader and input checksum disagree"
-        )
     capacity_grid = _parameter_capacity(parameters_path)
     tasks = _task_index(_read_rows(tasks_path))
     h_edges = _h_index(_read_rows(h_edges_path))

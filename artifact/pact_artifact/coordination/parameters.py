@@ -98,7 +98,6 @@ class Parameters:
 
         payload = json.dumps(
             {
-                "file_checksum": self.file_checksum,
                 "version": self.version,
                 "gamma": self.gamma,
                 "delay_classes": {
@@ -145,7 +144,8 @@ def load_parameters(
 
     source = Path(path)
     raw_bytes = source.read_bytes()
-    payload = yaml.safe_load(raw_bytes.decode("utf-8"))
+    canonical_bytes = raw_bytes.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    payload = yaml.safe_load(canonical_bytes.decode("utf-8"))
     if not isinstance(payload, Mapping):
         raise ValueError(f"{source} must contain a mapping")
 
@@ -192,6 +192,6 @@ def load_parameters(
         gamma_sweep=sweep,
         charged_classes=charged,
         excluded_classes=tuple(ontology.get("excluded_classes") or ()),
-        file_checksum=hashlib.sha256(raw_bytes).hexdigest(),
+        file_checksum=hashlib.sha256(canonical_bytes).hexdigest(),
         source_path=str(source).replace("\\", "/"),
     )
