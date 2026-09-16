@@ -1,9 +1,10 @@
 """Build candidate Git co-change G over a frozen workload resource projection.
 
-Only ordinary ancestor commits strictly before the pinned base timestamp contribute to
-the primary weight.  Each commit is projected to the target-file resource universe
-before pairs are enumerated, avoiding the all-repository quadratic explosion without
-discarding relevant co-change evidence.
+The primary graph uses a preregistered 12-month ordinary-commit lookback, follows Git
+renames at 50% similarity, and excludes commits changing more than 100 files.  Two
+blinded sensitivity variants are emitted alongside it: a 24-month lookback and a
+12-month graph retaining large commits.  Every variant is projected to the frozen
+target-file universe before pairs are enumerated.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,8 @@ class ProjectedCommit:
     sha: str
     timestamp: str
     changed_files: tuple[str, ...]
+    total_changed_files: int | None = None
+    renamed_paths: int = 0
 
 
 def _sha256(path: Path) -> str:
@@ -68,30 +71,78 @@ def _git(repo: Path, *args: str) -> str:
     return completed.stdout
 
 
-def stream_ordinary_ancestors(repo: Path, base_commit: str) -> Iterator[ProjectedCommit]:
-    """Yield non-merge ancestors, excluding the pinned base commit itself."""
+def parse_name_status_history(
+    output: str, resources: Iterable[str]
+) -> Iterator[ProjectedCommit]:
+    """Parse newest-first ``git log --name-status`` output and follow renames.
+
+    The alias map walks backwards through history.  When ``new.py`` was renamed from
+    ``old.py``, changes to ``old.py`` in older commits remain evidence for the frozen
+    resource ``new.py``.
+    """
+
+    aliases = {resource: resource for resource in resources}
+    for block in output.split("\x00"):
+        lines = [line.rstrip("\r") for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        header = lines[0].split("\t", 1)
+        if len(header) != 2 or len(header[0]) != 40:
+            raise ProjectedHistoryError("malformed projected Git history header")
+        changed: set[str] = set()
+        changed_entries = renamed_paths = 0
+        for line in lines[1:]:
+            fields = line.split("\t")
+            status = fields[0]
+            if status.startswith("R") and len(fields) == 3:
+                old_path, new_path = fields[1].replace("\\", "/"), fields[2].replace("\\", "/")
+                changed_entries += 1
+                canonical = aliases.get(new_path) or aliases.get(old_path)
+                if canonical is not None:
+                    renamed_paths += 1
+                    changed.add(canonical)
+                    aliases[old_path] = canonical
+                    aliases.pop(new_path, None)
+                continue
+            if len(fields) != 2:
+                raise ProjectedHistoryError("malformed projected Git name-status row")
+            path = fields[1].replace("\\", "/")
+            changed_entries += 1
+            canonical = aliases.get(path)
+            if canonical is not None:
+                changed.add(canonical)
+        yield ProjectedCommit(
+            sha=header[0],
+            timestamp=header[1],
+            changed_files=tuple(sorted(changed)),
+            total_changed_files=changed_entries,
+            renamed_paths=renamed_paths,
+        )
+
+
+def stream_ordinary_ancestors(
+    repo: Path,
+    base_commit: str,
+    resources: Iterable[str],
+    *,
+    rename_similarity_percent: int,
+) -> Iterator[ProjectedCommit]:
+    """Yield projected non-merge ancestors, excluding the pinned base commit."""
+
+    if not 0 < rename_similarity_percent <= 100:
+        raise ProjectedHistoryError("rename similarity must be in 1..100")
 
     output = _git(
         repo,
         "log",
         f"{base_commit}^",
         "--no-merges",
+        f"--find-renames={rename_similarity_percent}%",
         "--date=iso-strict",
         "--format=%x00%H%x09%cI",
-        "--name-only",
+        "--name-status",
     )
-    for block in output.split("\x00"):
-        lines = [line.strip() for line in block.splitlines() if line.strip()]
-        if not lines:
-            continue
-        header = lines[0].split("\t", 1)
-        if len(header) != 2 or len(header[0]) != 40:
-            raise ProjectedHistoryError("malformed projected Git history header")
-        yield ProjectedCommit(
-            sha=header[0],
-            timestamp=header[1],
-            changed_files=tuple(sorted({path.replace("\\", "/") for path in lines[1:]})),
-        )
+    yield from parse_name_status_history(output, resources)
 
 
 def aggregate_projected_history(
@@ -99,6 +150,8 @@ def aggregate_projected_history(
     resources: Iterable[str],
     *,
     cutoff_timestamp: str,
+    lookback_days: int | None = None,
+    max_changed_files: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Compute exact Jaccard weights after projection to relevant resources."""
 
@@ -106,21 +159,39 @@ def aggregate_projected_history(
     if not universe or any(not resource or "\\" in resource for resource in universe):
         raise ProjectedHistoryError("resource projection must contain normalized POSIX paths")
     cutoff = _timestamp(cutoff_timestamp)
+    if lookback_days is not None and lookback_days <= 0:
+        raise ProjectedHistoryError("lookback days must be positive")
+    if max_changed_files is not None and max_changed_files <= 1:
+        raise ProjectedHistoryError("large-commit threshold must be greater than one")
+    lower_bound = cutoff - timedelta(days=lookback_days) if lookback_days else None
     file_counts: Counter[str] = Counter()
     pair_counts: Counter[tuple[str, str]] = Counter()
     pair_latest: dict[tuple[str, str], tuple[datetime, str, str]] = {}
     ordinary_commits = projected_commits = excluded_by_time = pair_events = 0
-    large_commits = 0
+    excluded_by_lookback = excluded_as_large = 0
+    large_seen = large_included = renamed_paths_followed = 0
     largest_commit_files = 0
     for commit in commits:
         ordinary_commits += 1
-        changed_count = len(commit.changed_files)
+        changed_count = (
+            commit.total_changed_files
+            if commit.total_changed_files is not None
+            else len(commit.changed_files)
+        )
         largest_commit_files = max(largest_commit_files, changed_count)
-        large_commits += int(changed_count > 100)
+        large_seen += int(changed_count > 100)
+        renamed_paths_followed += commit.renamed_paths
         commit_time = _timestamp(commit.timestamp)
         if commit_time >= cutoff:
             excluded_by_time += 1
             continue
+        if lower_bound is not None and commit_time < lower_bound:
+            excluded_by_lookback += 1
+            continue
+        if max_changed_files is not None and changed_count > max_changed_files:
+            excluded_as_large += 1
+            continue
+        large_included += int(changed_count > 100)
         present = sorted(universe.intersection(commit.changed_files))
         if not present:
             continue
@@ -158,12 +229,18 @@ def aggregate_projected_history(
         "ordinary_commits_scanned": ordinary_commits,
         "ordinary_commits_with_projected_resources": projected_commits,
         "commits_excluded_by_timestamp": excluded_by_time,
+        "commits_excluded_by_lookback": excluded_by_lookback,
+        "commits_excluded_as_large": excluded_as_large,
         "projected_resources_observed": len(file_counts),
         "cochange_edges": len(rows),
         "pair_events": pair_events,
-        "large_commits_over_100_files_included": large_commits,
+        "large_commits_over_100_files_seen": large_seen,
+        "large_commits_over_100_files_included": large_included,
         "largest_commit_file_count": largest_commit_files,
-        "truncation_applied": False,
+        "renamed_paths_followed": renamed_paths_followed,
+        "lookback_days": lookback_days,
+        "max_changed_files": max_changed_files,
+        "truncation_applied": max_changed_files is not None,
     }
     return rows, diagnostics
 
@@ -227,12 +304,16 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         raise ProjectedHistoryError("candidate G builder cannot publish frozen evidence")
     required_policy = {
         "name": "cochange_jaccard",
-        "truncation": "none",
+        "truncation": "exclude_commits_over_100_files",
         "collision_policy": "unit_same_file",
         "independent_of_h": True,
         "ordinary_commits_only": True,
         "windows_disjoint": True,
         "zero_independent_edge_policy": "retain_as_declared_control",
+        "lookback_days": 365,
+        "large_commit_max_files": 100,
+        "rename_similarity_percent": 50,
+        "sensitivity_lookback_days": 730,
     }
     if any(policy.get(key) != value for key, value in required_policy.items()):
         raise ProjectedHistoryError("decision record does not match projected G v1 contract")
@@ -263,9 +344,13 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
 
     output.mkdir(parents=True)
     all_edges: list[dict[str, Any]] = []
+    all_sensitivity_24m_edges: list[dict[str, Any]] = []
+    all_sensitivity_include_large_edges: list[dict[str, Any]] = []
     repository_reports = []
     repository_payloads = []
     edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    sensitivity_24m_edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    sensitivity_include_large_edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
     for row in sorted(active, key=lambda value: value["repository_id"]):
         repository = row["repository_id"]
         revision = row["base_commit_full"]
@@ -273,16 +358,61 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         if not repo_path.is_dir():
             raise ProjectedHistoryError(f"repository cache is missing: {repo_path}")
         cutoff = _base_timestamp(repo_path, revision)
+        commits = list(
+            stream_ordinary_ancestors(
+                repo_path,
+                revision,
+                resources_by_repo[repository],
+                rename_similarity_percent=int(policy["rename_similarity_percent"]),
+            )
+        )
         edges, diagnostics = aggregate_projected_history(
-            stream_ordinary_ancestors(repo_path, revision),
+            commits,
             resources_by_repo[repository],
             cutoff_timestamp=cutoff,
+            lookback_days=int(policy["lookback_days"]),
+            max_changed_files=int(policy["large_commit_max_files"]),
+        )
+        sensitivity_24m, sensitivity_24m_diagnostics = aggregate_projected_history(
+            commits,
+            resources_by_repo[repository],
+            cutoff_timestamp=cutoff,
+            lookback_days=int(policy["sensitivity_lookback_days"]),
+            max_changed_files=int(policy["large_commit_max_files"]),
+        )
+        sensitivity_include_large, sensitivity_include_large_diagnostics = (
+            aggregate_projected_history(
+                commits,
+                resources_by_repo[repository],
+                cutoff_timestamp=cutoff,
+                lookback_days=int(policy["lookback_days"]),
+                max_changed_files=None,
+            )
         )
         for edge in edges:
             edge["repository_id"] = repository
             edge["base_commit_full"] = revision
             edge["evidence_type"] = "COCHANGE"
             edge_pairs[repository].add((edge["file_a"], edge["file_b"]))
+        for variant_name, variant_edges, sink in (
+            ("lookback_24m", sensitivity_24m, all_sensitivity_24m_edges),
+            (
+                "include_large_commits",
+                sensitivity_include_large,
+                all_sensitivity_include_large_edges,
+            ),
+        ):
+            for edge in variant_edges:
+                edge["repository_id"] = repository
+                edge["base_commit_full"] = revision
+                edge["evidence_type"] = "COCHANGE"
+                edge["sensitivity_variant"] = variant_name
+                pair = (edge["file_a"], edge["file_b"])
+                if variant_name == "lookback_24m":
+                    sensitivity_24m_edge_pairs[repository].add(pair)
+                else:
+                    sensitivity_include_large_edge_pairs[repository].add(pair)
+            sink.extend(variant_edges)
         all_edges.extend(edges)
         merge_count = _merge_count(repo_path, revision)
         repository_reports.append(
@@ -292,6 +422,16 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
                 "base_commit_full": revision,
                 "projected_resource_count": len(resources_by_repo[repository]),
                 "merge_commits_excluded_primary": merge_count,
+                "sensitivity_24m_edges": len(sensitivity_24m),
+                "sensitivity_24m_projected_commits": sensitivity_24m_diagnostics[
+                    "ordinary_commits_with_projected_resources"
+                ],
+                "sensitivity_include_large_edges": len(sensitivity_include_large),
+                "sensitivity_include_large_projected_commits": (
+                    sensitivity_include_large_diagnostics[
+                        "ordinary_commits_with_projected_resources"
+                    ]
+                ),
                 **diagnostics,
             }
         )
@@ -328,6 +468,18 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         )
     else:
         raise ProjectedHistoryError("projected history produced no co-change edges")
+    for path, rows in (
+        (
+            output / "projected_cochange_edges_sensitivity_24m.parquet",
+            all_sensitivity_24m_edges,
+        ),
+        (
+            output / "projected_cochange_edges_sensitivity_include_large.parquet",
+            all_sensitivity_include_large_edges,
+        ),
+    ):
+        if rows:
+            pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
     pq.write_table(
         pa.Table.from_pylist(repository_reports),
         output / "repository_extraction_report.parquet",
@@ -339,6 +491,22 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         output / "episode_g_coverage.parquet",
         compression="zstd",
     )
+    sensitivity_24m_coverage = _episode_g_coverage(
+        episodes, task_resources, sensitivity_24m_edge_pairs
+    )
+    sensitivity_include_large_coverage = _episode_g_coverage(
+        episodes, task_resources, sensitivity_include_large_edge_pairs
+    )
+    pq.write_table(
+        pa.Table.from_pylist(sensitivity_24m_coverage),
+        output / "episode_g_coverage_sensitivity_24m.parquet",
+        compression="zstd",
+    )
+    pq.write_table(
+        pa.Table.from_pylist(sensitivity_include_large_coverage),
+        output / "episode_g_coverage_sensitivity_include_large.parquet",
+        compression="zstd",
+    )
     evidence_path = output / "projected_cochange_edges.parquet"
     interaction = {
         "schema": INTERACTION_SCHEMA,
@@ -348,6 +516,9 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
             "version": int(policy["version"]),
             "normalization": policy["normalization"],
             "truncation": policy["truncation"],
+            "lookback_days": int(policy["lookback_days"]),
+            "large_commit_max_files": int(policy["large_commit_max_files"]),
+            "rename_similarity_percent": int(policy["rename_similarity_percent"]),
             "collision_policy": policy["collision_policy"],
             "independent_of_h": True,
             "zero_independent_edge_policy": policy["zero_independent_edge_policy"],
@@ -363,6 +534,16 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         encoding="utf-8",
     )
     controls = [row for row in coverage if row["compiler_g_edge_gate"] == "DECLARED_CONTROL"]
+    sensitivity_24m_controls = [
+        row
+        for row in sensitivity_24m_coverage
+        if row["compiler_g_edge_gate"] == "DECLARED_CONTROL"
+    ]
+    sensitivity_include_large_controls = [
+        row
+        for row in sensitivity_include_large_coverage
+        if row["compiler_g_edge_gate"] == "DECLARED_CONTROL"
+    ]
     report = {
         "schema": REPORT_SCHEMA,
         "status": CANDIDATE_STATUS,
@@ -370,13 +551,33 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         "repositories": len(active),
         "projected_resources": sum(len(value) for value in resources_by_repo.values()),
         "cochange_edges": len(all_edges),
+        "sensitivity_24m_cochange_edges": len(all_sensitivity_24m_edges),
+        "sensitivity_24m_episode_rows_with_independent_g_edge": len(episodes)
+        - len(sensitivity_24m_controls),
+        "sensitivity_24m_declared_control_workloads": len(
+            {row["workload_id"] for row in sensitivity_24m_controls}
+        ),
+        "sensitivity_include_large_cochange_edges": len(
+            all_sensitivity_include_large_edges
+        ),
+        "sensitivity_include_large_episode_rows_with_independent_g_edge": len(
+            episodes
+        )
+        - len(sensitivity_include_large_controls),
+        "sensitivity_include_large_declared_control_workloads": len(
+            {row["workload_id"] for row in sensitivity_include_large_controls}
+        ),
         "episode_rows": len(episodes),
         "episode_rows_with_independent_g_edge": len(coverage) - len(controls),
         "declared_control_episode_rows": len(controls),
         "declared_control_workloads": len({row["workload_id"] for row in controls}),
         "ordinary_commits_scanned": sum(row["ordinary_commits_scanned"] for row in repository_reports),
         "merge_commits_excluded_primary": sum(row["merge_commits_excluded_primary"] for row in repository_reports),
-        "large_commits_over_100_files_included": sum(row["large_commits_over_100_files_included"] for row in repository_reports),
+        "large_commits_over_100_files_seen": sum(row["large_commits_over_100_files_seen"] for row in repository_reports),
+        "large_commits_over_100_files_excluded": sum(row["commits_excluded_as_large"] for row in repository_reports),
+        "renamed_paths_followed": sum(row["renamed_paths_followed"] for row in repository_reports),
+        "primary_lookback_days": int(policy["lookback_days"]),
+        "sensitivity_lookback_days": int(policy["sensitivity_lookback_days"]),
         "decision_record": {"path": str(decision_path), "sha256": _sha256(decision_path)},
         "inputs": {
             name: _sha256(candidate_root / name)
