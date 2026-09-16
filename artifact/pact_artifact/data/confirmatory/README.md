@@ -91,6 +91,21 @@ specification to declare `status: CANDIDATE`, and labels every manifest
 `evidence_class=pilot`. It emits `pilot_compile_report.json` and `pilot_lock.json`;
 it never emits `freeze_report.json` or `freeze_lock.json`. PACT and every baseline
 then consume the same `manifests/*.json` files or `shards/shard-*.txt` lists.
+Relative paths inside a shard list are resolved from that list's directory, so a
+shard can be run directly from the repository root:
+
+```powershell
+python artifact/scripts/run_slice.py `
+  --manifest-list artifact/data/pilot_manifests_v5/shards/shard-01.txt `
+  --methods primary `
+  --parameters artifact/configs/parameters.yaml `
+  --run-id pilot-v5-shard-01 `
+  --runs-root artifact/runs/pilot-v5 `
+  --output artifact/results/pilot-v5-shard-01.csv
+```
+
+The `primary` alias runs the same six methods—five baselines plus PACT—on every
+manifest in the shard.
 
 ## Frozen compilation
 

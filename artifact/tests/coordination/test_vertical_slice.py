@@ -802,7 +802,7 @@ class TestBatchPreflight:
     ):
         shard = tmp_path / "shard-01.txt"
         shard.write_text(
-            f"# one frozen manifest per line\n\n{manifest_path}\n",
+            f"# one frozen manifest per line\n\n{manifest_path.name}\n",
             encoding="utf-8",
         )
         arguments = self.plan(

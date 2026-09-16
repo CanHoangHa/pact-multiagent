@@ -231,7 +231,7 @@ def test_compiler_emits_bound_confirmatory_manifest_and_lock(tmp_path):
         for line in path.read_text(encoding="utf-8").splitlines()
         if line
     ]
-    assert shard_entries == ["manifests/example-n4-seed17.json"]
+    assert shard_entries == ["../manifests/example-n4-seed17.json"]
 
 
 def test_output_manifests_are_deterministic(tmp_path):

@@ -981,7 +981,10 @@ def _compile_manifests(
         shard_path = shard_dir / f"shard-{index:02d}.txt"
         _write_text_atomic(
             shard_path,
-            "".join(f"{row['manifest_path']}\n" for row in rows),
+            "".join(
+                f"{os.path.relpath(output_root / row['manifest_path'], shard_dir).replace(os.sep, '/')}\n"
+                for row in rows
+            ),
         )
         shard_files.append(shard_path)
 

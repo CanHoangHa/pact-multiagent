@@ -77,10 +77,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", default="artifact/results/episode_level/episode.csv")
     args = parser.parse_args(argv)
     for list_path in args.manifest_list:
-        for raw in Path(list_path).read_text(encoding="utf-8").splitlines():
+        manifest_list = Path(list_path).resolve()
+        for raw in manifest_list.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
-                args.manifest.append(path)
+                manifest_path = Path(path)
+                if not manifest_path.is_absolute():
+                    manifest_path = manifest_list.parent / manifest_path
+                args.manifest.append(str(manifest_path))
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
     return args
