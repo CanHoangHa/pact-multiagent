@@ -662,6 +662,8 @@ G, cửa sổ lịch sử hoặc sample size theo cảm tính.
 | Candidate split/workloads v5 | Đã sinh theo hard cap 4096: 276 workload, 4.968 capacity/seed rows, 2.696 task unique | 88/100 repo/N có đủ ba distinct `delta`; 12/100 collapsed và chỉ giữ một workload tại `delta` trùng |
 | Projected Git co-change G v5 | Đã sinh trên 569 resources: primary 365 ngày có 2.373 edges; sensitivity 730 ngày có 4.783 edges; include-large có 4.930 edges | Primary: 2.934/4.968 rows có independent G edge, 113 workload control; 730 ngày: 4.140/4.968 rows, 46 workload control; vẫn chưa `FROZEN` |
 | Full-history/co-change artifacts cũ | Preliminary | Chỉ dùng kiểm extractor/provenance; không thay projected G v1 |
+| Pilot compiler | Đã hiện thực, fail-closed | Chỉ nhận `partition=pilot` + G `CANDIDATE`; xuất `evidence_class=pilot`, `pilot_lock.json`, không xuất freeze lock |
+| Pilot manifests v5 | 1.080 episode rows dự kiến từ 5 pilot repositories | Đầu vào chung cho PACT/baseline pilot; không phải confirmatory evidence |
 | Confirmatory compiler | Đã hiện thực, fail-closed | Chạy ở ranh giới cuối sau khi episodes và G đã freeze |
 | Confirmatory manifests/shards | Chưa có | Đây mới là output cuối còn phải tạo |
 
@@ -987,6 +989,11 @@ confirmatory hoặc `FROZEN`.
 - `artifact/pact_artifact/data/confirmatory/pilot_gate.py`: CLI thuần rule-based
   để quyết định 20/40 repository và 6/12 seed; từ chối input chứa winner, method
   ranking hoặc comparative effect estimate.
+- `artifact/pact_artifact/data/confirmatory/pilot_compile.py`: compiler riêng cho
+  pilot; bắt buộc mọi row thuộc `partition=pilot`, chỉ nhận G `CANDIDATE`, bind
+  H/G/parameters/protocol/code vào manifest và gắn `evidence_class=pilot`. Nó chỉ
+  tạo `pilot_compile_report.json` + `pilot_lock.json`, tuyệt đối không tạo
+  `freeze_lock.json`.
 - `docs/protocol/static_allocation_v1/decision_record.json`: machine-readable
   policy cho toàn bộ quyết định trên.
 - `artifact/configs/confirmatory_data_v1.json`: candidate output mới dùng namespace
@@ -997,10 +1004,12 @@ confirmatory hoặc `FROZEN`.
 ### 13.3 Những gì chưa được phép gọi là xong
 
 Code và policy candidate không thay thế evidence. Audit 2048/4096 và candidate G v5
-đã chạy; trước `FROZEN` vẫn phải:
+đã chạy; pilot compiler chỉ chuẩn bị đầu vào chạy thử và không làm thay đổi trạng
+thái candidate. Trước `FROZEN` vẫn phải:
 
 1. nhóm review báo cáo v5 và xác nhận policy candidate;
-2. chạy 5 pilot repository, tạo method-blinded pilot summary và áp dụng pilot gate;
+2. dùng các manifest `evidence_class=pilot` chạy 5 pilot repository, tạo
+   method-blinded pilot summary và áp dụng pilot gate;
 3. nhóm/GVHD ghi nhận quyết định cuối trong decision record;
 4. compiler tạo final manifests, `freeze_lock.json` và bốn shard rời nhau.
 

@@ -67,6 +67,31 @@ python -m pact_artifact.data.confirmatory.pilot_gate `
 The gate rejects winner/ranking/effect fields and only decides 20 versus 40
 repositories and 6 versus 12 activation seeds.
 
+## Pilot compilation
+
+Pilot runs use the same manifest contract and runner as confirmatory runs, but they
+must not cross the confirmatory freeze boundary. Compile only the repository-level
+pilot partition with:
+
+```powershell
+python -m pact_artifact.data.confirmatory.pilot_compile `
+  --tasks artifact/data/confirmatory_inputs_v5_candidate/selected_tasks.parquet `
+  --episodes artifact/data/confirmatory_inputs_v5_candidate/episodes_pilot_candidate.parquet `
+  --h-edges artifact/data/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet `
+  --interaction artifact/data/confirmatory_g_v5_candidate/interaction_weights_candidate.json `
+  --parameters artifact/configs/parameters.yaml `
+  --protocol docs/DATA_FLOW_FINAL.md `
+  --code-revision <40-character-commit> `
+  --output-root artifact/data/pilot_manifests_v5 `
+  --shards 4
+```
+
+This path requires every episode row to declare `partition: pilot`, requires the G
+specification to declare `status: CANDIDATE`, and labels every manifest
+`evidence_class=pilot`. It emits `pilot_compile_report.json` and `pilot_lock.json`;
+it never emits `freeze_report.json` or `freeze_lock.json`. PACT and every baseline
+then consume the same `manifests/*.json` files or `shards/shard-*.txt` lists.
+
 ## Frozen compilation
 
 This package implements the fail-closed boundary described in
