@@ -94,6 +94,13 @@ then consume the same `manifests/*` files or `shards/shard-*.txt` lists.
 Pilot manifests use deterministic gzip (`manifests/*.json.gz`) because the generated
 placement grids are highly repetitive; `run_slice.py` loads them transparently and
 the lock binds the compressed bytes as well as each manifest's canonical checksum.
+
+The generated `manifests/` payload is intentionally excluded from ordinary
+Git history. Distribute `pilot_manifests_v5_bundle.zip` separately and verify
+it against `artifact/data/pilot_manifests_v5_bundle.sha256` before extraction.
+Git retains the compile report, pilot lock, manifest index, shard lists, and
+extraction instructions.
+
 Relative paths inside a shard list are resolved from that list's directory, so a
 shard can be run directly from the repository root:
 

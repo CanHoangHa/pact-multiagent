@@ -73,8 +73,10 @@ phân biệt `collision_only_no_independent_g_evidence` và
 
 - workload/audit: `artifact/data/confirmatory_inputs_v5_candidate/`;
 - G primary/sensitivity: `artifact/data/confirmatory_g_v5_candidate/`;
-- compiled pilot inputs: `artifact/data/pilot_manifests_v5/` (1.080
+- compiled pilot metadata: `artifact/data/pilot_manifests_v5/` (1.080
   `evidence_class=pilot` manifests, 4 disjoint shards, no freeze lock);
+  manifest payloads are distributed separately in
+  `pilot_manifests_v5_bundle.zip`, with its SHA-256 tracked in Git;
 - machine-readable policy: `docs/protocol/static_allocation_v1/decision_record.json`;
 - full rationale/flow: `docs/DATA_FLOW_FINAL.md`.
 
