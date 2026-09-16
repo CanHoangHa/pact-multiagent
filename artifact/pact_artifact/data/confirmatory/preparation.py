@@ -326,7 +326,16 @@ def select_episode_candidates(
                 item[0],
             ),
         )
-        del available[chosen]
+        # One row per distinct observed delta is enough for the planned
+        # within-repository density support.  Keeping another task set with the
+        # same delta would inflate the workload count without adding support for
+        # the primary method-by-density analysis.
+        chosen_delta = float(metrics["delta"])
+        available = {
+            task_tuple: candidate_metrics
+            for task_tuple, candidate_metrics in available.items()
+            if float(candidate_metrics["delta"]) != chosen_delta
+        }
         selected.append(
             (
                 list(chosen),
@@ -685,6 +694,15 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
             raise PreparationError(f"repository {repo} does not have one pinned revision")
 
     episode_policy = decision["episode_protocol"]
+    final_budget = int(episode_policy["search_stability_final_budget"])
+    candidate_budget = int(episode_policy["candidate_samples_per_repository_n"])
+    stability_budgets = [
+        int(value) for value in episode_policy["search_stability_budgets"]
+    ]
+    if candidate_budget != final_budget or final_budget not in stability_budgets:
+        raise PreparationError(
+            "production candidate budget must equal the registered final stability budget"
+        )
     workloads = build_workloads(
         split_rows,
         nodes_by_repo,
@@ -693,7 +711,7 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
         target_fractions=[
             float(value) for value in episode_policy["candidate_target_fractions"]
         ],
-        samples=int(episode_policy["candidate_samples_per_repository_n"]),
+        samples=candidate_budget,
         seed=int(repository_policy["split_seed"]),
         namespace=str(repository_policy["split_namespace"]),
         h_node_ref=str(paths["h_nodes"]),
@@ -707,7 +725,7 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
         target_fractions=[
             float(value) for value in episode_policy["candidate_target_fractions"]
         ],
-        budgets=[int(value) for value in episode_policy["search_stability_budgets"]],
+        budgets=stability_budgets,
         audit_seeds=[int(value) for value in episode_policy["search_stability_seeds"]],
         namespace=str(repository_policy["split_namespace"]),
     )
@@ -772,12 +790,13 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
         ),
         "density_support_repository_n": dict(Counter(support_by_repository_n.values())),
         "search_stability": {
-            "status": "EVIDENCE_ONLY_REQUIRES_TEAM_FREEZE",
+            "status": "BLINDED_AUDIT_WITH_PREDECLARED_HARD_CAP",
             "budgets": sorted({row["budget"] for row in stability}),
             "audit_seeds": sorted({row["audit_seed"] for row in stability}),
             "rows": len(stability),
             "rho_selection_role": "diagnostic_only",
-            "final_budget": None,
+            "final_budget": final_budget,
+            "selection_rule": "fixed_hard_cap_independent_of_method_outcomes",
         },
         "episode_rows": dict(Counter(row["partition"] for row in episodes)),
         "unique_selected_tasks": len(selected_ids),

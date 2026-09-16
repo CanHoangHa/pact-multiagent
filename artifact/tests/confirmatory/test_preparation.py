@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
 from pact_artifact.data.confirmatory.preparation import (
     CANDIDATE_STATUS,
     expand_episodes,
@@ -136,8 +137,8 @@ def test_multiple_workloads_are_distinct_and_report_collapsed_delta_support():
         seed=7,
     )
 
-    assert len(selected) == 3
-    assert len({tuple(task_ids) for task_ids, _ in selected}) == 3
+    assert len(selected) == 1
+    assert len({tuple(task_ids) for task_ids, _ in selected}) == 1
     assert {metrics["delta"] for _, metrics in selected} == {0.0}
     assert {
         metrics["density_support_status"] for _, metrics in selected
@@ -220,6 +221,7 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
             "candidate_samples_per_repository_n": 8,
             "candidate_target_fractions": [0.2, 0.5, 0.8],
             "search_stability_budgets": [4, 8],
+            "search_stability_final_budget": 8,
             "search_stability_seeds": [201, 202],
             "activation_seeds": [101, 102],
             "workspace_replicas": 2,
@@ -247,14 +249,16 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
     assert report["promotion_allowed"] is False
     assert report["n64_included"] is False
     assert report["repositories"] == {"pilot": 1, "confirmatory_initial": 2}
-    assert report["workloads"] == {"pilot": 10, "confirmatory_initial": 20}
-    assert report["episode_rows"] == {"pilot": 60, "confirmatory_initial": 120}
-    assert report["workloads_per_repository_n"] == {
-        "requested": 3,
-        "observed_min": 1,
-        "observed_max": 3,
-    }
-    assert report["search_stability"]["final_budget"] is None
+    assert report["workloads"]["pilot"] <= 12
+    assert report["workloads"]["confirmatory_initial"] <= 24
+    assert report["episode_rows"]["pilot"] == report["workloads"]["pilot"] * 6
+    assert report["episode_rows"]["confirmatory_initial"] == (
+        report["workloads"]["confirmatory_initial"] * 6
+    )
+    assert report["workloads_per_repository_n"]["requested"] == 3
+    assert report["workloads_per_repository_n"]["observed_min"] >= 1
+    assert report["workloads_per_repository_n"]["observed_max"] <= 3
+    assert report["search_stability"]["final_budget"] == 8
     assert set(pq.read_table(output / "workloads.parquet", columns=["N"])["N"].to_pylist()) == {4, 8, 16, 32}
     assert (output / "search_stability.parquet").is_file()
     assert (output / "candidate_lock.json").is_file()

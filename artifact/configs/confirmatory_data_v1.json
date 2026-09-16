@@ -7,6 +7,6 @@
   "h_edges": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet",
   "repositories": "artifact/interaction_graph_v1/benchmark_sampling/selected_repositories.parquet",
   "parameters": "artifact/configs/parameters.yaml",
-  "output_root": "artifact/data/confirmatory_inputs_v4_candidate",
-  "g_output_root": "artifact/data/confirmatory_g_v4_candidate"
+  "output_root": "artifact/data/confirmatory_inputs_v5_candidate",
+  "g_output_root": "artifact/data/confirmatory_g_v5_candidate"
 }
