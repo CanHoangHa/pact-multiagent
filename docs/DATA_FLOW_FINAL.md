@@ -610,7 +610,7 @@ pipeline phải FAIL thay vì tự biến co-change hoặc H thành confirmatory
 |---|---|---|
 | Scope | Trace-driven static allocation | `audit-v2` đã thay proposal benchmark động/coding-agent |
 | Strategic object | D1 bundle model với `D_i`, `A_i` bất biến giữa methods | Đã đóng trong canonical plan và có executable contract |
-| Parameters | Dùng P1 `parameters.yaml`; SHA-256 hiện tại `f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395` | Không có calibration production hợp lệ để gọi là thời gian thật |
+| Parameters | Dùng P1 `parameters.yaml`; canonical LF SHA-256 hiện tại `30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6` | Không có calibration production hợp lệ để gọi là thời gian thật |
 | Task count | Main `{4,8,16,32}`; `64` chỉ extension | Quy định trực tiếp trong `audit-v2` và compiler |
 | Population | Giữ Frozen64 làm primary sampling frame; population129 chỉ làm structural representativeness sensitivity | Frozen64 đã được chọn từ 129 usable repos bằng deterministic stratified sampling trước method outcomes; tránh tái chọn population post-hoc |
 | Overlap | `delta` liên tục là primary | Tránh ba tier tuyệt đối không khả thi/không so sánh được giữa N |
