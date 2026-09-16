@@ -5,9 +5,9 @@
     16,
     32
   ],
-  "code_revision": "1680ac50d4168ed23f447ca8d98090fa0983abb5",
+  "code_revision": "062265675276137fe9e586692b6bf03156b7801e",
   "collision_only_no_independent_g_evidence": 234,
-  "created_at": "2026-09-16T04:25:11.423345+00:00",
+  "created_at": "2026-09-16T14:28:11.117138+00:00",
   "declared_no_independent_g_edge_controls": 252,
   "delta_max": 1.0,
   "delta_min": 0.0,
@@ -43,11 +43,11 @@
     },
     "parameters": {
       "path": "A:/workspace/pact-multiagent/artifact/configs/parameters.yaml",
-      "sha256": "f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395"
+      "sha256": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
     },
     "protocol": {
       "path": "A:/workspace/pact-multiagent/docs/DATA_FLOW_FINAL.md",
-      "sha256": "659ece34e4500efaa4f8a9523a617541c6c0fb669255638722975bdff4dc72ee"
+      "sha256": "ab5786b93a6ea7f8346ddb932ef77ab3cd8ffeafca6dd8ae5e67032c6bcb35d7"
     },
     "tasks": {
       "path": "A:/workspace/pact-multiagent/artifact/data/confirmatory_inputs_v5_candidate/selected_tasks.parquet",
@@ -78,7 +78,7 @@
       "repository_resource",
       "validation_worker"
     ],
-    "checksum": "842330d8737b8bef19f67b71ca03afa52ad2887f5b5a2c1b934811579c1924d0",
+    "checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
     "delay_classes": {
       "repository_resource": {
         "alpha": 1.0,
@@ -93,7 +93,7 @@
       "symbol",
       "test"
     ],
-    "file_checksum": "f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395",
+    "file_checksum": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
     "gamma": 1.0,
     "gamma_sweep": [
       0.25,
