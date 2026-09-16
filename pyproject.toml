@@ -11,10 +11,20 @@ requires-python = ">=3.11"
 dependencies = ["PyYAML>=6,<7"]
 
 [project.optional-dependencies]
+# Unit and integration tests for the confirmatory path. Installs nothing heavy:
+# every module reachable from these tests must import without pandas or pyarrow.
 test = ["pytest>=8,<9", "hypothesis>=6,<7"]
-data = ["duckdb>=1", "pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]
+
+# Workload preparation and the data-pipeline tests that read columnar snapshots.
+data = ["pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]
+
+# Statistical analysis of episode rows (artifact/scripts/analyze.py).
 analysis = ["numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8"]
+
+# Exact optimality reference (M8). PuLP ships the CBC solver binary.
 solver = ["pulp>=2.8"]
+
+# Everything, for a full local environment.
 all = [
     "pact-multiagent[test]",
     "pact-multiagent[data]",
@@ -24,10 +34,13 @@ all = [
 
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers"
+# `artifact` is the single import root: every module is addressed as
+# `pact_artifact.<package>` and every test package as `tests.<module>`.
+# See artifact/README.md, "Import strategy".
 pythonpath = ["artifact"]
 testpaths = ["artifact/tests"]
 markers = [
-    "requires_data: needs the data extra or a local data snapshot",
+    "requires_data: needs the `data` extra (pandas/pyarrow) or a local data snapshot",
     "requires_git: shells out to a real git binary",
 ]
 

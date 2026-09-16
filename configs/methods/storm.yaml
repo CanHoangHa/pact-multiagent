@@ -1,5 +1,0 @@
-method:
-  name: storm
-
-storm:
-  max_replans: 2

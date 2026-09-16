@@ -1,5 +1,0 @@
-method:
-  name: fifo
-
-fifo:
-  max_active: 4
