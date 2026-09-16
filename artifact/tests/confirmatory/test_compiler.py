@@ -301,7 +301,7 @@ def test_pilot_compiler_accepts_candidate_g_without_freeze_artifacts(tmp_path):
     )
 
     manifest = EpisodeManifest.from_path(
-        tmp_path / "pilot-out/manifests/example-n4-seed17.json"
+        tmp_path / "pilot-out/manifests/example-n4-seed17.json.gz"
     )
     assert report["schema"] == "pact.pilot-data-compile/v1"
     assert report["evidence_class"] == "pilot"

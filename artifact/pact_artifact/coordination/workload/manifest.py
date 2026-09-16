@@ -12,11 +12,12 @@ episode whose candidates are not placements of one fixed demand.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Sequence
 
 from .demand import TaskDemand
 from .placement import CandidateGeneration, Placement, generate_candidates
@@ -73,7 +74,7 @@ class TaskEntry:
     @classmethod
     def from_materialized(
         cls, demand: TaskDemand, candidates: Sequence[Sequence[str]]
-    ) -> "TaskEntry":
+    ) -> TaskEntry:
         """Build an entry from explicit resource lists supplied by an external source.
 
         Each list is projected under ``pi_i``; a list that adds, drops or substitutes a
@@ -107,7 +108,7 @@ class TaskEntry:
         return payload
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, object]) -> "TaskEntry":
+    def from_json(cls, payload: Mapping[str, object]) -> TaskEntry:
         materialized = payload.get("materialized_candidates")
         return cls(
             demand=TaskDemand.from_json(payload["task_demand"]),  # type: ignore[arg-type]
@@ -233,7 +234,7 @@ class EpisodeManifest:
         }
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, object]) -> "EpisodeManifest":
+    def from_json(cls, payload: Mapping[str, object]) -> EpisodeManifest:
         routable_payload = payload["routable_conflict"]  # type: ignore[index]
         manifest = cls(
             schema_version=payload["schema_version"],  # type: ignore[arg-type]
@@ -269,12 +270,20 @@ class EpisodeManifest:
     def to_path(self, path: str | Path) -> Path:
         destination = Path(path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(self.serialize(), encoding="utf-8")
+        serialized = self.serialize().encode("utf-8")
+        if destination.suffix == ".gz":
+            destination.write_bytes(gzip.compress(serialized, mtime=0))
+        else:
+            destination.write_bytes(serialized)
         return destination
 
     @classmethod
-    def from_path(cls, path: str | Path) -> "EpisodeManifest":
-        return cls.from_json(json.loads(Path(path).read_text(encoding="utf-8")))
+    def from_path(cls, path: str | Path) -> EpisodeManifest:
+        source = Path(path)
+        payload = source.read_bytes()
+        if source.suffix == ".gz":
+            payload = gzip.decompress(payload)
+        return cls.from_json(json.loads(payload.decode("utf-8")))
 
     def serialize(self) -> str:
         """Canonical JSON: sorted keys and fixed separators, so checksums are stable."""

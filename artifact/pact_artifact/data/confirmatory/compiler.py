@@ -613,6 +613,7 @@ def _compile_manifests(
     report_filename: str,
     lock_schema: str,
     lock_filename: str,
+    compress_manifests: bool,
 ) -> dict[str, Any]:
     """Validate all inputs and emit provenance-bound episode manifests.
 
@@ -948,12 +949,13 @@ def _compile_manifests(
     output_root.mkdir(parents=True, exist_ok=True)
     manifests_dir = output_root / "manifests"
     manifests_dir.mkdir()
+    manifest_suffix = ".json.gz" if compress_manifests else ".json"
     index_rows: list[dict[str, Any]] = []
     for manifest, metadata in sorted(
         compiled, key=lambda item: item[0].episode_id
     ):
         path = manifest.to_path(
-            manifests_dir / f"{manifest.episode_id}.json"
+            manifests_dir / f"{manifest.episode_id}{manifest_suffix}"
         )
         relative = path.relative_to(output_root).as_posix()
         index_rows.append(
@@ -1098,6 +1100,7 @@ def compile_confirmatory(
         report_filename="freeze_report.json",
         lock_schema="pact.confirmatory-data-lock/v1",
         lock_filename="freeze_lock.json",
+        compress_manifests=False,
     )
 
 
@@ -1139,6 +1142,7 @@ def compile_pilot(
         report_filename="pilot_compile_report.json",
         lock_schema=PILOT_LOCK_SCHEMA,
         lock_filename="pilot_lock.json",
+        compress_manifests=True,
     )
 
 

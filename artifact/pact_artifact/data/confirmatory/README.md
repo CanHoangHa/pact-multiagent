@@ -90,7 +90,10 @@ This path requires every episode row to declare `partition: pilot`, requires the
 specification to declare `status: CANDIDATE`, and labels every manifest
 `evidence_class=pilot`. It emits `pilot_compile_report.json` and `pilot_lock.json`;
 it never emits `freeze_report.json` or `freeze_lock.json`. PACT and every baseline
-then consume the same `manifests/*.json` files or `shards/shard-*.txt` lists.
+then consume the same `manifests/*` files or `shards/shard-*.txt` lists.
+Pilot manifests use deterministic gzip (`manifests/*.json.gz`) because the generated
+placement grids are highly repetitive; `run_slice.py` loads them transparently and
+the lock binds the compressed bytes as well as each manifest's canonical checksum.
 Relative paths inside a shard list are resolved from that list's directory, so a
 shard can be run directly from the repository root:
 

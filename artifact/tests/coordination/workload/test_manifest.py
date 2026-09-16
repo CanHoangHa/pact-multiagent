@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from pact_artifact.coordination.workload import (
     MANIFEST_SCHEMA_VERSION,
     AbstractInteraction,
@@ -49,16 +48,16 @@ def interaction() -> AbstractInteraction:
 
 
 def make_manifest(**overrides) -> EpisodeManifest:
-    kwargs = dict(
-        episode_id="ep-001",
-        repository="example/repo",
-        revision="0" * 40,
-        demands=demands(),
-        generation=generation(),
-        interaction=interaction(),
-        interaction_provenance="cochange:v1:deadbeef",
-        seed=17,
-    )
+    kwargs = {
+        "episode_id": "ep-001",
+        "repository": "example/repo",
+        "revision": "0" * 40,
+        "demands": demands(),
+        "generation": generation(),
+        "interaction": interaction(),
+        "interaction_provenance": "cochange:v1:deadbeef",
+        "seed": 17,
+    }
     kwargs.update(overrides)
     return build_manifest(**kwargs)
 
@@ -106,6 +105,13 @@ class TestSerialization:
         manifest = make_manifest()
         path = manifest.to_path(tmp_path / "nested" / "episode.json")
         assert EpisodeManifest.from_path(path).checksum() == manifest.checksum()
+
+    def test_deterministic_gzip_file_round_trip(self, tmp_path):
+        manifest = make_manifest()
+        first = manifest.to_path(tmp_path / "first.json.gz")
+        second = manifest.to_path(tmp_path / "second.json.gz")
+        assert first.read_bytes() == second.read_bytes()
+        assert EpisodeManifest.from_path(first).checksum() == manifest.checksum()
 
     def test_checksum_changes_with_content(self):
         first = make_manifest()
