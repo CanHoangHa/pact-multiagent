@@ -7,7 +7,7 @@ __pycache__/
 /artifact/.tmp/
 
 # Heavy dataset payloads and generated dataset material.
-# Keep manifests, metadata locks, README files, and .gitkeep markers tracked.
+# Keep compact metadata, locks, README files, and .gitkeep markers tracked.
 /artifact/data/raw/**
 !/artifact/data/raw/.gitkeep
 /artifact/data/normalized/**
@@ -24,6 +24,8 @@ __pycache__/
 /artifact/data/delay_pilot/**
 !/artifact/data/delay_pilot/README.md
 !/artifact/data/delay_pilot/workload_manifest.json
+/artifact/data/pilot_manifests_v5/manifests/**
+/artifact/data/exports/**
 
 # MergeBench and other repository caches/logs are never source artifacts.
 /artifact/mergebench_v2/cache/
