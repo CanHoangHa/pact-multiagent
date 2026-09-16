@@ -1,0 +1,115 @@
+{
+  "delta_by_n": {
+    "16": {
+      "max": 1.0,
+      "min": 0.1875
+    },
+    "32": {
+      "max": 1.0,
+      "min": 0.25
+    },
+    "4": {
+      "max": 1.0,
+      "min": 0.0
+    },
+    "8": {
+      "max": 1.0,
+      "min": 0.25
+    }
+  },
+  "density_support_repository_n": {
+    "DENSITY_SUPPORT_COLLAPSED": 12,
+    "DISTINCT_DELTA_SUPPORT": 88
+  },
+  "density_support_workload_rows": {
+    "DENSITY_SUPPORT_COLLAPSED": 12,
+    "DISTINCT_DELTA_SUPPORT": 264
+  },
+  "episode_rows": {
+    "confirmatory_initial": 3888,
+    "pilot": 1080
+  },
+  "inputs": {
+    "decision_record": {
+      "path": "docs\\protocol\\static_allocation_v1\\decision_record.json",
+      "sha256": "5a6f4108f5d80858bf38d485eb3c4086a46c74589e64a7cc45037a4123609357"
+    },
+    "h_edges": {
+      "path": "artifact\\interaction_graph_v1\\benchmark_sampling\\task_overlap_edges.parquet",
+      "sha256": "c52c8a327cddc70acfac34b4397fdacbd1b0308b338adece78d8095a1bbdacee"
+    },
+    "h_nodes": {
+      "path": "artifact\\interaction_graph_v1\\benchmark_sampling\\task_overlap_nodes.parquet",
+      "sha256": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361"
+    },
+    "parameters": {
+      "path": "artifact\\configs\\parameters.yaml",
+      "sha256": "f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395"
+    },
+    "repositories": {
+      "path": "artifact\\interaction_graph_v1\\benchmark_sampling\\selected_repositories.parquet",
+      "sha256": "f27b7ff56f14fdb878083f517571347c2016a3de641d4317f10b34d813ee7b9d"
+    },
+    "tasks": {
+      "path": "artifact\\data\\curated\\swe_smith_python_tasks_strict.parquet",
+      "sha256": "edc7d67ef7f054b8295bfff9cdba94e98cd694facdf532b4f908eb53f4ba9859"
+    }
+  },
+  "n64_included": false,
+  "outputs": {
+    "episodes_all_candidate.parquet": "a03cf73d3a767598e7730a0534af54b351b901727d019e0c29c0dbc36f737731",
+    "episodes_confirmatory_candidate.parquet": "587578e7848aa9ef1ccadb15cfb558b87db2ebefe8d9bbf8f3ffeab7b2d5d579",
+    "episodes_pilot_candidate.parquet": "e68887992a629123961e5202415f3deee2c9f03fa1696fdde2e5e55334a2c98d",
+    "repository_split.parquet": "e1c3fb7b7b13ebdc4f3482b7f3975bdd333ab833bf34f251043bce8e5706abbe",
+    "resource_projection.parquet": "2db96b184521c4388e1f5f77e314007a733b5bbef7fd25f272e7b93c82a8e04d",
+    "search_stability.parquet": "841e75c4cdf4d301c75b6be2ad2cb95b36fb944922a38e0dcbbdd102bfa6c2ce",
+    "selected_tasks.parquet": "d3d5eaccc522203cdc041640aba7e37d80db813c78a0a251a30f26e7a9cee121",
+    "workloads.parquet": "845d4f8a67310484354fd67a1776533ae561709514abacc6e66b18e69bc2ada2"
+  },
+  "primary_n": [
+    4,
+    8,
+    16,
+    32
+  ],
+  "projected_resources": 569,
+  "promotion_allowed": false,
+  "promotion_blocker": "decision_record.status is not FROZEN and production G is absent",
+  "repositories": {
+    "confirmatory_initial": 20,
+    "pilot": 5,
+    "reserve": 35
+  },
+  "schema": "pact.confirmatory-preparation-report/v1",
+  "search_stability": {
+    "audit_seeds": [
+      2026091501,
+      2026091502,
+      2026091503
+    ],
+    "budgets": [
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096
+    ],
+    "final_budget": 4096,
+    "rho_selection_role": "diagnostic_only",
+    "rows": 4320,
+    "selection_rule": "fixed_hard_cap_independent_of_method_outcomes",
+    "status": "BLINDED_AUDIT_WITH_PREDECLARED_HARD_CAP"
+  },
+  "status": "CANDIDATE_NOT_FROZEN",
+  "unique_selected_tasks": 2696,
+  "workloads": {
+    "confirmatory_initial": 216,
+    "pilot": 60
+  },
+  "workloads_per_repository_n": {
+    "observed_max": 3,
+    "observed_min": 1,
+    "requested": 3
+  }
+}

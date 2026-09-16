@@ -1,0 +1,45 @@
+{
+  "cochange_edges": 2373,
+  "decision_record": {
+    "path": "docs\\protocol\\static_allocation_v1\\decision_record.json",
+    "sha256": "5a6f4108f5d80858bf38d485eb3c4086a46c74589e64a7cc45037a4123609357"
+  },
+  "declared_control_episode_rows": 2034,
+  "declared_control_workloads": 113,
+  "episode_rows": 4968,
+  "episode_rows_with_independent_g_edge": 2934,
+  "inputs": {
+    "episodes_all_candidate.parquet": "a03cf73d3a767598e7730a0534af54b351b901727d019e0c29c0dbc36f737731",
+    "repository_split.parquet": "e1c3fb7b7b13ebdc4f3482b7f3975bdd333ab833bf34f251043bce8e5706abbe",
+    "resource_projection.parquet": "2db96b184521c4388e1f5f77e314007a733b5bbef7fd25f272e7b93c82a8e04d",
+    "selected_tasks.parquet": "d3d5eaccc522203cdc041640aba7e37d80db813c78a0a251a30f26e7a9cee121"
+  },
+  "large_commits_over_100_files_excluded": 11,
+  "large_commits_over_100_files_seen": 107,
+  "merge_commits_excluded_primary": 9149,
+  "ordinary_commits_scanned": 71776,
+  "outputs": {
+    "episode_g_coverage.parquet": "0d1c8a2a3da94bcf914ef5d95997dbf3aef8190041d822189ded769126d4effb",
+    "episode_g_coverage_sensitivity_24m.parquet": "6ddf0e59059e87ad9d55d52e8c4c9a2e8193091d74a620aad63f7ebed72c6d79",
+    "episode_g_coverage_sensitivity_include_large.parquet": "7fdbbb664ef857e8eead8a20a7c6a259b7ebc057501d851f37aba0bffb3d9e8b",
+    "interaction_weights_candidate.json": "9c387499027629f745f325efc93e71d0926674eef7589738655f09945d1d4b1f",
+    "projected_cochange_edges.parquet": "a907f3b40b88888f4aad3d619b1db56b5cb4e027d26e768af43aa8c6cedd70c9",
+    "projected_cochange_edges_sensitivity_24m.parquet": "2061d6044407861410ca9c0789ec5e6f7e41eb8746e6c5388805f2c491cd3c9d",
+    "projected_cochange_edges_sensitivity_include_large.parquet": "b40e7e453f470a626f5cf8f2915d350d6e942616b75ae7c6bd5172387502f287",
+    "repository_extraction_report.parquet": "ba49b9f7962333463fd9e256a172b267556aa7a99e95a9e0f84edfbbff3d325d"
+  },
+  "primary_lookback_days": 365,
+  "projected_resources": 569,
+  "promotion_allowed": false,
+  "renamed_paths_followed": 336,
+  "repositories": 25,
+  "schema": "pact.projected-cochange-report/v1",
+  "sensitivity_24m_cochange_edges": 4783,
+  "sensitivity_24m_declared_control_workloads": 46,
+  "sensitivity_24m_episode_rows_with_independent_g_edge": 4140,
+  "sensitivity_include_large_cochange_edges": 4930,
+  "sensitivity_include_large_declared_control_workloads": 110,
+  "sensitivity_include_large_episode_rows_with_independent_g_edge": 2988,
+  "sensitivity_lookback_days": 730,
+  "status": "CANDIDATE_NOT_FROZEN"
+}

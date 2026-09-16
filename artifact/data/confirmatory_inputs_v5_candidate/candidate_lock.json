@@ -1,0 +1,16 @@
+{
+  "artifacts": {
+    "episodes_all_candidate.parquet": "a03cf73d3a767598e7730a0534af54b351b901727d019e0c29c0dbc36f737731",
+    "episodes_confirmatory_candidate.parquet": "587578e7848aa9ef1ccadb15cfb558b87db2ebefe8d9bbf8f3ffeab7b2d5d579",
+    "episodes_pilot_candidate.parquet": "e68887992a629123961e5202415f3deee2c9f03fa1696fdde2e5e55334a2c98d",
+    "preparation_report.json": "96c72c9b7db3fae250c188d79d3fd6d1098845084f549a4e48bb38f676ae33aa",
+    "repository_split.parquet": "e1c3fb7b7b13ebdc4f3482b7f3975bdd333ab833bf34f251043bce8e5706abbe",
+    "resource_projection.parquet": "2db96b184521c4388e1f5f77e314007a733b5bbef7fd25f272e7b93c82a8e04d",
+    "search_stability.parquet": "841e75c4cdf4d301c75b6be2ad2cb95b36fb944922a38e0dcbbdd102bfa6c2ce",
+    "selected_tasks.parquet": "d3d5eaccc522203cdc041640aba7e37d80db813c78a0a251a30f26e7a9cee121",
+    "workloads.parquet": "845d4f8a67310484354fd67a1776533ae561709514abacc6e66b18e69bc2ada2"
+  },
+  "decision_record_sha256": "5a6f4108f5d80858bf38d485eb3c4086a46c74589e64a7cc45037a4123609357",
+  "schema": "pact.confirmatory-preparation-candidate-lock/v1",
+  "status": "CANDIDATE_NOT_FROZEN"
+}
