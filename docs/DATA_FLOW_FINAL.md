@@ -663,7 +663,7 @@ G, cửa sổ lịch sử hoặc sample size theo cảm tính.
 | Projected Git co-change G v5 | Đã sinh trên 569 resources: primary 365 ngày có 2.373 edges; sensitivity 730 ngày có 4.783 edges; include-large có 4.930 edges | Primary: 2.934/4.968 rows có independent G edge, 113 workload control; 730 ngày: 4.140/4.968 rows, 46 workload control; vẫn chưa `FROZEN` |
 | Full-history/co-change artifacts cũ | Preliminary | Chỉ dùng kiểm extractor/provenance; không thay projected G v1 |
 | Pilot compiler | Đã hiện thực, fail-closed | Chỉ nhận `partition=pilot` + G `CANDIDATE`; xuất `evidence_class=pilot`, `pilot_lock.json`, không xuất freeze lock |
-| Pilot manifests v5 | 1.080 episode rows dự kiến từ 5 pilot repositories | Đầu vào chung cho PACT/baseline pilot; không phải confirmatory evidence |
+| Pilot manifests v5 | Đã compile PASS: 1.080 manifest gzip từ 5 pilot repositories, 4 shard; nằm tại `artifact/data/pilot_manifests_v5/` | Đầu vào chung cho PACT/baseline pilot; mang `evidence_class=pilot`, chưa chạy benchmark và không phải confirmatory evidence |
 | Confirmatory compiler | Đã hiện thực, fail-closed | Chạy ở ranh giới cuối sau khi episodes và G đã freeze |
 | Confirmatory manifests/shards | Chưa có | Đây mới là output cuối còn phải tạo |
 
@@ -994,6 +994,9 @@ confirmatory hoặc `FROZEN`.
   H/G/parameters/protocol/code vào manifest và gắn `evidence_class=pilot`. Nó chỉ
   tạo `pilot_compile_report.json` + `pilot_lock.json`, tuyệt đối không tạo
   `freeze_lock.json`.
+- `artifact/data/pilot_manifests_v5/`: 1.080 pilot manifests dạng deterministic
+  gzip, `manifest_index.jsonl`, bốn shard, compile report và pilot lock. Đây là
+  input sẵn sàng cho runner, chưa phải kết quả PACT/baseline.
 - `docs/protocol/static_allocation_v1/decision_record.json`: machine-readable
   policy cho toàn bộ quyết định trên.
 - `artifact/configs/confirmatory_data_v1.json`: candidate output mới dùng namespace

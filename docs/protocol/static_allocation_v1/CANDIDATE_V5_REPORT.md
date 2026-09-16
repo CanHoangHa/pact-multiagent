@@ -73,14 +73,16 @@ phân biệt `collision_only_no_independent_g_evidence` và
 
 - workload/audit: `artifact/data/confirmatory_inputs_v5_candidate/`;
 - G primary/sensitivity: `artifact/data/confirmatory_g_v5_candidate/`;
+- compiled pilot inputs: `artifact/data/pilot_manifests_v5/` (1.080
+  `evidence_class=pilot` manifests, 4 disjoint shards, no freeze lock);
 - machine-readable policy: `docs/protocol/static_allocation_v1/decision_record.json`;
 - full rationale/flow: `docs/DATA_FLOW_FINAL.md`.
 
 ## Remaining gates
 
 1. Nhóm review policy và báo cáo v5.
-2. Chạy năm pilot repositories, chỉ xuất method-blinded variance/power/Monte Carlo
-   summary.
+2. Dùng bốn pilot shard đã compile để chạy năm pilot repositories, chỉ xuất
+   method-blinded variance/power/Monte Carlo summary.
 3. Chạy `pilot_gate.py` đúng một lần để quyết định 20/40 repositories và 6/12 seed.
 4. Freeze exact membership, episode IDs, G, parameters và analysis plan.
 5. Chạy compiler để tạo final manifests, `freeze_lock.json` và bốn shard.
