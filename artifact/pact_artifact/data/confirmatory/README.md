@@ -77,7 +77,7 @@ pilot partition with:
 python -m pact_artifact.data.confirmatory.pilot_compile `
   --tasks artifact/data/confirmatory_inputs_v5_candidate/selected_tasks.parquet `
   --episodes artifact/data/confirmatory_inputs_v5_candidate/episodes_pilot_candidate.parquet `
-  --h-edges artifact/data/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet `
+  --h-edges artifact/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet `
   --interaction artifact/data/confirmatory_g_v5_candidate/interaction_weights_candidate.json `
   --parameters artifact/configs/parameters.yaml `
   --protocol docs/DATA_FLOW_FINAL.md `
@@ -182,7 +182,7 @@ From the repository root after installing the project:
 python -m pact_artifact.data.confirmatory `
   --tasks artifact/data/confirmatory_inputs/tasks.parquet `
   --episodes artifact/data/confirmatory_inputs/episodes.parquet `
-  --h-edges artifact/data/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet `
+  --h-edges artifact/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet `
   --interaction artifact/data/confirmatory_inputs/interaction_weights.json `
   --parameters artifact/configs/parameters.yaml `
   --protocol docs/DATA_FLOW_FINAL.md `
