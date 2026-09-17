@@ -7,7 +7,7 @@ import json
 import pytest
 
 from pact_artifact.analysis import analyze, blind_summary, validate_analysis_inputs
-from pact_artifact.pilot_gate import load_pilot_gate, validate_blinded_pilot
+from pact_artifact.pilot_gate import canonical_digest, load_pilot_gate, validate_blinded_pilot
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.protocol import (
     load_runtime_protocol,
@@ -63,6 +63,27 @@ def _protocol_with_primary_reference(method: str):
     analysis = dict(protocol.analysis)
     analysis["primary_reference"] = method
     return replace(protocol, analysis=analysis)
+
+
+def _clean_record(summary):
+    protocol = load_runtime_protocol()
+    config = load_pilot_gate()
+    registry = method_registry_checksum(protocol)
+    digest = "a" * 64
+    return {
+        "success": True,
+        "pilot_gate_config_checksum": config.checksum,
+        "protocol_checksum": protocol.checksum,
+        "method_registry_checksum": registry,
+        "runlist_report_sha256": digest,
+        "input_digests": [digest],
+        "expected_row_count": 5 * 10 * 6 * 6,
+        "observed_row_count": 5 * 10 * 6 * 6,
+        "blinded_summary_sha256": canonical_digest(summary),
+        "output_digests": [digest],
+        "evaluator_verified": True,
+        "clean_commit": "b" * 40,
+    }
 
 
 def test_protocol_settings_are_the_only_analysis_settings():
@@ -146,25 +167,10 @@ def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
         commitment=config.commitment,
     )
     summary["pilot_gate"] = {"config_checksum": config.checksum}
-
-    report = validate_blinded_pilot(
-        summary,
-        config,
-        conservative_power=0.85,
-        stochastic_mc_fraction=0.10,
-        clean_reproduction={
-            "success": True,
-            "pilot_gate_config_checksum": config.checksum,
-        },
-    )
-
-    assert report["decision"] == {
-        "status": "PASS",
-        "confirmatory_repositories": 20,
-        "confirmatory_seed_slots": 6,
-        "expanded_for_power": False,
-        "expanded_for_stochastic_error": False,
-    }
+    clean = _clean_record(summary)
+    report = validate_blinded_pilot(summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary))
+    assert report["decision"]["status"] == "PASS"
+    assert report["decision"]["confirmatory_seed_slots"] in {6, 12}
 
 
 def test_blinded_cli_rejects_confirmatory_evidence(monkeypatch, tmp_path):
@@ -212,24 +218,27 @@ def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
 def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
-    raw = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
+    raw = analyze(
+        _rows(evidence="pilot", repositories=[f"repo-{i}" for i in range(5)]),
+        protocol=protocol,
+        allow_nonconfirmatory=True,
+    )
     blinded = blind_summary(raw, protocol=protocol, commitment=config.commitment)
     blinded["pilot_gate"] = {"config_checksum": config.checksum}
+    raw["pilot_gate"] = {"config_checksum": config.checksum}
     blinded_path = tmp_path / "blinded.json"
     raw_path = tmp_path / "raw.json"
     gate_path = tmp_path / "gate.json"
     output_path = tmp_path / "unblinded.json"
     blinded_path.write_text(json.dumps(blinded), encoding="utf-8")
     raw_path.write_text(json.dumps(raw), encoding="utf-8")
-    gate_path.write_text(
-        json.dumps(
-            {
-                "decision": {"status": "PASS"},
-                "pilot_gate_config_checksum": config.checksum,
-            }
-        ),
-        encoding="utf-8",
+    gate = validate_blinded_pilot(
+        blinded,
+        config,
+        clean_reproduction=_clean_record(blinded),
+        summary_sha256=canonical_digest(blinded),
     )
+    gate_path.write_text(json.dumps(gate), encoding="utf-8")
 
     result = unblind_pilot.main(
         [

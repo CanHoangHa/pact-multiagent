@@ -8,6 +8,49 @@ primary_gamma: 1.0
 gamma_sweep: [0.25, 1.0, 4.0]
 primary_methods: [independent_choice, fixed_order_greedy, conflict_aware_greedy, central_greedy, ilp, pact]
 ablation_methods: [pact_no_prices, pact_congestion_only, pact_conflict_only, pact_log_linear]
+method_configs:
+  independent_choice:
+    implementation: pact_artifact.coordination.methods.independent_choice.IndependentChoice
+    effective: {}
+  fixed_order_greedy:
+    implementation: pact_artifact.coordination.methods.fixed_order_greedy.FixedOrderGreedy
+    effective: {}
+  conflict_aware_greedy:
+    implementation: pact_artifact.coordination.methods.conflict_aware_greedy.ConflictAwareGreedy
+    effective: {}
+  central_greedy:
+    implementation: pact_artifact.coordination.methods.central_greedy.CentralGreedy
+    effective: {}
+  ilp:
+    implementation: pact_artifact.coordination.methods.ilp.IlpMethod
+    effective:
+      backend: highs
+      solver_time_limit_seconds: 1.0
+      process_time_limit_seconds: 2.0
+      threads: 1
+      relative_gap: 0.0
+      logical_solver_seed_policy: sha256_episode_slot_v1
+  pact:
+    implementation: pact_artifact.coordination.methods.pact.PactMethod
+    effective:
+      epsilon: 0.0
+      temperature: 0.0
+      max_cas_attempts: 3
+      activation_policy: round_robin
+      congestion_price_enabled: true
+      conflict_price_enabled: true
+  pact_no_prices:
+    implementation: pact_artifact.coordination.methods.pact.PactNoPrices
+    effective: {congestion_price_enabled: false, conflict_price_enabled: false}
+  pact_congestion_only:
+    implementation: pact_artifact.coordination.methods.pact.PactCongestionOnly
+    effective: {congestion_price_enabled: true, conflict_price_enabled: false}
+  pact_conflict_only:
+    implementation: pact_artifact.coordination.methods.pact.PactConflictOnly
+    effective: {congestion_price_enabled: false, conflict_price_enabled: true}
+  pact_log_linear:
+    implementation: pact_artifact.coordination.methods.pact.PactLogLinear
+    effective: {temperature: 1.0}
 ilp:
   backend: highs
   solver_time_limit_seconds: 1.0

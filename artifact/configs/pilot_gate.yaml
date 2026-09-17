@@ -10,13 +10,24 @@ cohort_rule:
   expanded_seed_slots: 12
   target_effect: 0.10
   target_power: 0.80
+  alpha: 0.05
+  seed_selection: registered_prefix
 variance_rule:
   estimator: paired_repository_bootstrap
   bootstrap_samples: 10000
   bootstrap_seed: 2027
   confidence_level: 0.95
+  unstable_interval_rule: "lower <= 0 or upper/lower > 2 => use upper variance bound"
   max_stochastic_mc_fraction_of_between_repository_variance: 0.20
+  zero_between_repository_variance_rule: "zero numerator => 0; otherwise infinity"
+design_metrics:
+  power_formula: "normal_two_sided_registered_effect"
+  effect_source: cohort_rule.target_effect
+  variance_source: primary_comparison.repository_variance
+  monte_carlo_variance_source: stochastic.monte_carlo_variance
+  between_repository_variance_source: primary_comparison.repository_variance
+  distinction: "design metrics are not the paper confidence interval claim"
 blinding:
   commitment: pact-pilot-blinding-v1
 clean_reproduction:
-  command: python artifact/scripts/run_pilot_gate.py --config artifact/configs/pilot_gate.yaml --summary <blinded-summary.json> --clean-reproduction <clean-reproduction.json> --conservative-power <recorded-power> --stochastic-mc-fraction <recorded-mc-fraction> --output <pilot-gate-report.json>
+  command: python artifact/scripts/run_pilot_gate.py --config artifact/configs/pilot_gate.yaml --summary <blinded-summary.json> --clean-reproduction <clean-reproduction.json> --output <pilot-gate-report.json>
