@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -40,14 +41,6 @@ class PilotGateConfig:
     blinding: Mapping[str, Any]
     clean_reproduction: Mapping[str, Any]
     checksum: str
-
-    @property
-    def commitment(self) -> str:
-        value = self.blinding["commitment"]
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("blinding.commitment must be a non-empty string")
-        return value
-
 
 def validate_blinded_pilot(
     summary: Mapping[str, Any],
@@ -95,6 +88,8 @@ def validate_blinded_pilot(
     blinding = summary.get("blinding")
     if not isinstance(blinding, Mapping) or blinding.get("mapping_released") is not False:
         failures.append("blinding mapping was released before the decision")
+    elif blinding.get("algorithm") != "aggregate-only-no-method-labels-v1":
+        failures.append("pilot summary does not use aggregate-only blinding")
     if clean_reproduction is None:
         failures.append("clean-environment reproduction record is missing")
     else:
@@ -112,6 +107,10 @@ def validate_blinded_pilot(
                 "reason": "pre-registered power and stochastic MC error inputs are required",
             }
         else:
+            if not math.isfinite(float(conservative_power)) or not 0.0 <= float(conservative_power) <= 1.0:
+                raise ValueError("conservative_power must be finite and in [0, 1]")
+            if not math.isfinite(float(stochastic_mc_fraction)) or float(stochastic_mc_fraction) < 0.0:
+                raise ValueError("stochastic_mc_fraction must be finite and non-negative")
             expanded = float(conservative_power) < float(cohort["target_power"])
             more_seeds = float(stochastic_mc_fraction) > float(
                 variance_rule["max_stochastic_mc_fraction_of_between_repository_variance"]
@@ -184,8 +183,8 @@ def load_pilot_gate(path: str | Path = DEFAULT_PILOT_GATE_PATH) -> PilotGateConf
     _positive_int(cohort_rule.get("initial_seed_slots"), "cohort_rule.initial_seed_slots")
     _positive_int(cohort_rule.get("expanded_seed_slots"), "cohort_rule.expanded_seed_slots")
     _positive_int(variance_rule.get("bootstrap_samples"), "variance_rule.bootstrap_samples")
-    if not isinstance(blinding.get("commitment"), str) or not blinding["commitment"].strip():
-        raise ValueError("blinding.commitment must be a non-empty string")
+    if blinding != {"mode": "aggregate_only_no_method_labels"}:
+        raise ValueError("blinding must select aggregate_only_no_method_labels")
     if not isinstance(clean_reproduction.get("command"), str) or not clean_reproduction["command"].strip():
         raise ValueError("clean_reproduction.command must be a non-empty string")
     canonical = json.dumps(root, sort_keys=True, separators=(",", ":"), ensure_ascii=True)

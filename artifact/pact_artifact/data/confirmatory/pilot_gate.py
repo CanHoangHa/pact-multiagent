@@ -8,7 +8,9 @@ cannot be used to tune the confirmatory data after looking at a winner.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +49,8 @@ def evaluate_pilot_gate(
         "monte_carlo_error_to_between_repository_variation",
         "variance_estimator",
         "source_report_sha256",
+        "runtime_protocol_checksum",
+        "runtime_cells_per_episode",
     }
     unexpected = sorted(set(summary) - allowed)
     if unexpected:
@@ -65,10 +69,13 @@ def evaluate_pilot_gate(
         repository_protocol["pilot_repositories"]
     ):
         raise PilotGateError("pilot repository count differs from the registered split")
-    if not 0 <= power <= 1:
+    if not math.isfinite(power) or not 0 <= power <= 1:
         raise PilotGateError("estimated power must be in [0, 1]")
-    if monte_carlo_ratio < 0:
+    if not math.isfinite(monte_carlo_ratio) or monte_carlo_ratio < 0:
         raise PilotGateError("Monte Carlo error ratio must be non-negative")
+    source_checksum = summary.get("source_report_sha256")
+    if not isinstance(source_checksum, str) or len(source_checksum) != 64:
+        raise PilotGateError("pilot summary source checksum is missing or invalid")
 
     initial_repositories = int(repository_protocol["initial_confirmatory_repositories"])
     maximum_repositories = int(repository_protocol["maximum_confirmatory_repositories"])
@@ -96,15 +103,20 @@ def evaluate_pilot_gate(
             "monte_carlo_error_ratio_threshold": monte_carlo_threshold,
         },
         "rule": "single_application_only_before_confirmatory_freeze",
+        "source_report_sha256": source_checksum,
     }
 
 
-def main() -> int:
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--decision-record", required=True)
     parser.add_argument("--summary", required=True)
     parser.add_argument("--output", required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     decision_path = Path(args.decision_record)
     summary_path = Path(args.summary)
     output_path = Path(args.output)
@@ -112,13 +124,16 @@ def main() -> int:
         json.loads(decision_path.read_text(encoding="utf-8-sig")),
         json.loads(summary_path.read_text(encoding="utf-8-sig")),
     )
+    result["input_bindings"] = {
+        "decision_record_sha256": _sha256(decision_path),
+        "method_blinded_summary_sha256": _sha256(summary_path),
+        "source_report_sha256": result["source_report_sha256"],
+    }
     if output_path.exists():
         raise FileExistsError(f"refusing to overwrite pilot decision: {output_path}")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(
-        json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    with output_path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 

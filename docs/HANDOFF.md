@@ -138,7 +138,7 @@ summary whose decision is `not_evaluated_nonconfirmatory`, a LaTeX fragment mark
 Never quote the smoke values.
 
 An external trial release labelled `evidence_class=pilot` may be exercised only with
-the explicit `--allow-pilot` flag on both preflight and execution. This flag keeps the
+the explicit `--pilot-blinded` flag on both preflight and execution. This flag keeps the
 pilot label on every trace and CSV and does not relax parameter or protocol checksum
 binding; a pilot release without the exact bound parameter snapshot must still fail.
 Pilot output remains non-confirmatory and must not be passed to analysis as a paper
@@ -148,19 +148,21 @@ The engineering smoke reports deliberately use `benchmark_readiness=
 BLOCKED_STATISTICAL_GATE_NOT_RUN`; a successful solver/backend check is not a
 statistical pilot gate. A registered pilot analysis is produced separately:
 
+Use the canonical `pact_artifact.data.confirmatory.pilot_summary` command documented in
+`artifact/pact_artifact/data/confirmatory/README.md`. It computes the registered power
+and Monte-Carlo diagnostics itself and emits no method name, winner, observed effect,
+ranking or public reversible label. Then apply the canonical gate exactly once:
+
 ```powershell
-python artifact/scripts/reproduce_results.py `
-  --input artifact/results/episode_level/pilot.csv `
-  --pilot-blinded `
-  --pilot-config artifact/configs/pilot_gate.yaml `
-  --summary artifact/results/statistics/pilot-blinded-summary.json
+python artifact/scripts/run_pilot_gate.py `
+  --decision-record docs/protocol/static_allocation_v1/decision_record.json `
+  --summary artifact/results/pilot-v7-method-blinded-summary.json `
+  --output artifact/results/pilot-v7-gate-decision.json
 ```
 
-This command writes no method names, method-specific statuses or input paths. Run
-`run_pilot_gate.py` only after attaching the clean-environment reproduction record and
-the pre-registered power/Monte-Carlo-error inputs. Confirmatory setup must receive the
-resulting frozen `PASS` report through `check_setup.py --pilot-gate-report`; otherwise
-it fails closed. The mapping is released only by `unblind_pilot.py` after that report.
+The gate report checksum-binds its decision record, blinded summary and sealed source
+report, and refuses to overwrite an existing output. Confirmatory setup must receive
+this report through `check_setup.py --pilot-gate-report`; otherwise it fails closed.
 
 ### 0.5 Independent candidate shard run for each person
 

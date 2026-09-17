@@ -143,7 +143,7 @@ def test_production_plan_rejects_pilot_without_explicit_opt_in(monkeypatch, tmp_
         run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64)
     )
 
-    with pytest.raises(ValueError, match="pilot.*allow-pilot"):
+    with pytest.raises(ValueError, match="pilot.*pilot-blinded"):
         run_slice.build_execution_plan(run_slice.parse_args(_args(tmp_path)))
 
 
@@ -162,7 +162,7 @@ def test_production_plan_accepts_pilot_with_explicit_opt_in(monkeypatch, tmp_pat
     )
     monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
 
-    args = run_slice.parse_args(_args(tmp_path, "--allow-pilot"))
+    args = run_slice.parse_args(_args(tmp_path, "--pilot-blinded"))
 
     assert run_slice.build_execution_plan(args)
 

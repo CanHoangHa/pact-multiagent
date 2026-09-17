@@ -32,7 +32,7 @@ from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
-from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
+from pact_artifact.data.confirmatory.pilot_gate import OUTPUT_SCHEMA  # noqa: E402
 from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
     validate_external_candidate_release,
     validate_package_files,
@@ -127,25 +127,27 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
     return report, errors
 
 
-def _validate_confirmatory_gate(path: str | None, config_path: str) -> None:
+def _validate_confirmatory_gate(path: str | None, _config_path: str) -> None:
     if not path:
         raise ValueError("confirmatory execution requires --pilot-gate-report")
-    config = load_pilot_gate(config_path)
     try:
         report = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read pilot gate report at {path}") from error
     if not isinstance(report, dict):
         raise ValueError("pilot gate report must be a JSON object")
-    decision = report.get("decision")
-    if not isinstance(decision, dict) or decision.get("status") != "PASS":
-        raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
-    if report.get("pilot_gate_config_checksum") != config.checksum:
-        raise ValueError("pilot gate report does not match the registered config")
-    if report.get("variance_recorded_before_unblind") is not True:
-        raise ValueError("pilot gate variance was not recorded before unblinding")
-    if report.get("clean_reproduction_verified") is not True:
-        raise ValueError("pilot gate clean reproduction was not verified")
+    if report.get("schema") != OUTPUT_SCHEMA or report.get("status") != "PILOT_GATE_DECISION":
+        raise ValueError("confirmatory execution requires a frozen pilot gate decision")
+    bindings = report.get("input_bindings")
+    if not isinstance(bindings, dict) or any(
+        not isinstance(bindings.get(key), str) or len(bindings[key]) != 64
+        for key in (
+            "decision_record_sha256",
+            "method_blinded_summary_sha256",
+            "source_report_sha256",
+        )
+    ):
+        raise ValueError("pilot gate report lacks complete immutable input bindings")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-solver", action="store_true")
     parser.add_argument(
         "--allow-pilot",
+        "--pilot-blinded",
+        dest="allow_pilot",
         action="store_true",
         help="allow preflighting non-confirmatory manifests labelled evidence_class=pilot",
     )

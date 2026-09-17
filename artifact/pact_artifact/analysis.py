@@ -580,73 +580,33 @@ def analyze(
     }
 
 
-def _opaque_method_label(method: str, commitment: str) -> str:
-    digest = hashlib.sha256(f"{commitment}\0{method}".encode("utf-8")).hexdigest()
-    return f"arm-{digest[:16]}"
+def canonical_summary_sha256(summary: Mapping[str, object]) -> str:
+    """Bind a derived artifact to the exact logical raw summary."""
 
-
-def opaque_method_labels(protocol: RuntimeProtocol, commitment: str) -> dict[str, str]:
-    """Return the deterministic label mapping used only at the unblind boundary."""
-
-    if not isinstance(protocol, RuntimeProtocol):
-        raise TypeError("protocol must be a RuntimeProtocol")
-    if not isinstance(commitment, str) or not commitment.strip():
-        raise ValueError("blinding commitment must be a non-empty string")
-    return {
-        method: _opaque_method_label(method, commitment)
-        for method in (*protocol.primary_methods, *protocol.ablation_methods)
-    }
+    payload = json.dumps(
+        dict(summary), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def blind_summary(
     summary: Mapping[str, object],
     *,
     protocol: RuntimeProtocol,
-    commitment: str,
 ) -> dict[str, object]:
-    """Return a method-blinded derived summary without changing raw analysis data."""
+    """Return only design diagnostics needed by the pilot gate.
+
+    No method label, directional effect, confidence interval, p-value, status or
+    cost is released.  This is stronger than pseudonymizing public method names:
+    a public deterministic label can always be reversed by enumeration.
+    """
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
-    if not isinstance(commitment, str) or not commitment.strip():
-        raise ValueError("blinding commitment must be a non-empty string")
-    labels = opaque_method_labels(protocol, commitment)
-
-    def blinded_contrast(item: Mapping[str, object], comparison_id: str) -> dict[str, object]:
-        reference = str(item["reference"])
-        if reference not in labels:
-            raise ValueError(f"contrast references an unregistered method: {reference}")
-        result = {
-            key: value
-            for key, value in item.items()
-            if key not in {"reference", "method", "decision_status", "claim_supported"}
-        }
-        result.update(
-            {
-                "comparison_id": comparison_id,
-                "treatment_label": labels["pact"],
-                "reference_label": labels[reference],
-            }
-        )
-        return result
 
     primary = summary.get("primary")
     if not isinstance(primary, Mapping):
         raise ValueError("analysis summary is missing primary contrast")
-    blinded_primary = blinded_contrast(primary, "primary")
-
-    contrasts = [
-        blinded_contrast(item, f"secondary-{index}")
-        for index, item in enumerate(summary.get("secondary", ()), start=1)
-        if isinstance(item, Mapping)
-    ]
-    contrast_index = len(contrasts) + 1
-    for group_name in ("optimality_gaps", "ablations"):
-        group = summary.get(group_name, ())
-        for item in group:
-            if isinstance(item, Mapping):
-                contrasts.append(blinded_contrast(item, f"contrast-{contrast_index}"))
-                contrast_index += 1
 
     provenance = summary.get("provenance", {})
     if not isinstance(provenance, Mapping):
@@ -654,7 +614,6 @@ def blind_summary(
     blinded_provenance = {
         key: value for key, value in provenance.items() if key != "primary_reference"
     }
-    commitment_digest = hashlib.sha256(commitment.encode("utf-8")).hexdigest()
     return {
         "schema_version": "pilot-blinded-summary-v1",
         "blinded": True,
@@ -664,12 +623,17 @@ def blind_summary(
         "bootstrap": summary.get("bootstrap"),
         "provenance": blinded_provenance,
         "blinding": {
-            "algorithm": "sha256(commitment + NUL + registered_method)",
-            "commitment_digest": commitment_digest,
+            "algorithm": "aggregate-only-no-method-labels-v1",
             "mapping_released": False,
         },
-        "primary_comparison": blinded_primary,
-        "contrasts": contrasts,
+        "source_summary_sha256": canonical_summary_sha256(summary),
+        "primary_comparison": {
+            "comparison_id": "primary",
+            "repository_count": primary.get("repository_count"),
+            "episode_count": primary.get("episode_count"),
+            "zero_reference_episodes": primary.get("zero_reference_episodes"),
+            "repository_variance": primary.get("repository_variance"),
+        },
     }
 
 

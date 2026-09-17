@@ -58,14 +58,14 @@ registered expansion rules with:
 ```
 
 ```powershell
-python -m pact_artifact.data.confirmatory.pilot_gate `
+python artifact/scripts/run_pilot_gate.py `
   --decision-record docs/protocol/static_allocation_v1/decision_record.json `
   --summary <method-blinded-pilot-summary.json> `
   --output <pilot-expansion-decision.json>
 ```
 
-The gate rejects winner/ranking/effect fields and only decides 20 versus 40
-repositories and 6 versus 12 activation seeds.
+The gate rejects winner/ranking/effect fields, decides only 20 versus 40 repositories
+and 6 versus 12 activation seeds, checksum-binds all inputs and refuses overwrite.
 
 ## Pilot compilation
 

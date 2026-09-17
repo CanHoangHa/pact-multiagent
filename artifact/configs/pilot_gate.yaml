@@ -17,6 +17,6 @@ variance_rule:
   confidence_level: 0.95
   max_stochastic_mc_fraction_of_between_repository_variance: 0.20
 blinding:
-  commitment: pact-pilot-blinding-v1
+  mode: aggregate_only_no_method_labels
 clean_reproduction:
-  command: python artifact/scripts/run_pilot_gate.py --config artifact/configs/pilot_gate.yaml --summary <blinded-summary.json> --clean-reproduction <clean-reproduction.json> --conservative-power <recorded-power> --stochastic-mc-fraction <recorded-mc-fraction> --output <pilot-gate-report.json>
+  command: python artifact/scripts/run_pilot_gate.py --config artifact/configs/pilot_gate.yaml --summary <blinded-summary.json> --clean-reproduction <clean-reproduction.json> --decision-inputs <decision-inputs.json> --output <new-pilot-gate-report.json>

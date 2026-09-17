@@ -71,6 +71,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        if args.pilot_blinded and Path(args.output).exists():
+            raise ValueError("pilot-blinded output is immutable; choose a new output path")
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
         pilot_config = load_pilot_gate(args.pilot_config) if args.pilot_blinded else None
@@ -94,9 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             allow_nonconfirmatory=args.allow_nonconfirmatory or args.pilot_blinded,
         )
         if pilot_config is not None:
-            summary = blind_summary(
-                summary, protocol=protocol, commitment=pilot_config.commitment
-            )
+            summary = blind_summary(summary, protocol=protocol)
             summary["pilot_gate"] = {
                 "config_checksum": pilot_config.checksum,
                 "gate_rule_version": pilot_config.gate_rule_version,

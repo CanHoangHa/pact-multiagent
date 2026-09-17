@@ -750,20 +750,20 @@ Frozen before the first confirmatory cell and implemented in one analysis script
   estimand; secondary contrasts are not advertised as powered superiority tests;
 - **uncertainty:** paired bootstrap over repositories, 10,000 resamples, reported as
   effect size with interval; no claim rests on significance alone;
-- **pilot registration:** `artifact/configs/pilot_gate.yaml` is a separate frozen
-  registration for the method-blinded pilot, including the five-repository minimum,
-  bootstrap/variance settings, cohort rule and clean-environment reproduction command;
-  it must not be edited by changing `runtime_protocol.yaml`;
+- **pilot registration:**
+  `docs/protocol/static_allocation_v1/decision_record.json` is the authoritative
+  frozen pilot/expansion registration. The runtime protocol remains a separate
+  execution contract;
 - **repetitions, bounded in advance:** start with 20 repositories and 6 seeds per cell.
   Using method-blinded pilot variance, expand once to 40 repositories if the conservative
   power calculation for a 10% effect is below 0.80; independently increase to 12 seeds
   only if stochastic-method Monte Carlo error exceeds 20% of between-repository
   variation. These are the only permitted expansions. Five pilot repositories do not
   support inference themselves;
-- **blinded variance estimation:** the pilot variance check runs on method-blinded
-  episode outcomes — labels permuted, differences taken within manifest — so no method
-  ranking is visible while the design is being fixed. The estimate is recorded before
-  unblinding;
+- **blinded variance estimation:** the custodian-only pilot summary computes paired
+  within-manifest variance but releases only power and Monte Carlo diagnostics—no
+  method labels, observed mean, interval, ranking or winner. Its source checksum is
+  recorded before unblinding;
 - **unstable variance:** if the blinded estimate's bootstrap interval spans more than a
   factor of two, take its upper end, run the maximum seed count, and record that the
   design was set conservatively. Never take the point estimate in that case, and never

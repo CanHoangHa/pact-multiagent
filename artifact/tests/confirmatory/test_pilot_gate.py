@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import pytest
 
 from pact_artifact.data.confirmatory.pilot_gate import (
     PilotGateError,
     evaluate_pilot_gate,
+    main,
 )
 
 
@@ -34,6 +36,7 @@ def test_pilot_gate_applies_each_expansion_rule_once():
             "pilot_repository_count": 5,
             "estimated_power_at_initial_repositories": 0.79,
             "monte_carlo_error_to_between_repository_variation": 0.21,
+            "source_report_sha256": "a" * 64,
         },
     )
 
@@ -52,6 +55,7 @@ def test_pilot_gate_keeps_initial_design_at_thresholds():
             "pilot_repository_count": 5,
             "estimated_power_at_initial_repositories": 0.8,
             "monte_carlo_error_to_between_repository_variation": 0.2,
+            "source_report_sha256": "a" * 64,
         },
     )
 
@@ -69,6 +73,35 @@ def test_pilot_gate_rejects_unblinded_method_result():
                 "pilot_repository_count": 5,
                 "estimated_power_at_initial_repositories": 0.7,
                 "monte_carlo_error_to_between_repository_variation": 0.1,
+                "source_report_sha256": "a" * 64,
                 "winner": "PACT",
             },
         )
+
+
+def test_pilot_gate_cli_binds_inputs_and_refuses_overwrite(tmp_path):
+    decision_path = tmp_path / "decision.json"
+    summary_path = tmp_path / "summary.json"
+    output_path = tmp_path / "gate.json"
+    decision_path.write_text(json.dumps(_decision()), encoding="utf-8")
+    summary_path.write_text(
+        json.dumps({
+            "schema": "pact.method-blinded-pilot-summary/v1",
+            "method_blinded": True,
+            "pilot_repository_count": 5,
+            "estimated_power_at_initial_repositories": 0.8,
+            "monte_carlo_error_to_between_repository_variation": 0.2,
+            "source_report_sha256": "a" * 64,
+        }),
+        encoding="utf-8",
+    )
+    argv = [
+        "--decision-record", str(decision_path),
+        "--summary", str(summary_path),
+        "--output", str(output_path),
+    ]
+    assert main(argv) == 0
+    result = json.loads(output_path.read_text(encoding="utf-8"))
+    assert len(result["input_bindings"]["method_blinded_summary_sha256"]) == 64
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        main(argv)

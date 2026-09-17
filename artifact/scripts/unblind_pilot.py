@@ -12,8 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
-from pact_artifact.analysis import opaque_method_labels  # noqa: E402
-from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
+from pact_artifact.analysis import canonical_summary_sha256  # noqa: E402
 from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
 
 
@@ -38,7 +37,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         config = load_pilot_gate(args.config)
-        protocol = load_runtime_protocol(args.protocol)
         blinded = _read_json(args.blinded_summary)
         raw = _read_json(args.raw_summary)
         gate = _read_json(args.gate_report)
@@ -47,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("unblind requires a frozen pilot gate PASS report")
         if gate.get("pilot_gate_config_checksum") != config.checksum:
             raise ValueError("gate report is bound to a different pilot config")
+        blinded_sha256 = hashlib.sha256(Path(args.blinded_summary).read_bytes()).hexdigest()
+        if gate.get("blinded_summary_sha256") != blinded_sha256:
+            raise ValueError("gate report is bound to a different blinded summary")
         if blinded.get("blinded") is not True:
             raise ValueError("blinded summary is not marked blinded")
         pilot_binding = blinded.get("pilot_gate")
@@ -54,7 +55,11 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("blinded summary is bound to a different pilot config")
         if raw.get("evidence_classes") != [config.required_evidence_class]:
             raise ValueError("raw summary is not a pilot-only summary")
-        mapping = opaque_method_labels(protocol, config.commitment)
+        raw_summary_sha256 = canonical_summary_sha256(raw)
+        if blinded.get("source_summary_sha256") != raw_summary_sha256:
+            raise ValueError("raw summary is not the source of the blinded summary")
+        if gate.get("source_summary_sha256") != raw_summary_sha256:
+            raise ValueError("gate report is bound to a different raw summary")
         released = dict(raw)
         released["unblinding"] = {
             "schema_version": "pilot-unblinding-v1",
@@ -62,13 +67,12 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.gate_report).read_bytes()
             ).hexdigest(),
             "pilot_gate_config_checksum": config.checksum,
-            "label_to_method": {label: method for method, label in mapping.items()},
+            "source_summary_sha256": raw_summary_sha256,
         }
         destination = Path(args.output)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(
-            json.dumps(released, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
+        with destination.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(released, indent=2, sort_keys=True) + "\n")
     except (OSError, TypeError, ValueError, KeyError) as error:
         print(f"unblind refused: {error}", file=sys.stderr)
         return 2

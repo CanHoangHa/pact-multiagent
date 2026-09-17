@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
+import hashlib
 import json
 
 import pytest
 
-from pact_artifact.analysis import analyze, blind_summary, validate_analysis_inputs
+from pact_artifact.analysis import (
+    analyze,
+    blind_summary,
+    canonical_summary_sha256,
+    validate_analysis_inputs,
+)
 from pact_artifact.pilot_gate import load_pilot_gate, validate_blinded_pilot
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.protocol import (
@@ -92,7 +98,7 @@ def test_blinded_summary_hides_method_and_status_fields():
     protocol = load_runtime_protocol()
     summary = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
 
-    blinded = blind_summary(summary, protocol=protocol, commitment="registered-v1")
+    blinded = blind_summary(summary, protocol=protocol)
     serialized = __import__("json").dumps(blinded, sort_keys=True)
 
     assert blinded["blinded"] is True
@@ -100,7 +106,9 @@ def test_blinded_summary_hides_method_and_status_fields():
     assert "primary_reference" not in __import__("json").dumps(blinded["provenance"])
     assert not any(method in serialized for method in protocol.primary_methods + protocol.ablation_methods)
     assert not any(status in serialized for status in ("completed", "optimal", "solver_status"))
-    assert blinded == blind_summary(summary, protocol=protocol, commitment="registered-v1")
+    assert "mean_relative_difference" not in serialized
+    assert "treatment_label" not in serialized
+    assert blinded == blind_summary(summary, protocol=protocol)
 
 
 def test_registered_pilot_gate_config_is_versioned_and_protocol_bound():
@@ -123,7 +131,6 @@ def test_pilot_gate_requires_pre_unblind_variance_and_clean_reproduction():
             allow_nonconfirmatory=True,
         ),
         protocol=protocol,
-        commitment=config.commitment,
     )
     summary["pilot_gate"] = {"config_checksum": config.checksum}
 
@@ -143,7 +150,6 @@ def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
             allow_nonconfirmatory=True,
         ),
         protocol=protocol,
-        commitment=config.commitment,
     )
     summary["pilot_gate"] = {"config_checksum": config.checksum}
 
@@ -207,13 +213,20 @@ def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
     serialized = output_path.read_text(encoding="utf-8")
     assert not any(method in serialized for method in load_runtime_protocol().primary_methods)
     assert json.loads(serialized)["blinded"] is True
+    assert analyze_script.main(
+        [
+            "--input", str(input_path),
+            "--output", str(output_path),
+            "--pilot-blinded",
+        ]
+    ) == 2
 
 
-def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path):
+def test_unblind_requires_gate_pass_and_exact_raw_source_binding(tmp_path):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
     raw = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
-    blinded = blind_summary(raw, protocol=protocol, commitment=config.commitment)
+    blinded = blind_summary(raw, protocol=protocol)
     blinded["pilot_gate"] = {"config_checksum": config.checksum}
     blinded_path = tmp_path / "blinded.json"
     raw_path = tmp_path / "raw.json"
@@ -226,6 +239,8 @@ def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path
             {
                 "decision": {"status": "PASS"},
                 "pilot_gate_config_checksum": config.checksum,
+                "blinded_summary_sha256": hashlib.sha256(blinded_path.read_bytes()).hexdigest(),
+                "source_summary_sha256": canonical_summary_sha256(raw),
             }
         ),
         encoding="utf-8",
@@ -246,9 +261,7 @@ def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path
 
     assert result == 0
     released = json.loads(output_path.read_text(encoding="utf-8"))
-    assert set(released["unblinding"]["label_to_method"].values()) == set(
-        protocol.primary_methods + protocol.ablation_methods
-    )
+    assert released["unblinding"]["source_summary_sha256"] == canonical_summary_sha256(raw)
 
 
 def test_analysis_rejects_unregistered_primary_reference():

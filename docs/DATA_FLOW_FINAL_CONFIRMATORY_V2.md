@@ -140,11 +140,10 @@ file creation and cannot be overwritten or rerun with different inputs.
 - A designated results custodian creates the summary. The summary contains no method
   name, winner, ranking, observed treatment effect or publicly reversible method
   label.
-- If opaque labels are needed operationally, a cryptographically random mapping is
-  generated before pilot execution. The mapping stays outside Git with the custodian;
-  only its commitment digest is frozen before outcomes.
-- Unblinding requires a pilot-gate PASS, a secret matching the commitment and checksum
-  equality between the raw inputs, blinded summary, gate-input record and gate report.
+- The primary flow emits no opaque labels at all; public deterministic labels are
+  forbidden because the small registered method set makes them reversible by enumeration.
+- Unblinding requires a pilot-gate decision and checksum equality between the sealed
+  raw source, method-blinded summary, decision record and gate report.
 - The gate report and unblinding record are append-only artifacts. Existing output
   paths cause failure rather than overwrite.
 

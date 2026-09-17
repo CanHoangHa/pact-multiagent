@@ -52,7 +52,7 @@ from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
-from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
+from pact_artifact.data.confirmatory.pilot_gate import OUTPUT_SCHEMA  # noqa: E402
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -95,7 +95,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--allow-pilot",
         action="store_true",
-        help="allow non-confirmatory manifests labelled evidence_class=pilot",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--pilot-blinded",
+        action="store_true",
+        help=(
+            "permit pilot evidence with aggregate-only progress output; raw rows "
+            "must remain with the results custodian"
+        ),
     )
     parser.add_argument("--gamma", type=float, default=None, help="sweep point override")
     parser.add_argument("--run-id", default="slice-001")
@@ -123,6 +131,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="artifact/configs/pilot_gate.yaml",
     )
     args = parser.parse_args(argv)
+    args.pilot_blinded = args.pilot_blinded or args.allow_pilot
     for list_path in args.manifest_list:
         source = Path(list_path).resolve()
         for raw in source.read_text(encoding="utf-8").splitlines():
@@ -139,22 +148,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def _validate_frozen_gate_for_confirmatory(args: argparse.Namespace) -> None:
     if not args.pilot_gate_report:
         raise ValueError("confirmatory execution requires --pilot-gate-report")
-    config = load_pilot_gate(args.pilot_config)
     try:
         report = json.loads(Path(args.pilot_gate_report).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read pilot gate report at {args.pilot_gate_report}") from error
     if not isinstance(report, dict):
         raise ValueError("pilot gate report must be a JSON object")
-    decision = report.get("decision")
-    if not isinstance(decision, dict) or decision.get("status") != "PASS":
-        raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
-    if report.get("pilot_gate_config_checksum") != config.checksum:
-        raise ValueError("pilot gate report does not match the registered config")
-    if report.get("variance_recorded_before_unblind") is not True:
-        raise ValueError("pilot gate variance was not recorded before unblinding")
-    if report.get("clean_reproduction_verified") is not True:
-        raise ValueError("pilot gate clean reproduction was not verified")
+    if report.get("schema") != OUTPUT_SCHEMA or report.get("status") != "PILOT_GATE_DECISION":
+        raise ValueError("confirmatory execution requires a frozen pilot gate decision")
+    bindings = report.get("input_bindings")
+    if not isinstance(bindings, dict) or any(
+        not isinstance(bindings.get(key), str) or len(bindings[key]) != 64
+        for key in (
+            "decision_record_sha256",
+            "method_blinded_summary_sha256",
+            "source_report_sha256",
+        )
+    ):
+        raise ValueError("pilot gate report lacks complete immutable input bindings")
 
 
 def iter_execution_plan(args: argparse.Namespace):
@@ -230,7 +241,7 @@ def iter_execution_plan(args: argparse.Namespace):
         if binder is not None:
             binder(parameters.file_checksum)
         allowed_evidence = {"candidate", "synthetic"}
-        if args.allow_pilot:
+        if args.pilot_blinded:
             allowed_evidence.add("pilot")
         if manifest.evidence_class == "confirmatory":
             _validate_frozen_gate_for_confirmatory(args)
@@ -238,7 +249,7 @@ def iter_execution_plan(args: argparse.Namespace):
         if manifest.evidence_class not in allowed_evidence:
             raise ValueError(
                 f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
-                "pass --allow-pilot for non-confirmatory pilot evidence"
+                "pass --pilot-blinded for non-confirmatory pilot evidence"
             )
         task_ids = tuple(sorted(manifest.demands()))
         for name in names:
