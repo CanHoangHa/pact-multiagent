@@ -1,10 +1,22 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from pact_artifact.coordination import AllocationRunner, IndependentChoice, adapt, load_parameters
+from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.runtime import RuntimeRunSpec
+from pact_artifact.coordination.workload import (
+    AbstractInteraction,
+    CandidateGeneration,
+    ReplicaTopology,
+    TaskDemand,
+    build_manifest,
+)
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run_slice.py"
@@ -279,6 +291,68 @@ def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_p
             "independent_choice",
             spec,
             run_id="slice-001",
+        )
+
+
+def test_real_resume_rejects_registry_drift_before_evaluation(monkeypatch, tmp_path):
+    manifest = build_manifest(
+        episode_id="resume-registry",
+        repository="example/resume",
+        revision="0" * 40,
+        demands=(
+            TaskDemand(
+                task_id="task-a",
+                granularity="file",
+                repo_resources=("pkg/a.py",),
+                required_tests=(),
+            ),
+        ),
+        generation=CandidateGeneration(
+            "uniform_workspace_worker_product",
+            1,
+            ReplicaTopology(workspace_replicas=2, validation_workers=1),
+        ),
+        interaction=AbstractInteraction(),
+        interaction_provenance="synthetic",
+        seed=17,
+        activation_order=("task-a",),
+        notes={"evidence_class": "builder_smoke"},
+    )
+    protocol = load_runtime_protocol()
+    runtime_spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(manifest.demands()),
+        method_id="independent_choice",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    episode = adapt(manifest, load_parameters(), runtime_spec=runtime_spec)
+    trace_path = tmp_path / "events.jsonl"
+    AllocationRunner(episode, run_id="resume-test", runtime_spec=runtime_spec).run(
+        IndependentChoice(), trace_path
+    )
+
+    lines = []
+    for line in trace_path.read_text(encoding="utf-8").splitlines():
+        payload = json.loads(line)
+        payload["method_registry_checksum"] = "f" * 64
+        lines.append(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+    trace_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setattr(
+        run_slice,
+        "evaluate_trace",
+        lambda *_args: pytest.fail("registry drift must fail before evaluation"),
+    )
+
+    with pytest.raises(ValueError, match="method_registry_checksum"):
+        run_slice.validate_existing_trace(
+            trace_path,
+            episode,
+            "independent_choice",
+            runtime_spec,
+            run_id="resume-test",
         )
 
 

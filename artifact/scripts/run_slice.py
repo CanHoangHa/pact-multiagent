@@ -314,6 +314,9 @@ def validate_existing_trace(
                 "repetition_index": selected_spec.repetition_index,
             }
         )
+        registry_checksum = getattr(selected_spec, "method_registry_checksum", None)
+        if registry_checksum is not None:
+            expected["method_registry_checksum"] = registry_checksum
     for field, value in expected.items():
         if getattr(first, field, None) != value:
             raise ValueError(
