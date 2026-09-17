@@ -24,6 +24,7 @@ V3_CONFIRMATORY = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/epi
 V3_CANDIDATE = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_candidate_v3_20260916"
 OUT = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/runtime_protocol_pilot_v1_20260916"
 NAMESPACE = "pact/runtime/pilot-v1"
+PILOT_RUNTIME_PROTOCOL_VERSION = "runtime-v1"
 SLOTS = tuple(range(6))
 METHOD_IDS = tuple(METHODS)
 
@@ -42,7 +43,7 @@ def _order(manifest: EpisodeManifest, slot: int) -> tuple[str, ...]:
 def _spec(manifest: EpisodeManifest, method_id: str, slot: int, gamma: float = 1.0,
           timeout: float = 3.0) -> RuntimeRunSpec:
     return RuntimeRunSpec(
-        protocol_version="runtime-pilot-v1",
+        protocol_version=PILOT_RUNTIME_PROTOCOL_VERSION,
         seed_namespace=NAMESPACE,
         seed_slot=slot,
         effective_seed=derive_runtime_seed(NAMESPACE, manifest.episode_id, slot, "method", method_id),

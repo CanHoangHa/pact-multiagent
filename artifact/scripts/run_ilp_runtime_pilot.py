@@ -10,7 +10,16 @@ from pathlib import Path
 from pact_artifact.coordination import AllocationRunner, IlpMethod, adapt, evaluate_trace, load_parameters
 from pact_artifact.coordination.runtime import RuntimeRunSpec, derive_runtime_seed
 from pact_artifact.coordination.workload.manifest import EpisodeManifest
-from run_runtime_protocol_pilot import NAMESPACE, V3_CANDIDATE, V3_CONFIRMATORY, _choose_scope, _order
+from run_runtime_protocol_pilot import (
+    NAMESPACE,
+    PILOT_RUNTIME_PROTOCOL_VERSION as _PILOT_RUNTIME_PROTOCOL_VERSION,
+    V3_CANDIDATE,
+    V3_CONFIRMATORY,
+    _choose_scope,
+    _order,
+)
+
+PILOT_RUNTIME_PROTOCOL_VERSION = _PILOT_RUNTIME_PROTOCOL_VERSION
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +48,7 @@ def main() -> int:
         for timeout in TIMEOUTS:
             solver_seed = derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "solver", "ilp")
             spec = RuntimeRunSpec(
-                protocol_version="runtime-ilp-pilot-v2",
+                protocol_version=PILOT_RUNTIME_PROTOCOL_VERSION,
                 seed_namespace=NAMESPACE,
                 seed_slot=0,
                 effective_seed=derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "method", "ilp"),
@@ -73,7 +82,7 @@ def main() -> int:
     manifest = manifests[0]
     timeout = TIMEOUTS[1]
     seed = derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "solver", "ilp")
-    spec = RuntimeRunSpec("runtime-ilp-pilot-v2", NAMESPACE, 0,
+    spec = RuntimeRunSpec(PILOT_RUNTIME_PROTOCOL_VERSION, NAMESPACE, 0,
                           derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "method", "ilp"),
                           _order(manifest, 0), "ilp", 1.0,
                           {"backend": "cbc", "solver_time_limit_seconds": timeout,
