@@ -147,6 +147,7 @@ class RuntimeRunSpec:
     gamma: float
     solver_config: Mapping[str, Any]
     protocol_checksum: str = ""
+    method_registry_checksum: str = ""
     repetition_index: int | None = None
     _loaded_protocol: Any = field(default=None, repr=False, compare=False)
 
@@ -158,6 +159,12 @@ class RuntimeRunSpec:
                 raise ValueError(
                     "production RuntimeRunSpec requires a protocol_checksum"
                 )
+            if self.protocol_version == "runtime-confirmatory-v2" and not re.fullmatch(
+                r"[0-9a-f]{64}", self.method_registry_checksum
+            ):
+                raise ValueError(
+                    "production RuntimeRunSpec requires a method_registry_checksum"
+                )
             if self.repetition_index is None:
                 raise ValueError(
                     "production RuntimeRunSpec requires a repetition_index"
@@ -166,6 +173,10 @@ class RuntimeRunSpec:
             r"[0-9a-f]{64}", self.protocol_checksum
         ):
             raise ValueError("protocol_checksum must be a sha256 hex digest")
+        elif self.method_registry_checksum and not re.fullmatch(
+            r"[0-9a-f]{64}", self.method_registry_checksum
+        ):
+            raise ValueError("method_registry_checksum must be a sha256 hex digest")
         if self.repetition_index is not None and (
             isinstance(self.repetition_index, bool)
             or not isinstance(self.repetition_index, int)
@@ -235,6 +246,7 @@ class RuntimeRunSpec:
         """
 
         from .protocol import RuntimeProtocol
+        from .protocol import method_registry_checksum
 
         if not isinstance(protocol, RuntimeProtocol):
             raise TypeError("protocol must be a RuntimeProtocol")
@@ -291,6 +303,7 @@ class RuntimeRunSpec:
             gamma=gamma,
             solver_config=effective_solver_config,
             protocol_checksum=protocol.checksum,
+            method_registry_checksum=method_registry_checksum(protocol),
             repetition_index=repetition_index,
             _loaded_protocol=protocol,
         )
@@ -311,6 +324,7 @@ class RuntimeRunSpec:
         """Recompute protocol-derived controls and reject dataclass tampering."""
 
         from .protocol import RuntimeProtocol
+        from .protocol import method_registry_checksum
 
         if not isinstance(protocol, RuntimeProtocol):
             raise TypeError("protocol must be a RuntimeProtocol")
@@ -318,6 +332,11 @@ class RuntimeRunSpec:
             raise ValueError("runtime protocol version does not match loaded RuntimeProtocol")
         if self.protocol_checksum != protocol.checksum:
             raise ValueError("runtime protocol checksum does not match loaded RuntimeProtocol")
+        expected_registry_checksum = method_registry_checksum(protocol)
+        if self.method_registry_checksum != expected_registry_checksum:
+            raise ValueError(
+                "method registry checksum does not match loaded RuntimeProtocol"
+            )
         protocol.validate_method(self.method_id)
         protocol.validate_gamma(self.gamma)
         protocol._validate_slot(self.seed_slot)
@@ -372,6 +391,7 @@ class RuntimeRunSpec:
             "gamma": self.gamma,
             "solver_config": dict(self.solver_config),
             "protocol_checksum": self.protocol_checksum,
+            "method_registry_checksum": self.method_registry_checksum,
             "repetition_index": self.repetition_index,
         }
 
@@ -387,6 +407,7 @@ class RuntimeRunSpec:
             gamma=payload["gamma"],
             solver_config=payload.get("solver_config", {}),
             protocol_checksum=payload.get("protocol_checksum", ""),
+            method_registry_checksum=payload.get("method_registry_checksum", ""),
             repetition_index=payload.get("repetition_index"),
         )
         if payload.get("activation_order_checksum", spec.order_checksum) != spec.order_checksum:

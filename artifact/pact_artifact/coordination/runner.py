@@ -195,6 +195,7 @@ class AllocationRunner:
             activation_order_checksum=self.runtime_spec.order_checksum,
             runtime_protocol_version=self.runtime_spec.protocol_version,
             protocol_checksum=self.runtime_spec.protocol_checksum,
+            method_registry_checksum=self.runtime_spec.method_registry_checksum,
             repetition_index=self.runtime_spec.repetition_index,
             construction_seed=self.episode.manifest.seed,
             construction_activation_order_checksum=activation_order_checksum(
@@ -352,6 +353,7 @@ class AllocationRunner:
                 "gamma": self.episode.parameters.gamma,
                 "runtime_protocol_version": self.runtime_spec.protocol_version,
                 "protocol_checksum": self.runtime_spec.protocol_checksum,
+                "method_registry_checksum": self.runtime_spec.method_registry_checksum,
                 "seed_namespace": self.runtime_spec.seed_namespace,
                 "seed_slot": self.runtime_spec.seed_slot,
                 "repetition_index": self.runtime_spec.repetition_index,

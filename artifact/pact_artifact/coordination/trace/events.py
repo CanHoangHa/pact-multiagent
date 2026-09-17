@@ -78,6 +78,7 @@ class CanonicalEvent:
     activation_order_checksum: str = ""
     runtime_protocol_version: str = ""
     protocol_checksum: str = ""
+    method_registry_checksum: str = ""
     repetition_index: int | None = None
     construction_seed: int | None = None
     construction_activation_order_checksum: str = ""
@@ -140,6 +141,7 @@ class CanonicalEvent:
             activation_order_checksum=self.activation_order_checksum,
             runtime_protocol_version=self.runtime_protocol_version,
             protocol_checksum=self.protocol_checksum,
+            method_registry_checksum=self.method_registry_checksum,
             repetition_index=self.repetition_index,
             construction_seed=self.construction_seed,
             construction_activation_order_checksum=self.construction_activation_order_checksum,
@@ -175,6 +177,7 @@ class CanonicalEvent:
             "activation_order_checksum": self.activation_order_checksum,
             "runtime_protocol_version": self.runtime_protocol_version,
             "protocol_checksum": self.protocol_checksum,
+            "method_registry_checksum": self.method_registry_checksum,
             "repetition_index": self.repetition_index,
             "construction_seed": self.construction_seed,
             "construction_activation_order_checksum": self.construction_activation_order_checksum,
@@ -204,6 +207,7 @@ class CanonicalEvent:
             activation_order_checksum=payload.get("activation_order_checksum", ""),
             runtime_protocol_version=payload.get("runtime_protocol_version", ""),
             protocol_checksum=payload.get("protocol_checksum", ""),
+            method_registry_checksum=payload.get("method_registry_checksum", ""),
             repetition_index=payload.get("repetition_index"),
             construction_seed=payload.get("construction_seed"),
             construction_activation_order_checksum=payload.get(

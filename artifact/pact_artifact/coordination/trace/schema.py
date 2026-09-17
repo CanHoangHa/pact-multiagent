@@ -105,6 +105,7 @@ class RunIdentity:
     activation_order_checksum: str = ""
     runtime_protocol_version: str = ""
     protocol_checksum: str = ""
+    method_registry_checksum: str = ""
     repetition_index: int | None = None
     construction_seed: int | None = None
     construction_activation_order_checksum: str = ""
@@ -137,6 +138,10 @@ class RunIdentity:
             _SHA256_RE.pattern, self.protocol_checksum
         ):
             raise ValueError("protocol_checksum must be a sha256 hex digest")
+        if self.method_registry_checksum and not re.fullmatch(
+            _SHA256_RE.pattern, self.method_registry_checksum
+        ):
+            raise ValueError("method_registry_checksum must be a sha256 hex digest")
         if self.runtime_protocol_version not in {"", "runtime-v1", "legacy-compatibility-v1"}:
             if not self.protocol_checksum:
                 raise ValueError(
@@ -145,6 +150,11 @@ class RunIdentity:
             if self.repetition_index is None:
                 raise ValueError(
                     "production trace identity requires repetition_index"
+                )
+        if self.runtime_protocol_version == "runtime-confirmatory-v2":
+            if not _SHA256_RE.fullmatch(self.method_registry_checksum):
+                raise ValueError(
+                    "runtime-confirmatory-v2 requires method_registry_checksum"
                 )
         if self.repetition_index is not None and (
             isinstance(self.repetition_index, bool)
@@ -196,6 +206,7 @@ class RunIdentity:
             "activation_order_checksum": self.activation_order_checksum,
             "runtime_protocol_version": self.runtime_protocol_version,
             "protocol_checksum": self.protocol_checksum,
+            "method_registry_checksum": self.method_registry_checksum,
             "repetition_index": self.repetition_index,
             "construction_seed": self.construction_seed,
             "construction_activation_order_checksum": self.construction_activation_order_checksum,
