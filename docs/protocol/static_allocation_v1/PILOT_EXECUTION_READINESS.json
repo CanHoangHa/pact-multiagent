@@ -1,14 +1,15 @@
 {
-  "schema": "pact.pilot-execution-readiness/v1",
+  "schema": "pact.pilot-execution-readiness/v2",
   "status": "READY_FOR_PILOT_DISPATCH",
-  "recorded_at": "2026-09-17T10:25:00+07:00",
-  "outcome_values_inspected": false,
-  "frozen_execution_revision": "38c2a9d9eab050527b348e9cc8849e9ba2a187fb",
+  "recorded_at": "2026-09-17T15:30:00+07:00",
+  "frozen_execution_revision": "be1021eab65b08d8508a69e0d2469739b8b871f0",
   "bundle": {
-    "path": "artifact/data/exports/pilot_manifests_v6_bundle.zip",
-    "sha256": "2cc9ca86d85046b43e5d10d0094d4ed8755835d18336754141dbe5eb65b296f2",
-    "code_revision": "38c2a9d9eab050527b348e9cc8849e9ba2a187fb",
-    "protocol_sha256": "1a55250a79527fe4420e3d2405a89f1687a7af09fe0c89e4e3f7e6090f6f6249",
+    "path": "artifact/data/exports/pilot_manifests_v7_bundle.zip",
+    "sha256": "a78ce04ffefd870b9067b99989a5fc4c5957630b2cc9cca1937545a1339ee561",
+    "code_revision": "be1021eab65b08d8508a69e0d2469739b8b871f0",
+    "data_protocol_sha256": "eefd8085e389b9a01594f0af00b53340c465f52cdb86548e679ae09318b4eeda",
+    "runtime_protocol_effective_sha256": "a01949cdd809d9c28f6fb54d5e2610e516ce263b9002a8b9de8d8688a43efe6f",
+    "runtime_protocol_file_sha256": "f61af5777cc233a6701ed4d92dd9893e7b884f792ed5757d33fcea746b10ed8d",
     "locked_outputs": 1086,
     "manifests_loaded_and_bound": 1080,
     "repositories": 5,
@@ -18,30 +19,56 @@
     "locked_text_lf_normalized": true
   },
   "execution_gates": {
-    "method_blinded_summary_frozen": true,
-    "terminal_outcome_suppression": true,
-    "ilp_pulp_cbc_fail_fast": true,
-    "append_only_validated_resume": true,
-    "cross_platform_metadata_bytes": true
+    "runtime_aware_method_blinded_summary_frozen": true,
+    "pilot_blinding_mandatory": true,
+    "terminal_method_and_outcome_suppression": true,
+    "exact_pulp_cbc_identity_fail_fast": true,
+    "runtime_cell_identity_bound_resume": true,
+    "deterministic_bundle_builder": true,
+    "shard_01_preflight": "PASS"
   },
   "resource_smoke": {
-    "selection_rule": "lexicographically-first-manifest-in-index-with-N32-and-multiplier2",
-    "episode_id": "ep-016100ccb9c4a098c5672075",
-    "N": 32,
-    "validation_worker_multiplier": 2.0,
-    "formulation": "workspace-collapsed-balanced-worker-v2",
-    "solver": "PuLP 3.3.2 bundled CBC",
-    "solver_status": "optimal",
-    "solver_runtime_seconds": 0.8883428999979515,
-    "wall_seconds": 1.4293891,
-    "python_peak_working_set_bytes": 41689088,
-    "cbc_peak_working_set_bytes": 29151232,
-    "modeled_cost_inspected": false
+    "purpose": "validate formulation, supervision and process cleanup; never tune the frozen protocol from performance outcomes",
+    "solver": {
+      "pulp_distribution_version": "3.2.1",
+      "pulp_module_version": "3.0.2",
+      "cbc_version": "2.10.3",
+      "identity": "APPROVED"
+    },
+    "small_exact_reference": {
+      "episode_id": "ep-00b2dffb443bdf19f6971ea9",
+      "N": 4,
+      "validation_worker_multiplier": 2.0,
+      "runtime_cells": 36,
+      "canonical_status_counts": {
+        "OPTIMAL": 36
+      },
+      "reportable_exact_cells": 36
+    },
+    "registered_large_case": {
+      "episode_id": "ep-016100ccb9c4a098c5672075",
+      "N": 32,
+      "validation_worker_multiplier": 2.0,
+      "runtime_cells": 36,
+      "canonical_status_counts": {
+        "TIMEOUT_NO_SOLUTION": 35,
+        "FEASIBLE_TIMEOUT": 1
+      },
+      "solver_process_tree_gone": "36/36",
+      "resource_and_process_safety": "PASS",
+      "exact_reference_coverage": "INSUFFICIENT_UNDER_FROZEN_1_SECOND_INTERNAL_LIMIT"
+    }
+  },
+  "blinding_audit": {
+    "registered_pact_vs_independent_outcomes_inspected": false,
+    "solver_engineering_diagnostics_inspected": true,
+    "solver_objective_values_used_for_design_decisions": false
   },
   "dispatch_requirements": [
-    "verify bundle SHA-256 and run verify_pilot_bundle.py",
-    "run check_setup.py --require-solver for the assigned shard",
-    "use run_slice.py with --pilot-blinded --resume",
-    "keep raw traces and CSVs sealed until pilot_summary.py and pilot_gate.py complete"
+    "verify the separately distributed v7 ZIP SHA-256 and run verify_pilot_bundle.py",
+    "run check_setup.py --protocol artifact/configs/runtime_protocol.yaml --require-solver for the assigned shard",
+    "run run_slice.py with --protocol, --pilot-blinded and --resume",
+    "keep raw traces and CSVs sealed until pilot_summary.py and pilot_gate.py complete",
+    "accept only verified OPTIMAL ILP rows in exact confirmatory analysis"
   ]
 }

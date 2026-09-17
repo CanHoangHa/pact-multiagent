@@ -98,8 +98,10 @@ the lock binds the compressed bytes as well as each manifest's canonical checksu
 The generated `manifests/` payload is intentionally excluded from ordinary
 Git history. Distribute the current versioned bundle separately and verify it
 against its tracked `artifact/data/pilot_manifests_<version>_bundle.sha256` before
-extraction. Bundle v5 is superseded because its compile report was hashed before Git
-normalized CRLF to LF; do not dispatch v5 even though its manifest payload is intact.
+extraction. Bundles v5 and v6 are superseded. Bundle v5 hashed its compile report
+before Git normalized CRLF to LF, while v6 predates the integrated runtime-cell
+execution contract. Do not dispatch either bundle even though their manifest payloads
+are intact. Use v7 for pilot execution.
 Git retains the compile report, pilot lock, manifest index, shard lists, and
 extraction instructions.
 
@@ -109,12 +111,12 @@ shard can be run directly from the repository root:
 ```powershell
 python artifact/scripts/run_slice.py `
   --protocol artifact/configs/runtime_protocol.yaml `
-  --manifest-list artifact/data/pilot_manifests_v6/shards/shard-01.txt `
+  --manifest-list artifact/data/pilot_manifests_v7/shards/shard-01.txt `
   --methods primary `
   --parameters artifact/configs/parameters.yaml `
-  --run-id pilot-v6-shard-01 `
-  --runs-root artifact/runs/pilot-v6 `
-  --output artifact/results/pilot-v6-shard-01.csv `
+  --run-id pilot-v7-shard-01 `
+  --runs-root artifact/runs/pilot-v7 `
+  --output artifact/results/pilot-v7-shard-01.csv `
   --resume `
   --pilot-blinded
 ```
@@ -133,8 +135,8 @@ Before assigning a shard, verify the distributed archive without extracting it:
 
 ```powershell
 python artifact/scripts/verify_pilot_bundle.py `
-  --bundle artifact/data/exports/pilot_manifests_v6_bundle.zip `
-  --expected-sha256 2cc9ca86d85046b43e5d10d0094d4ed8755835d18336754141dbe5eb65b296f2
+  --bundle artifact/data/exports/pilot_manifests_v7_bundle.zip `
+  --expected-sha256 a78ce04ffefd870b9067b99989a5fc4c5957630b2cc9cca1937545a1339ee561
 ```
 
 Acceptance is `status=PASS`, 1,080 loaded/bound manifests, zero lock mismatches, LF-only
@@ -146,14 +148,14 @@ choices—creates the only pilot summary that may cross the blinding boundary:
 
 ```powershell
 python -m pact_artifact.data.confirmatory.pilot_summary `
-  --input artifact/results/pilot-v6-shard-01.csv `
-  --input artifact/results/pilot-v6-shard-02.csv `
-  --input artifact/results/pilot-v6-shard-03.csv `
-  --input artifact/results/pilot-v6-shard-04.csv `
-  --manifest-index artifact/data/pilot_manifests_v6/manifest_index.jsonl `
+  --input artifact/results/pilot-v7-shard-01.csv `
+  --input artifact/results/pilot-v7-shard-02.csv `
+  --input artifact/results/pilot-v7-shard-03.csv `
+  --input artifact/results/pilot-v7-shard-04.csv `
+  --manifest-index artifact/data/pilot_manifests_v7/manifest_index.jsonl `
   --decision-record docs/protocol/static_allocation_v1/decision_record.json `
   --protocol artifact/configs/runtime_protocol.yaml `
-  --output artifact/results/pilot-v6-method-blinded-summary.json
+  --output artifact/results/pilot-v7-method-blinded-summary.json
 ```
 
 The command requires exactly the frozen six primary methods for every episode, pairs
