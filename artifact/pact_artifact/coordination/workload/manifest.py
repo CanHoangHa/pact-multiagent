@@ -13,6 +13,7 @@ episode whose candidates are not placements of one fixed demand.
 from __future__ import annotations
 
 import hashlib
+import gzip
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,36 @@ from .routable import AbstractInteraction, RoutableConflictReport, routable_conf
 
 #: Bumped whenever the manifest field set or semantics change.
 MANIFEST_SCHEMA_VERSION = "1.1.0"
+
+
+def resolve_manifest_path(
+    raw_path: str | Path, *, base_dir: str | Path | None = None
+) -> Path:
+    """Resolve a manifest path from a repository-root or release-relative list.
+
+    Existing repository-root runlists use paths relative to the process working
+    directory, while external release lists commonly use paths relative to the
+    list file.  Supporting both is safe only when the path resolves uniquely.
+    """
+
+    path = Path(raw_path)
+    if path.is_absolute():
+        return path
+
+    candidates = [path]
+    if base_dir is not None:
+        candidates.append(Path(base_dir) / path)
+    existing = []
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved.exists():
+            existing.append(resolved)
+    unique = list(dict.fromkeys(existing))
+    if len(unique) > 1:
+        raise ValueError(f"ambiguous manifest path {raw_path!r}: {unique}")
+    if unique:
+        return unique[0]
+    raise FileNotFoundError(f"manifest path does not exist: {raw_path}")
 
 
 @dataclass(frozen=True)
@@ -277,7 +308,11 @@ class EpisodeManifest:
 
     @classmethod
     def from_path(cls, path: str | Path) -> "EpisodeManifest":
-        return cls.from_json(json.loads(Path(path).read_text(encoding="utf-8")))
+        source = resolve_manifest_path(path)
+        raw = source.read_bytes()
+        if source.suffix == ".gz":
+            raw = gzip.decompress(raw)
+        return cls.from_json(json.loads(raw.decode("utf-8")))
 
     def serialize(self) -> str:
         """Canonical JSON: sorted keys and fixed separators, so checksums are stable."""
