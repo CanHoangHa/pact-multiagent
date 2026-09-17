@@ -809,8 +809,9 @@ class TestBatchPreflight:
         assert (tmp_path / "episode.csv").exists()
 
     def test_primary_alias_runs_exactly_the_six_confirmatory_methods(
-        self, tmp_path, manifest_path
+        self, tmp_path, manifest_path, monkeypatch
     ):
+        monkeypatch.setattr(run_slice, "cbc_available", lambda: True)
         code = run_slice.main(
             self.plan(tmp_path, manifest_path, "primary", "primary-alias")
         )
@@ -883,3 +884,81 @@ class TestBatchPreflight:
         )
         assert code == 2
         assert not (tmp_path / "runs").exists()
+
+    def test_ilp_selection_fails_before_any_trace_without_cbc(
+        self, tmp_path, manifest_path, monkeypatch
+    ):
+        monkeypatch.setattr(run_slice, "cbc_available", lambda: False)
+        code = run_slice.main(self.plan(tmp_path, manifest_path, "ilp", "no-cbc"))
+        assert code == 4
+        assert not (tmp_path / "runs").exists()
+
+    def test_resume_reuses_valid_trace_and_rebuilds_csv(
+        self, tmp_path, manifest_path, capsys
+    ):
+        arguments = self.plan(
+            tmp_path, manifest_path, "independent_choice", "resume-valid"
+        )
+        assert run_slice.main(arguments) == 0
+        (tmp_path / "episode.csv").unlink()
+
+        assert run_slice.main([*arguments, "--resume"]) == 0
+        assert (tmp_path / "episode.csv").exists()
+        assert "resumed" in capsys.readouterr().out
+
+    def test_resume_rejects_partial_trace_before_running_missing_pair(
+        self, tmp_path, manifest_path, monkeypatch, manifest
+    ):
+        monkeypatch.setitem(
+            run_slice.RUNNABLE_METHODS, "second_choice", IndependentChoice
+        )
+        runs_root = tmp_path / "runs"
+        broken = run_slice.trace_path_for(
+            runs_root, "resume-broken", manifest.episode_id, "second_choice"
+        )
+        broken.parent.mkdir(parents=True, exist_ok=True)
+        broken.write_text("", encoding="utf-8")
+        first = run_slice.trace_path_for(
+            runs_root, "resume-broken", manifest.episode_id, "independent_choice"
+        )
+
+        code = run_slice.main(
+            [
+                *self.plan(
+                    tmp_path,
+                    manifest_path,
+                    "independent_choice,second_choice",
+                    "resume-broken",
+                ),
+                "--resume",
+            ]
+        )
+        assert code == 3
+        assert not first.exists()
+
+    def test_blinded_pilot_progress_hides_method_and_outcome(
+        self, tmp_path, manifest, capsys
+    ):
+        pilot = replace(
+            manifest,
+            notes={"evidence_class": "pilot"},
+            parameters_file_checksum=load_parameters(
+                DEFAULT_PARAMETERS_PATH
+            ).file_checksum,
+        )
+        manifest_path = tmp_path / "pilot.json"
+        manifest_path.write_text(pilot.serialize(), encoding="utf-8")
+
+        code = run_slice.main(
+            [
+                *self.plan(
+                    tmp_path, manifest_path, "independent_choice", "pilot-blind"
+                ),
+                "--pilot-blinded",
+            ]
+        )
+        assert code == 0
+        output = capsys.readouterr().out
+        assert "pilot progress: 1/1 completed" in output
+        assert "independent_choice" not in output
+        assert "cost=" not in output

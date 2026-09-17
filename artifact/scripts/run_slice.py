@@ -75,6 +75,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--run-id", default="slice-001")
     parser.add_argument("--runs-root", default="artifact/runs/raw")
     parser.add_argument("--output", default="artifact/results/episode_level/episode.csv")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=(
+            "validate and reuse complete append-only traces for this run id, then "
+            "execute only missing manifest/method pairs"
+        ),
+    )
+    parser.add_argument(
+        "--pilot-blinded",
+        action="store_true",
+        help=(
+            "require pilot evidence and suppress method names and outcome values from "
+            "terminal progress"
+        ),
+    )
     args = parser.parse_args(argv)
     for list_path in args.manifest_list:
         manifest_list = Path(list_path).resolve()
@@ -96,6 +112,42 @@ def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -
     return runs_root / run_id / episode_id / method / "events.jsonl"
 
 
+def cbc_available() -> bool:
+    """Return whether the exact MILP backend required by the ILP arm is runnable."""
+
+    try:
+        import pulp
+    except ImportError:
+        return False
+    return bool(pulp.PULP_CBC_CMD(msg=False).available())
+
+
+def _validate_resumable_trace(trace_path: Path, manifest, episode, method: str, run_id: str):
+    """Re-evaluate an existing trace before treating it as completed evidence."""
+
+    row = evaluate_trace(trace_path, episode)
+    expected = {
+        "run_id": run_id,
+        "episode_id": manifest.episode_id,
+        "method": method,
+        "manifest_checksum": manifest.checksum(),
+    }
+    actual = {
+        "run_id": row.run_id,
+        "episode_id": row.episode_id,
+        "method": row.method,
+        "manifest_checksum": row.manifest_checksum,
+    }
+    if actual != expected:
+        raise ValueError(
+            f"existing trace identity mismatch at {trace_path}: "
+            f"expected {expected}, got {actual}"
+        )
+    if row.status != "completed":
+        raise ValueError(f"existing trace is not complete at {trace_path}")
+    return row.as_dict()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.methods == "primary":
@@ -112,6 +164,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
+    if "ilp" in names and not cbc_available():
+        print(
+            "setup failed before execution: the selected ILP arm requires PuLP and "
+            "a runnable CBC backend; install with "
+            '`python -m pip install -e ".[solver]"`',
+            file=sys.stderr,
+        )
+        return 4
+
     parameters = load_parameters(args.parameters, gamma=args.gamma)
     runs_root = Path(args.runs_root)
 
@@ -123,6 +184,14 @@ def main(argv: list[str] | None = None) -> int:
     for manifest_path in args.manifest:
         manifest = EpisodeManifest.from_path(manifest_path)
         episodes.append((manifest, adapt(manifest, parameters)))
+    if args.pilot_blinded and any(
+        manifest.evidence_class != "pilot" for manifest, _ in episodes
+    ):
+        print(
+            "--pilot-blinded accepts only manifests with evidence_class=pilot",
+            file=sys.stderr,
+        )
+        return 2
 
     planned = [
         (manifest, episode, name, trace_path_for(runs_root, args.run_id, manifest.episode_id, name))
@@ -130,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         for name in names
     ]
     occupied = [path for _, _, _, path in planned if path.exists()]
-    if occupied:
+    if occupied and not args.resume:
         print(
             f"{len(occupied)} of {len(planned)} planned traces already exist under "
             f"run id {args.run_id!r}:",
@@ -148,16 +217,51 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
-    rows = []
-    for manifest, episode, name, trace_path in planned:
-        runner = AllocationRunner(episode, run_id=args.run_id)
-        try:
-            outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
-        except TraceAlreadyExists as error:  # a concurrent writer beat us to it
-            print(f"\n{error}", file=sys.stderr)
+
+    resumed: dict[Path, dict] = {}
+    invalid_existing: list[tuple[Path, Exception]] = []
+    if args.resume:
+        for manifest, episode, name, trace_path in planned:
+            if not trace_path.exists():
+                continue
+            try:
+                resumed[trace_path] = _validate_resumable_trace(
+                    trace_path, manifest, episode, name, args.run_id
+                )
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                # Fail closed before any new method executes.
+                invalid_existing.append((trace_path, error))
+        if invalid_existing:
+            print(
+                f"resume refused: {len(invalid_existing)} existing trace(s) are "
+                "partial, corrupt, or bound to another run identity; nothing was run",
+                file=sys.stderr,
+            )
+            for path, error in invalid_existing[:5]:
+                print(f"  {path}: {error}", file=sys.stderr)
             return 3
-        row = evaluate_trace(outcome.trace_path, episode)
-        rows.append(row.as_dict())
+
+    rows = []
+    for completed, (manifest, episode, name, trace_path) in enumerate(planned, 1):
+        if trace_path in resumed:
+            rows.append(resumed[trace_path])
+            row = None
+        else:
+            runner = AllocationRunner(episode, run_id=args.run_id)
+            try:
+                outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
+            except TraceAlreadyExists as error:  # a concurrent writer beat us to it
+                print(f"\n{error}", file=sys.stderr)
+                return 3
+            row = evaluate_trace(outcome.trace_path, episode)
+            rows.append(row.as_dict())
+        if args.pilot_blinded:
+            if completed == len(planned) or completed % 25 == 0:
+                print(f"pilot progress: {completed}/{len(planned)} completed")
+            continue
+        if row is None:
+            print(f"{manifest.episode_id:32s} {name:20s} resumed")
+            continue
         print(
             f"{manifest.episode_id:32s} {name:20s} "
             f"cost={row.modeled_social_cost:10.3f} "
