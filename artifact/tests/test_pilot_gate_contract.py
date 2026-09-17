@@ -3,6 +3,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from dataclasses import replace
+from statistics import NormalDist
 from pathlib import Path
 
 import pytest
@@ -44,23 +46,43 @@ def _summary(*, variance: float = 0.001, mc_variance: float = 0.0001) -> dict[st
     }
 
 
-def _clean(summary: dict[str, object]) -> dict[str, object]:
+def _clean(summary: dict[str, object], tmp_path: Path) -> dict[str, object]:
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
+    runlist = tmp_path / "runlist.json"
+    input_a = tmp_path / "input-a.json"
+    input_b = tmp_path / "input-b.json"
+    output = tmp_path / "output.csv"
+    raw = tmp_path / "raw-summary.json"
+    runlist.write_text('{"status":"PASS"}\n', encoding="utf-8")
+    input_a.write_text("input-a\n", encoding="utf-8")
+    input_b.write_text("input-b\n", encoding="utf-8")
+    output.write_text("output\n", encoding="utf-8")
+    raw.write_text(json.dumps(summary, sort_keys=True), encoding="utf-8")
     return {
         "success": True,
         "pilot_gate_config_checksum": config.checksum,
         "protocol_checksum": protocol.checksum,
         "method_registry_checksum": method_registry_checksum(protocol),
-        "runlist_report_sha256": _digest("runlist"),
-        "input_digests": [_digest("input-a"), _digest("input-b")],
+        "runlist_report_sha256": _file_digest(runlist),
+        "runlist_report_path": str(runlist),
+        "input_digests": [_file_digest(input_a), _file_digest(input_b)],
+        "input_paths": [str(input_a), str(input_b)],
         "expected_row_count": 5 * 10 * 6 * 6,
         "observed_row_count": 5 * 10 * 6 * 6,
         "blinded_summary_sha256": canonical_digest(summary),
-        "output_digests": [_digest("output")],
+        "output_digests": [_file_digest(output)],
+        "output_paths": [str(output)],
+        "raw_summary_path": str(raw),
+        "raw_summary_sha256": _file_digest(raw),
+        "artifact_base_dir": str(tmp_path),
         "evaluator_verified": True,
         "clean_commit": "deadbeef" * 5,
     }
+
+
+def _file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_default_protocol_keeps_six_pilot_slots_and_freezes_effective_configs():
@@ -92,14 +114,14 @@ def test_effective_config_drift_changes_registry_and_ilp_mismatch_is_rejected(tm
     ("variance", "mc_variance", "repositories", "slots"),
     ((0.001, 0.0001, 20, 6), (0.01, 0.0001, 40, 6), (0.001, 0.001, 20, 12), (0.01, 0.01, 40, 12)),
 )
-def test_gate_covers_all_cohort_recommendation_branches(variance, mc_variance, repositories, slots):
+def test_gate_covers_all_cohort_recommendation_branches(variance, mc_variance, repositories, slots, tmp_path):
     config = load_pilot_gate()
     summary = _summary(variance=variance, mc_variance=mc_variance)
     metrics = compute_design_metrics(summary, config)
     assert (metrics["conservative_power"] < config.cohort_rule["target_power"]) == (repositories == 40)
     assert (metrics["stochastic_mc_fraction"] > config.variance_rule["max_stochastic_mc_fraction_of_between_repository_variance"]) == (slots == 12)
     report = validate_blinded_pilot(
-        summary, config, clean_reproduction=_clean(summary), summary_sha256=canonical_digest(summary)
+        summary, config, clean_reproduction=_clean(summary, tmp_path), summary_sha256=canonical_digest(summary)
     )
     assert report["decision"]["confirmatory_repositories"] == repositories
     assert report["decision"]["confirmatory_seed_slots"] == slots
@@ -122,16 +144,29 @@ def test_zero_between_repository_variance_is_conservative():
     assert nonzero["stochastic_mc_fraction"] == float("inf")
 
 
-def test_gate_refuses_tampering_and_fake_pass():
+def test_power_uses_both_tails_of_registered_two_sided_formula():
+    config = load_pilot_gate()
+    summary = _summary(variance=0.01, mc_variance=0.001)
+    metrics = compute_design_metrics(summary, config)
+    se = (0.01 / 5) ** 0.5
+    critical = NormalDist().inv_cdf(1 - 0.05 / 2)
+    noncentrality = 0.1 / se
+    expected = NormalDist().cdf(-critical - noncentrality) + NormalDist().cdf(
+        noncentrality - critical
+    )
+    assert metrics["conservative_power"] == pytest.approx(expected)
+
+
+def test_gate_refuses_tampering_and_fake_pass(tmp_path):
     config = load_pilot_gate()
     summary = _summary()
     report = validate_blinded_pilot(
-        summary, config, clean_reproduction=_clean(summary), summary_sha256=canonical_digest(summary)
+        summary, config, clean_reproduction=_clean(summary, tmp_path), summary_sha256=canonical_digest(summary)
     )
     assert report["decision"]["status"] == "PASS"
     tampered = copy.deepcopy(summary)
     tampered["primary_comparison"]["repository_variance"] = 99.0
-    tampered_clean = _clean(summary)
+    tampered_clean = _clean(summary, tmp_path)
     blocked = validate_blinded_pilot(
         tampered, config, clean_reproduction=tampered_clean, summary_sha256=canonical_digest(tampered)
     )
@@ -145,7 +180,47 @@ def test_gate_refuses_tampering_and_fake_pass():
     assert fake.get("decision_id") is None
 
 
-def test_clean_record_cannot_leak_method_names_or_release_mapping():
+def test_gate_refuses_missing_or_invalid_runtime_identities(tmp_path):
+    config = load_pilot_gate()
+    summary = _summary()
+    clean = _clean(summary, tmp_path)
+    missing = copy.deepcopy(summary)
+    del missing["provenance"]["protocol_checksum"]
+    report = validate_blinded_pilot(
+        missing, config, clean_reproduction=clean, summary_sha256=canonical_digest(missing)
+    )
+    assert report["decision"]["status"] == "BLOCKED"
+    clean["method_registry_checksum"] = "not-a-sha"
+    report = validate_blinded_pilot(
+        summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+    )
+    assert report["decision"]["status"] == "BLOCKED"
+
+
+def test_gate_rechecks_concrete_runlist_input_output_and_raw_artifacts(tmp_path):
+    config = load_pilot_gate()
+    summary = _summary()
+    clean = _clean(summary, tmp_path)
+    assert validate_blinded_pilot(
+        summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+    )["decision"]["status"] == "PASS"
+    for key in ("runlist_report_path", "input_paths", "output_paths", "raw_summary_path"):
+        target = clean[key][0] if isinstance(clean[key], list) else clean[key]
+        Path(target).write_text("tampered\n", encoding="utf-8")
+        report = validate_blinded_pilot(
+            summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+        )
+        assert report["decision"]["status"] == "BLOCKED", key
+        clean = _clean(summary, tmp_path)
+
+
+def test_direct_v2_protocol_cannot_bypass_method_inventory():
+    protocol = load_runtime_protocol()
+    with pytest.raises(ValueError, match="complete method_configs inventory"):
+        replace(protocol, method_configs={})
+
+
+def test_clean_record_cannot_leak_method_names_or_release_mapping(tmp_path):
     config = load_pilot_gate()
     summary = _summary()
     serialized = json.dumps(summary, sort_keys=True)
@@ -153,6 +228,6 @@ def test_clean_record_cannot_leak_method_names_or_release_mapping():
     assert summary["blinding"]["mapping_released"] is False
     summary["blinding"]["mapping_released"] = True
     report = validate_blinded_pilot(
-        summary, config, clean_reproduction=_clean(summary), summary_sha256=canonical_digest(summary)
+        summary, config, clean_reproduction=_clean(summary, tmp_path), summary_sha256=canonical_digest(summary)
     )
     assert report["decision"]["status"] == "BLOCKED"

@@ -251,6 +251,8 @@ class RuntimeProtocol:
             method_configs = {method: {"implementation": "legacy", "effective": {}}
                               for method in expected_methods}
             object.__setattr__(self, "method_configs", _freeze_mapping(method_configs))
+        if self.protocol_version == "runtime-confirmatory-v2" and set(method_configs) != expected_methods:
+            raise ValueError("runtime-confirmatory-v2 requires a complete method_configs inventory")
         for method_id, method_config in method_configs.items():
             config = _require_mapping(method_config, f"method_configs.{method_id}")
             _reject_unknown_keys(
@@ -459,14 +461,15 @@ def method_registry_checksum(protocol: RuntimeProtocol) -> str:
         }
         for method_id, factory in RUNNABLE_METHODS.items()
     ]
+    expected_methods = set(protocol.primary_methods + protocol.ablation_methods)
+    if protocol.protocol_version == "runtime-confirmatory-v2" and set(protocol.method_configs) != expected_methods:
+        raise ValueError("runtime-confirmatory-v2 requires a complete method_configs inventory")
     payload = {
         "primary_methods": protocol.primary_methods,
         "ablation_methods": protocol.ablation_methods,
         "runnable_methods": registry,
         "effective_method_configs": {
-            method_id: protocol.method_configs.get(
-                method_id, {"implementation": "legacy", "effective": {}}
-            )
+            method_id: protocol.method_configs[method_id]
             for method_id in (*protocol.primary_methods, *protocol.ablation_methods)
         },
     }

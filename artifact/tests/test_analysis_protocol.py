@@ -65,22 +65,37 @@ def _protocol_with_primary_reference(method: str):
     return replace(protocol, analysis=analysis)
 
 
-def _clean_record(summary):
+def _clean_record(summary, tmp_path, raw_path=None):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
     registry = method_registry_checksum(protocol)
-    digest = "a" * 64
+    runlist = tmp_path / "runlist.json"
+    input_path = tmp_path / "input.json"
+    output_path = tmp_path / "output.csv"
+    raw_path = raw_path or (tmp_path / "raw-summary.json")
+    runlist.write_text('{"status":"PASS"}\n', encoding="utf-8")
+    input_path.write_text("input\n", encoding="utf-8")
+    output_path.write_text("output\n", encoding="utf-8")
+    if not raw_path.exists():
+        raw_path.write_text(json.dumps(summary, sort_keys=True), encoding="utf-8")
+    digest = lambda path: __import__("hashlib").sha256(path.read_bytes()).hexdigest()
     return {
         "success": True,
         "pilot_gate_config_checksum": config.checksum,
         "protocol_checksum": protocol.checksum,
         "method_registry_checksum": registry,
-        "runlist_report_sha256": digest,
-        "input_digests": [digest],
+        "runlist_report_sha256": digest(runlist),
+        "runlist_report_path": str(runlist),
+        "input_digests": [digest(input_path)],
+        "input_paths": [str(input_path)],
         "expected_row_count": 5 * 10 * 6 * 6,
         "observed_row_count": 5 * 10 * 6 * 6,
         "blinded_summary_sha256": canonical_digest(summary),
-        "output_digests": [digest],
+        "output_digests": [digest(output_path)],
+        "output_paths": [str(output_path)],
+        "raw_summary_path": str(raw_path),
+        "raw_summary_sha256": digest(raw_path),
+        "artifact_base_dir": str(tmp_path),
         "evaluator_verified": True,
         "clean_commit": "b" * 40,
     }
@@ -154,7 +169,7 @@ def test_pilot_gate_requires_pre_unblind_variance_and_clean_reproduction():
     assert "clean-environment" in report["decision"]["reason"]
 
 
-def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
+def test_pilot_gate_applies_registered_cohort_rule_without_unblinding(tmp_path):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
     summary = blind_summary(
@@ -167,7 +182,7 @@ def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
         commitment=config.commitment,
     )
     summary["pilot_gate"] = {"config_checksum": config.checksum}
-    clean = _clean_record(summary)
+    clean = _clean_record(summary, tmp_path)
     report = validate_blinded_pilot(summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary))
     assert report["decision"]["status"] == "PASS"
     assert report["decision"]["confirmatory_seed_slots"] in {6, 12}
@@ -235,7 +250,7 @@ def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path
     gate = validate_blinded_pilot(
         blinded,
         config,
-        clean_reproduction=_clean_record(blinded),
+        clean_reproduction=_clean_record(blinded, tmp_path, raw_path),
         summary_sha256=canonical_digest(blinded),
     )
     gate_path.write_text(json.dumps(gate), encoding="utf-8")
@@ -257,6 +272,24 @@ def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path
     released = json.loads(output_path.read_text(encoding="utf-8"))
     assert set(released["unblinding"]["label_to_method"].values()) == set(
         protocol.primary_methods + protocol.ablation_methods
+    )
+
+    raw_path.write_text(raw_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    tampered_output = tmp_path / "tampered-unblinded.json"
+    assert (
+        unblind_pilot.main(
+            [
+                "--blinded-summary",
+                str(blinded_path),
+                "--raw-summary",
+                str(raw_path),
+                "--gate-report",
+                str(gate_path),
+                "--output",
+                str(tampered_output),
+            ]
+        )
+        == 2
     )
 
 

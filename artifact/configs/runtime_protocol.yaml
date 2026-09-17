@@ -41,16 +41,40 @@ method_configs:
       conflict_price_enabled: true
   pact_no_prices:
     implementation: pact_artifact.coordination.methods.pact.PactNoPrices
-    effective: {congestion_price_enabled: false, conflict_price_enabled: false}
+    effective:
+      epsilon: 0.0
+      temperature: 0.0
+      max_cas_attempts: 3
+      activation_policy: round_robin
+      congestion_price_enabled: false
+      conflict_price_enabled: false
   pact_congestion_only:
     implementation: pact_artifact.coordination.methods.pact.PactCongestionOnly
-    effective: {congestion_price_enabled: true, conflict_price_enabled: false}
+    effective:
+      epsilon: 0.0
+      temperature: 0.0
+      max_cas_attempts: 3
+      activation_policy: round_robin
+      congestion_price_enabled: true
+      conflict_price_enabled: false
   pact_conflict_only:
     implementation: pact_artifact.coordination.methods.pact.PactConflictOnly
-    effective: {congestion_price_enabled: false, conflict_price_enabled: true}
+    effective:
+      epsilon: 0.0
+      temperature: 0.0
+      max_cas_attempts: 3
+      activation_policy: round_robin
+      congestion_price_enabled: false
+      conflict_price_enabled: true
   pact_log_linear:
     implementation: pact_artifact.coordination.methods.pact.PactLogLinear
-    effective: {temperature: 1.0}
+    effective:
+      epsilon: 0.0
+      temperature: 1.0
+      max_cas_attempts: 3
+      activation_policy: round_robin
+      congestion_price_enabled: true
+      conflict_price_enabled: true
 ilp:
   backend: highs
   solver_time_limit_seconds: 1.0

@@ -88,10 +88,13 @@ def test_method_registry_checksum_is_sensitive_to_registry_order_and_names():
         protocol_version="runtime-test-v1",
         primary_methods=tuple(reversed(protocol.primary_methods)),
     )
+    renamed_configs = dict(protocol.method_configs)
+    renamed_configs["pact_other"] = renamed_configs["pact_no_prices"]
     renamed = replace(
         protocol,
         protocol_version="runtime-test-v1",
         ablation_methods=("pact_no_prices", "pact_congestion_only", "pact_conflict_only", "pact_other"),
+        method_configs=renamed_configs,
     )
 
     assert protocol_module.method_registry_checksum(reordered) != checksum

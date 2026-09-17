@@ -25,6 +25,7 @@ from pact_artifact.pact.workspace.git_worktree import GitWorktreeWorkspace
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+LEGACY_EXECUTION_BOUNDARY = "synthetic_legacy_cheap_baseline_only"
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -170,6 +171,13 @@ def run_pilot(
     *,
     allow_dirty: bool = False,
 ) -> Path:
+    """Run only the historical synthetic cheap-baseline pilot.
+
+    This CLI is intentionally outside the runtime-confirmatory-v2 allocation
+    protocol.  Its YAML method configs and fake model are legacy fixtures, not
+    a source of production method configuration.
+    """
+
     if method not in {"no_coord", "fifo", "worktree"}:
         raise ValueError(f"unsupported cheap baseline: {method}")
     runtime_status = _git(
@@ -195,9 +203,22 @@ def run_pilot(
     method_path = PROJECT_ROOT / "configs" / "methods" / f"{method}.yaml"
     experiment_config = load_config(experiment_path)
     method_config = load_config(method_path)
+    experiment_meta = experiment_config.get("experiment")
+    method_meta = method_config.get("method")
+    if not isinstance(experiment_meta, dict) or not isinstance(method_meta, dict):
+        raise ValueError("legacy pilot configs must have mapping experiment/method sections")
+    if experiment_meta.get("name") != "cheap_baselines_synthetic":
+        raise ValueError("legacy pilot requires the cheap_baselines_synthetic experiment")
+    if method_meta.get("name") != method:
+        raise ValueError("legacy method config does not match the requested baseline")
     (run_dir / "config.yaml").write_text(
         yaml.safe_dump(
-            {"experiment": experiment_config, "method": method_config},
+            {
+                "execution_boundary": LEGACY_EXECUTION_BOUNDARY,
+                "evidence_class": "synthetic",
+                "experiment": experiment_config,
+                "method": method_config,
+            },
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -291,7 +312,9 @@ def run_pilot(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run an offline cheap-baseline pilot")
+    parser = argparse.ArgumentParser(
+        description="Run the synthetic legacy cheap-baseline pilot only; never runtime-confirmatory-v2"
+    )
     parser.add_argument(
         "--method", choices=("no_coord", "fifo", "worktree"), required=True
     )

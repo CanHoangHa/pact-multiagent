@@ -59,6 +59,56 @@ def _sha256(value: Any, name: str) -> str:
     return value
 
 
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _artifact_path(value: Any, name: str, base_dir: Path | None) -> Path:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty artifact path")
+    path = Path(value)
+    if not path.is_absolute() and base_dir is not None:
+        path = base_dir / path
+    return path.resolve()
+
+
+def verify_bound_artifacts(
+    clean: Mapping[str, Any], *, base_dir: str | Path | None = None
+) -> list[str]:
+    """Verify every concrete file named by a clean-reproduction record."""
+
+    failures: list[str] = []
+    root = Path(base_dir).resolve() if base_dir is not None else None
+    try:
+        runlist = _artifact_path(clean.get("runlist_report_path"), "runlist_report_path", root)
+        if _file_sha256(runlist) != clean.get("runlist_report_sha256"):
+            failures.append("runlist report digest does not match concrete artifact")
+    except (OSError, TypeError, ValueError) as error:
+        failures.append(f"runlist report artifact is invalid: {error}")
+    for kind in ("input", "output"):
+        paths = clean.get(f"{kind}_paths")
+        digests = clean.get(f"{kind}_digests")
+        if not isinstance(paths, list) or not isinstance(digests, list) or len(paths) != len(digests):
+            failures.append(f"{kind} artifact paths/digests are not aligned")
+            continue
+        for index, (path_value, digest) in enumerate(zip(paths, digests, strict=True)):
+            try:
+                path = _artifact_path(path_value, f"{kind}_paths[{index}]", root)
+                _sha256(digest, f"{kind}_digests[{index}]")
+                if _file_sha256(path) != digest:
+                    failures.append(f"{kind} artifact digest mismatch at index {index}")
+            except (OSError, TypeError, ValueError) as error:
+                failures.append(f"{kind} artifact {index} is invalid: {error}")
+    try:
+        raw_path = _artifact_path(clean.get("raw_summary_path"), "raw_summary_path", root)
+        _sha256(clean.get("raw_summary_sha256"), "raw_summary_sha256")
+        if _file_sha256(raw_path) != clean.get("raw_summary_sha256"):
+            failures.append("raw summary digest does not match concrete artifact")
+    except (OSError, TypeError, ValueError) as error:
+        failures.append(f"raw summary artifact is invalid: {error}")
+    return failures
+
+
 @dataclass(frozen=True)
 class PilotGateConfig:
     schema_version: str
@@ -143,7 +193,11 @@ def compute_design_metrics(
         conservative_power = 1.0 if effect > 0 else 0.0
     else:
         critical = NormalDist().inv_cdf(1.0 - alpha / 2.0)
-        conservative_power = NormalDist().cdf(effect / standard_error - critical)
+        noncentrality = effect / standard_error
+        normal = NormalDist()
+        conservative_power = normal.cdf(-critical - noncentrality) + normal.cdf(
+            noncentrality - critical
+        )
     conservative_power = min(1.0, max(0.0, conservative_power))
 
     mc_variance = _stochastic_variance(summary)
@@ -189,6 +243,11 @@ def _clean_record_failures(
         "output_digests",
         "evaluator_verified",
         "clean_commit",
+        "runlist_report_path",
+        "input_paths",
+        "output_paths",
+        "raw_summary_path",
+        "raw_summary_sha256",
     )
     missing = [key for key in required if key not in clean]
     if missing:
@@ -204,6 +263,8 @@ def _clean_record_failures(
     try:
         _sha256(clean.get("runlist_report_sha256"), "runlist_report_sha256")
         _sha256(clean.get("blinded_summary_sha256"), "blinded_summary_sha256")
+        _sha256(clean.get("protocol_checksum"), "protocol_checksum")
+        _sha256(clean.get("method_registry_checksum"), "method_registry_checksum")
     except ValueError as error:
         failures.append(str(error))
     if summary_sha256 is not None:
@@ -226,6 +287,7 @@ def _clean_record_failures(
                 _sha256(digest, f"output_digests[{index}]")
             except ValueError as error:
                 failures.append(str(error))
+    failures.extend(verify_bound_artifacts(clean, base_dir=clean.get("artifact_base_dir")))
     if clean.get("evaluator_verified") is not True:
         failures.append("clean reproduction evaluator verification is missing")
     if not isinstance(clean.get("clean_commit"), str) or not clean["clean_commit"].strip():
@@ -262,8 +324,14 @@ def validate_blinded_pilot(
     provenance = summary.get("provenance")
     if not isinstance(provenance, Mapping):
         failures.append("blinded summary provenance is missing")
-    elif provenance.get("protocol_version") != config.protocol_version:
-        failures.append("summary protocol version is not registered")
+    else:
+        if provenance.get("protocol_version") != config.protocol_version:
+            failures.append("summary protocol version is not registered")
+        for key in ("protocol_checksum", "method_registry_checksum"):
+            try:
+                _sha256(provenance.get(key), f"summary provenance {key}")
+            except ValueError as error:
+                failures.append(str(error))
     bootstrap = summary.get("bootstrap")
     expected_bootstrap = {
         "samples": config.variance_rule["bootstrap_samples"],
@@ -287,11 +355,14 @@ def validate_blinded_pilot(
     if clean_reproduction is None:
         failures.append("clean-environment reproduction record is missing")
     else:
-        failures.extend(
-            _clean_record_failures(
-                summary, config, clean_reproduction, summary_sha256=summary_sha256
+        try:
+            failures.extend(
+                _clean_record_failures(
+                    summary, config, clean_reproduction, summary_sha256=summary_sha256
+                )
             )
-        )
+        except (TypeError, ValueError, KeyError) as error:
+            failures.append(f"clean reproduction binding is invalid: {error}")
 
     if failures or metrics is None:
         decision: dict[str, Any] = {"status": "BLOCKED", "reason": "; ".join(failures)}
@@ -333,9 +404,7 @@ def validate_blinded_pilot(
         "binding": binding,
         "repository_count": metrics.get("repository_count") if metrics else None,
         "variance_recorded_before_unblind": metrics is not None and not failures,
-        "clean_reproduction_verified": clean_reproduction is not None and not any(
-            failure.startswith("clean") for failure in failures
-        ),
+        "clean_reproduction_verified": metrics is not None and not failures,
     }
 
 
