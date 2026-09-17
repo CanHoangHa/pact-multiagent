@@ -5,13 +5,15 @@
 __pycache__/
 *.py[cod]
 
-# Benchmark data is mounted from the host so the image stays small.
-artifact/data/
-artifact/interaction_graph_v2/
-artifact/interaction_graph_v3/
-artifact/runs/
-artifact/results/
-artifact/mergebench_*/
+# Benchmark data is mounted from the host so the image stays small. Keep only
+# the runtime package, scripts, and frozen config in the build context.
+artifact/*
+!artifact/pact_artifact/
+!artifact/pact_artifact/**
+!artifact/scripts/
+!artifact/scripts/**
+!artifact/configs/
+!artifact/configs/**
 
 # Local reports and unrelated workspace outputs.
 target*_*.json

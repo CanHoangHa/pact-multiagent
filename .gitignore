@@ -32,6 +32,12 @@ __pycache__/
 !/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/
 !/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/manifest_index.parquet
 
+# The active v3 release is an external immutable payload (~8.45 GiB).  The
+# package carries its index/reports; never allow a blanket `git add .` to stage
+# the 9,261 JSON manifests or the local archive.
+/artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/
+/artifact/interaction_graph_v3.zip
+
 # MergeBench and other repository caches/logs are never source artifacts.
 /artifact/mergebench_v2/cache/
 /artifact/mergebench_v2/logs/

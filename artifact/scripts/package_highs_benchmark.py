@@ -11,19 +11,33 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import shutil
 from pathlib import Path
 from typing import Any
 
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+)
+
 
 ROOT = Path(__file__).resolve().parents[2]
-RELEASE = ROOT / "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916"
-GRAPH = ROOT / "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916"
-PHYSICAL = ROOT / "artifact/interaction_graph_v3/workload_revision_v3/audit_physical_shards_candidate_v1_20260917"
-RUNLISTS = ROOT / "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists"
+RELEASE = ROOT / CURRENT_CANDIDATE_RELEASE_TARGET
+GRAPH = ROOT / "artifact/data/processed/interaction_graphs/cochange_graph_production_v3_dag_20260916"
+PHYSICAL = ROOT / "artifact/data/manifests/main/physical_shards"
+RUNLISTS = ROOT / "artifact/data/manifests/main/runlists"
 PILOT = ROOT / "artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917"
 PROTOCOL = ROOT / "artifact/configs/runtime_protocol.yaml"
 PARAMETERS = ROOT / "artifact/configs/parameters.yaml"
+
+
+_TEXT_SUFFIXES = frozenset({".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".toml"})
+
+
+def _canonical_payload_bytes(payload: bytes, suffix: str) -> bytes:
+    """Make text payload bytes independent of a Windows checkout's line ending."""
+
+    if suffix.lower() in _TEXT_SUFFIXES:
+        return payload.replace(b"\r\n", b"\n")
+    return payload
 
 
 def _sha256(path: Path) -> str:
@@ -36,12 +50,41 @@ def _sha256(path: Path) -> str:
 
 def _copy(source: Path, destination: Path, files: list[dict[str, Any]], *, base: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, destination)
+    destination.write_bytes(
+        _canonical_payload_bytes(source.read_bytes(), source.suffix)
+    )
     files.append({
         "path": destination.relative_to(base).as_posix(),
         "sha256": _sha256(destination),
         "bytes": destination.stat().st_size,
     })
+
+
+def canonicalize_existing_package(output: Path) -> None:
+    """Repair an existing package's text bytes and regenerate its metadata."""
+
+    for path in output.rglob("*"):
+        if path.is_file() and path.suffix.lower() in _TEXT_SUFFIXES:
+            path.write_bytes(_canonical_payload_bytes(path.read_bytes(), path.suffix))
+    manifest_path = output / "package_manifest.json"
+    package = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for item in package["files"]:
+        payload = output / item["path"]
+        item["sha256"] = _sha256(payload)
+        item["bytes"] = payload.stat().st_size
+    manifest_path.write_text(
+        json.dumps(package, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (output / "checksums.sha256").write_text(
+        "".join(
+            f"{item['sha256']}  {item['path']}\n"
+            for item in sorted(package["files"], key=lambda item: item["path"])
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def build(output: Path) -> dict[str, Any]:
@@ -102,7 +145,7 @@ python -m pip install -e \".[all]\"
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver `
-  --manifest-list artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt
+  --manifest-list artifact/data/manifests/main/runlists/shard-01.txt
 ```
 
 Replace `shard-01` with the assigned logical shard. Each person runs all primary
@@ -192,7 +235,7 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=ROOT / "artifact/interaction_graph_v3/workload_revision_v3/benchmark_package_highs_v1_20260917",
+        default=ROOT / "artifact/data/manifests/main/benchmark_package_highs_v1_20260917",
     )
     args = parser.parse_args()
     report = build(args.output)

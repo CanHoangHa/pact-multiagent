@@ -21,7 +21,9 @@ from __future__ import annotations
 import math
 import hashlib
 import json
+import multiprocessing
 import os
+import platform
 import re
 import signal
 import subprocess
@@ -68,6 +70,13 @@ APPROVED_HIGHS_SOLVER_IDENTITY = {
         "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
     ),
 }
+APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64 = {
+    "highspy_distribution_version": "1.15.1",
+    "highs_library_version": "1.15.1",
+    "highspy_native_sha256": (
+        "9c0530e770e89845fd34d35a36c6a172cb2e247a766dab4505b7fc9bcccb45d9"
+    ),
+}
 APPROVED_SOLVER_IDENTITIES = {
     "cbc": APPROVED_SOLVER_IDENTITY,
     "highs": APPROVED_HIGHS_SOLVER_IDENTITY,
@@ -106,14 +115,21 @@ def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _highs_native_candidates(native_root: Path) -> list[Path]:
+    return sorted({
+        candidate
+        for pattern in ("_core*.pyd", "_core*.so")
+        for candidate in native_root.glob(pattern)
+    })
+
+
 def highs_identity() -> dict[str, Any]:
     """Measure the installed HiGHS Python/native identity."""
 
     import highspy
 
-    native_candidates = sorted(
-        Path(highspy.__file__).resolve().parent.glob("_core*.pyd")
-    )
+    native_root = Path(highspy.__file__).resolve().parent
+    native_candidates = _highs_native_candidates(native_root)
     if len(native_candidates) != 1:
         raise RuntimeError("could not identify exactly one HiGHS native module")
     native = native_candidates[0]
@@ -127,6 +143,17 @@ def highs_identity() -> dict[str, Any]:
 
 
 def approved_solver_identity(backend: str) -> Mapping[str, Any]:
+    if backend == "highs":
+        system = platform.system().lower()
+        machine = platform.machine().lower()
+        if system == "windows":
+            return APPROVED_HIGHS_SOLVER_IDENTITY
+        if system == "linux" and machine in {"amd64", "x86_64"}:
+            return APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
+        raise ValueError(
+            "unsupported HiGHS runtime platform; approved platforms are "
+            "Windows and Linux amd64"
+        )
     try:
         return APPROVED_SOLVER_IDENTITIES[backend]
     except KeyError as error:
@@ -859,77 +886,152 @@ def solve_cbc_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
                 solver.silent_remove(path)
 
 
-def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
-    """Solve through the pinned HiGHS Python API with conservative status mapping."""
+def _solve_highs_in_worker(problem: Any, config: dict[str, Any]) -> dict[str, Any]:
+    """Run the native binding in a child and return only pickle-safe data."""
 
-    started = time.perf_counter()
-    try:
-        import highspy
-        import pulp
-    except ImportError:
-        return CbcExecution(
-            lp_status="Undefined",
-            raw_status="Unavailable",
-            hard_timeout=False,
-            process_wall_clock_seconds=time.perf_counter() - started,
-            # HiGHS runs in-process through the pinned highspy binding; there is
-            # no child process to supervise, so a completed call is explicitly
-            # recorded as gone/clean rather than left unknown to the evaluator.
-            process_gone=True,
-            backend="highs",
-        )
+    import highspy  # noqa: F401 - fail explicitly when the pinned binding is absent
+    import pulp
 
+    logical_seed = int(config.get("logical_solver_seed", 0))
+    highs_seed = logical_seed % 2_147_483_647 or 1
+    solver = pulp.HiGHS(
+        msg=False,
+        mip=True,
+        gapRel=float(config["relative_gap"]),
+        threads=int(config["threads"]),
+        timeLimit=float(config["solver_time_limit_seconds"]),
+        random_seed=highs_seed,
+    )
+    problem.solve(solver)
+    model_status = problem.solverModel.getModelStatus()
+    status_name = getattr(model_status, "name", str(model_status)).removeprefix("k")
     try:
-        logical_seed = int(config.get("logical_solver_seed", 0))
-        highs_seed = logical_seed % 2_147_483_647 or 1
-        solver = pulp.HiGHS(
-            msg=False,
-            mip=True,
-            gapRel=float(config["relative_gap"]),
-            threads=int(config["threads"]),
-            timeLimit=float(config["solver_time_limit_seconds"]),
-            random_seed=highs_seed,
-        )
-        problem.solve(solver)
-        model_status = problem.solverModel.getModelStatus()
-        status_name = getattr(model_status, "name", str(model_status))
-        status_name = status_name.removeprefix("k")
-        objective = problem.solverModel.getObjectiveValue()
-        has_incumbent = math.isfinite(float(objective))
-        optimal = status_name == "Optimal"
-        timeout = status_name in {
-            "TimeLimit", "IterationLimit", "Interrupt", "ObjectiveBound", "ObjectiveTarget"
-        }
-        raw_status = {
-            "Optimal": "Optimal",
-            "Infeasible": "Infeasible",
-            "Unbounded": "Unbounded",
-            "UnboundedOrInfeasible": "Infeasible",
-        }.get(status_name, "TimeLimit" if timeout else status_name)
-        lp_status = (
+        objective_value = float(problem.solverModel.getObjectiveValue())
+    except (AttributeError, TypeError, ValueError):
+        objective_value = float("nan")
+    has_incumbent = math.isfinite(objective_value)
+    optimal = status_name == "Optimal"
+    timeout = status_name in {
+        "TimeLimit", "IterationLimit", "Interrupt", "ObjectiveBound", "ObjectiveTarget"
+    }
+    raw_status = {
+        "Optimal": "Optimal",
+        "Infeasible": "Infeasible",
+        "Unbounded": "Unbounded",
+        "UnboundedOrInfeasible": "Infeasible",
+    }.get(status_name, "TimeLimit" if timeout else status_name)
+    try:
+        dual_bound = float(problem.solverModel.getInfo().mip_dual_bound)
+        bound = dual_bound if optimal and math.isfinite(dual_bound) else None
+    except (AttributeError, TypeError, ValueError):
+        bound = None
+    values = {
+        variable.name: None if variable.value() is None else float(variable.value())
+        for variable in problem.variables()
+    }
+    return {
+        "lp_status": (
             "Optimal" if optimal else
             "Infeasible" if raw_status == "Infeasible" else
             "Unbounded" if raw_status == "Unbounded" else
             "Not Solved"
-        )
-        solution_status = 1 if optimal else 2 if has_incumbent else 0
-        bound = None
+        ),
+        "raw_status": raw_status,
+        "solution_verified": has_incumbent,
+        "optimality_proven": optimal,
+        "solution_status": 1 if optimal else 2 if has_incumbent else 0,
+        "best_bound": bound,
+        "values": values,
+    }
+
+
+def _highs_process_worker(problem: Any, config: dict[str, Any], connection: Any) -> None:
+    try:
+        connection.send({"ok": True, "result": _solve_highs_in_worker(problem, config)})
+    except Exception as error:
         try:
-            dual_bound = float(problem.solverModel.getInfo().mip_dual_bound)
-            if optimal and math.isfinite(dual_bound):
-                bound = dual_bound
-        except (AttributeError, TypeError, ValueError):
-            bound = None
+            connection.send({"ok": False, "error": type(error).__name__})
+        except (BrokenPipeError, EOFError, OSError):
+            pass
+    finally:
+        connection.close()
+
+
+def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
+    """Solve through the pinned HiGHS Python API with conservative status mapping."""
+
+    started = time.perf_counter()
+    return _solve_highs_supervised_in_child(problem, config, started)
+
+
+def _solve_highs_supervised_in_child(
+    problem: Any, config: dict[str, Any], started: float
+) -> CbcExecution:
+    context = multiprocessing.get_context("spawn")
+    parent_connection, child_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_highs_process_worker,
+        args=(problem, dict(config), child_connection),
+        name="pact-highs-worker",
+    )
+    try:
+        process.start()
+        child_connection.close()
+        process.join(timeout=float(config["process_time_limit_seconds"]))
+        if process.is_alive():
+            try:
+                process.terminate()
+            except (OSError, AttributeError):
+                pass
+            process.join(timeout=0.5)
+            if process.is_alive():
+                try:
+                    process.kill()
+                except (OSError, AttributeError):
+                    pass
+                process.join(timeout=1.0)
+            process_gone = not process.is_alive()
+            return CbcExecution(
+                lp_status="Not Solved",
+                raw_status=("ProcessHardTimeout" if process_gone else "ProcessSupervisorError"),
+                hard_timeout=True,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
+                backend="highs",
+            )
+        process_gone = not process.is_alive()
+        if not process_gone or not parent_connection.poll(0.5):
+            return CbcExecution(
+                lp_status="Undefined",
+                raw_status="ProcessSupervisorError" if not process_gone else "MissingResult",
+                hard_timeout=False,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
+                backend="highs",
+            )
+        payload = parent_connection.recv()
+        if not payload.get("ok"):
+            return CbcExecution(
+                lp_status="Undefined",
+                raw_status="ExecutionError",
+                hard_timeout=False,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
+                backend="highs",
+            )
+        result = payload["result"]
+        for variable in problem.variables():
+            variable.varValue = result["values"].get(variable.name)
         return CbcExecution(
-            lp_status=lp_status,
-            raw_status=raw_status,
+            lp_status=result["lp_status"],
+            raw_status=result["raw_status"],
             hard_timeout=False,
             process_wall_clock_seconds=time.perf_counter() - started,
-            process_gone=True,
-            solution_verified=has_incumbent,
-            optimality_proven=optimal,
-            solution_status=solution_status,
-            best_bound=bound,
+            process_gone=process_gone,
+            solution_verified=result["solution_verified"],
+            optimality_proven=result["optimality_proven"],
+            solution_status=result["solution_status"],
+            best_bound=result["best_bound"],
             backend="highs",
         )
     except Exception:
@@ -938,10 +1040,14 @@ def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution
             raw_status="ExecutionError",
             hard_timeout=False,
             process_wall_clock_seconds=time.perf_counter() - started,
-            process_gone=True,
+            process_gone=not process.is_alive(),
             backend="highs",
         )
-
+    finally:
+        try:
+            parent_connection.close()
+        except OSError:
+            pass
 
 class SolverUnavailable(RuntimeError):
     """Raised when no MILP backend is installed and no fallback is permitted."""
@@ -1164,7 +1270,7 @@ def _reconcile_cbc_report(report: SolverReport) -> SolverResult:
 def _solver_result_is_reportable(
     report: SolverReport, result: SolverResult
 ) -> bool:
-    if report.backend == "cbc" and report.process_gone is not True:
+    if report.backend in {"cbc", "highs"} and report.process_gone is not True:
         return False
     if result.status == "OPTIMAL":
         return result.solution_verified and result.optimality_proven
@@ -1178,7 +1284,7 @@ def _solver_result_is_reportable(
 def solver_allocation_is_reportable(report: SolverReport) -> bool:
     """Return whether an allocation has a verified objective worth reporting."""
 
-    if report.backend == "cbc" and report.process_gone is not True:
+    if report.backend in {"cbc", "highs"} and report.process_gone is not True:
         return False
     if report.backend == "cbc":
         return _solver_result_is_reportable(report, _reconcile_cbc_report(report))

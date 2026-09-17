@@ -52,6 +52,10 @@ large candidate release is deliberately mounted from the host; it is not
 copied into the image. The root `.dockerignore` stays at repository root because
 the Compose build context is the repository root.
 
+On Windows, clone near a drive root (for example `F:\pact-multiagent`) or enable
+Windows long-path support before checkout. The external candidate payload must
+remain at the exact v3 path above; do not rename it to a legacy v2 path.
+
 From the repository root:
 
 ```powershell
@@ -82,6 +86,7 @@ docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
   --manifest-list $list `
   --methods primary `
   --run-id $runId `
+  --resume `
   --runs-root artifact/runs/raw `
   --output "artifact/results/episode_level/${runId}-primary.csv"
 ```
@@ -165,6 +170,7 @@ python artifact/scripts/run_slice.py `
   --manifest-list $list `
   --methods primary `
   --run-id $runId `
+  --resume `
   --runs-root artifact/runs/raw `
   --output "artifact/results/episode_level/${runId}-primary.csv"
 
@@ -174,6 +180,7 @@ python artifact/scripts/run_slice.py `
   --manifest-list $list `
   --methods ablations `
   --run-id $runId `
+  --resume `
   --runs-root artifact/runs/raw `
   --output "artifact/results/episode_level/${runId}-ablations.csv"
 ```
@@ -186,6 +193,12 @@ are `pact_no_prices`, `pact_congestion_only`, `pact_conflict_only`, and
 The default production run uses gamma `1.0`. Gamma sensitivity points `0.25`
 and `4.0` must only be run when explicitly assigned by the coordinator; use a
 separate run ID for each sensitivity point and pass `--gamma` explicitly.
+
+`--resume` is required for shard execution. It streams one runtime cell at a
+time, validates an existing trace's manifest/protocol/seed/repetition identity,
+and checkpoints to `<output>.journal.jsonl` after every cell. Preserve the
+journal with the raw JSONL traces; an incomplete or mismatched trace fails
+closed and must not be overwritten.
 
 ## Outputs and handoff
 

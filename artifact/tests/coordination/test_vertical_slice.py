@@ -28,7 +28,10 @@ from pact_artifact.coordination import (
     validate_transcript,
 )
 from pact_artifact.game import Allocation
-from pact_artifact.coordination.evaluator import TraceInconsistency
+from pact_artifact.coordination.evaluator import (
+    TraceInconsistency,
+    append_episode_row,
+)
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import counting_clock, read_trace
 from pact_artifact.coordination.workload import (
@@ -841,6 +844,24 @@ class TestBatchPreflight:
         traces = list((tmp_path / "runs" / "shard-list").rglob("events.jsonl"))
         assert len(traces) == 1
 
+    def test_resume_reuses_a_valid_trace_without_running_the_method_again(
+        self, tmp_path, manifest_path, monkeypatch
+    ):
+        arguments = self.plan(
+            tmp_path, manifest_path, "independent_choice", "resumable"
+        )
+        arguments.append("--resume")
+        assert run_slice.main(arguments) == 0
+        journal = tmp_path / "episode.csv.journal.jsonl"
+        assert journal.exists()
+
+        def unexpected_runner(*args, **kwargs):
+            raise AssertionError("resume must not invoke AllocationRunner")
+
+        monkeypatch.setattr(run_slice, "AllocationRunner", unexpected_runner)
+        assert run_slice.main(arguments) == 0
+        assert len((tmp_path / "episode.csv").read_text(encoding="utf-8").splitlines()) == 2
+
     def test_one_existing_trace_stops_the_whole_batch(
         self, tmp_path, manifest_path, monkeypatch, manifest
     ):
@@ -887,3 +908,18 @@ class TestBatchPreflight:
         )
         assert code == 2
         assert not (tmp_path / "runs").exists()
+
+
+def test_append_episode_row_checkpoints_without_rewriting_previous_rows(tmp_path):
+    path = tmp_path / "episode.csv"
+    first = {column: f"first-{column}" for column in EPISODE_COLUMNS}
+    second = {column: f"second-{column}" for column in EPISODE_COLUMNS}
+
+    append_episode_row(first, path)
+    append_episode_row(second, path)
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0].split(",") == list(EPISODE_COLUMNS)
+    assert len(lines) == 3
+    assert "first-run_id" in lines[1]
+    assert "second-run_id" in lines[2]
