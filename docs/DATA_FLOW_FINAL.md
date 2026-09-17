@@ -1035,9 +1035,11 @@ không thay population, H, G, 5 pilot repository hay 1.080 episode đã chọn:
    đã đăng ký, global label swap, repository-equal-weight variance và percentile
    bootstrap 95%. Nếu interval SD rộng hơn factor 2, upper endpoint được dùng cho power.
    Output schema không có method label, observed effect, winner hay ranking.
-3. `run_slice.py` fail-fast trước khi ghi trace nếu set method chứa ILP mà PuLP/CBC
-   không chạy được hoặc không khớp đúng solver identity đã khóa. Runtime chính thức
-   dùng PuLP 3.2.1 + CBC 2.10.3; chỉ kiểm tra CBC tồn tại là chưa đủ.
+3. `run_slice.py` fail-fast trước khi ghi trace nếu set method chứa ILP mà PuLP/solver
+   không chạy được hoặc không khớp solver identity đã khóa. Runtime v2 dùng PuLP
+   3.2.1 + HiGHS 1.15.1; CBC v1 chỉ còn provenance lịch sử. Native module hash vẫn
+   được ghi vào trace, nhưng version contract không khóa một hash Windows cho Docker
+   Linux. HiGHS chạy trong child process để `process_time_limit` có thể kill thật.
 4. `--resume` chỉ skip trace đã được evaluator đọc lại và khớp `run_id`, `episode_id`,
    method, manifest checksum và toàn bộ runtime identity gồm protocol checksum, gamma,
    seed slot, repetition index, effective seed và activation-order checksum. Trace
@@ -1055,7 +1057,7 @@ không thay population, H, G, 5 pilot repository hay 1.080 episode đã chọn:
    trong 0,89 giây, wall time 1,43 giây, peak khoảng 40 MiB Python và 28 MiB CBC.
    Sau runtime refactor, một lỗi ghép đường dẫn tạm LP/MPS khiến CBC trả
    `MissingSolution`; lỗi này đã được sửa và có regression test thật với CBC.
-7. Smoke theo đúng `runtime-confirmatory-v1` chạy đủ 36 cell cho mỗi case mà không đọc
+7. Smoke lịch sử theo `runtime-confirmatory-v1` chạy đủ 36 cell cho mỗi case mà không đọc
    modeled cost. `N=4/2x` đạt 36/36 `OPTIMAL`, verified và reportable. `N=32/2x`
    kết thúc an toàn theo giới hạn đã khóa: 35 `TIMEOUT_NO_SOLUTION`, một
    `FEASIBLE_TIMEOUT`, và 36/36 process tree được xác nhận đã dừng. Đây là PASS cho
@@ -1080,8 +1082,30 @@ reduction, không phải heuristic và không làm thay đổi treatment.
 - code summary/runner/ILP và protocol này đã commit trước khi xem outcome;
 - bundle version mới bind đúng code revision và protocol SHA-256;
 - lock verification từ clean checkout không có mismatch;
-- PuLP/CBC preflight PASS trên từng máy;
+- PuLP/HiGHS preflight của `runtime-confirmatory-v2` PASS trên từng máy;
 - N=4/2x đạt exact/reportable; N=32/2x hoàn tất dưới supervisor, không orphan/OOM và
   mọi timeout được gắn nhãn trung thực;
 - runner luôn dùng `--pilot-blinded --resume` và raw outputs được giữ sealed tới khi
   pilot expansion decision đã ghi.
+
+### 13.5 Hợp nhất candidate-v3 với pilot gate ngày 2026-09-17
+
+Branch data mới cung cấp sampling frame Frozen64, G COCHANGE production, 9.261
+candidate manifest ở chín capacity setting, tám physical shard và bốn logical
+runlist. Đây là candidate/audit population, không thay thế pilot v7 và không tự trở
+thành confirmatory data. Payload 9.261 JSON (khoảng 8,45 GB) luôn phân phối ngoài Git;
+Git chỉ giữ package metadata, graph closure, index và runlist có checksum.
+
+Runner được đổi sang bounded streaming: nó quét toàn bộ plan để fail-fast nhưng chỉ
+giữ một execution cell trong bộ nhớ khi chạy; episode CSV cũng được ghi theo iterator.
+Resume vẫn validate toàn bộ trace hiện hữu trước cell mới đầu tiên. Pilot data tiếp
+tục bắt buộc `--pilot-blinded`; candidate shard không được dispatch toàn bộ trước khi
+pilot gate và N=32/2x resource smoke của runtime v2 PASS.
+
+Thứ tự evidence cuối cùng là:
+
+1. pilot v7/5 repository -> blinded summary -> một lần áp dụng expansion gate;
+2. candidate-v3/Frozen64 -> audit coverage và resource feasibility, không inference;
+3. team/GVHD freeze repository membership, code, protocol, G và analysis plan;
+4. compiler sinh confirmatory manifests + `freeze_lock.json` mới được chạy benchmark
+   dùng cho kết luận bài báo.

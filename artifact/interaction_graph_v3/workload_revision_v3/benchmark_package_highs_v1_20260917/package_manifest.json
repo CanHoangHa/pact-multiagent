@@ -1,7 +1,7 @@
 {
   "artifact_role": "team_benchmark_package",
   "backend": "highs",
-  "benchmark_ready": true,
+  "benchmark_ready": false,
   "candidate_release": {
     "external_required": true,
     "index_path": "release/manifest_index.parquet",
@@ -13,6 +13,7 @@
     "root": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916"
   },
   "confirmatory_execution": "NOT_RUN",
+  "dispatch_status": "BLOCKED_PENDING_RUNTIME_V2_RESOURCE_SMOKE_AND_PILOT_GATE",
   "evidence_class": "audit_only",
   "execution_status": "NOT_RUN",
   "files": [
@@ -184,11 +185,13 @@
     "source_path": "artifact/configs/parameters.yaml"
   },
   "pilot": {
-    "benchmark_readiness": "READY",
+    "benchmark_readiness": "SUPERSEDED_ENGINEERING_DIAGNOSTIC",
     "confirmatory_overlap": 0,
     "manifest_id": "9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x",
     "path": "pilot/pilot_report.json",
-    "status": "PASS"
+    "status": "PASS",
+    "superseded": true,
+    "superseded_reason": "the recorded pilot predates supervised cross-platform HiGHS runtime v2"
   },
   "protocol": {
     "effective_checksum": "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d",

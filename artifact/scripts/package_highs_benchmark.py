@@ -144,7 +144,8 @@ is opened.
         "validation_status": "PASS",
         "freeze_status": "NOT_APPLICABLE",
         "execution_status": "NOT_RUN",
-        "benchmark_ready": True,
+        "benchmark_ready": False,
+        "dispatch_status": "BLOCKED_PENDING_RUNTIME_V2_RESOURCE_SMOKE_AND_PILOT_GATE",
         "confirmatory_execution": "NOT_RUN",
         "backend": "highs",
         "protocol": {
@@ -183,7 +184,11 @@ is opened.
         "pilot": {
             "path": "pilot/pilot_report.json",
             "status": pilot_report["status"],
-            "benchmark_readiness": pilot_report["benchmark_readiness"],
+            "benchmark_readiness": "SUPERSEDED_ENGINEERING_DIAGNOSTIC",
+            "superseded": True,
+            "superseded_reason": (
+                "the recorded pilot predates supervised cross-platform HiGHS runtime v2"
+            ),
             "confirmatory_overlap": pilot_report["confirmatory_overlap"],
             "manifest_id": pilot_report["scope"]["manifest_id"],
         },
