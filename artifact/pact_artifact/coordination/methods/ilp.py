@@ -27,6 +27,8 @@ import os
 import re
 import signal
 import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -70,9 +72,25 @@ APPROVED_SOLVER_IDENTITY = {
         "fb4642eca630f6263c365975aca7e87917cbe82ed7e6ccb79804e2f1f812419c"
     ),
 }
+APPROVED_HIGHS_SOLVER_IDENTITY = {
+    "highspy_distribution_version": "1.15.1",
+    "highs_library_version": "1.15.1",
+}
+APPROVED_SOLVER_IDENTITIES = {
+    "cbc": APPROVED_SOLVER_IDENTITY,
+    "highs": APPROVED_HIGHS_SOLVER_IDENTITY,
+}
 _SOLVER_IDENTITY_KEYS = frozenset(APPROVED_SOLVER_IDENTITY)
-_PROTOCOL_SOLVER_CONTROLS = {
+_CBC_PROTOCOL_SOLVER_CONTROLS = {
     "backend": "cbc",
+    "solver_time_limit_seconds": 1.0,
+    "process_time_limit_seconds": 2.0,
+    "threads": 1,
+    "relative_gap": 0.0,
+    "logical_solver_seed_policy": "sha256_episode_slot_v1",
+}
+_HIGHS_PROTOCOL_SOLVER_CONTROLS = {
+    "backend": "highs",
     "solver_time_limit_seconds": 1.0,
     "process_time_limit_seconds": 2.0,
     "threads": 1,
@@ -96,14 +114,53 @@ def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def highs_identity() -> dict[str, Any]:
+    """Measure the installed HiGHS Python/native identity cross-platform."""
+
+    import highspy
+    from highspy import _core
+
+    native = Path(_core.__file__).resolve()
+    if not native.is_file():
+        raise RuntimeError(f"HiGHS native module does not exist: {native}")
+    digest = hashlib.sha256(native.read_bytes()).hexdigest()
+    return {
+        "highspy_distribution_version": package_metadata.version("highspy"),
+        "highs_library_version": highspy.Highs().version(),
+        "highspy_native_path": str(native),
+        "highspy_native_sha256": digest,
+    }
+
+
+def approved_solver_identity(backend: str) -> Mapping[str, Any]:
+    try:
+        return APPROVED_SOLVER_IDENTITIES[backend]
+    except KeyError as error:
+        raise ValueError(f"unsupported solver backend: {backend!r}") from error
+
+
+def measured_solver_identity(backend: str) -> Mapping[str, Any]:
+    if backend == "cbc":
+        return cbc_identity()
+    if backend == "highs":
+        return highs_identity()
+    raise ValueError(f"unsupported solver backend: {backend!r}")
+
+
 def _validate_protocol_solver_controls(protocol: Any) -> None:
     from ..protocol import RuntimeProtocol
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
-    if protocol.protocol_version != "runtime-confirmatory-v1":
-        raise ValueError("ILP solver binding requires runtime-confirmatory-v1")
-    for key, expected in _PROTOCOL_SOLVER_CONTROLS.items():
+    controls = {
+        "cbc": _CBC_PROTOCOL_SOLVER_CONTROLS,
+        "highs": _HIGHS_PROTOCOL_SOLVER_CONTROLS,
+    }.get(protocol.ilp.get("backend"))
+    if controls is None:
+        raise ValueError(f"unsupported ILP backend: {protocol.ilp.get('backend')!r}")
+    if protocol.protocol_version not in {"runtime-confirmatory-v1", "runtime-confirmatory-v2"}:
+        raise ValueError("ILP solver binding requires a supported confirmatory runtime protocol")
+    for key, expected in controls.items():
         actual = protocol.ilp.get(key)
         if actual != expected:
             raise ValueError(
@@ -114,15 +171,16 @@ def _validate_protocol_solver_controls(protocol: Any) -> None:
 def validate_solver_protocol(
     protocol: Any, solver_identity: Mapping[str, Any]
 ) -> None:
-    """Validate the frozen CBC controls and the approved runtime identity."""
+    """Validate the frozen backend controls and approved solver identity."""
 
     _validate_protocol_solver_controls(protocol)
     if not isinstance(solver_identity, Mapping):
         raise TypeError("solver identity must be a mapping")
-    missing = sorted(_SOLVER_IDENTITY_KEYS - set(solver_identity))
+    expected_identity = approved_solver_identity(str(protocol.ilp["backend"]))
+    missing = sorted(set(expected_identity) - set(solver_identity))
     if missing:
         raise ValueError(f"solver identity is missing required fields: {missing}")
-    for key, expected in APPROVED_SOLVER_IDENTITY.items():
+    for key, expected in expected_identity.items():
         actual = solver_identity.get(key)
         if actual != expected:
             raise ValueError(
@@ -216,9 +274,9 @@ def solver_config_from_protocol(
     validated = SolverConfig.from_json(config).to_json()
     validated.update({
         "logical_solver_seed": logical_seed,
-        "clp_seed": clp_seed,
-        "cbc_seed": cbc_seed,
     })
+    if protocol.ilp["backend"] == "cbc":
+        validated.update({"clp_seed": clp_seed, "cbc_seed": cbc_seed})
     return validated
 
 
@@ -495,7 +553,10 @@ def map_canonical_solver_status(
     )
     if normalized == "optimal":
         return "OPTIMAL" if incumbent else "ERROR"
-    if normalized in {"stopped", "timed_out", "processhardtimeout"}:
+    if normalized in {
+        "stopped", "timed_out", "processhardtimeout", "timelimit",
+        "iterationlimit", "interrupt", "objectivetarget", "objectivebound",
+    }:
         return "FEASIBLE_TIMEOUT" if incumbent else "TIMEOUT_NO_SOLUTION"
     if normalized == "infeasible":
         return "INFEASIBLE"
@@ -601,6 +662,44 @@ def map_cbc_execution(
     )
 
 
+def map_highs_execution(
+    execution: CbcExecution, *, incumbent_objective: float | None = None
+) -> SolverResult:
+    """Map HiGHS model status without inheriting PuLP's timeout-as-optimal mapping."""
+
+    token = execution.raw_status.strip().split(maxsplit=1)[0].lower()
+    incumbent = (
+        incumbent_objective
+        if execution.solution_verified and incumbent_objective is not None
+        else None
+    )
+    if token in {"timelimit", "iterationlimit", "interrupt", "objectivetarget", "objectivebound"}:
+        return SolverResult(
+            "FEASIBLE_TIMEOUT" if incumbent is not None else "TIMEOUT_NO_SOLUTION",
+            incumbent,
+            None,
+            incumbent is not None,
+            False,
+            execution.solution_status,
+        )
+    if token == "optimal" and execution.optimality_proven and incumbent is not None:
+        return SolverResult(
+            "OPTIMAL",
+            incumbent,
+            execution.best_bound if execution.best_bound is not None else incumbent,
+            True,
+            True,
+            execution.solution_status,
+        )
+    if token == "infeasible":
+        return SolverResult("INFEASIBLE", None, None, False, False, execution.solution_status)
+    if token == "unbounded":
+        return SolverResult("UNBOUNDED", None, None, False, False, execution.solution_status)
+    if token == "unavailable":
+        return SolverResult("UNAVAILABLE", None, None, False, False, execution.solution_status)
+    return SolverResult("ERROR", None, None, False, False, execution.solution_status)
+
+
 def pulp_solver_options(config: dict[str, Any]) -> dict[str, Any]:
     """Translate explicit runtime controls to PuLP/CBC constructor options."""
 
@@ -653,10 +752,12 @@ class CbcExecution:
     raw_status: str
     hard_timeout: bool
     process_wall_clock_seconds: float
-    process_gone: bool
+    process_gone: bool | None
     solution_verified: bool = False
     optimality_proven: bool = False
     solution_status: int | str | None = None
+    best_bound: float | None = None
+    backend: str = "cbc"
 
 
 def classify_cbc_execution(execution: CbcExecution) -> tuple[str, str]:
@@ -764,6 +865,105 @@ def solve_cbc_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
         for path in (tmp_mps, tmp_lp, tmp_sol, tmp_mst):
             if path:
                 solver.silent_remove(path)
+
+
+def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
+    """Solve HiGHS in a killable child process and import only verified values."""
+
+    try:
+        import highspy  # noqa: F401
+        import pulp
+    except ImportError:
+        return CbcExecution(
+            lp_status="Undefined", raw_status="Unavailable", hard_timeout=False,
+            process_wall_clock_seconds=0.0, process_gone=True, backend="highs",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="pact-highs-") as temporary:
+        temporary_root = Path(temporary)
+        model_path = temporary_root / "problem.json"
+        result_path = temporary_root / "result.json"
+        problem.toJson(str(model_path))
+        worker = Path(__file__).with_name("highs_worker.py")
+        command = [
+            sys.executable,
+            str(worker),
+            "--model", str(model_path),
+            "--result", str(result_path),
+            "--solver-time-limit", str(float(config["solver_time_limit_seconds"])),
+            "--threads", str(int(config["threads"])),
+            "--relative-gap", str(float(config["relative_gap"])),
+            "--seed", str(int(config.get("logical_solver_seed", 0))),
+        ]
+        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        process_result = supervise_process(
+            lambda: subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                creationflags=creationflags,
+                start_new_session=(os.name != "nt"),
+            ),
+            deadline_seconds=float(config["process_time_limit_seconds"]),
+            terminate_process=_terminate_process_tree,
+        )
+        if process_result.hard_timeout:
+            return CbcExecution(
+                lp_status="Not Solved",
+                raw_status=(
+                    "ProcessHardTimeout"
+                    if process_result.process_gone
+                    else "ProcessSupervisorError"
+                ),
+                hard_timeout=True,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone,
+                backend="highs",
+            )
+        if process_result.returncode not in (0, None) or not result_path.is_file():
+            return CbcExecution(
+                lp_status="Undefined", raw_status="ProcessError", hard_timeout=False,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone, backend="highs",
+            )
+        try:
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            if result.get("schema") != "pact.highs-worker-result/v1":
+                raise ValueError("unexpected HiGHS worker result schema")
+            values = result.get("values", {})
+            if not isinstance(values, dict):
+                raise ValueError("HiGHS worker values must be a mapping")
+            variables = problem.variablesDict()
+            for name, value in values.items():
+                if name not in variables:
+                    raise ValueError(f"HiGHS worker returned unknown variable {name!r}")
+                numeric = float(value)
+                if not math.isfinite(numeric):
+                    raise ValueError(f"HiGHS worker returned non-finite value for {name!r}")
+                variables[name].varValue = numeric
+            problem.assignStatus(int(result["lp_status_code"]), int(result["solution_status"]))
+            bound = result.get("best_bound")
+            bound = None if bound is None else float(bound)
+            return CbcExecution(
+                lp_status=str(result["lp_status"]),
+                raw_status=str(result["raw_status"]),
+                hard_timeout=False,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone,
+                solution_verified=bool(result["solution_verified"]),
+                optimality_proven=bool(result["optimality_proven"]),
+                solution_status=result["solution_status"],
+                best_bound=bound,
+                backend="highs",
+            )
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+            return CbcExecution(
+                lp_status="Undefined", raw_status="InvalidWorkerResult",
+                hard_timeout=False,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone, backend="highs",
+            )
 
 
 class SolverUnavailable(RuntimeError):
@@ -921,6 +1121,25 @@ class SolverReport:
                     "solver_identity_checksum": "ERROR",
                 })
             payload["solver_backend_version"] = payload["solver_cbc_executable_version"]
+        elif self.backend == "highs":
+            try:
+                identity = highs_identity()
+                payload.update({f"solver_{key}": value for key, value in identity.items()})
+                payload["solver_identity_checksum"] = (
+                    self.solver_identity_checksum or solver_identity_checksum(identity)
+                )
+                payload["solver_identity_status"] = "measured"
+                payload["solver_backend_version"] = identity["highs_library_version"]
+            except Exception as error:
+                payload.update({
+                    "solver_highspy_distribution_version": "unknown",
+                    "solver_highs_library_version": "unknown",
+                    "solver_highspy_native_path": "unknown",
+                    "solver_highspy_native_sha256": "unknown",
+                    "solver_identity_status": "error",
+                    "solver_identity_error": f"{type(error).__name__}: {error}",
+                    "solver_identity_checksum": "ERROR",
+                })
         if effective_solution_verified and effective_objective is not None:
             payload["solver_objective"] = effective_objective
         if effective_optimality_proven and effective_best_bound is not None:
@@ -1080,26 +1299,29 @@ class IlpMethod:
         backend = str(config.get("backend", self.backend))
         if backend == "enumeration":
             solved = self._solve_by_enumeration(instance, started, config)
-        elif backend == "cbc":
+        elif backend in {"cbc", "highs"}:
             if self.episode_id is None or self.seed_slot is None or self.repetition_index is None:
                 raise ValueError(
-                    "CBC production execution requires explicit loaded protocol "
+                    f"{backend.upper()} production execution requires explicit loaded protocol "
                     "cell context"
                 )
-            _validate_cbc_runtime_config(
-                config,
-                protocol=self.runtime_protocol,
-                episode_id=self.episode_id,
-                seed_slot=self.seed_slot,
-                repetition_index=self.repetition_index,
-            )
+            if backend == "cbc":
+                _validate_cbc_runtime_config(
+                    config,
+                    protocol=self.runtime_protocol,
+                    episode_id=self.episode_id,
+                    seed_slot=self.seed_slot,
+                    repetition_index=self.repetition_index,
+                )
+            else:
+                validate_solver_protocol(self.runtime_protocol, highs_identity())
             solved = self._solve_with_pulp(instance, config)
             if solved is None:
                 solved = (
                     instance.initial_allocation,
                     SolverReport(
                         status="unavailable", objective=None, best_bound=None,
-                        runtime_seconds=time.perf_counter() - started, backend="cbc",
+                        runtime_seconds=time.perf_counter() - started, backend=backend,
                         backend_version="unavailable",
                         logical_solver_seed=int(config.get("logical_solver_seed", self.logical_solver_seed)),
                         threads=int(config.get("threads", self.threads)),
@@ -1324,28 +1546,35 @@ class IlpMethod:
                         objective.append(2.0 * gamma * weight * together)
 
         problem += pulp.lpSum(objective)
+        backend = str(config.get("backend", self.backend))
         solver_time = float(config["solver_time_limit_seconds"])
         process_time = float(config["process_time_limit_seconds"])
         threads = int(config["threads"])
         logical_seed = int(config["logical_solver_seed"])
-        clp_seed = int(config["clp_seed"])
-        cbc_seed = int(config["cbc_seed"])
+        clp_seed = int(config["clp_seed"]) if "clp_seed" in config else None
+        cbc_seed = int(config["cbc_seed"]) if "cbc_seed" in config else None
         relative_gap = float(config["relative_gap"])
         try:
-            execution = solve_cbc_supervised(problem, {
+            solver_config = {
                 "solver_time_limit_seconds": solver_time,
                 "process_time_limit_seconds": process_time,
                 "threads": threads,
                 "relative_gap": relative_gap,
-                "clp_seed": clp_seed,
-                "cbc_seed": cbc_seed,
-            })
+                "logical_solver_seed": logical_seed,
+            }
+            if backend == "cbc":
+                solver_config.update({"clp_seed": clp_seed, "cbc_seed": cbc_seed})
+                execution = solve_cbc_supervised(problem, solver_config)
+            elif backend == "highs":
+                execution = solve_highs_supervised(problem, solver_config)
+            else:
+                raise SolverUnavailable(f"unsupported ILP backend {backend!r}")
         except Exception:
             return (
                 instance.initial_allocation,
                 SolverReport(
                     status="error", objective=None, best_bound=None,
-                    runtime_seconds=time.perf_counter() - started, backend="cbc",
+                    runtime_seconds=time.perf_counter() - started, backend=backend,
                     raw_status="ExecutionError", logical_solver_seed=logical_seed,
                     clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
                     solver_time_limit_seconds=solver_time,
@@ -1360,7 +1589,7 @@ class IlpMethod:
                 instance.initial_allocation,
                 SolverReport(
                     status="error", objective=None, best_bound=None,
-                    runtime_seconds=runtime, backend="cbc",
+                    runtime_seconds=runtime, backend=backend,
                     raw_status=execution.raw_status,
                     logical_solver_seed=logical_seed, clp_seed=clp_seed,
                     cbc_seed=cbc_seed, threads=threads,
@@ -1385,7 +1614,7 @@ class IlpMethod:
                     objective=None,
                     best_bound=None,
                     runtime_seconds=runtime,
-                    backend="cbc",
+                    backend=backend,
                     raw_status=execution.raw_status, logical_solver_seed=logical_seed,
                     clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
                     solver_time_limit_seconds=solver_time,
@@ -1406,7 +1635,7 @@ class IlpMethod:
                 instance.initial_allocation,
                 SolverReport(
                     status=report_status, objective=None, best_bound=None,
-                    runtime_seconds=runtime, backend="cbc",
+                    runtime_seconds=runtime, backend=backend,
                     raw_status=execution.raw_status, logical_solver_seed=logical_seed,
                     clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
                     solver_time_limit_seconds=solver_time,
@@ -1448,7 +1677,7 @@ class IlpMethod:
                         objective=None,
                         best_bound=None,
                         runtime_seconds=runtime,
-                        backend="cbc",
+                        backend=backend,
                         raw_status=execution.raw_status or "Stopped",
                         logical_solver_seed=logical_seed, clp_seed=clp_seed,
                         cbc_seed=cbc_seed, threads=threads,
@@ -1469,7 +1698,11 @@ class IlpMethod:
         cost = system_cost(
             allocation, instance.graph, instance.delays, instance.game_config.gamma
         )
-        mapped = map_cbc_execution(execution, incumbent_objective=cost, bound=None)
+        mapped = (
+            map_cbc_execution(execution, incumbent_objective=cost, bound=None)
+            if backend == "cbc"
+            else map_highs_execution(execution, incumbent_objective=cost)
+        )
         if mapped.status == "OPTIMAL":
             report_status = "optimal"
             termination_source = "solver"
@@ -1486,7 +1719,7 @@ class IlpMethod:
                 objective=cost,
                 best_bound=mapped.best_bound,
                 runtime_seconds=runtime,
-                backend="cbc",
+                backend=backend,
                 raw_status=execution.raw_status, logical_solver_seed=logical_seed,
                 clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
                 solver_time_limit_seconds=solver_time,

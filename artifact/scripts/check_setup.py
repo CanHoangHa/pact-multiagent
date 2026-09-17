@@ -20,21 +20,24 @@ from pact_artifact.coordination import (  # noqa: E402
     load_parameters,
 )
 from pact_artifact.coordination.methods.ilp import (  # noqa: E402
-    APPROVED_SOLVER_IDENTITY,
-    cbc_identity,
+    approved_solver_identity,
+    measured_solver_identity,
     solver_identity_checksum,
     validate_solver_protocol,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     load_runtime_protocol,
 )
-from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
+from pact_artifact.coordination.workload import (  # noqa: E402
+    EpisodeManifest,
+    resolve_manifest_path,
+)
 
 
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
 # map may be transported with different formatting or line endings, but a
 # changed effective control must not silently become a new production protocol.
-EXPECTED_PROTOCOL_CHECKSUM = "a01949cdd809d9c28f6fb54d5e2610e516ce263b9002a8b9de8d8688a43efe6f"
+EXPECTED_PROTOCOL_CHECKSUM = "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
 EXPECTED_PARAMETERS_FILE_CHECKSUM = "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
 
 
@@ -60,13 +63,30 @@ def _parameters_match_protocol(protocol: Any, parameters: Any) -> None:
         )
 
 
+def solver_backend_available(backend: str) -> bool:
+    """Return whether PuLP can invoke the protocol-selected backend."""
+
+    import pulp
+
+    if backend == "cbc":
+        return bool(pulp.PULP_CBC_CMD(msg=False).available())
+    if backend == "highs":
+        return bool(pulp.HiGHS(msg=False).available())
+    raise ValueError(f"unsupported solver backend: {backend!r}")
+
+
 def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
+    backend = str(protocol.ilp["backend"])
+    approved = dict(approved_solver_identity(backend))
     report: dict[str, Any] = {
+        "backend": backend,
         "pulp_importable": False,
+        "solver_available": False,
         "cbc_available": False,
-        "approved_identity": dict(APPROVED_SOLVER_IDENTITY),
+        "highs_available": False,
+        "approved_identity": approved,
         "approved_identity_checksum": solver_identity_checksum(
-            APPROVED_SOLVER_IDENTITY
+            approved
         ),
         "measured_identity": None,
         "measured_identity_checksum": "ERROR",
@@ -78,14 +98,15 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
         import pulp
 
         report["pulp_importable"] = True
-        report["cbc_available"] = bool(pulp.PULP_CBC_CMD(msg=False).available())
+        report["solver_available"] = solver_backend_available(backend)
+        report[f"{backend}_available"] = report["solver_available"]
     except (ImportError, OSError, RuntimeError) as error:
         report["identity_error"] = _error_message(error)
         errors.append(f"solver identity: {report['identity_error']}")
         return report, errors
 
     try:
-        measured = dict(cbc_identity())
+        measured = dict(measured_solver_identity(backend))
         report["measured_identity"] = measured
         report["measured_identity_checksum"] = solver_identity_checksum(measured)
         validate_solver_protocol(protocol, measured)
@@ -94,8 +115,8 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
         errors.append(f"solver identity: {report['identity_error']}")
         return report, errors
 
-    if not report["cbc_available"]:
-        report["identity_error"] = "CBC executable is unavailable"
+    if not report["solver_available"]:
+        report["identity_error"] = f"{backend} executable/API is unavailable"
         errors.append(f"solver identity: {report['identity_error']}")
         return report, errors
 
@@ -126,10 +147,13 @@ def main(argv: list[str] | None = None) -> int:
         for raw in manifest_list.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
-                manifest_path = Path(path)
-                if not manifest_path.is_absolute():
-                    manifest_path = manifest_list.parent / manifest_path
-                args.manifest.append(str(manifest_path))
+                try:
+                    args.manifest.append(
+                        str(resolve_manifest_path(path, base_dir=manifest_list.parent))
+                    )
+                except (OSError, ValueError) as error:
+                    # Keep parsing so the JSON report contains every setup issue.
+                    args.manifest.append(path)
 
     errors: list[str] = []
     protocol = None
@@ -193,10 +217,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         solver = {
             "pulp_importable": False,
+            "backend": None,
+            "solver_available": False,
             "cbc_available": False,
-            "approved_identity": dict(APPROVED_SOLVER_IDENTITY),
+            "highs_available": False,
+            "approved_identity": None,
             "approved_identity_checksum": solver_identity_checksum(
-                APPROVED_SOLVER_IDENTITY
+                {}
             ),
             "measured_identity": None,
             "measured_identity_checksum": "ERROR",
@@ -239,9 +266,9 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print("setup failed: " + "; ".join(errors), file=sys.stderr)
         return 3 if any(error.startswith("solver identity:") for error in errors) else 2
-    if args.require_solver and not solver["cbc_available"]:
+    if args.require_solver and not solver["solver_available"]:
         print(
-            'setup failed: CBC is unavailable; install with `python -m pip install -e ".[solver]"`',
+            'setup failed: configured solver is unavailable; install with `python -m pip install -e ".[solver]"`',
             file=sys.stderr,
         )
         return 3

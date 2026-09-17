@@ -6,6 +6,7 @@ from pact_artifact.coordination.runtime import RuntimeRunSpec, SolverConfig
 from pact_artifact.coordination.contracts import CoordinationInstance, RunBudget
 from pact_artifact.coordination.methods import ilp
 from pact_artifact.coordination.methods.ilp import (
+    APPROVED_HIGHS_SOLVER_IDENTITY,
     APPROVED_SOLVER_IDENTITY,
     CbcExecution,
     cbc_seed_pair,
@@ -154,6 +155,30 @@ def test_cbc_argv_prefixes_generated_option_names():
     assert "threads" not in argv
     assert "ratio" not in argv
     assert "timeMode" not in argv
+
+
+def test_supervised_cbc_writes_mps_to_mps_file_and_reads_solution():
+    pulp = __import__("pytest").importorskip("pulp")
+    problem = pulp.LpProblem("cbc_suffix_regression", pulp.LpMinimize)
+    variable = pulp.LpVariable("x", cat="Binary")
+    problem += variable
+    problem += variable >= 0
+
+    execution = ilp.solve_cbc_supervised(
+        problem,
+        {
+            "solver_time_limit_seconds": 1.0,
+            "process_time_limit_seconds": 2.0,
+            "threads": 1,
+            "relative_gap": 0.0,
+            "clp_seed": 17,
+            "cbc_seed": 23,
+        },
+    )
+
+    assert execution.process_gone is True
+    assert execution.raw_status != "MissingSolution"
+    assert execution.solution_verified is True
 
 
 def test_solver_status_mapping_distinguishes_timeout_without_incumbent():
@@ -339,13 +364,13 @@ def test_cbc_seed_pair_is_stable_separate_and_backend_safe():
     assert first != cbc_seed_pair(0, "episode-a", 0)
 
 
-def test_protocol_solver_config_is_frozen_and_derives_separate_cbc_seeds():
+def test_protocol_solver_config_is_frozen_and_does_not_materialize_cbc_streams():
     protocol = load_runtime_protocol()
     config = solver_config_from_protocol(
         protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
     )
 
-    assert config["backend"] == "cbc"
+    assert config["backend"] == "highs"
     assert config["solver_time_limit_seconds"] == 1.0
     assert config["process_time_limit_seconds"] == 2.0
     assert config["threads"] == 1
@@ -353,29 +378,72 @@ def test_protocol_solver_config_is_frozen_and_derives_separate_cbc_seeds():
     assert config["logical_solver_seed"] == protocol.seed_for(
         "episode-a", 2, "solver", repetition_index=4
     )
-    assert config["clp_seed"] != config["cbc_seed"]
+    assert "clp_seed" not in config
+    assert "cbc_seed" not in config
     assert "main.yaml" not in str(config).lower()
+
+
+def test_primary_runtime_protocol_selects_highs_backend():
+    protocol = load_runtime_protocol()
+    assert protocol.protocol_version == "runtime-confirmatory-v2"
+    assert protocol.ilp["backend"] == "highs"
+
+
+def test_highs_identity_is_explicit_and_measured():
+    __import__("pytest").importorskip("highspy")
+    identity = getattr(ilp, "highs_identity", None)
+    assert identity is not None, "HiGHS identity probe is not available"
+    measured = identity()
+    assert measured["highspy_distribution_version"] == "1.15.1"
+    assert measured["highs_library_version"] == "1.15.1"
+    assert len(measured["highspy_native_sha256"]) == 64
+
+
+def test_highs_solver_returns_verified_optimum_on_tiny_problem():
+    pulp = __import__("pytest").importorskip("pulp")
+    __import__("pytest").importorskip("highspy")
+    solve = getattr(ilp, "solve_highs_supervised", None)
+    assert solve is not None, "HiGHS solver path is not available"
+    problem = pulp.LpProblem("highs_runtime_regression", pulp.LpMinimize)
+    variable = pulp.LpVariable("x", lowBound=0, upBound=1, cat="Binary")
+    problem += variable
+    problem += variable >= 1
+
+    execution = solve(
+        problem,
+        {
+            "solver_time_limit_seconds": 1.0,
+            "process_time_limit_seconds": 2.0,
+            "threads": 1,
+            "relative_gap": 0.0,
+        },
+    )
+
+    assert execution.raw_status == "Optimal"
+    assert execution.solution_verified is True
+    assert execution.optimality_proven is True
+    assert execution.process_gone is True
 
 
 def test_solver_protocol_rejects_controls_or_identity_drift():
     protocol = load_runtime_protocol()
-    validate_solver_protocol(protocol, APPROVED_SOLVER_IDENTITY)
+    validate_solver_protocol(protocol, APPROVED_HIGHS_SOLVER_IDENTITY)
 
-    bad_identity = dict(APPROVED_SOLVER_IDENTITY)
-    bad_identity["cbc_executable_sha256"] = "0" * 64
+    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity["highs_library_version"] = "0.0.0"
     try:
         validate_solver_protocol(protocol, bad_identity)
     except ValueError as error:
         assert "identity" in str(error).lower()
     else:
-        raise AssertionError("accepted an unapproved CBC identity")
+        raise AssertionError("accepted an unapproved HiGHS identity")
 
     bad_protocol = protocol.ilp.copy()
     bad_protocol["threads"] = 2
     with __import__("pytest").raises(ValueError, match="threads"):
         validate_solver_protocol(
             __import__("dataclasses").replace(protocol, ilp=bad_protocol),
-            APPROVED_SOLVER_IDENTITY,
+            APPROVED_HIGHS_SOLVER_IDENTITY,
         )
 
 
@@ -384,20 +452,19 @@ def test_ilp_run_rejects_unapproved_identity_before_solver_invocation(monkeypatc
     config = solver_config_from_protocol(
         protocol, episode_id="episode-a", seed_slot=0, repetition_index=0
     )
-    config.update({"clp_seed": 17, "cbc_seed": 23})
-    bad_identity = dict(APPROVED_SOLVER_IDENTITY)
-    bad_identity["pulp_module_version"] = "3.2.1"
-    monkeypatch.setattr(ilp, "cbc_identity", lambda: bad_identity)
+    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity["highs_library_version"] = "0.0.0"
+    monkeypatch.setattr(ilp, "highs_identity", lambda: bad_identity)
 
     with __import__("pytest").raises(ValueError, match="identity mismatch"):
         ilp.IlpMethod(
-            backend="cbc",
+            backend="highs",
             runtime_protocol=protocol,
             episode_id="episode-a",
             seed_slot=0,
             repetition_index=0,
         ).run(
-            object(), RunBudget(seed=1, max_decisions=1, solver_config=config)
+            _single_bundle_instance(), RunBudget(seed=1, max_decisions=1, solver_config=config)
         )
 
 
@@ -433,6 +500,7 @@ def test_solve_with_pulp_fails_closed_when_process_tree_is_not_gone(monkeypatch)
     )
     monkeypatch.setattr(ilp, "solve_cbc_supervised", lambda problem, config: execution)
     config = {
+        "backend": "cbc",
         "solver_time_limit_seconds": 1.0,
         "process_time_limit_seconds": 2.0,
         "threads": 1,
@@ -472,6 +540,7 @@ def test_production_solver_diagnostics_retain_solution_status_and_proof_evidence
 
     monkeypatch.setattr(ilp, "solve_cbc_supervised", fake_solve)
     config = {
+        "backend": "cbc",
         "solver_time_limit_seconds": 1.0,
         "process_time_limit_seconds": 2.0,
         "threads": 1,
@@ -624,16 +693,29 @@ def test_posix_supervisor_uses_captured_process_identity(monkeypatch):
 
 
 def test_seed_validation_rejects_tampered_protocol_derived_streams():
+    import dataclasses
+
     protocol = load_runtime_protocol()
+    cbc_protocol = dataclasses.replace(
+        protocol,
+        ilp={
+            "backend": "cbc",
+            "solver_time_limit_seconds": 1.0,
+            "process_time_limit_seconds": 2.0,
+            "threads": 1,
+            "relative_gap": 0.0,
+            "logical_solver_seed_policy": "sha256_episode_slot_v1",
+        },
+    )
     config = solver_config_from_protocol(
-        protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
+        cbc_protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
     )
     config.update({"clp_seed": 17, "cbc_seed": 23})
     with __import__("pytest").raises(ValueError, match="protocol-derived"):
         ilp._validate_cbc_runtime_config(
             config,
             solver_identity=APPROVED_SOLVER_IDENTITY,
-            protocol=protocol,
+            protocol=cbc_protocol,
             episode_id="episode-a",
             seed_slot=2,
             repetition_index=4,

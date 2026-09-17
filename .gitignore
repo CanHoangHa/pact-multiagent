@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-temp-*/
 .mypy_cache/
 .ruff_cache/
 /artifact/.tmp/
@@ -26,6 +27,11 @@ __pycache__/
 !/artifact/data/delay_pilot/workload_manifest.json
 /artifact/data/pilot_manifests_v*/manifests/**
 /artifact/data/exports/**
+
+# Candidate-v3 contains 9,261 generated JSON manifests (~8.45 GB). Distribute
+# it as the separately checksummed payload; never stage it accidentally.
+/artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/**
+!/artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/
 
 # MergeBench and other repository caches/logs are never source artifacts.
 /artifact/mergebench_v2/cache/

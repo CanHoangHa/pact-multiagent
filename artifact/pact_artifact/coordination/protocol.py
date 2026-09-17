@@ -242,22 +242,22 @@ class RuntimeProtocol:
             raise ValueError("ablation_methods must not contain duplicates")
         if set(self.primary_methods) & set(self.ablation_methods):
             raise ValueError("primary and ablation method registries must not overlap")
-        if self.protocol_version == "runtime-confirmatory-v1":
+        if self.protocol_version in {"runtime-confirmatory-v1", "runtime-confirmatory-v2"}:
             if self.seed_slots != _CONFIRMATORY_SEED_SLOTS:
                 raise ValueError(
-                    "runtime-confirmatory-v1 requires seed_slots to match the exact frozen value"
+                    f"{self.protocol_version} requires seed_slots to match the exact frozen value"
                 )
             if self.repetitions != 6:
                 raise ValueError(
-                    "runtime-confirmatory-v1 requires repetitions to match the exact frozen value"
+                    f"{self.protocol_version} requires repetitions to match the exact frozen value"
                 )
             if self.primary_methods != _CONFIRMATORY_PRIMARY_METHODS:
                 raise ValueError(
-                    "runtime-confirmatory-v1 requires primary_methods to match the exact frozen value"
+                    f"{self.protocol_version} requires primary_methods to match the exact frozen value"
                 )
             if self.ablation_methods != _CONFIRMATORY_ABLATION_METHODS:
                 raise ValueError(
-                    "runtime-confirmatory-v1 requires ablation_methods to match the exact frozen value"
+                    f"{self.protocol_version} requires ablation_methods to match the exact frozen value"
                 )
         self._validate_ilp(self.ilp)
         self._validate_analysis(self.analysis)

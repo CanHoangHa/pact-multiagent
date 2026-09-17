@@ -1,112 +1,174 @@
-"""Exercise explicit CBC runtime controls on the non-confirmatory pilot scope."""
+"""Run one bounded candidate-only ILP/HiGHS protocol pilot.
+
+The pilot uses the checked-in runtime protocol and one N=4 sensitivity manifest. Its
+trace is engineering evidence only; it is never a confirmatory benchmark result.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections import Counter
 from pathlib import Path
 
-from pact_artifact.coordination import AllocationRunner, IlpMethod, adapt, evaluate_trace, load_parameters
-from pact_artifact.coordination.runtime import RuntimeRunSpec, derive_runtime_seed
+from pact_artifact.coordination import (
+    AllocationRunner,
+    IlpMethod,
+    adapt,
+    evaluate_trace,
+    load_parameters,
+)
+from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.runtime import RuntimeRunSpec
 from pact_artifact.coordination.workload.manifest import EpisodeManifest
-from run_runtime_protocol_pilot import NAMESPACE, V3_CANDIDATE, V3_CONFIRMATORY, _choose_scope, _order
 
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/runtime_ilp_pilot_v2_20260916"
-TIMEOUTS = (0.1, 1.0, 3.0)
+V3_CANDIDATE = ROOT / (
+    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "episode_manifests_candidate_v3_20260916"
+)
+V3_CONFIRMATORY = ROOT / (
+    "artifact/interaction_graph_v2/workload_revision_v2/"
+    "episode_manifests_confirmatory_v3_20260916"
+)
+OUT = ROOT / (
+    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "runtime_ilp_pilot_highs_v3_20260917"
+)
+PROTOCOL = ROOT / "artifact/configs/runtime_protocol.yaml"
+PARAMETERS = ROOT / "artifact/configs/parameters.yaml"
+PILOT_LEVEL = "sensitivity_w1_v1x"
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _choose_scope() -> list[Path]:
+    """Return exactly one smallest candidate manifest for the engineering pilot."""
+
+    candidates = []
+    for path in sorted((V3_CANDIDATE / PILOT_LEVEL).glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if int(payload.get("notes", {}).get("task_count", -1)) == 4:
+            candidates.append((
+                str(payload.get("repository", "")),
+                float(payload.get("notes", {}).get("actual_delta", 0.0)),
+                path.name,
+                path,
+            ))
+    if not candidates:
+        raise RuntimeError(f"no N=4 candidate manifest found under {PILOT_LEVEL}")
+    return [min(candidates)[-1]]
+
+
+def _protected_manifest_ids() -> set[str]:
+    import pyarrow.parquet as parquet
+
+    index = V3_CONFIRMATORY / "confirmatory_manifest_index.parquet"
+    if not index.is_file():
+        raise RuntimeError(f"confirmatory guard index is missing: {index}")
+    return {str(row["manifest_id"]) for row in parquet.read_table(index).to_pylist()}
+
+
+def _build_spec(protocol, manifest: EpisodeManifest) -> RuntimeRunSpec:
+    return RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(sorted(manifest.demands())),
+        method_id="ilp",
+        gamma=protocol.primary_gamma,
+        seed_slot=0,
+        repetition_index=0,
+    )
 
 
 def main() -> int:
-    protected = {
-        row["manifest_id"] for row in __import__("pyarrow.parquet", fromlist=["read_table"]).read_table(
-            V3_CONFIRMATORY / "confirmatory_manifest_index.parquet"
-        ).to_pylist()
-    }
+    protocol = load_runtime_protocol(PROTOCOL)
+    parameters = load_parameters(PARAMETERS, gamma=protocol.primary_gamma)
     scope = _choose_scope()
-    manifests = [EpisodeManifest.from_path(path) for path in scope]
-    if protected.intersection(manifest.episode_id for manifest in manifests):
+    protected = _protected_manifest_ids()
+    manifest = EpisodeManifest.from_path(scope[0])
+    if manifest.evidence_class not in {"candidate", "synthetic"}:
+        raise RuntimeError(f"pilot requires candidate or synthetic evidence: {manifest.evidence_class}")
+    if manifest.episode_id in protected:
         raise RuntimeError("confirmatory manifest entered ILP pilot scope")
-    parameters = load_parameters(gamma=1.0)
-    records: list[dict] = []
-    OUT.joinpath("traces").mkdir(parents=True, exist_ok=True)
-    for manifest in manifests:
-        for timeout in TIMEOUTS:
-            solver_seed = derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "solver", "ilp")
-            spec = RuntimeRunSpec(
-                protocol_version="runtime-ilp-pilot-v2",
-                seed_namespace=NAMESPACE,
-                seed_slot=0,
-                effective_seed=derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "method", "ilp"),
-                activation_order=_order(manifest, 0), method_id="ilp", gamma=1.0,
-                solver_config={"backend": "cbc", "solver_time_limit_seconds": timeout,
-                               "process_time_limit_seconds": timeout + 1.0, "threads": 1,
-                               "logical_solver_seed": solver_seed, "relative_gap": 0.0},
-            )
-            adapted = adapt(manifest, parameters, runtime_spec=spec)
-            trace = OUT / "traces" / f"{manifest.episode_id}__ilp__timeout-{timeout}.jsonl"
-            try:
-                outcome = AllocationRunner(
-                    adapted, run_id=trace.stem, runtime_spec=spec,
-                    confirmatory_index=V3_CONFIRMATORY / "confirmatory_manifest_index.parquet",
-                ).run(IlpMethod(backend="cbc", solver_time_limit_seconds=timeout,
-                                process_time_limit_seconds=timeout + 1.0, threads=1,
-                                logical_solver_seed=solver_seed, relative_gap=0.0), trace)
-                row = evaluate_trace(trace, adapted)
-                records.append({"manifest_id": manifest.episode_id, "N": manifest.task_count,
-                                "timeout_seconds": timeout, "solver_status": row.solver_status,
-                                "solver_backend": row.solver_status and _last_metadata(trace).get("solver_backend", ""),
-                                "solver_runtime_seconds": row.solver_runtime_seconds,
-                                "solver_gap": row.solver_gap, "objective": row.solver_objective,
-                                "trace_sha256": _sha(trace), "status": outcome.termination})
-            except Exception as error:
-                records.append({"manifest_id": manifest.episode_id, "N": manifest.task_count,
-                                "timeout_seconds": timeout, "solver_status": "error",
-                                "error": f"{type(error).__name__}: {error}"})
 
-    # Same synthetic/sensitivity input, same full runtime spec, fresh run id.
-    manifest = manifests[0]
-    timeout = TIMEOUTS[1]
-    seed = derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "solver", "ilp")
-    spec = RuntimeRunSpec("runtime-ilp-pilot-v2", NAMESPACE, 0,
-                          derive_runtime_seed(NAMESPACE, manifest.episode_id, 0, "method", "ilp"),
-                          _order(manifest, 0), "ilp", 1.0,
-                          {"backend": "cbc", "solver_time_limit_seconds": timeout,
-                           "process_time_limit_seconds": timeout + 1.0, "threads": 1,
-                           "logical_solver_seed": seed, "relative_gap": 0.0})
-    adapted = adapt(manifest, parameters, runtime_spec=spec)
-    first = OUT / "traces" / f"{manifest.episode_id}__ilp__timeout-1.0.jsonl"
-    repeat = OUT / "traces" / f"{manifest.episode_id}__ilp__timeout-1.0-repeat.jsonl"
-    AllocationRunner(adapted, run_id=repeat.stem, runtime_spec=spec,
-                     confirmatory_index=V3_CONFIRMATORY / "confirmatory_manifest_index.parquet").run(
-                         IlpMethod(backend="cbc", solver_time_limit_seconds=timeout,
-                                   process_time_limit_seconds=timeout + 1.0, threads=1,
-                                   logical_solver_seed=seed, relative_gap=0.0), repeat)
-    def scientific(path: Path) -> list[dict]:
-        return [{k: v for k, v in json.loads(line).items() if k not in {"run_id", "timestamp"}}
-                for line in path.read_text().splitlines()]
-    report = {"schema": "pact.runtime-ilp-engineering-pilot/v2", "status": "PASS",
-              "backend": "cbc", "package": "PuLP", "package_version": "3.2.1",
-              "scope": [{"manifest_id": m.episode_id, "N": m.task_count,
-                          "capacity_level": m.notes.get("capacity_level"),
-                          "actual_delta": m.notes.get("actual_delta")} for m in manifests],
-              "timeouts": list(TIMEOUTS), "threads": 1, "records": records,
-              "summary": {str(t): dict(Counter(r["solver_status"] for r in records if r["timeout_seconds"] == t)) for t in TIMEOUTS},
-              "repeat": {"same_scientific_trace": scientific(first) == scientific(repeat),
-                         "first": first.relative_to(ROOT).as_posix(), "repeat": repeat.relative_to(ROOT).as_posix()}}
-    OUT.joinpath("pilot_report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    spec = _build_spec(protocol, manifest)
+    episode = adapt(manifest, parameters, runtime_spec=spec)
+    method = IlpMethod(
+        backend=str(protocol.ilp["backend"]),
+        solver_time_limit_seconds=protocol.ilp["solver_time_limit_seconds"],
+        process_time_limit_seconds=protocol.ilp["process_time_limit_seconds"],
+        threads=protocol.ilp["threads"],
+        relative_gap=protocol.ilp["relative_gap"],
+        runtime_protocol=protocol,
+        episode_id=manifest.episode_id,
+        seed_slot=spec.seed_slot,
+        repetition_index=spec.repetition_index,
+    )
+
+    trace = OUT / "traces" / f"{manifest.episode_id}__ilp__slot-0__rep-0.jsonl"
+    OUT.joinpath("traces").mkdir(parents=True, exist_ok=True)
+    outcome = AllocationRunner(
+        episode,
+        run_id=trace.stem,
+        runtime_spec=spec,
+        confirmatory_index=V3_CONFIRMATORY / "confirmatory_manifest_index.parquet",
+    ).run(method, trace)
+    evaluated = evaluate_trace(trace, episode).as_dict()
+
+    report = {
+        "schema": "pact.runtime-ilp-pilot/v3",
+        "status": "PASS" if evaluated.get("solver_status_canonical") == "OPTIMAL" else "BLOCKED",
+        "artifact_role": "runtime_ilp_pilot",
+        "evidence_class": "audit_only",
+        "validation_status": "PASS",
+        "freeze_status": "NOT_APPLICABLE",
+        "execution_status": "COMPLETE",
+        "supersedes": None,
+        "pilot_only": True,
+        "backend": protocol.ilp["backend"],
+        "allocation_runner_invoked": True,
+        "confirmatory_overlap": 0,
+        "benchmark_readiness": (
+            "READY"
+            if evaluated.get("solver_status_canonical") == "OPTIMAL"
+            and evaluated.get("solver_allocation_is_reportable") is True
+            else "BLOCKED"
+        ),
+        "scope": {
+            "manifest_id": manifest.episode_id,
+            "path": scope[0].relative_to(ROOT).as_posix(),
+            "task_count": manifest.task_count,
+            "evidence_class": manifest.evidence_class,
+            "manifest_checksum": manifest.checksum(),
+        },
+        "protocol": {
+            "path": PROTOCOL.relative_to(ROOT).as_posix(),
+            "checksum": protocol.checksum,
+            "seed_slot": spec.seed_slot,
+            "repetition_index": spec.repetition_index,
+            "runtime_spec_checksum": spec.checksum,
+        },
+        "trace": {
+            "path": trace.relative_to(ROOT).as_posix(),
+            "sha256": _sha(trace),
+            "termination": outcome.termination,
+            "evaluator": evaluated,
+        },
+    }
+    (OUT / "pilot_report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
-
-
-def _last_metadata(path: Path) -> dict:
-    lines = path.read_text().splitlines()
-    return json.loads(lines[-2]).get("metadata", {}) if len(lines) >= 2 else {}
 
 
 if __name__ == "__main__":

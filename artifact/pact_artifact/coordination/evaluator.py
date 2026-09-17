@@ -67,6 +67,10 @@ EPISODE_COLUMNS = (
     "solver_backend",
     "solver_backend_version",
     "solver_pulp_version",
+    "solver_highspy_distribution_version",
+    "solver_highs_library_version",
+    "solver_highspy_native_path",
+    "solver_highspy_native_sha256",
     "solver_process_gone",
     "solver_solution_status",
     "solver_identity_status",
@@ -151,6 +155,10 @@ class EpisodeRow:
     solver_backend: str | None
     solver_backend_version: str | None
     solver_pulp_version: str | None
+    solver_highspy_distribution_version: str | None
+    solver_highs_library_version: str | None
+    solver_highspy_native_path: str | None
+    solver_highspy_native_sha256: str | None
     solver_process_gone: bool | None
     solver_solution_status: int | str | None
     solver_identity_status: str | None
@@ -204,6 +212,10 @@ _SOLVER_METADATA_COLUMNS = (
     "solver_backend",
     "solver_backend_version",
     "solver_pulp_version",
+    "solver_highspy_distribution_version",
+    "solver_highs_library_version",
+    "solver_highspy_native_path",
+    "solver_highspy_native_sha256",
     "solver_pulp_distribution_version",
     "solver_pulp_module_version",
     "solver_cbc_path",
