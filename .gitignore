@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-temp-*/
 .mypy_cache/
 .ruff_cache/
 /artifact/.tmp/
@@ -24,6 +25,12 @@ __pycache__/
 /artifact/data/delay_pilot/**
 !/artifact/data/delay_pilot/README.md
 !/artifact/data/delay_pilot/workload_manifest.json
+
+# The canonical candidate release is materialized locally under the Blueprint
+# manifest tree, but its 9,261 JSON files remain an external immutable payload.
+/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/**
+!/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/
+!/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/manifest_index.parquet
 
 # MergeBench and other repository caches/logs are never source artifacts.
 /artifact/mergebench_v2/cache/

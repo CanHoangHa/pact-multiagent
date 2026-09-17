@@ -1,0 +1,19 @@
+.git/
+.gitignore
+.pytest-temp-*/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Benchmark data is mounted from the host so the image stays small.
+artifact/data/
+artifact/interaction_graph_v2/
+artifact/interaction_graph_v3/
+artifact/runs/
+artifact/results/
+artifact/mergebench_*/
+
+# Local reports and unrelated workspace outputs.
+target*_*.json
+target*_*.jsonl
+*.log
