@@ -66,6 +66,19 @@ def test_legacy_candidate_freeze_label_is_normalized():
     assert labels.evidence_class == "candidate"
 
 
+def test_episode_manifest_notes_receive_canonical_labels():
+    labels = canonical_labels({
+        "episode_id": "episode-1",
+        "candidate_generation": {"generator": "fixture"},
+        "notes": {"evidence_class": "candidate"},
+    })
+
+    assert labels.artifact_role == "episode_manifest"
+    assert labels.evidence_class == "candidate"
+    assert labels.validation_status == "PASS"
+    assert labels.freeze_status == "UNFROZEN"
+
+
 def test_label_inventory_reports_invalid_json_labels(tmp_path):
     (tmp_path / "good.json").write_text(
         json.dumps(

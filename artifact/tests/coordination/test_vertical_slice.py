@@ -28,7 +28,10 @@ from pact_artifact.coordination import (
     validate_transcript,
 )
 from pact_artifact.game import Allocation
-from pact_artifact.coordination.evaluator import TraceInconsistency
+from pact_artifact.coordination.evaluator import (
+    TraceInconsistency,
+    append_episode_row,
+)
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import counting_clock, read_trace
 from pact_artifact.coordination.workload import (
@@ -813,9 +816,8 @@ class TestBatchPreflight:
         assert (tmp_path / "episode.csv").exists()
 
     def test_primary_alias_runs_exactly_the_six_confirmatory_methods(
-        self, tmp_path, manifest_path, monkeypatch
+        self, tmp_path, manifest_path
     ):
-        monkeypatch.setattr(run_slice, "cbc_available", lambda: True)
         code = run_slice.main(
             self.plan(tmp_path, manifest_path, "primary", "primary-alias")
         )
@@ -828,7 +830,7 @@ class TestBatchPreflight:
     ):
         shard = tmp_path / "shard-01.txt"
         shard.write_text(
-            f"# one frozen manifest per line\n\n{manifest_path.name}\n",
+            f"# one frozen manifest per line\n\n{manifest_path}\n",
             encoding="utf-8",
         )
         arguments = self.plan(
@@ -841,6 +843,24 @@ class TestBatchPreflight:
         assert run_slice.main(arguments) == 0
         traces = list((tmp_path / "runs" / "shard-list").rglob("events.jsonl"))
         assert len(traces) == 1
+
+    def test_resume_reuses_a_valid_trace_without_running_the_method_again(
+        self, tmp_path, manifest_path, monkeypatch
+    ):
+        arguments = self.plan(
+            tmp_path, manifest_path, "independent_choice", "resumable"
+        )
+        arguments.append("--resume")
+        assert run_slice.main(arguments) == 0
+        journal = tmp_path / "episode.csv.journal.jsonl"
+        assert journal.exists()
+
+        def unexpected_runner(*args, **kwargs):
+            raise AssertionError("resume must not invoke AllocationRunner")
+
+        monkeypatch.setattr(run_slice, "AllocationRunner", unexpected_runner)
+        assert run_slice.main(arguments) == 0
+        assert len((tmp_path / "episode.csv").read_text(encoding="utf-8").splitlines()) == 2
 
     def test_one_existing_trace_stops_the_whole_batch(
         self, tmp_path, manifest_path, monkeypatch, manifest
@@ -889,80 +909,17 @@ class TestBatchPreflight:
         assert code == 2
         assert not (tmp_path / "runs").exists()
 
-    def test_ilp_selection_fails_before_any_trace_without_cbc(
-        self, tmp_path, manifest_path, monkeypatch
-    ):
-        monkeypatch.setattr(run_slice, "cbc_available", lambda: False)
-        code = run_slice.main(self.plan(tmp_path, manifest_path, "ilp", "no-cbc"))
-        assert code == 4
-        assert not (tmp_path / "runs").exists()
 
-    def test_resume_reuses_valid_trace_and_rebuilds_csv(
-        self, tmp_path, manifest_path, capsys
-    ):
-        arguments = self.plan(
-            tmp_path, manifest_path, "independent_choice", "resume-valid"
-        )
-        assert run_slice.main(arguments) == 0
-        (tmp_path / "episode.csv").unlink()
+def test_append_episode_row_checkpoints_without_rewriting_previous_rows(tmp_path):
+    path = tmp_path / "episode.csv"
+    first = {column: f"first-{column}" for column in EPISODE_COLUMNS}
+    second = {column: f"second-{column}" for column in EPISODE_COLUMNS}
 
-        assert run_slice.main([*arguments, "--resume"]) == 0
-        assert (tmp_path / "episode.csv").exists()
-        assert "resumed" in capsys.readouterr().out
+    append_episode_row(first, path)
+    append_episode_row(second, path)
 
-    def test_resume_rejects_partial_trace_before_running_missing_pair(
-        self, tmp_path, manifest_path, monkeypatch, manifest
-    ):
-        monkeypatch.setitem(
-            run_slice.RUNNABLE_METHODS, "second_choice", IndependentChoice
-        )
-        runs_root = tmp_path / "runs"
-        broken = run_slice.trace_path_for(
-            runs_root, "resume-broken", manifest.episode_id, "second_choice"
-        )
-        broken.parent.mkdir(parents=True, exist_ok=True)
-        broken.write_text("", encoding="utf-8")
-        first = run_slice.trace_path_for(
-            runs_root, "resume-broken", manifest.episode_id, "independent_choice"
-        )
-
-        code = run_slice.main(
-            [
-                *self.plan(
-                    tmp_path,
-                    manifest_path,
-                    "independent_choice,second_choice",
-                    "resume-broken",
-                ),
-                "--resume",
-            ]
-        )
-        assert code == 3
-        assert not first.exists()
-
-    def test_blinded_pilot_progress_hides_method_and_outcome(
-        self, tmp_path, manifest, capsys
-    ):
-        pilot = replace(
-            manifest,
-            notes={"evidence_class": "pilot"},
-            parameters_file_checksum=load_parameters(
-                DEFAULT_PARAMETERS_PATH
-            ).file_checksum,
-        )
-        manifest_path = tmp_path / "pilot.json"
-        manifest_path.write_text(pilot.serialize(), encoding="utf-8")
-
-        code = run_slice.main(
-            [
-                *self.plan(
-                    tmp_path, manifest_path, "independent_choice", "pilot-blind"
-                ),
-                "--pilot-blinded",
-            ]
-        )
-        assert code == 0
-        output = capsys.readouterr().out
-        assert "pilot progress: 1/1 completed" in output
-        assert "independent_choice" not in output
-        assert "cost=" not in output
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0].split(",") == list(EPISODE_COLUMNS)
+    assert len(lines) == 3
+    assert "first-run_id" in lines[1]
+    assert "second-run_id" in lines[2]

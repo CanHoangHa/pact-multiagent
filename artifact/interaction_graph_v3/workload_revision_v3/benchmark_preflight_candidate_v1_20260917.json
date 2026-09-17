@@ -1,0 +1,50 @@
+{
+  "schema": "pact.swesmith-benchmark-preflight/v1",
+  "status": "PASS",
+  "artifact_role": "benchmark_preflight",
+  "evidence_class": "audit_only",
+  "validation_status": "PASS",
+  "freeze_status": "NOT_APPLICABLE",
+  "execution_status": "NOT_RUN",
+  "supersedes": null,
+  "benchmark_ready": true,
+  "scope": {
+    "release": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916",
+    "manifest_count": 9261,
+    "physical_shards": 8,
+    "audit_runlists": 4,
+    "confirmatory_execution": "NOT_RUN",
+    "manifest_index_sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34"
+  },
+  "gates": {
+    "candidate_release_path_binding": "PASS",
+    "manifest_index_and_runlist_exhaustiveness": "PASS",
+    "artifact_label_inventory": "PASS",
+    "H_G_D_i_A_i_closure": "PASS",
+    "parameters_checksum": "PASS",
+    "runtime_protocol_checksum": "PASS",
+    "solver_identity_and_dependency_pin": "PASS",
+    "cbc_seed_argv": "PASS",
+    "cbc_process_supervision": "PASS",
+    "confirmatory_guard": "PASS",
+    "ilp_exact_reference": "PASS"
+  },
+  "blocking_reasons": [],
+  "solver_backend": "highs",
+  "pilot_report": "artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917/pilot_report.json",
+  "candidate_release_validation": {
+    "report": "artifact/interaction_graph_v3/workload_revision_v3/benchmark_package_highs_v1_20260917/release/manifest_release_validation_report.json",
+    "status": "PASS",
+    "manifest_count": 9261,
+    "index_sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34",
+    "checksum_contract": "canonical_lf_bytes",
+    "raw_byte_identity": "reported_separately; CRLF retained; release bytes not modified"
+  },
+  "runlists": [
+    "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt",
+    "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-02.txt",
+    "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-03.txt",
+    "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-04.txt"
+  ],
+  "allocation_runner_invoked_for_benchmark": false
+}

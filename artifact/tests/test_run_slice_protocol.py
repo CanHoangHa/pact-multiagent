@@ -102,7 +102,12 @@ def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
     monkeypatch.setattr(
         run_slice.RuntimeRunSpec,
         "from_protocol",
-        lambda protocol, **kwargs: SimpleNamespace(method_id=kwargs["method_id"]),
+        lambda protocol, **kwargs: SimpleNamespace(
+            method_id=kwargs["method_id"],
+            gamma=kwargs["gamma"],
+            seed_slot=kwargs["seed_slot"],
+            repetition_index=kwargs["repetition_index"],
+        ),
     )
     monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
     runner_called = []
@@ -128,3 +133,163 @@ def test_legacy_compatibility_is_only_for_smoke(monkeypatch, tmp_path):
         run_slice.build_execution_plan(
             run_slice.parse_args(_args(tmp_path, "--compatibility", "legacy-manifest"))
         )
+
+
+def test_production_plan_rejects_pilot_without_explicit_opt_in(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="pilot")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64)
+    )
+
+    with pytest.raises(ValueError, match="pilot.*allow-pilot"):
+        run_slice.build_execution_plan(run_slice.parse_args(_args(tmp_path)))
+
+
+def test_production_plan_accepts_pilot_with_explicit_opt_in(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="pilot")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64)
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(method_id=kwargs["method_id"]),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(_args(tmp_path, "--allow-pilot"))
+
+    assert run_slice.build_execution_plan(args)
+
+
+def test_confirmatory_execution_requires_a_frozen_pilot_gate(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="confirmatory")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+
+    result = run_slice.main(_args(tmp_path))
+
+    assert result == 2
+
+
+def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path):
+    manifests = []
+
+    def load_manifest(path):
+        manifest = _Manifest(Path(path).stem)
+        manifests.append(manifest.episode_id)
+        return manifest
+
+    episode = SimpleNamespace(manifest=None)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", load_manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(
+            method_id=kwargs["method_id"],
+            protocol_checksum=protocol.checksum,
+        ),
+    )
+
+    def adapt_manifest(manifest, parameters, runtime_spec):
+        episode.manifest = manifest
+        return episode
+
+    monkeypatch.setattr(run_slice, "adapt", adapt_manifest)
+    first_path = tmp_path / "first.json"
+    second_path = tmp_path / "second.json"
+    args = run_slice.parse_args(
+        [
+            "--manifest", str(first_path),
+            "--manifest", str(second_path),
+            "--protocol", "protocol.yaml",
+            "--runs-root", str(tmp_path / "runs"),
+        ]
+    )
+
+    plan = run_slice.iter_execution_plan(args)
+    assert manifests == []
+    first = next(plan)
+    assert manifests == ["first"]
+    assert first[0].episode_id == "first"
+    second = next(plan)
+    assert manifests == ["first", "second"]
+    assert second[0].episode_id == "second"
+
+
+def test_resume_flag_is_explicitly_available_for_large_shards(tmp_path):
+    args = run_slice.parse_args(_args(tmp_path, "--resume"))
+    assert args.resume is True
+
+
+def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    manifest.checksum = lambda: "a" * 64
+    episode = SimpleNamespace(
+        manifest=manifest,
+        parameters=SimpleNamespace(checksum="c" * 64, gamma=1.0),
+    )
+    spec = SimpleNamespace(
+        effective_seed=17,
+        seed_namespace="runtime-v1",
+        seed_slot=0,
+        order_checksum="d" * 64,
+        protocol_version="runtime-confirmatory-v1",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+    )
+    first = SimpleNamespace(
+        event_type="episode_started",
+        run_id="slice-001",
+        episode_id="episode",
+        method="independent_choice",
+        seed=999,
+        manifest_checksum="a" * 64,
+        parameters_checksum="c" * 64,
+        seed_namespace="runtime-v1",
+        seed_slot=0,
+        activation_order_checksum="d" * 64,
+        runtime_protocol_version="runtime-confirmatory-v1",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+        metadata={"gamma": 1.0},
+    )
+    monkeypatch.setattr(run_slice, "read_trace", lambda path: iter([first]))
+
+    with pytest.raises(ValueError, match="identity mismatch"):
+        run_slice.validate_existing_trace(
+            tmp_path / "events.jsonl",
+            episode,
+            "independent_choice",
+            spec,
+            run_id="slice-001",
+        )
+
+
+def test_default_main_does_not_materialize_compatibility_plan(monkeypatch, tmp_path):
+    args = _args(tmp_path)
+
+    monkeypatch.setattr(
+        run_slice,
+        "build_execution_plan",
+        lambda _args: pytest.fail("default execution must not materialize the plan"),
+    )
+    monkeypatch.setattr(run_slice, "iter_execution_plan", lambda _args: iter(()))
+
+    assert run_slice.main(args) == 0

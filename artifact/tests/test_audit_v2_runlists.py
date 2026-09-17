@@ -35,6 +35,13 @@ def test_build_runlists_pairs_two_physical_shards_and_is_exhaustive(tmp_path):
     assert validate_runlists([output / f"shard-{i:02d}.txt" for i in range(1, 5)], expected_count=12)["status"] == "PASS"
 
 
+def test_production_candidate_target_is_in_v3_release_namespace():
+    assert APPROVED_CANDIDATE_RELEASE_TARGET == (
+        "artifact/data/manifests/main/"
+        "episode_manifests_candidate_v3_20260916"
+    )
+
+
 def test_runlist_validator_rejects_duplicate_path(tmp_path):
     first = tmp_path / "one.txt"
     second = tmp_path / "two.txt"

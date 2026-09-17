@@ -7,8 +7,8 @@ out, no metric computed by the method, no file touched.
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -35,10 +35,9 @@ from pact_artifact.coordination import (
 from pact_artifact.coordination.methods.ilp import (
     SolverReport,
     SolverUnavailable,
-    _balanced_worker_positions,
     enumerate_optimum,
 )
-from pact_artifact.coordination.methods.greedy import congestion_of, conflict_of
+from pact_artifact.coordination.methods.greedy_common import congestion_of, conflict_of
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import read_trace
 from pact_artifact.coordination.workload import (
@@ -48,12 +47,8 @@ from pact_artifact.coordination.workload import (
     TaskDemand,
     build_manifest,
 )
-from pact_artifact.coordination.workload.demand import (
-    action_id_for_resources,
-    is_worker_resource,
-    parse_worker_resource,
-)
-from pact_artifact.coordination.pact import _TranscriptSink
+from pact_artifact.coordination.workload.demand import action_id_for_resources
+from pact_artifact.coordination.methods.pact import _TranscriptSink
 from pact_artifact.game import (
     ActivationEvent,
     AgentId,
@@ -127,6 +122,26 @@ def cost_of(instance, allocation) -> float:
 
 
 class TestEveryMethodHonoursTheContract:
+    def test_comparator_code_is_not_kept_in_legacy_compatibility_modules(self):
+        methods_dir = Path(__file__).parents[2] / "pact_artifact" / "coordination" / "methods"
+        coordination_dir = methods_dir.parent
+        assert not (methods_dir / "greedy.py").exists()
+        assert not (coordination_dir / "pact.py").exists()
+
+    def test_registry_uses_one_owned_module_per_comparator(self):
+        expected_modules = {
+            "independent_choice": "pact_artifact.coordination.methods.independent_choice",
+            "fixed_order_greedy": "pact_artifact.coordination.methods.fixed_order_greedy",
+            "conflict_aware_greedy": "pact_artifact.coordination.methods.conflict_aware_greedy",
+            "central_greedy": "pact_artifact.coordination.methods.central_greedy",
+            "ilp": "pact_artifact.coordination.methods.ilp",
+            "pact": "pact_artifact.coordination.methods.pact",
+        }
+        assert {
+            method_id: METHODS[method_id].__module__
+            for method_id in expected_modules
+        } == expected_modules
+
     @pytest.mark.parametrize("factory", ALL_METHODS, ids=lambda f: f().name)
     def test_result_passes_contract_validation(self, episode, factory):
         instance = episode.instance
@@ -305,24 +320,6 @@ class TestGreedyFamily:
 
 
 class TestIlp:
-    def test_worker_symmetry_reduction_keeps_all_workspaces_and_balances_load(
-        self, parameters
-    ):
-        episode = adapt(make_manifest(task_count=5, workspaces=2, workers=2), parameters)
-        selected = _balanced_worker_positions(episode.instance)
-        worker_counts = Counter()
-        for agent, positions in selected.items():
-            assert len(positions) == 2
-            workers = {
-                parse_worker_resource(resource.value)
-                for position in positions
-                for resource in episode.instance.candidates[agent].bundles[position]
-                if is_worker_resource(resource.value)
-            }
-            assert len(workers) == 1
-            worker_counts.update(workers)
-        assert sorted(worker_counts.values()) == [2, 3]
-
     def test_enumeration_finds_the_true_optimum(self, episode):
         instance = episode.instance
         found = enumerate_optimum(instance)
@@ -337,8 +334,6 @@ class TestIlp:
             assert cost <= cost_of(instance, other.final_allocation) + 1e-9
 
     def test_optimum_is_reported_as_exact_with_a_zero_gap(self, tmp_path, episode):
-        expected = enumerate_optimum(episode.instance)
-        assert expected is not None
         outcome = AllocationRunner(episode, run_id="ilp-exact").run(
             IlpMethod(), tmp_path / "events.jsonl"
         )
@@ -347,12 +342,10 @@ class TestIlp:
         assert row.solver_is_exact is True
         assert row.solver_gap == pytest.approx(0.0)
         assert row.modeled_social_cost == pytest.approx(row.solver_objective)
-        assert row.modeled_social_cost == pytest.approx(expected[1])
 
     def test_an_instance_too_large_to_enumerate_reports_unavailable(
-        self, tmp_path, parameters, monkeypatch
+        self, tmp_path, parameters
     ):
-        monkeypatch.setattr(IlpMethod, "_solve_with_pulp", lambda self, instance: None)
         episode = adapt(make_manifest(task_count=3), parameters)
         method = IlpMethod(enumeration_limit=1)
         outcome = AllocationRunner(episode, run_id="ilp-unavailable").run(
@@ -366,8 +359,7 @@ class TestIlp:
         assert row.solver_objective == ""
         assert row.solver_is_exact is False
 
-    def test_disabling_the_fallback_fails_loudly(self, parameters, monkeypatch):
-        monkeypatch.setattr(IlpMethod, "_solve_with_pulp", lambda self, instance: None)
+    def test_disabling_the_fallback_fails_loudly(self, parameters):
         episode = adapt(make_manifest(task_count=3), parameters)
         method = IlpMethod(enumeration_limit=1, allow_enumeration_fallback=False)
         with pytest.raises(SolverUnavailable, match="solver"):

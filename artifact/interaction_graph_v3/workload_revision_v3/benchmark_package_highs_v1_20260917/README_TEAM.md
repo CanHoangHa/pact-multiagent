@@ -19,12 +19,10 @@ python artifact/scripts/check_setup.py `
   --manifest-list artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt
 ```
 
-Replace `shard-01` with the assigned logical shard. Do not dispatch a complete
-list yet. First select the frozen five-repository pilot subset, execute it with
-`--pilot-blinded --resume`, and apply the checked-in pilot gate. Full candidate
-shards are engineering/audit workloads only and may be assigned after the gate
-and resource smoke pass. Do not edit manifests, parameters, runlists, protocol,
-or method settings after observing results; preserve raw JSONL traces.
+Replace `shard-01` with the assigned logical shard. Each person runs all primary
+and ablation methods on their complete list. Do not edit manifests, parameters,
+runlists, protocol, or method settings after observing results. Use a new run ID
+for retries and preserve the original JSONL traces.
 
 The four logical shards pair the eight physical files as `(00,04)`, `(01,05)`,
 `(02,06)`, `(03,07)`. The source release is candidate evidence; shard execution

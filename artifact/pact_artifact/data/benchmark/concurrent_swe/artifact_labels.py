@@ -88,6 +88,14 @@ def canonical_labels(payload: Mapping[str, object]) -> ArtifactLabels:
             source["artifact_role"] = "runlist_partition"
             source["evidence_class"] = "audit_only"
             source["freeze_status"] = "NOT_APPLICABLE"
+        elif "episode_id" in source and "candidate_generation" in source:
+            # Episode manifests carry their evidence label under notes because the
+            # manifest schema predates the report-label contract.  Recognize that
+            # shape explicitly so a label inventory does not classify every frozen
+            # manifest as an invalid report.
+            source["artifact_role"] = "episode_manifest"
+            source.setdefault("validation_status", "PASS")
+            source.setdefault("freeze_status", "UNFROZEN")
     labels = ArtifactLabels(
         artifact_role=str(source.get("artifact_role", "unclassified")),
         evidence_class=str(source.get("evidence_class", "unlabelled")),

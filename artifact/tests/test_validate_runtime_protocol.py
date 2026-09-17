@@ -50,3 +50,40 @@ def test_runlist_is_expanded_before_validation(monkeypatch, tmp_path, capsys):
         "runlist": str(runlist),
     }
     assert json.loads(capsys.readouterr().out)["status"] == "PASS"
+
+
+def test_main_returns_failure_exit_code_for_failed_report(monkeypatch, capsys):
+    monkeypatch.setattr(
+        validate_runtime_protocol,
+        "build_validation_report",
+        lambda args: {"status": "FAIL", "error": "collision"},
+    )
+
+    result = validate_runtime_protocol.main([
+        "--protocol", "protocol.yaml",
+        "--manifest", "episode.json",
+    ])
+
+    assert result == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "FAIL"
+
+
+def test_helper_accepts_runlist_without_placeholder_manifest(monkeypatch, tmp_path):
+    runlist = tmp_path / "shard-01.txt"
+    runlist.write_text("episode.json\n", encoding="utf-8")
+    captured = {}
+
+    def fake_report(args):
+        captured["manifest"] = args.manifest
+        captured["gamma"] = args.gamma
+        return {"status": "PASS"}
+
+    monkeypatch.setattr(validate_runtime_protocol, "build_validation_report", fake_report)
+
+    result = validate_runtime_protocol.validate_protocol_preflight(
+        Path("protocol.yaml"), [], parameters_path=Path("parameters.yaml"),
+        runlist_path=runlist,
+    )
+
+    assert result["status"] == "PASS"
+    assert captured == {"manifest": [], "gamma": None}

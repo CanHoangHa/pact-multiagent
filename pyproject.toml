@@ -41,6 +41,7 @@ addopts = "-q --strict-markers"
 pythonpath = ["artifact"]
 testpaths = ["artifact/tests"]
 markers = [
+    "integration: runs an external integration boundary such as Docker",
     "requires_data: needs the `data` extra (pandas/pyarrow) or a local data snapshot",
     "requires_git: shells out to a real git binary",
 ]

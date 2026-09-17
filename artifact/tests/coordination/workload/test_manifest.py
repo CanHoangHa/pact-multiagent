@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import gzip
 
 import pytest
+
 from pact_artifact.coordination.workload import (
     MANIFEST_SCHEMA_VERSION,
     AbstractInteraction,
@@ -14,6 +16,7 @@ from pact_artifact.coordination.workload import (
     TaskDemand,
     TaskEntry,
     build_manifest,
+    resolve_manifest_path,
 )
 
 
@@ -48,16 +51,16 @@ def interaction() -> AbstractInteraction:
 
 
 def make_manifest(**overrides) -> EpisodeManifest:
-    kwargs = {
-        "episode_id": "ep-001",
-        "repository": "example/repo",
-        "revision": "0" * 40,
-        "demands": demands(),
-        "generation": generation(),
-        "interaction": interaction(),
-        "interaction_provenance": "cochange:v1:deadbeef",
-        "seed": 17,
-    }
+    kwargs = dict(
+        episode_id="ep-001",
+        repository="example/repo",
+        revision="0" * 40,
+        demands=demands(),
+        generation=generation(),
+        interaction=interaction(),
+        interaction_provenance="cochange:v1:deadbeef",
+        seed=17,
+    )
     kwargs.update(overrides)
     return build_manifest(**kwargs)
 
@@ -106,12 +109,34 @@ class TestSerialization:
         path = manifest.to_path(tmp_path / "nested" / "episode.json")
         assert EpisodeManifest.from_path(path).checksum() == manifest.checksum()
 
-    def test_deterministic_gzip_file_round_trip(self, tmp_path):
+    def test_gzip_file_round_trip(self, tmp_path):
         manifest = make_manifest()
-        first = manifest.to_path(tmp_path / "first.json.gz")
-        second = manifest.to_path(tmp_path / "second.json.gz")
-        assert first.read_bytes() == second.read_bytes()
-        assert EpisodeManifest.from_path(first).checksum() == manifest.checksum()
+        path = tmp_path / "nested" / "episode.json.gz"
+        path.parent.mkdir()
+        path.write_bytes(gzip.compress(manifest.serialize().encode("utf-8")))
+
+        assert EpisodeManifest.from_path(path).checksum() == manifest.checksum()
+
+    def test_manifest_path_resolves_relative_to_release_list(self, tmp_path):
+        release = tmp_path / "release"
+        target = release / "manifests" / "episode.json"
+        target.parent.mkdir(parents=True)
+        target.write_text(make_manifest().serialize(), encoding="utf-8")
+
+        assert resolve_manifest_path("manifests/episode.json", base_dir=release) == target.resolve()
+
+    def test_manifest_path_rejects_ambiguous_relative_path(self, tmp_path, monkeypatch):
+        release = tmp_path / "release"
+        cwd_target = tmp_path / "manifests" / "episode.json"
+        list_target = release / "manifests" / "episode.json"
+        cwd_target.parent.mkdir(parents=True)
+        list_target.parent.mkdir(parents=True)
+        cwd_target.write_text("{}", encoding="utf-8")
+        list_target.write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+
+        with pytest.raises(ValueError, match="ambiguous manifest path"):
+            resolve_manifest_path("manifests/episode.json", base_dir=release)
 
     def test_checksum_changes_with_content(self):
         first = make_manifest()

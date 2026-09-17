@@ -109,7 +109,7 @@
       "trajectory_commit_count": 0,
       "validation_capacity": 1.0
     },
-    "path": "artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917/traces/9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x__ilp__slot-0__rep-0.jsonl",
+    "path": "artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917/traces/pilot_n4_sens_w1_ilp_s0_r0.jsonl",
     "sha256": "f871ae360dc151ae2fbc532146570a3feea2a74b2b5f54a5889a75aea2ec9a4b",
     "termination": "completed"
   },

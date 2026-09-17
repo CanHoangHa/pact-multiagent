@@ -11,11 +11,9 @@ and this module enforces in code:
   optimality gap meaningless, so the objective is assembled from the same quantities the
   evaluator recomputes and is checked against exhaustive enumeration in the tests.
 
-The model is an assignment formulation: one binary per (task, candidate), one selection
-constraint per task, congestion linearized per resource by counting occupancy levels,
-and conflict linearized per co-placed task pair and workspace.  Worker choices do not
-affect interaction cost under the frozen lift, so expanding the same workspace pair over
-all worker pairs would create millions of duplicate binary variables at N=32.
+The model is a straightforward assignment formulation: one binary per (task, candidate),
+one selection constraint per task, congestion linearized per resource by counting
+occupancy levels, and conflict linearized per co-placed pair.
 """
 
 from __future__ import annotations
@@ -23,14 +21,13 @@ from __future__ import annotations
 import math
 import hashlib
 import json
+import multiprocessing
 import os
+import platform
 import re
 import signal
 import subprocess
-import sys
-import tempfile
 import time
-from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Any, Mapping
@@ -43,12 +40,6 @@ from ..contracts import (
     CoordinationResult,
     RunBudget,
     TerminationReason,
-)
-from ..workload.demand import (
-    is_repo_resource,
-    is_worker_resource,
-    parse_repo_resource,
-    parse_worker_resource,
 )
 from ..runtime import SolverConfig
 
@@ -75,6 +66,16 @@ APPROVED_SOLVER_IDENTITY = {
 APPROVED_HIGHS_SOLVER_IDENTITY = {
     "highspy_distribution_version": "1.15.1",
     "highs_library_version": "1.15.1",
+    "highspy_native_sha256": (
+        "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
+    ),
+}
+APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64 = {
+    "highspy_distribution_version": "1.15.1",
+    "highs_library_version": "1.15.1",
+    "highspy_native_sha256": (
+        "9c0530e770e89845fd34d35a36c6a172cb2e247a766dab4505b7fc9bcccb45d9"
+    ),
 }
 APPROVED_SOLVER_IDENTITIES = {
     "cbc": APPROVED_SOLVER_IDENTITY,
@@ -114,15 +115,24 @@ def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _highs_native_candidates(native_root: Path) -> list[Path]:
+    return sorted({
+        candidate
+        for pattern in ("_core*.pyd", "_core*.so")
+        for candidate in native_root.glob(pattern)
+    })
+
+
 def highs_identity() -> dict[str, Any]:
-    """Measure the installed HiGHS Python/native identity cross-platform."""
+    """Measure the installed HiGHS Python/native identity."""
 
     import highspy
-    from highspy import _core
 
-    native = Path(_core.__file__).resolve()
-    if not native.is_file():
-        raise RuntimeError(f"HiGHS native module does not exist: {native}")
+    native_root = Path(highspy.__file__).resolve().parent
+    native_candidates = _highs_native_candidates(native_root)
+    if len(native_candidates) != 1:
+        raise RuntimeError("could not identify exactly one HiGHS native module")
+    native = native_candidates[0]
     digest = hashlib.sha256(native.read_bytes()).hexdigest()
     return {
         "highspy_distribution_version": package_metadata.version("highspy"),
@@ -133,6 +143,17 @@ def highs_identity() -> dict[str, Any]:
 
 
 def approved_solver_identity(backend: str) -> Mapping[str, Any]:
+    if backend == "highs":
+        system = platform.system().lower()
+        machine = platform.machine().lower()
+        if system == "windows":
+            return APPROVED_HIGHS_SOLVER_IDENTITY
+        if system == "linux" and machine in {"amd64", "x86_64"}:
+            return APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
+        raise ValueError(
+            "unsupported HiGHS runtime platform; approved platforms are "
+            "Windows and Linux amd64"
+        )
     try:
         return APPROVED_SOLVER_IDENTITIES[backend]
     except KeyError as error:
@@ -783,10 +804,8 @@ def solve_cbc_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
     solver = pulp.PULP_CBC_CMD(msg=False, **options)
     tmp_mps = tmp_lp = tmp_sol = tmp_mst = None
     try:
-        # PuLP returns paths in the same order as the requested suffixes. Keep the
-        # LP and MPS variables aligned: CBC selects its parser from the extension.
-        tmp_lp, tmp_mps, tmp_sol, tmp_mst = solver.create_tmp_files(
-            problem.name, "lp", "mps", "sol", "mst"
+        tmp_mps, tmp_lp, tmp_sol, tmp_mst = solver.create_tmp_files(
+            problem.name, "mps", "lp", "sol", "mst"
         )
         variables, variable_names, constraint_names, _ = problem.writeMPS(
             tmp_mps, rename=1
@@ -867,104 +886,168 @@ def solve_cbc_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
                 solver.silent_remove(path)
 
 
-def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
-    """Solve HiGHS in a killable child process and import only verified values."""
+def _solve_highs_in_worker(problem: Any, config: dict[str, Any]) -> dict[str, Any]:
+    """Run the native binding in a child and return only pickle-safe data."""
 
+    import highspy  # noqa: F401 - fail explicitly when the pinned binding is absent
+    import pulp
+
+    logical_seed = int(config.get("logical_solver_seed", 0))
+    highs_seed = logical_seed % 2_147_483_647 or 1
+    solver = pulp.HiGHS(
+        msg=False,
+        mip=True,
+        gapRel=float(config["relative_gap"]),
+        threads=int(config["threads"]),
+        timeLimit=float(config["solver_time_limit_seconds"]),
+        random_seed=highs_seed,
+    )
+    problem.solve(solver)
+    model_status = problem.solverModel.getModelStatus()
+    status_name = getattr(model_status, "name", str(model_status)).removeprefix("k")
     try:
-        import highspy  # noqa: F401
-        import pulp
-    except ImportError:
-        return CbcExecution(
-            lp_status="Undefined", raw_status="Unavailable", hard_timeout=False,
-            process_wall_clock_seconds=0.0, process_gone=True, backend="highs",
-        )
+        objective_value = float(problem.solverModel.getObjectiveValue())
+    except (AttributeError, TypeError, ValueError):
+        objective_value = float("nan")
+    has_incumbent = math.isfinite(objective_value)
+    optimal = status_name == "Optimal"
+    timeout = status_name in {
+        "TimeLimit", "IterationLimit", "Interrupt", "ObjectiveBound", "ObjectiveTarget"
+    }
+    raw_status = {
+        "Optimal": "Optimal",
+        "Infeasible": "Infeasible",
+        "Unbounded": "Unbounded",
+        "UnboundedOrInfeasible": "Infeasible",
+    }.get(status_name, "TimeLimit" if timeout else status_name)
+    try:
+        dual_bound = float(problem.solverModel.getInfo().mip_dual_bound)
+        bound = dual_bound if optimal and math.isfinite(dual_bound) else None
+    except (AttributeError, TypeError, ValueError):
+        bound = None
+    values = {
+        variable.name: None if variable.value() is None else float(variable.value())
+        for variable in problem.variables()
+    }
+    return {
+        "lp_status": (
+            "Optimal" if optimal else
+            "Infeasible" if raw_status == "Infeasible" else
+            "Unbounded" if raw_status == "Unbounded" else
+            "Not Solved"
+        ),
+        "raw_status": raw_status,
+        "solution_verified": has_incumbent,
+        "optimality_proven": optimal,
+        "solution_status": 1 if optimal else 2 if has_incumbent else 0,
+        "best_bound": bound,
+        "values": values,
+    }
 
-    with tempfile.TemporaryDirectory(prefix="pact-highs-") as temporary:
-        temporary_root = Path(temporary)
-        model_path = temporary_root / "problem.json"
-        result_path = temporary_root / "result.json"
-        problem.toJson(str(model_path))
-        worker = Path(__file__).with_name("highs_worker.py")
-        command = [
-            sys.executable,
-            str(worker),
-            "--model", str(model_path),
-            "--result", str(result_path),
-            "--solver-time-limit", str(float(config["solver_time_limit_seconds"])),
-            "--threads", str(int(config["threads"])),
-            "--relative-gap", str(float(config["relative_gap"])),
-            "--seed", str(int(config.get("logical_solver_seed", 0))),
-        ]
-        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        process_result = supervise_process(
-            lambda: subprocess.Popen(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                stdin=subprocess.DEVNULL,
-                creationflags=creationflags,
-                start_new_session=(os.name != "nt"),
-            ),
-            deadline_seconds=float(config["process_time_limit_seconds"]),
-            terminate_process=_terminate_process_tree,
-        )
-        if process_result.hard_timeout:
+
+def _highs_process_worker(problem: Any, config: dict[str, Any], connection: Any) -> None:
+    try:
+        connection.send({"ok": True, "result": _solve_highs_in_worker(problem, config)})
+    except Exception as error:
+        try:
+            connection.send({"ok": False, "error": type(error).__name__})
+        except (BrokenPipeError, EOFError, OSError):
+            pass
+    finally:
+        connection.close()
+
+
+def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
+    """Solve through the pinned HiGHS Python API with conservative status mapping."""
+
+    started = time.perf_counter()
+    return _solve_highs_supervised_in_child(problem, config, started)
+
+
+def _solve_highs_supervised_in_child(
+    problem: Any, config: dict[str, Any], started: float
+) -> CbcExecution:
+    context = multiprocessing.get_context("spawn")
+    parent_connection, child_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_highs_process_worker,
+        args=(problem, dict(config), child_connection),
+        name="pact-highs-worker",
+    )
+    try:
+        process.start()
+        child_connection.close()
+        process.join(timeout=float(config["process_time_limit_seconds"]))
+        if process.is_alive():
+            try:
+                process.terminate()
+            except (OSError, AttributeError):
+                pass
+            process.join(timeout=0.5)
+            if process.is_alive():
+                try:
+                    process.kill()
+                except (OSError, AttributeError):
+                    pass
+                process.join(timeout=1.0)
+            process_gone = not process.is_alive()
             return CbcExecution(
                 lp_status="Not Solved",
-                raw_status=(
-                    "ProcessHardTimeout"
-                    if process_result.process_gone
-                    else "ProcessSupervisorError"
-                ),
+                raw_status=("ProcessHardTimeout" if process_gone else "ProcessSupervisorError"),
                 hard_timeout=True,
-                process_wall_clock_seconds=process_result.elapsed_seconds,
-                process_gone=process_result.process_gone,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
                 backend="highs",
             )
-        if process_result.returncode not in (0, None) or not result_path.is_file():
+        process_gone = not process.is_alive()
+        if not process_gone or not parent_connection.poll(0.5):
             return CbcExecution(
-                lp_status="Undefined", raw_status="ProcessError", hard_timeout=False,
-                process_wall_clock_seconds=process_result.elapsed_seconds,
-                process_gone=process_result.process_gone, backend="highs",
+                lp_status="Undefined",
+                raw_status="ProcessSupervisorError" if not process_gone else "MissingResult",
+                hard_timeout=False,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
+                backend="highs",
             )
+        payload = parent_connection.recv()
+        if not payload.get("ok"):
+            return CbcExecution(
+                lp_status="Undefined",
+                raw_status="ExecutionError",
+                hard_timeout=False,
+                process_wall_clock_seconds=time.perf_counter() - started,
+                process_gone=process_gone,
+                backend="highs",
+            )
+        result = payload["result"]
+        for variable in problem.variables():
+            variable.varValue = result["values"].get(variable.name)
+        return CbcExecution(
+            lp_status=result["lp_status"],
+            raw_status=result["raw_status"],
+            hard_timeout=False,
+            process_wall_clock_seconds=time.perf_counter() - started,
+            process_gone=process_gone,
+            solution_verified=result["solution_verified"],
+            optimality_proven=result["optimality_proven"],
+            solution_status=result["solution_status"],
+            best_bound=result["best_bound"],
+            backend="highs",
+        )
+    except Exception:
+        return CbcExecution(
+            lp_status="Undefined",
+            raw_status="ExecutionError",
+            hard_timeout=False,
+            process_wall_clock_seconds=time.perf_counter() - started,
+            process_gone=not process.is_alive(),
+            backend="highs",
+        )
+    finally:
         try:
-            result = json.loads(result_path.read_text(encoding="utf-8"))
-            if result.get("schema") != "pact.highs-worker-result/v1":
-                raise ValueError("unexpected HiGHS worker result schema")
-            values = result.get("values", {})
-            if not isinstance(values, dict):
-                raise ValueError("HiGHS worker values must be a mapping")
-            variables = problem.variablesDict()
-            for name, value in values.items():
-                if name not in variables:
-                    raise ValueError(f"HiGHS worker returned unknown variable {name!r}")
-                numeric = float(value)
-                if not math.isfinite(numeric):
-                    raise ValueError(f"HiGHS worker returned non-finite value for {name!r}")
-                variables[name].varValue = numeric
-            problem.assignStatus(int(result["lp_status_code"]), int(result["solution_status"]))
-            bound = result.get("best_bound")
-            bound = None if bound is None else float(bound)
-            return CbcExecution(
-                lp_status=str(result["lp_status"]),
-                raw_status=str(result["raw_status"]),
-                hard_timeout=False,
-                process_wall_clock_seconds=process_result.elapsed_seconds,
-                process_gone=process_result.process_gone,
-                solution_verified=bool(result["solution_verified"]),
-                optimality_proven=bool(result["optimality_proven"]),
-                solution_status=result["solution_status"],
-                best_bound=bound,
-                backend="highs",
-            )
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-            return CbcExecution(
-                lp_status="Undefined", raw_status="InvalidWorkerResult",
-                hard_timeout=False,
-                process_wall_clock_seconds=process_result.elapsed_seconds,
-                process_gone=process_result.process_gone, backend="highs",
-            )
-
+            parent_connection.close()
+        except OSError:
+            pass
 
 class SolverUnavailable(RuntimeError):
     """Raised when no MILP backend is installed and no fallback is permitted."""
@@ -1187,7 +1270,7 @@ def _reconcile_cbc_report(report: SolverReport) -> SolverResult:
 def _solver_result_is_reportable(
     report: SolverReport, result: SolverResult
 ) -> bool:
-    if report.backend == "cbc" and report.process_gone is not True:
+    if report.backend in {"cbc", "highs"} and report.process_gone is not True:
         return False
     if result.status == "OPTIMAL":
         return result.solution_verified and result.optimality_proven
@@ -1201,7 +1284,7 @@ def _solver_result_is_reportable(
 def solver_allocation_is_reportable(report: SolverReport) -> bool:
     """Return whether an allocation has a verified objective worth reporting."""
 
-    if report.backend == "cbc" and report.process_gone is not True:
+    if report.backend in {"cbc", "highs"} and report.process_gone is not True:
         return False
     if report.backend == "cbc":
         return _solver_result_is_reportable(report, _reconcile_cbc_report(report))
@@ -1413,33 +1496,18 @@ class IlpMethod:
         agents = instance.initial_allocation.agents
         problem = pulp.LpProblem("pact_allocation", pulp.LpMinimize)
 
-        # On the frozen PACT topology, worker assignment is separable from workspace
-        # assignment: workers have no interaction edges, every task can use every
-        # worker, and every worker shares the same non-negative affine delay class.
-        # Fix one deterministic balanced worker allocation to remove factorial worker
-        # symmetry. Generic CoordinationInstance values retain the full formulation.
-        try:
-            selectable_positions = _balanced_worker_positions(instance)
-            workspace_symmetry = True
-        except ValueError:
-            selectable_positions = {
-                agent: tuple(range(len(instance.candidates[agent])))
-                for agent in agents
-            }
-            workspace_symmetry = False
-
         select = {
             (agent, position): pulp.LpVariable(
                 f"x_{agent.value}_{position}", cat="Binary"
             )
             for agent in agents
-            for position in selectable_positions[agent]
+            for position in range(len(instance.candidates[agent]))
         }
         for agent in agents:
             problem += (
                 pulp.lpSum(
                     select[(agent, position)]
-                    for position in selectable_positions[agent]
+                    for position in range(len(instance.candidates[agent]))
                 )
                 == 1
             )
@@ -1452,15 +1520,15 @@ class IlpMethod:
             {
                 resource.value
                 for agent in agents
-                for position in selectable_positions[agent]
-                for resource in instance.candidates[agent].bundles[position]
+                for candidate in instance.candidates[agent]
+                for resource in candidate
             }
         )
         holders = {
             value: [
                 (agent, position)
                 for agent in agents
-                for position in selectable_positions[agent]
+                for position in range(len(instance.candidates[agent]))
                 if any(
                     resource.value == value
                     for resource in instance.candidates[agent].bundles[position]
@@ -1488,62 +1556,28 @@ class IlpMethod:
                 ) * instance.delays.delay(resource, level - 1)
                 objective.append(marginal * variable)
 
-        # Under the frozen lift, workers have zero h-weight and repository interaction
-        # depends only on workspace equality. Collapse worker-pair duplicates there;
-        # otherwise retain one indicator per generic candidate pair.
+        # Conflict: one indicator per co-selected pair, at the 2*gamma system rate.
         gamma = instance.game_config.gamma
-        if workspace_symmetry:
-            workspace_positions = {
-                agent: _positions_by_workspace(
-                    instance.candidates[agent].bundles,
-                    selectable_positions[agent],
-                )
-                for agent in agents
-            }
-            for left, right in combinations(agents, 2):
-                weight = instance.task_interactions.get(
-                    (left, right), instance.task_interactions.get((right, left), 0.0)
-                )
-                if weight <= 0:
-                    continue
-                shared_workspaces = sorted(
-                    set(workspace_positions[left]) & set(workspace_positions[right])
-                )
-                for workspace in shared_workspaces:
-                    left_selected = pulp.lpSum(
-                        select[(left, position)]
-                        for position in workspace_positions[left][workspace]
+        for left, right in combinations(agents, 2):
+            for left_position in range(len(instance.candidates[left])):
+                for right_position in range(len(instance.candidates[right])):
+                    weight = _pair_conflict(
+                        instance,
+                        instance.candidates[left].bundles[left_position],
+                        instance.candidates[right].bundles[right_position],
                     )
-                    right_selected = pulp.lpSum(
-                        select[(right, position)]
-                        for position in workspace_positions[right][workspace]
-                    )
+                    if weight <= 0:
+                        continue
                     together = pulp.LpVariable(
-                        f"z_{left.value}_{right.value}_w{workspace}", cat="Binary"
+                        f"z_{left.value}_{left_position}_{right.value}_{right_position}",
+                        cat="Binary",
                     )
-                    problem += together >= left_selected + right_selected - 1
+                    problem += together >= (
+                        select[(left, left_position)]
+                        + select[(right, right_position)]
+                        - 1
+                    )
                     objective.append(2.0 * gamma * weight * together)
-        else:
-            for left, right in combinations(agents, 2):
-                for left_position in selectable_positions[left]:
-                    for right_position in selectable_positions[right]:
-                        weight = _pair_conflict(
-                            instance,
-                            instance.candidates[left].bundles[left_position],
-                            instance.candidates[right].bundles[right_position],
-                        )
-                        if weight <= 0:
-                            continue
-                        together = pulp.LpVariable(
-                            f"z_{left.value}_{left_position}_{right.value}_{right_position}",
-                            cat="Binary",
-                        )
-                        problem += together >= (
-                            select[(left, left_position)]
-                            + select[(right, right_position)]
-                            - 1
-                        )
-                        objective.append(2.0 * gamma * weight * together)
 
         problem += pulp.lpSum(objective)
         backend = str(config.get("backend", self.backend))
@@ -1583,7 +1617,10 @@ class IlpMethod:
                 ),
             )
         runtime = time.perf_counter() - started
-        classification, classification_source = classify_cbc_execution(execution)
+        classification, classification_source = (
+            classify_cbc_execution(execution)
+            if backend == "cbc" else ("", "")
+        )
         if classification == "error":
             return (
                 instance.initial_allocation,
@@ -1651,7 +1688,7 @@ class IlpMethod:
         chosen = {}
         for agent in agents:
             selected_positions = []
-            for index in selectable_positions[agent]:
+            for index in range(len(instance.candidates[agent])):
                 value = select[(agent, index)].value()
                 if value is None:
                     selected_positions = []
@@ -1735,74 +1772,15 @@ class IlpMethod:
         )
 
 
-def _positions_by_workspace(
-    bundles: Sequence[Bundle], positions: Sequence[int] | None = None
-) -> dict[int, list[int]]:
-    """Group candidate indices by their single repository workspace."""
-
-    grouped: dict[int, list[int]] = {}
-    for position in range(len(bundles)) if positions is None else positions:
-        bundle = bundles[position]
-        workspaces = {
-            parse_repo_resource(resource.value)[1]
-            for resource in bundle
-            if is_repo_resource(resource.value)
-        }
-        if len(workspaces) != 1:
-            raise ValueError(
-                "every ILP candidate must place all repository resources in exactly "
-                "one workspace"
-            )
-        workspace = next(iter(workspaces))
-        grouped.setdefault(workspace, []).append(position)
-    return grouped
-
-
-def _worker_of(bundle: Bundle) -> int:
-    workers = {
-        parse_worker_resource(resource.value)
-        for resource in bundle
-        if is_worker_resource(resource.value)
-    }
-    if len(workers) != 1:
-        raise ValueError(
-            "every ILP candidate must contain exactly one validation worker"
-        )
-    return next(iter(workers))
-
-
-def _balanced_worker_positions(
-    instance: CoordinationInstance,
-) -> dict[AgentId, tuple[int, ...]]:
-    """Keep all workspaces but fix one balanced worker choice per task."""
-
-    agents = tuple(sorted(instance.initial_allocation.agents, key=lambda item: item.value))
-    first = agents[0]
-    worker_ids = sorted({_worker_of(bundle) for bundle in instance.candidates[first]})
-    if not worker_ids:
-        raise ValueError("ILP candidates expose no validation workers")
-
-    selected: dict[AgentId, tuple[int, ...]] = {}
-    expected_workspaces: set[int] | None = None
-    for agent_index, agent in enumerate(agents):
-        bundles = instance.candidates[agent].bundles
-        available_workers = {_worker_of(bundle) for bundle in bundles}
-        if available_workers != set(worker_ids):
-            raise ValueError("every task must expose the same validation-worker set")
-        assigned_worker = worker_ids[agent_index % len(worker_ids)]
-        positions = tuple(
-            position
-            for position, bundle in enumerate(bundles)
-            if _worker_of(bundle) == assigned_worker
-        )
-        by_workspace = _positions_by_workspace(bundles, positions)
-        if any(len(values) != 1 for values in by_workspace.values()):
-            raise ValueError(
-                "candidate topology must contain one placement per workspace/worker pair"
-            )
-        if expected_workspaces is None:
-            expected_workspaces = set(by_workspace)
-        elif set(by_workspace) != expected_workspaces:
-            raise ValueError("every task must expose the same workspace set")
-        selected[agent] = positions
-    return selected
+def _pair_conflict(
+    instance: CoordinationInstance, left: Bundle, right: Bundle
+) -> float:
+    graph = instance.graph
+    total = 0.0
+    for first in left:
+        for second in right:
+            if first == second:
+                total += graph.collision_weight(first)
+            else:
+                total += graph.weight(first, second)
+    return total

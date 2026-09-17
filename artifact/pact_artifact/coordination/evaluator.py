@@ -552,3 +552,22 @@ def rows_to_csv(rows: Iterable[Mapping[str, Any]], path: str | Path) -> Path:
         for row in rows:
             writer.writerow({column: row[column] for column in EPISODE_COLUMNS})
     return destination
+
+
+def append_episode_row(row: Mapping[str, Any], path: str | Path) -> Path:
+    """Append one evaluated row and flush it as a resumable checkpoint."""
+
+    import csv
+    import os
+
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    needs_header = not destination.exists() or destination.stat().st_size == 0
+    with destination.open("a", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(EPISODE_COLUMNS))
+        if needs_header:
+            writer.writeheader()
+        writer.writerow({column: row[column] for column in EPISODE_COLUMNS})
+        stream.flush()
+        os.fsync(stream.fileno())
+    return destination

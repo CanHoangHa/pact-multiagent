@@ -750,6 +750,10 @@ Frozen before the first confirmatory cell and implemented in one analysis script
   estimand; secondary contrasts are not advertised as powered superiority tests;
 - **uncertainty:** paired bootstrap over repositories, 10,000 resamples, reported as
   effect size with interval; no claim rests on significance alone;
+- **pilot registration:** `artifact/configs/pilot_gate.yaml` is a separate frozen
+  registration for the method-blinded pilot, including the five-repository minimum,
+  bootstrap/variance settings, cohort rule and clean-environment reproduction command;
+  it must not be edited by changing `runtime_protocol.yaml`;
 - **repetitions, bounded in advance:** start with 20 repositories and 6 seeds per cell.
   Using method-blinded pilot variance, expand once to 40 repositories if the conservative
   power calculation for a 10% effect is below 0.80; independently increase to 12 seeds

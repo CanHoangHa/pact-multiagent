@@ -15,7 +15,13 @@ from .contracts import (
     validate_transcript,
 )
 from .adapter import AdaptedEpisode, adapt, adapt_legacy, action_id
-from .evaluator import EPISODE_COLUMNS, EpisodeRow, evaluate_trace, rows_to_csv
+from .evaluator import (
+    EPISODE_COLUMNS,
+    EpisodeRow,
+    append_episode_row,
+    evaluate_trace,
+    rows_to_csv,
+)
 from .methods import (
     ABLATIONS,
     ABLATION_METHODS,
@@ -28,12 +34,13 @@ from .methods import (
     FixedOrderGreedy,
     IlpMethod,
     IndependentChoice,
+    PactMethod,
+    PactMethodConfig,
     PactConflictOnly,
     PactCongestionOnly,
     PactLogLinear,
     PactNoPrices,
 )
-from .pact import PactMethod, PactMethodConfig
 from .parameters import Parameters, load_parameters
 from .runner import (
     AllocationRunner,
@@ -89,6 +96,7 @@ __all__ = [
     "adapt",
     "adapt_legacy",
     "evaluate_trace",
+    "append_episode_row",
     "load_parameters",
     "rows_to_csv",
     "RuntimeRunSpec",

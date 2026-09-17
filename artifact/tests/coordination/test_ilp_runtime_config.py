@@ -7,12 +7,14 @@ from pact_artifact.coordination.contracts import CoordinationInstance, RunBudget
 from pact_artifact.coordination.methods import ilp
 from pact_artifact.coordination.methods.ilp import (
     APPROVED_HIGHS_SOLVER_IDENTITY,
+    APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64,
     APPROVED_SOLVER_IDENTITY,
     CbcExecution,
     cbc_seed_pair,
     solver_config_from_protocol,
     solver_identity_checksum,
     validate_solver_protocol,
+    approved_solver_identity,
     map_canonical_solver_status,
     map_cbc_result,
     pulp_solver_options,
@@ -41,33 +43,6 @@ def _single_bundle_instance() -> CoordinationInstance:
         delays=LinearDelayProvider(1.0),
         game_config=GameConfig(gamma=1.0),
     )
-
-
-def test_supervised_cbc_writes_mps_to_an_mps_path_and_reads_solution():
-    """Regression: swapping PuLP's LP/MPS temp paths makes CBC silently parse wrong."""
-
-    import pulp
-
-    problem = pulp.LpProblem("supervised_mps_regression", pulp.LpMinimize)
-    choice = pulp.LpVariable("choice", cat="Binary")
-    problem += choice
-    problem += choice >= 1
-
-    execution = ilp.solve_cbc_supervised(
-        problem,
-        {
-            "solver_time_limit_seconds": 1.0,
-            "process_time_limit_seconds": 2.0,
-            "threads": 1,
-            "relative_gap": 0.0,
-            "clp_seed": 17,
-            "cbc_seed": 23,
-        },
-    )
-
-    assert execution.lp_status == "Optimal"
-    assert execution.solution_verified is True
-    assert execution.optimality_proven is True
 
 
 def test_solver_config_is_immutable_and_serializable():
@@ -330,6 +305,29 @@ def test_timeout_without_verified_incumbent_is_not_reportable():
     ) is True
 
 
+def test_highs_timeout_is_not_reportable_when_the_child_process_remains():
+    assert ilp.solver_allocation_is_reportable(
+        SolverReport(
+            "timed_out", 10.0, None, 1.0, "highs", solution_verified=True,
+            process_gone=False,
+        )
+    ) is False
+
+
+def test_highs_supervisor_failure_maps_to_error_not_timeout():
+    execution = CbcExecution(
+        lp_status="Not Solved",
+        raw_status="ProcessSupervisorError",
+        hard_timeout=True,
+        process_wall_clock_seconds=2.0,
+        process_gone=False,
+        backend="highs",
+    )
+    mapped = ilp.map_highs_execution(execution, incumbent_objective=10.0)
+    assert mapped.status == "ERROR"
+    assert mapped.objective is None
+
+
 def test_unverified_timeout_discards_objective_bound_and_gap_claims():
     report = SolverReport(
         "timed_out", 10.0, 9.0, 1.0, "cbc", solution_verified=False
@@ -390,7 +388,6 @@ def test_primary_runtime_protocol_selects_highs_backend():
 
 
 def test_highs_identity_is_explicit_and_measured():
-    __import__("pytest").importorskip("highspy")
     identity = getattr(ilp, "highs_identity", None)
     assert identity is not None, "HiGHS identity probe is not available"
     measured = identity()
@@ -399,9 +396,23 @@ def test_highs_identity_is_explicit_and_measured():
     assert len(measured["highspy_native_sha256"]) == 64
 
 
+def test_highs_native_module_discovery_accepts_linux_shared_objects(tmp_path):
+    native = tmp_path / "_core.cpython-312-x86_64-linux-gnu.so"
+    native.write_bytes(b"native")
+    assert ilp._highs_native_candidates(tmp_path) == [native]
+
+
+def test_linux_amd64_uses_the_approved_highspy_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "x86_64")
+    assert (
+        approved_solver_identity("highs")
+        == APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
+    )
+
+
 def test_highs_solver_returns_verified_optimum_on_tiny_problem():
     pulp = __import__("pytest").importorskip("pulp")
-    __import__("pytest").importorskip("highspy")
     solve = getattr(ilp, "solve_highs_supervised", None)
     assert solve is not None, "HiGHS solver path is not available"
     problem = pulp.LpProblem("highs_runtime_regression", pulp.LpMinimize)
@@ -425,12 +436,35 @@ def test_highs_solver_returns_verified_optimum_on_tiny_problem():
     assert execution.process_gone is True
 
 
+def test_highs_process_deadline_is_hard_and_reaps_the_child():
+    pulp = __import__("pytest").importorskip("pulp")
+    solve = getattr(ilp, "solve_highs_supervised", None)
+    problem = pulp.LpProblem("highs_process_deadline_regression", pulp.LpMinimize)
+    variable = pulp.LpVariable("x", lowBound=0, upBound=1, cat="Binary")
+    problem += variable
+    problem += variable >= 1
+
+    execution = solve(
+        problem,
+        {
+            "solver_time_limit_seconds": 1.0,
+            "process_time_limit_seconds": 0.001,
+            "threads": 1,
+            "relative_gap": 0.0,
+        },
+    )
+
+    assert execution.hard_timeout is True
+    assert execution.process_gone is True
+    assert execution.raw_status == "ProcessHardTimeout"
+
+
 def test_solver_protocol_rejects_controls_or_identity_drift():
     protocol = load_runtime_protocol()
     validate_solver_protocol(protocol, APPROVED_HIGHS_SOLVER_IDENTITY)
 
     bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    bad_identity["highs_library_version"] = "0.0.0"
+    bad_identity["highspy_native_sha256"] = "0" * 64
     try:
         validate_solver_protocol(protocol, bad_identity)
     except ValueError as error:
@@ -453,7 +487,7 @@ def test_ilp_run_rejects_unapproved_identity_before_solver_invocation(monkeypatc
         protocol, episode_id="episode-a", seed_slot=0, repetition_index=0
     )
     bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    bad_identity["highs_library_version"] = "0.0.0"
+    bad_identity["highspy_native_sha256"] = "0" * 64
     monkeypatch.setattr(ilp, "highs_identity", lambda: bad_identity)
 
     with __import__("pytest").raises(ValueError, match="identity mismatch"):

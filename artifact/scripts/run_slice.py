@@ -23,6 +23,8 @@ cannot lose the distinction.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -38,20 +40,19 @@ from pact_artifact.coordination import (  # noqa: E402
     TraceAlreadyExists,
     adapt,
     adapt_legacy,
+    append_episode_row,
     evaluate_trace,
     load_parameters,
     rows_to_csv,
 )
 from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
-from pact_artifact.coordination.methods.ilp import (  # noqa: E402
-    measured_solver_identity,
-    validate_solver_protocol,
-)
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
+from pact_artifact.coordination.trace import read_trace  # noqa: E402
 from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
+from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -91,6 +92,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=("legacy-manifest",),
         help="explicit historical smoke-only compatibility mode",
     )
+    parser.add_argument(
+        "--allow-pilot",
+        action="store_true",
+        help="allow non-confirmatory manifests labelled evidence_class=pilot",
+    )
     parser.add_argument("--gamma", type=float, default=None, help="sweep point override")
     parser.add_argument("--run-id", default="slice-001")
     parser.add_argument("--runs-root", default="artifact/runs/raw")
@@ -99,48 +105,67 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--resume",
         action="store_true",
         help=(
-            "validate and reuse complete append-only traces for this run id, then "
-            "execute only missing manifest/method pairs"
+            "stream cells and reuse only complete traces with matching runtime "
+            "identity; incomplete or mismatched traces fail closed"
         ),
     )
     parser.add_argument(
-        "--pilot-blinded",
-        action="store_true",
-        help=(
-            "require pilot evidence and suppress method names and outcome values from "
-            "terminal progress"
-        ),
+        "--journal",
+        default=None,
+        help="durable JSONL checkpoint; defaults to <output>.journal.jsonl",
+    )
+    parser.add_argument(
+        "--pilot-gate-report",
+        help="frozen PASS report required for confirmatory manifests",
+    )
+    parser.add_argument(
+        "--pilot-config",
+        default="artifact/configs/pilot_gate.yaml",
     )
     args = parser.parse_args(argv)
     for list_path in args.manifest_list:
-        manifest_list = Path(list_path).resolve()
-        for raw in manifest_list.read_text(encoding="utf-8").splitlines():
+        source = Path(list_path).resolve()
+        for raw in source.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
                 args.manifest.append(
-                    str(resolve_manifest_path(path, base_dir=manifest_list.parent))
+                    str(resolve_manifest_path(path, base_dir=source.parent))
                 )
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
     return args
 
 
+def _validate_frozen_gate_for_confirmatory(args: argparse.Namespace) -> None:
+    if not args.pilot_gate_report:
+        raise ValueError("confirmatory execution requires --pilot-gate-report")
+    config = load_pilot_gate(args.pilot_config)
+    try:
+        report = json.loads(Path(args.pilot_gate_report).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read pilot gate report at {args.pilot_gate_report}") from error
+    if not isinstance(report, dict):
+        raise ValueError("pilot gate report must be a JSON object")
+    decision = report.get("decision")
+    if not isinstance(decision, dict) or decision.get("status") != "PASS":
+        raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
+    if report.get("pilot_gate_config_checksum") != config.checksum:
+        raise ValueError("pilot gate report does not match the registered config")
+    if report.get("variance_recorded_before_unblind") is not True:
+        raise ValueError("pilot gate variance was not recorded before unblinding")
+    if report.get("clean_reproduction_verified") is not True:
+        raise ValueError("pilot gate clean reproduction was not verified")
+
+
 def iter_execution_plan(args: argparse.Namespace):
-    """Yield a validated execution plan without retaining a whole shard in RAM."""
+    """Yield one bound runtime cell at a time without retaining the shard plan."""
 
     protocol = load_runtime_protocol(args.protocol)
     parameters = load_parameters(args.parameters, gamma=args.gamma)
-    seen_episode_ids: set[str] = set()
     if args.compatibility:
         for path in args.manifest:
             manifest = EpisodeManifest.from_path(path)
-            if manifest.episode_id in seen_episode_ids:
-                raise ValueError(f"duplicate manifest episode id: {manifest.episode_id}")
-            seen_episode_ids.add(manifest.episode_id)
-            allowed = {"builder_smoke", "synthetic"}
-            if args.pilot_blinded:
-                allowed.add("pilot")
-            if manifest.evidence_class not in allowed:
+            if manifest.evidence_class not in {"builder_smoke", "synthetic"}:
                 raise ValueError(
                     "legacy-manifest compatibility is historical smoke only"
                 )
@@ -154,13 +179,15 @@ def iter_execution_plan(args: argparse.Namespace):
         unknown = [name for name in names if name not in RUNNABLE_METHODS]
         if unknown:
             raise ValueError(f"unknown methods {unknown}")
+        seen_manifest_ids = set()
         runs_root = Path(args.runs_root).resolve()
-        seen_episode_ids.clear()
         for path in args.manifest:
             manifest = EpisodeManifest.from_path(path)
-            if manifest.episode_id in seen_episode_ids:
-                raise ValueError(f"duplicate manifest episode id: {manifest.episode_id}")
-            seen_episode_ids.add(manifest.episode_id)
+            if manifest.episode_id in seen_manifest_ids:
+                raise ValueError(
+                    f"duplicate planned compatibility episode: {manifest.episode_id}"
+                )
+            seen_manifest_ids.add(manifest.episode_id)
             episode = adapt_legacy(manifest, parameters)
             for name in names:
                 trace_path = trace_path_for(
@@ -192,24 +219,26 @@ def iter_execution_plan(args: argparse.Namespace):
     unknown = [name for name in names if name not in RUNNABLE_METHODS]
     if unknown:
         raise ValueError(f"unknown methods {unknown}")
+    seen_manifest_ids = set()
     runs_root = Path(args.runs_root).resolve()
     for path in args.manifest:
         manifest = EpisodeManifest.from_path(path)
-        if manifest.episode_id in seen_episode_ids:
-            raise ValueError(f"duplicate manifest episode id: {manifest.episode_id}")
-        seen_episode_ids.add(manifest.episode_id)
+        if manifest.episode_id in seen_manifest_ids:
+            raise ValueError(f"duplicate planned episode: {manifest.episode_id}")
+        seen_manifest_ids.add(manifest.episode_id)
         binder = getattr(manifest, "require_parameters_binding", None)
         if binder is not None:
             binder(parameters.file_checksum)
-        if manifest.evidence_class == "pilot":
-            if not args.pilot_blinded:
-                raise ValueError(
-                    "pilot manifests require --pilot-blinded so method/outcome values "
-                    "cannot be printed accidentally"
-                )
-        elif manifest.evidence_class not in {"candidate", "synthetic"}:
+        allowed_evidence = {"candidate", "synthetic"}
+        if args.allow_pilot:
+            allowed_evidence.add("pilot")
+        if manifest.evidence_class == "confirmatory":
+            _validate_frozen_gate_for_confirmatory(args)
+            allowed_evidence.add("confirmatory")
+        if manifest.evidence_class not in allowed_evidence:
             raise ValueError(
-                "production run_slice accepts candidate, pilot, or synthetic manifests only"
+                f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
+                "pass --allow-pilot for non-confirmatory pilot evidence"
             )
         task_ids = tuple(sorted(manifest.demands()))
         for name in names:
@@ -242,9 +271,223 @@ def iter_execution_plan(args: argparse.Namespace):
 
 
 def build_execution_plan(args: argparse.Namespace):
-    """Materialize a small plan for unit tests and diagnostic callers only."""
+    """Compatibility wrapper for small tests and diagnostic callers.
+
+    Production shard execution must use :func:`iter_execution_plan` so the complete
+    shard is not retained in memory.
+    """
 
     return list(iter_execution_plan(args))
+
+
+def validate_existing_trace(
+    trace_path: str | Path,
+    episode,
+    method: str,
+    runtime_spec,
+    *,
+    run_id: str,
+):
+    """Validate a resumable trace's identity and terminal structure."""
+
+    events = list(read_trace(trace_path))
+    if not events:
+        raise ValueError(f"cannot resume empty trace: {trace_path}")
+    first, last = events[0], events[-1]
+    selected_spec = runtime_spec or getattr(episode, "runtime_spec", None)
+    expected = {
+        "run_id": run_id,
+        "episode_id": episode.manifest.episode_id,
+        "method": method,
+        "manifest_checksum": episode.manifest.checksum(),
+        "parameters_checksum": episode.parameters.checksum,
+    }
+    if selected_spec is not None:
+        expected.update(
+            {
+                "seed": selected_spec.effective_seed,
+                "seed_namespace": selected_spec.seed_namespace,
+                "seed_slot": selected_spec.seed_slot,
+                "activation_order_checksum": selected_spec.order_checksum,
+                "runtime_protocol_version": selected_spec.protocol_version,
+                "protocol_checksum": selected_spec.protocol_checksum,
+                "repetition_index": selected_spec.repetition_index,
+            }
+        )
+    for field, value in expected.items():
+        if getattr(first, field, None) != value:
+            raise ValueError(
+                f"resume identity mismatch for {field}: "
+                f"{getattr(first, field, None)!r} != {value!r}"
+            )
+    if first.event_type != "episode_started" or last.event_type != "episode_finished":
+        raise ValueError(
+            f"cannot resume incomplete trace: {trace_path} "
+            "must start with episode_started and end with episode_finished"
+        )
+    return evaluate_trace(trace_path, episode)
+
+
+def _cell_key(manifest, method: str, runtime_spec) -> tuple:
+    if runtime_spec is None:
+        return (manifest.episode_id, method)
+    return (
+        manifest.episode_id,
+        method,
+        float(runtime_spec.gamma),
+        int(runtime_spec.seed_slot),
+        int(runtime_spec.repetition_index),
+    )
+
+
+def _journal_path(args: argparse.Namespace) -> Path:
+    return Path(args.journal) if args.journal else Path(f"{args.output}.journal.jsonl")
+
+
+def _append_journal_record(path: Path, key: tuple, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"cell_key": list(key), "row": row}
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(payload, ensure_ascii=True, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _journal_records(path: Path):
+    if not path.exists():
+        return
+    with path.open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, start=1):
+            if not line.strip():
+                raise ValueError(f"journal line {line_number} is blank")
+            try:
+                record = json.loads(line)
+                key = tuple(record["cell_key"])
+                row = record["row"]
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError) as error:
+                raise ValueError(f"invalid journal record at line {line_number}") from error
+            if not isinstance(row, dict):
+                raise ValueError(f"journal row at line {line_number} is not an object")
+            yield key, row
+
+
+def _rebuild_csv_from_journal(journal: Path, output: Path) -> None:
+    if not journal.exists():
+        return
+    temporary = output.with_name(output.name + ".rebuild.tmp")
+    rows_to_csv((row for _key, row in _journal_records(journal)), temporary)
+    os.replace(temporary, output)
+
+
+def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[Path]]:
+    """Validate a plan without retaining its manifests, episodes, or specs."""
+
+    seen: set[tuple] = set()
+    occupied_count = 0
+    occupied_sample: list[Path] = []
+    planned_count = 0
+    for manifest, _episode, method, trace_path, runtime_spec in iter_execution_plan(args):
+        key = _cell_key(manifest, method, runtime_spec)
+        if key in seen:
+            raise ValueError(f"duplicate execution cell: {key!r}")
+        seen.add(key)
+        planned_count += 1
+
+        paths = [trace_path]
+        legacy_path = (
+            Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
+        )
+        if legacy_path != trace_path:
+            paths.append(legacy_path)
+        for path in paths:
+            if path.exists():
+                occupied_count += 1
+                if len(occupied_sample) < 5:
+                    occupied_sample.append(path)
+    return planned_count, occupied_count, occupied_sample
+
+
+def _run_resumable(args: argparse.Namespace) -> int:
+    journal = _journal_path(args)
+    output = Path(args.output)
+    if not journal.exists() and output.exists() and output.stat().st_size:
+        print(
+            "resume failed: output exists without its journal; choose a new output "
+            "path or restore the matching journal",
+            file=sys.stderr,
+        )
+        return 2
+    _rebuild_csv_from_journal(journal, output)
+    records = iter(_journal_records(journal) or ())
+    expected_record = next(records, None)
+    cells = 0
+    evidence_classes = set()
+    try:
+        for manifest, episode, name, trace_path, runtime_spec in iter_execution_plan(args):
+            key = _cell_key(manifest, name, runtime_spec)
+            if expected_record is not None:
+                recorded_key, recorded_row = expected_record
+                if recorded_key != key:
+                    raise ValueError(
+                        "resume journal order/key mismatch: "
+                        f"{recorded_key!r} != {key!r}"
+                    )
+                row = validate_existing_trace(
+                    trace_path,
+                    episode,
+                    name,
+                    runtime_spec,
+                    run_id=args.run_id,
+                )
+                if row.as_dict() != recorded_row:
+                    raise ValueError(
+                        f"resume journal row does not match trace: {trace_path}"
+                    )
+                expected_record = next(records, None)
+            else:
+                legacy_path = (
+                    Path(args.runs_root) / args.run_id / manifest.episode_id / name / "events.jsonl"
+                )
+                if legacy_path.exists() and legacy_path != trace_path:
+                    raise ValueError(
+                        f"legacy trace collides with resumable cell: {legacy_path}"
+                    )
+                if trace_path.exists():
+                    row = validate_existing_trace(
+                        trace_path,
+                        episode,
+                        name,
+                        runtime_spec,
+                        run_id=args.run_id,
+                    )
+                else:
+                    runner = AllocationRunner(
+                        episode, run_id=args.run_id, runtime_spec=runtime_spec
+                    )
+                    outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
+                    row = evaluate_trace(outcome.trace_path, episode)
+                row_dict = row.as_dict()
+                _append_journal_record(journal, key, row_dict)
+                append_episode_row(row_dict, output)
+            evidence_classes.add(manifest.evidence_class)
+            cells += 1
+    except TraceAlreadyExists as error:
+        print(f"resume failed: {error}", file=sys.stderr)
+        return 3
+    except (OSError, TypeError, ValueError, KeyError) as error:
+        print(f"resume failed: {error}", file=sys.stderr)
+        return 2
+    if expected_record is not None:
+        print(
+            "resume failed: journal contains records outside the requested plan",
+            file=sys.stderr,
+        )
+        return 2
+    print(f"completed cells : {cells}")
+    print(f"checkpoint      : {journal}")
+    print(f"episode rows    : {output}")
+    print(f"evidence        : {sorted(evidence_classes)}")
+    return 0
 
 
 def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -> Path:
@@ -253,275 +496,33 @@ def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -
     return runs_root / run_id / episode_id / method / "events.jsonl"
 
 
-def method_for_cell(name: str, manifest, runtime_spec):
-    """Instantiate a method with the frozen runtime cell context it requires."""
-
-    method_type = RUNNABLE_METHODS[name]
-    if name == "ilp" and runtime_spec is not None:
-        return method_type(
-            runtime_protocol=runtime_spec.loaded_protocol,
-            episode_id=manifest.episode_id,
-            seed_slot=runtime_spec.seed_slot,
-            repetition_index=runtime_spec.repetition_index,
-        )
-    return method_type()
-
-
-def cbc_available() -> bool:
-    """Compatibility name: validate the backend configured by the frozen protocol."""
-
-    try:
-        import pulp
-        protocol = load_runtime_protocol()
-        backend = str(protocol.ilp["backend"])
-        if backend == "cbc":
-            available = bool(pulp.PULP_CBC_CMD(msg=False).available())
-        elif backend == "highs":
-            available = bool(pulp.HiGHS(msg=False).available())
-        else:
-            return False
-        if not available:
-            return False
-        validate_solver_protocol(protocol, measured_solver_identity(backend))
-    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
-        return False
-    return True
-
-
-def _validate_resumable_trace(
-    trace_path: Path, manifest, episode, method: str, run_id: str, runtime_spec
-):
-    """Re-evaluate an existing trace before treating it as completed evidence."""
-
-    row = evaluate_trace(trace_path, episode)
-    expected = {
-        "run_id": run_id,
-        "episode_id": manifest.episode_id,
-        "method": method,
-        "manifest_checksum": manifest.checksum(),
-    }
-    actual = {
-        "run_id": row.run_id,
-        "episode_id": row.episode_id,
-        "method": row.method,
-        "manifest_checksum": row.manifest_checksum,
-    }
-    if runtime_spec is not None:
-        expected.update(
-            {
-                "seed": runtime_spec.effective_seed,
-                "gamma": runtime_spec.gamma,
-                "runtime_protocol_version": runtime_spec.protocol_version,
-                "protocol_checksum": runtime_spec.protocol_checksum,
-                "seed_namespace": runtime_spec.seed_namespace,
-                "seed_slot": runtime_spec.seed_slot,
-                "activation_order_checksum": runtime_spec.order_checksum,
-                "repetition_index": runtime_spec.repetition_index,
-            }
-        )
-        actual.update(
-            {
-                "seed": row.seed,
-                "gamma": row.gamma,
-                "runtime_protocol_version": row.runtime_protocol_version,
-                "protocol_checksum": row.protocol_checksum,
-                "seed_namespace": row.seed_namespace,
-                "seed_slot": row.seed_slot,
-                "activation_order_checksum": row.activation_order_checksum,
-                "repetition_index": row.repetition_index,
-            }
-        )
-    if actual != expected:
-        raise ValueError(
-            f"existing trace identity mismatch at {trace_path}: "
-            f"expected {expected}, got {actual}"
-        )
-    if row.status != "completed":
-        raise ValueError(f"existing trace is not complete at {trace_path}")
-    return row.as_dict()
-
-
-def _scan_execution_plan(args: argparse.Namespace) -> dict[str, object]:
-    """Validate every cell without retaining episodes or cell tuples."""
-
-    total = 0
-    evidence_classes: set[str] = set()
-    names: set[str] = set()
-    occupied_count = 0
-    occupied_samples: list[Path] = []
-    legacy_count = 0
-    legacy_seen: set[Path] = set()
-    invalid_count = 0
-    invalid_samples: list[tuple[Path, Exception]] = []
-
-    for manifest, episode, name, trace_path, runtime_spec in iter_execution_plan(args):
-        total += 1
-        evidence_classes.add(manifest.evidence_class)
-        names.add(name)
-        if trace_path.exists():
-            occupied_count += 1
-            if len(occupied_samples) < 5:
-                occupied_samples.append(trace_path)
-            if args.resume:
-                try:
-                    _validate_resumable_trace(
-                        trace_path, manifest, episode, name, args.run_id, runtime_spec
-                    )
-                except (OSError, ValueError, TypeError, KeyError) as error:
-                    invalid_count += 1
-                    if len(invalid_samples) < 5:
-                        invalid_samples.append((trace_path, error))
-
-        legacy_path = (
-            Path(args.runs_root)
-            / args.run_id
-            / manifest.episode_id
-            / name
-            / "events.jsonl"
-        )
-        if (
-            legacy_path != trace_path
-            and legacy_path.exists()
-            and legacy_path not in legacy_seen
-        ):
-            legacy_seen.add(legacy_path)
-            legacy_count += 1
-            if len(occupied_samples) < 5:
-                occupied_samples.append(legacy_path)
-
-    if not total:
-        raise ValueError("execution plan contains no cells")
-    if args.pilot_blinded and evidence_classes != {"pilot"}:
-        raise ValueError(
-            "--pilot-blinded accepts only manifests with evidence_class=pilot"
-        )
-    if "pilot" in evidence_classes and not args.pilot_blinded:
-        raise ValueError("pilot execution requires --pilot-blinded; nothing was run")
-
-    if invalid_count:
-        details = "; ".join(f"{path}: {error}" for path, error in invalid_samples)
-        raise RuntimeError(
-            f"resume refused: {invalid_count} existing trace(s) are partial, corrupt, "
-            f"or bound to another run identity; nothing was run; {details}"
-        )
-
-    if (occupied_count and not args.resume) or legacy_count:
-        samples = "\n".join(f"  {path}" for path in occupied_samples)
-        existing = occupied_count + legacy_count
-        raise FileExistsError(
-            f"{existing} of {total} planned traces already exist under run id "
-            f"{args.run_id!r}:\n{samples}\n\nNothing was run and no trace was written. "
-            "Raw traces are append-only: pass a new --run-id. Derived CSV under "
-            "artifact/results/ may be regenerated freely."
-        )
-
-    return {
-        "total": total,
-        "evidence_classes": evidence_classes,
-        "names": names,
-        "occupied": occupied_count,
-    }
-
-
-def _iter_result_rows(
-    args: argparse.Namespace, *, total: int, counters: dict[str, int]
-):
-    """Execute or resume cells and yield rows directly to the CSV writer."""
-
-    for completed, (manifest, episode, name, trace_path, runtime_spec) in enumerate(
-        iter_execution_plan(args), 1
-    ):
-        row = None
-        if trace_path.exists() and args.resume:
-            row_dict = _validate_resumable_trace(
-                trace_path, manifest, episode, name, args.run_id, runtime_spec
-            )
-            counters["resumed"] += 1
-        else:
-            runner = AllocationRunner(
-                episode, run_id=args.run_id, runtime_spec=runtime_spec
-            )
-            outcome = runner.run(
-                method_for_cell(name, manifest, runtime_spec), trace_path
-            )
-            row = evaluate_trace(outcome.trace_path, episode)
-            row_dict = row.as_dict()
-            counters["executed"] += 1
-        counters["rows"] += 1
-
-        if args.pilot_blinded:
-            if completed == total or completed % 25 == 0:
-                print(f"pilot progress: {completed}/{total} completed")
-        elif row is None:
-            print(f"{manifest.episode_id:32s} {name:20s} resumed")
-        else:
-            print(
-                f"{manifest.episode_id:32s} {name:20s} "
-                f"cost={row.modeled_social_cost:10.3f} "
-                f"exposure={row.normalized_realized_exposure:5.3f} "
-                f"free={row.interaction_free_co_allocation:2d} "
-                f"decisions={row.decisions:3d} {row.termination}"
-            )
-            if row.solver_status not in ("", "optimal"):
-                print(
-                    f"  NOTE: solver status {row.solver_status!r}; this row's cost "
-                    "is not an optimum and must not be used as the optimality reference.",
-                    file=sys.stderr,
-                )
-            if row.cost_reference_discrepancy > 1e-9:
-                print(
-                    "  WARNING: recomputed cost differs from the runner reference by "
-                    f"{row.cost_reference_discrepancy:g}",
-                    file=sys.stderr,
-                )
-        yield row_dict
-
-
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.resume:
+        return _run_resumable(args)
     try:
-        summary = _scan_execution_plan(args)
-    except FileExistsError as error:
-        print(str(error), file=sys.stderr)
-        return 3
-    except RuntimeError as error:
-        print(str(error), file=sys.stderr)
-        return 3
+        planned_count, occupied_count, occupied_sample = _preflight_streaming_plan(args)
     except (OSError, TypeError, ValueError, KeyError) as error:
         print(f"preflight failed: {error}", file=sys.stderr)
         return 2
-
-    names = summary["names"]
-    if "ilp" in names and not cbc_available():
+    if occupied_count:
         print(
-            "setup failed before execution: the selected ILP arm requires the exact "
-            "approved PuLP/solver identity; install with "
-            '`python -m pip install -e ".[solver]"`',
+            f"{occupied_count} of {planned_count} planned traces already exist under "
+            f"run id {args.run_id!r}:",
             file=sys.stderr,
         )
-        return 4
-
-    counters = {"rows": 0, "executed": 0, "resumed": 0}
-    try:
-        csv_path = rows_to_csv(
-            _iter_result_rows(args, total=int(summary["total"]), counters=counters),
-            args.output,
-        )
-    except TraceAlreadyExists as error:
-        print(f"\n{error}", file=sys.stderr)
-        return 3
-    classes = sorted(summary["evidence_classes"])
-    print(f"\nepisode rows : {counters['rows']} -> {csv_path}")
-    print(
-        f"execution    : {counters['executed']} new, {counters['resumed']} resumed"
-    )
-    print(f"evidence     : {classes}")
-    if classes != ["confirmatory"]:
+        for path in occupied_sample:
+            print(f"  {path}", file=sys.stderr)
+        if occupied_count > len(occupied_sample):
+            print(f"  ... and {occupied_count - len(occupied_sample)} more", file=sys.stderr)
         print(
-            "NOTE: these rows are not experimental results; the evidence_class column "
-            "says what they are."
+            "\nNothing was run and no trace was written. Raw traces are append-only: "
+            "pass a new --run-id. Derived CSV under artifact/results/ may be "
+            "regenerated freely.",
+            file=sys.stderr,
         )
-    return 0
+        return 3
+    return _run_resumable(args)
 
 
 if __name__ == "__main__":

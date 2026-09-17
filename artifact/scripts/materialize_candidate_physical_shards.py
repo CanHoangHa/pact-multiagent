@@ -11,20 +11,26 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
-APPROVED_CANDIDATE_RELEASE_TARGET = (
-    "artifact/interaction_graph_v2/workload_revision_v2/"
-    "episode_manifests_candidate_v3_20260916"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "artifact"))
+
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+    LEGACY_CANDIDATE_RELEASE_TARGET,
+    SOURCE_CANDIDATE_RELEASE_TARGET,
+    canonical_candidate_path,
 )
+
+APPROVED_CANDIDATE_RELEASE_TARGET = CURRENT_CANDIDATE_RELEASE_TARGET
 APPROVED_GRAPH_RELEASE = (
-    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "artifact/data/processed/interaction_graphs/"
     "cochange_graph_production_v3_dag_20260916"
 )
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -34,9 +40,15 @@ def _sha256(path: Path) -> str:
 
 
 def materialize(index_path: Path, output_dir: Path, report_path: Path) -> dict[str, Any]:
-    if index_path.resolve() != (
-        REPO_ROOT / APPROVED_CANDIDATE_RELEASE_TARGET / "manifest_index.parquet"
-    ).resolve():
+    approved_indexes = {
+        (REPO_ROOT / release / "manifest_index.parquet").resolve()
+        for release in (
+            CURRENT_CANDIDATE_RELEASE_TARGET,
+            SOURCE_CANDIDATE_RELEASE_TARGET,
+            LEGACY_CANDIDATE_RELEASE_TARGET,
+        )
+    }
+    if index_path.resolve() not in approved_indexes:
         raise ValueError("physical shard materialization requires the approved candidate index")
 
     try:
@@ -57,7 +69,7 @@ def materialize(index_path: Path, output_dir: Path, report_path: Path) -> dict[s
     output_dir.mkdir(parents=True, exist_ok=True)
     shard_rows: list[list[dict[str, Any]]] = [[] for _ in range(8)]
     for position, row in enumerate(frame.itertuples(index=False)):
-        path = str(row.path).replace("\\", "/")
+        path = canonical_candidate_path(str(row.path))
         if not path.startswith(APPROVED_CANDIDATE_RELEASE_TARGET + "/"):
             raise ValueError(f"candidate index path is outside approved release: {path}")
         if "episode_manifests_confirmatory_v3_20260916" in path:
@@ -87,6 +99,11 @@ def materialize(index_path: Path, output_dir: Path, report_path: Path) -> dict[s
     report = {
         "schema": "pact.audit-v2-candidate-physical-shards/v1",
         "status": "PASS",
+        "artifact_role": "physical_shard_materialization",
+        "evidence_class": "audit_only",
+        "validation_status": "PASS",
+        "freeze_status": "NOT_APPLICABLE",
+        "supersedes": None,
         "source_evidence_class": "candidate",
         "release_target": APPROVED_CANDIDATE_RELEASE_TARGET,
         "graph_release": APPROVED_GRAPH_RELEASE,

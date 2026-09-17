@@ -12,12 +12,12 @@ episode whose candidates are not placements of one fixed demand.
 
 from __future__ import annotations
 
-import gzip
 import hashlib
+import gzip
 import json
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Mapping, Sequence
 
 from .demand import TaskDemand
 from .placement import CandidateGeneration, Placement, generate_candidates
@@ -31,29 +31,30 @@ MANIFEST_SCHEMA_VERSION = "1.1.0"
 def resolve_manifest_path(
     raw_path: str | Path, *, base_dir: str | Path | None = None
 ) -> Path:
-    """Resolve repository-root and list-relative manifest references safely.
+    """Resolve a manifest path from a repository-root or release-relative list.
 
-    Candidate-v3 runlists contain repository-root paths, while pilot bundles use
-    paths relative to the shard file.  Accept either convention, but fail when
-    both candidates exist so a checkout cannot silently bind a different input.
+    Existing repository-root runlists use paths relative to the process working
+    directory, while external release lists commonly use paths relative to the
+    list file.  Supporting both is safe only when the path resolves uniquely.
     """
 
     path = Path(raw_path)
     if path.is_absolute():
-        if not path.is_file():
-            raise FileNotFoundError(f"manifest path does not exist: {path}")
-        return path.resolve()
+        return path
 
     candidates = [path]
     if base_dir is not None:
         candidates.append(Path(base_dir) / path)
-    existing = list(
-        dict.fromkeys(candidate.resolve() for candidate in candidates if candidate.is_file())
-    )
-    if len(existing) > 1:
-        raise ValueError(f"ambiguous manifest path {raw_path!r}: {existing}")
-    if existing:
-        return existing[0]
+    existing = []
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved.exists():
+            existing.append(resolved)
+    unique = list(dict.fromkeys(existing))
+    if len(unique) > 1:
+        raise ValueError(f"ambiguous manifest path {raw_path!r}: {unique}")
+    if unique:
+        return unique[0]
     raise FileNotFoundError(f"manifest path does not exist: {raw_path}")
 
 
@@ -103,7 +104,7 @@ class TaskEntry:
     @classmethod
     def from_materialized(
         cls, demand: TaskDemand, candidates: Sequence[Sequence[str]]
-    ) -> TaskEntry:
+    ) -> "TaskEntry":
         """Build an entry from explicit resource lists supplied by an external source.
 
         Each list is projected under ``pi_i``; a list that adds, drops or substitutes a
@@ -137,7 +138,7 @@ class TaskEntry:
         return payload
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, object]) -> TaskEntry:
+    def from_json(cls, payload: Mapping[str, object]) -> "TaskEntry":
         materialized = payload.get("materialized_candidates")
         return cls(
             demand=TaskDemand.from_json(payload["task_demand"]),  # type: ignore[arg-type]
@@ -302,20 +303,16 @@ class EpisodeManifest:
     def to_path(self, path: str | Path) -> Path:
         destination = Path(path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        serialized = self.serialize().encode("utf-8")
-        if destination.suffix == ".gz":
-            destination.write_bytes(gzip.compress(serialized, mtime=0))
-        else:
-            destination.write_bytes(serialized)
+        destination.write_text(self.serialize(), encoding="utf-8")
         return destination
 
     @classmethod
-    def from_path(cls, path: str | Path) -> EpisodeManifest:
+    def from_path(cls, path: str | Path) -> "EpisodeManifest":
         source = resolve_manifest_path(path)
-        payload = source.read_bytes()
+        raw = source.read_bytes()
         if source.suffix == ".gz":
-            payload = gzip.decompress(payload)
-        return cls.from_json(json.loads(payload.decode("utf-8")))
+            raw = gzip.decompress(raw)
+        return cls.from_json(json.loads(raw.decode("utf-8")))
 
     def serialize(self) -> str:
         """Canonical JSON: sorted keys and fixed separators, so checksums are stable."""

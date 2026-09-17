@@ -1,0 +1,14 @@
+{
+  "schema": "pact.swesmith-cochange-graph-release/v1",
+  "status": "PASS",
+  "evidence_class": "official",
+  "artifact_role": "interaction_graph_release",
+  "freeze_status": "FROZEN",
+  "execution_status": "NOT_RUN",
+  "graph_report": {
+    "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/cochange_graph_production_v3_dag_report.json",
+    "sha256": "b96c8099391cbecce9f2f13b93cbc8cd3428725ceb0a6a2e5892c6db6c41cb24"
+  },
+  "raw_dag_policy": "git --no-replace-objects; ancestry membership authoritative; timestamps retained as audit metadata",
+  "manifest_binding": "not applied to existing v2/v3 manifests; a future manifest release is required"
+}

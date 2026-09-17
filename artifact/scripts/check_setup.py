@@ -32,6 +32,14 @@ from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
+from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
+from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
+    validate_external_candidate_release,
+)
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
+    canonical_candidate_path,
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+)
 
 
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
@@ -63,18 +71,6 @@ def _parameters_match_protocol(protocol: Any, parameters: Any) -> None:
         )
 
 
-def solver_backend_available(backend: str) -> bool:
-    """Return whether PuLP can invoke the protocol-selected backend."""
-
-    import pulp
-
-    if backend == "cbc":
-        return bool(pulp.PULP_CBC_CMD(msg=False).available())
-    if backend == "highs":
-        return bool(pulp.HiGHS(msg=False).available())
-    raise ValueError(f"unsupported solver backend: {backend!r}")
-
-
 def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
     backend = str(protocol.ilp["backend"])
     approved = dict(approved_solver_identity(backend))
@@ -98,8 +94,14 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
         import pulp
 
         report["pulp_importable"] = True
-        report["solver_available"] = solver_backend_available(backend)
-        report[f"{backend}_available"] = report["solver_available"]
+        if backend == "cbc":
+            report["cbc_available"] = bool(pulp.PULP_CBC_CMD(msg=False).available())
+            report["solver_available"] = report["cbc_available"]
+        elif backend == "highs":
+            report["highs_available"] = bool(pulp.HiGHS(msg=False).available())
+            report["solver_available"] = report["highs_available"]
+        else:
+            raise ValueError(f"unsupported solver backend: {backend!r}")
     except (ImportError, OSError, RuntimeError) as error:
         report["identity_error"] = _error_message(error)
         errors.append(f"solver identity: {report['identity_error']}")
@@ -124,6 +126,27 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
     return report, errors
 
 
+def _validate_confirmatory_gate(path: str | None, config_path: str) -> None:
+    if not path:
+        raise ValueError("confirmatory execution requires --pilot-gate-report")
+    config = load_pilot_gate(config_path)
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read pilot gate report at {path}") from error
+    if not isinstance(report, dict):
+        raise ValueError("pilot gate report must be a JSON object")
+    decision = report.get("decision")
+    if not isinstance(decision, dict) or decision.get("status") != "PASS":
+        raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
+    if report.get("pilot_gate_config_checksum") != config.checksum:
+        raise ValueError("pilot gate report does not match the registered config")
+    if report.get("variance_recorded_before_unblind") is not True:
+        raise ValueError("pilot gate variance was not recorded before unblinding")
+    if report.get("clean_reproduction_verified") is not True:
+        raise ValueError("pilot gate clean reproduction was not verified")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -140,22 +163,59 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--parameters", default="artifact/configs/parameters.yaml")
     parser.add_argument("--require-solver", action="store_true")
+    parser.add_argument(
+        "--allow-pilot",
+        action="store_true",
+        help="allow preflighting non-confirmatory manifests labelled evidence_class=pilot",
+    )
+    parser.add_argument(
+        "--pilot-gate-report",
+        help="frozen PASS report required for confirmatory execution",
+    )
+    parser.add_argument(
+        "--pilot-config",
+        default="artifact/configs/pilot_gate.yaml",
+    )
+    parser.add_argument(
+        "--package-manifest",
+        help=(
+            "benchmark handoff package_manifest.json; validates the external "
+            "candidate release before consuming a runlist"
+        ),
+    )
     args = parser.parse_args(argv)
 
     for list_path in args.manifest_list:
-        manifest_list = Path(list_path).resolve()
-        for raw in manifest_list.read_text(encoding="utf-8").splitlines():
+        source = Path(list_path).resolve()
+        for raw in source.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
-                try:
-                    args.manifest.append(
-                        str(resolve_manifest_path(path, base_dir=manifest_list.parent))
-                    )
-                except (OSError, ValueError) as error:
-                    # Keep parsing so the JSON report contains every setup issue.
-                    args.manifest.append(path)
+                args.manifest.append(
+                    str(resolve_manifest_path(path, base_dir=source.parent))
+                )
+
+    has_candidate_manifest = any(
+        canonical_candidate_path(str(path).replace("\\", "/")).startswith(
+            CURRENT_CANDIDATE_RELEASE_TARGET + "/"
+        )
+        for path in args.manifest
+    )
 
     errors: list[str] = []
+    if has_candidate_manifest and not args.package_manifest:
+        errors.append(
+            "external candidate release: candidate manifests require "
+            "--package-manifest so the mounted 9,261-file release is verified"
+        )
+    candidate_release = None
+    if args.package_manifest:
+        try:
+            candidate_release = validate_external_candidate_release(
+                args.package_manifest,
+                repo_root=REPO_ROOT,
+            )
+        except (FileNotFoundError, OSError, TypeError, ValueError) as error:
+            errors.append(f"external candidate release: {_error_message(error)}")
     protocol = None
     parameters = None
     try:
@@ -194,11 +254,22 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             errors.append(str(error))
 
+    if args.pilot_gate_report:
+        try:
+            _validate_confirmatory_gate(args.pilot_gate_report, args.pilot_config)
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            errors.append(f"pilot gate: {_error_message(error)}")
+
     manifests = []
     if parameters is not None:
         for path in args.manifest:
             try:
                 manifest = EpisodeManifest.from_path(path)
+                if manifest.evidence_class == "pilot" and not args.allow_pilot:
+                    raise ValueError(
+                        "pilot evidence requires explicit --allow-pilot and remains "
+                        "non-confirmatory"
+                    )
                 manifest.require_parameters_binding(parameters.file_checksum)
                 manifests.append(
                     {
@@ -210,6 +281,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
             except (OSError, TypeError, ValueError) as error:
                 errors.append(f"manifest {path}: {_error_message(error)}")
+
+    if any(item.get("evidence_class") == "confirmatory" for item in manifests):
+        if not args.pilot_gate_report:
+            errors.append("pilot gate: confirmatory manifests require --pilot-gate-report")
 
     if protocol is not None:
         solver, solver_errors = _solver_report(protocol)
@@ -256,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         "rq3_methods": list(RQ3_METHODS),
         "solver": solver,
         "manifests": manifests,
+        "candidate_release": candidate_release,
         "errors": errors,
     }
     print(json.dumps(report, indent=2, sort_keys=True))

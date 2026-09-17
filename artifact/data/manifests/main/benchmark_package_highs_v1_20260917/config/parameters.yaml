@@ -1,0 +1,59 @@
+# Frozen modelling parameters (docs/PLAN.md section 3.4).
+#
+# These are DECLARED parameters, pre-registered before any method result is inspected.
+# They are not calibrated from TravisTorrent and no result may describe them as such
+# until that pipeline is completed, validated and frozen.
+#
+# Every episode manifest references this file by sha256 checksum, and every canonical
+# trace event carries that checksum in its run identity, so a reported value can always
+# be traced to the exact parameter set that produced it.
+
+version: 1
+
+# d_r(k) = alpha_r * k + beta_r, assigned per resource CLASS, never per instance.
+delay:
+  family: affine
+  classes:
+    repository_resource:
+      alpha: 1.0
+      beta: 0.0
+      justification: >
+        A contested repository resource costs linearly in the number of tasks touching
+        it: each additional task adds one unit of expected rework. beta is zero because
+        an uncontested resource imposes no delay of its own in the allocation model.
+    validation_worker:
+      alpha: 2.0
+      beta: 1.0
+      justification: >
+        A validation worker carries a fixed admission cost (beta) plus a queueing cost
+        that grows with the number of tasks assigned to it. alpha exceeds the repository
+        slope because validation capacity is the scarcer resource in the CI literature
+        this model abstracts.
+
+# gamma sets the exchange rate between congestion and conflict. It drives every
+# comparison, so the primary value is stated with its justification and the sweep is
+# pre-registered. A conclusion that reverses across the sweep is reported as reversing.
+gamma:
+  primary: 1.0
+  justification: >
+    gamma = 1 puts one unit of pairwise structural exposure on par with one unit of
+    single-resource congestion delay, which is the neutral prior: it privileges neither
+    the congestion term that the classical construction prices nor the conflict term
+    this work adds.
+  sweep: [0.25, 1.0, 4.0]
+
+# Resource classes that enter the cost. Nested classes are excluded to avoid charging
+# one physical contention twice (PLAN 6.3, "Resource ontology").
+ontology:
+  charged_classes: [repository_resource, validation_worker]
+  excluded_classes: [symbol, test]
+  exclusion_reason: >
+    Symbols are nested inside files and tests are carried as immutable metadata on the
+    validation job, so charging either would double-count a contention already priced
+    at the file or worker level.
+
+# Capacity is operationalized as replica count and only that (PLAN 6.3).
+capacity:
+  workspace_replicas_primary: 2
+  workspace_replicas_sensitivity: [1, 4]
+  validation_worker_multipliers: [0.5, 1.0, 2.0]

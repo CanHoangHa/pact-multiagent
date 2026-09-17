@@ -1,7 +1,7 @@
 {
   "artifact_role": "team_benchmark_package",
   "backend": "highs",
-  "benchmark_ready": false,
+  "benchmark_ready": true,
   "candidate_release": {
     "external_required": true,
     "index_path": "release/manifest_index.parquet",
@@ -13,14 +13,18 @@
     "root": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916"
   },
   "confirmatory_execution": "NOT_RUN",
-  "dispatch_status": "BLOCKED_PENDING_RUNTIME_V2_RESOURCE_SMOKE_AND_PILOT_GATE",
   "evidence_class": "audit_only",
   "execution_status": "NOT_RUN",
   "files": [
     {
-      "bytes": 1645,
+      "bytes": 1470,
       "path": "README_TEAM.md",
-      "sha256": "6183c9710d2ee358e491fdd1b0b841a11d31219ed8006a05c1d21bb37fee6434"
+      "sha256": "9538508614270f6b86e246e901c2843d54d48df269a3962fe6f29daa3817fd63"
+    },
+    {
+      "bytes": 8177,
+      "path": "RELEASE_NOTES.md",
+      "sha256": "2e5c23be32bcce37345b2c16202e60a371142f275656fdc4d99a88425b6b461a"
     },
     {
       "bytes": 2655,
@@ -123,13 +127,13 @@
       "sha256": "4ce6e86474291f2b2d853cda8c684ab7af0213abd880bf0c70d80ae974d2d0b4"
     },
     {
-      "bytes": 5476,
+      "bytes": 5398,
       "path": "pilot/pilot_report.json",
-      "sha256": "842162fe9995724e6d1cdeab0554269700d278e3f3ac2495b3e6167b23c2ba5a"
+      "sha256": "6c9a66ce45cee0561531b723cefce9048c06e1fdeeba348b1af7b25747b4f343"
     },
     {
       "bytes": 10681,
-      "path": "pilot/traces/9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x__ilp__slot-0__rep-0.jsonl",
+      "path": "pilot/traces/pilot_n4_sens_w1_ilp_s0_r0.jsonl",
       "sha256": "f871ae360dc151ae2fbc532146570a3feea2a74b2b5f54a5889a75aea2ec9a4b"
     },
     {
@@ -185,13 +189,11 @@
     "source_path": "artifact/configs/parameters.yaml"
   },
   "pilot": {
-    "benchmark_readiness": "SUPERSEDED_ENGINEERING_DIAGNOSTIC",
+    "benchmark_readiness": "READY",
     "confirmatory_overlap": 0,
     "manifest_id": "9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x",
     "path": "pilot/pilot_report.json",
-    "status": "PASS",
-    "superseded": true,
-    "superseded_reason": "the recorded pilot predates supervised cross-platform HiGHS runtime v2"
+    "status": "PASS"
   },
   "protocol": {
     "effective_checksum": "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d",

@@ -1,0 +1,30 @@
+# Candidate shard handoff: HiGHS primary backend
+
+This is an audit-only handoff package for the trace-driven static-allocation
+benchmark. It is not confirmatory output. Confirmatory execution remains `NOT_RUN`.
+
+The package includes the protocol, parameters snapshot, COCHANGE-only G inputs,
+the 8 physical audit shards, 4 logical audit-v2 runlists, candidate index and a
+candidate-only HiGHS pilot. The 9,261 manifest JSON files are an immutable external
+release because they are about 8.45 GB; mount/copy the exact release root named in
+`package_manifest.json` before running any shard.
+
+From the repository root, after the candidate release is present:
+
+```powershell
+python -m pip install -e ".[all]"
+python artifact/scripts/check_setup.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --require-solver `
+  --manifest-list artifact/data/manifests/main/runlists/shard-01.txt
+```
+
+Replace `shard-01` with the assigned logical shard. Each person runs all primary
+and ablation methods on their complete list. Do not edit manifests, parameters,
+runlists, protocol, or method settings after observing results. Use a new run ID
+for retries and preserve the original JSONL traces.
+
+The four logical shards pair the eight physical files as `(00,04)`, `(01,05)`,
+`(02,06)`, `(03,07)`. The source release is candidate evidence; shard execution
+must remain labelled non-confirmatory until the separate confirmatory freeze gate
+is opened.

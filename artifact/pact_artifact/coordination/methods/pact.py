@@ -1,13 +1,18 @@
+"""PACT allocation method and declared ablations.
+
+This module is the active allocation owner.  The package at
+``pact_artifact.pact`` is a frozen real-agent harness and is intentionally not
+imported here.
+"""
+
 from __future__ import annotations
 
 import random
 from dataclasses import dataclass
 
-from ..game import ActivationPolicy, PactEngine, PactRunConfig
-from ..game.instrumentation import ActivationEvent, CommitMode
-from .workload.demand import action_id_for_resources
-
-from .contracts import (
+from ...game import ActivationPolicy, PactEngine, PactRunConfig
+from ...game.instrumentation import ActivationEvent, CommitMode
+from ..contracts import (
     CoordinationInstance,
     CoordinationResult,
     DecisionKind,
@@ -15,20 +20,11 @@ from .contracts import (
     RunBudget,
     TerminationReason,
 )
+from ..workload.demand import action_id_for_resources
 
 
 class _TranscriptSink:
-    """Turns engine activations into contract ``DecisionRecord`` values.
-
-    PACT is the one method whose *trajectory* is evidence: the convergence claim is
-    about how many improving commits happen, and the information-boundary claim is about
-    what an activation reads.  A scalar count cannot support either, so every activation
-    becomes an activation record plus, where one occurred, a commit or a rejection.
-
-    CAS aborts and ticket fallbacks are recorded with their structured codes rather than
-    summarized, because the plan treats the fallback as a guarantee-weakening event and
-    a reader must be able to count them.
-    """
+    """Convert pure engine activation data into method transcript records."""
 
     def __init__(self) -> None:
         self.records: list[DecisionRecord] = []
@@ -95,9 +91,6 @@ class _TranscriptSink:
         index += 1
 
         if event.commit_mode is CommitMode.NONE:
-            # An activation that scored its candidates and stayed put: the engine found
-            # no epsilon-improving move.  Recorded as a rejection so the trace shows the
-            # activation was spent, which is what the convergence bound counts.
             self.records.append(
                 DecisionRecord(
                     index=index,
@@ -158,11 +151,10 @@ class PactMethodConfig:
 
 
 class PactMethod:
-    """Adapts ``PactEngine`` to the method-neutral coordination contract."""
+    """Adapt the pure ``PactEngine`` to the common allocation contract."""
 
     def __init__(self, config: PactMethodConfig | None = None) -> None:
-        if config is None:
-            config = PactMethodConfig()
+        config = PactMethodConfig() if config is None else config
         if not isinstance(config, PactMethodConfig):
             raise TypeError("config must be a PactMethodConfig")
         self._config = config
@@ -215,15 +207,10 @@ class PactMethod:
 
 
 class PactNoPrices(PactMethod):
-    """RQ3 ablation: private costs only, with neither externality price."""
+    """RQ3 ablation without either externality price."""
 
     def __init__(self) -> None:
-        super().__init__(
-            PactMethodConfig(
-                congestion_price_enabled=False,
-                conflict_price_enabled=False,
-            )
-        )
+        super().__init__(PactMethodConfig(congestion_price_enabled=False, conflict_price_enabled=False))
 
     @property
     def name(self) -> str:
@@ -231,7 +218,7 @@ class PactNoPrices(PactMethod):
 
 
 class PactCongestionOnly(PactMethod):
-    """RQ3 ablation: congestion externality price, no conflict toll."""
+    """RQ3 ablation with congestion pricing only."""
 
     def __init__(self) -> None:
         super().__init__(PactMethodConfig(conflict_price_enabled=False))
@@ -242,7 +229,7 @@ class PactCongestionOnly(PactMethod):
 
 
 class PactConflictOnly(PactMethod):
-    """RQ3 ablation: conflict externality price, no congestion toll."""
+    """RQ3 ablation with conflict pricing only."""
 
     def __init__(self) -> None:
         super().__init__(PactMethodConfig(congestion_price_enabled=False))
@@ -253,7 +240,7 @@ class PactConflictOnly(PactMethod):
 
 
 class PactLogLinear(PactMethod):
-    """RQ3 ablation: both prices with the pre-declared log-linear temperature."""
+    """RQ3 ablation with the pre-declared log-linear temperature."""
 
     TEMPERATURE = 1.0
 
@@ -263,3 +250,14 @@ class PactLogLinear(PactMethod):
     @property
     def name(self) -> str:
         return "pact_log_linear"
+
+
+__all__ = [
+    "PactMethod",
+    "PactMethodConfig",
+    "PactNoPrices",
+    "PactCongestionOnly",
+    "PactConflictOnly",
+    "PactLogLinear",
+    "_TranscriptSink",
+]

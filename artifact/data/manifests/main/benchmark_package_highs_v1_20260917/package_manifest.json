@@ -1,0 +1,231 @@
+{
+  "artifact_role": "team_benchmark_package",
+  "backend": "highs",
+  "benchmark_ready": true,
+  "candidate_release": {
+    "external_required": true,
+    "index_path": "release/manifest_index.parquet",
+    "index_sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34",
+    "manifest_count": 9261,
+    "manifest_json_bytes": 8449483806,
+    "raw_manifest_files_in_package": 0,
+    "release_json_file_count": 9263,
+    "root": "artifact/data/manifests/main/episode_manifests_candidate_v3_20260916"
+  },
+  "confirmatory_execution": "NOT_RUN",
+  "evidence_class": "audit_only",
+  "execution_status": "NOT_RUN",
+  "files": [
+    {
+      "bytes": 1442,
+      "path": "README_TEAM.md",
+      "sha256": "47f6d8b9d3677448cac2f22a5714d4ed43e3d303faae9e1389118f9918d93675"
+    },
+    {
+      "bytes": 2655,
+      "path": "config/parameters.yaml",
+      "sha256": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
+    },
+    {
+      "bytes": 868,
+      "path": "config/runtime_protocol.yaml",
+      "sha256": "6c397220441505b9da308a845b5f5d4b700e32e5c47b9e3b79566fffa2de7b13"
+    },
+    {
+      "bytes": 25995,
+      "path": "graph/cochange_graph_production_v3_dag_report.json",
+      "sha256": "b96c8099391cbecce9f2f13b93cbc8cd3428725ceb0a6a2e5892c6db6c41cb24"
+    },
+    {
+      "bytes": 719,
+      "path": "graph/g_release_manifest.json",
+      "sha256": "71346862f2bf03e6ad4a8a0e492acae06df896c34e84ff19c192bcb31ecf391d"
+    },
+    {
+      "bytes": 523312,
+      "path": "graph/production/cochange_edges_production_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    {
+      "bytes": 2372,
+      "path": "graph/production/cochange_graph_production_report.json",
+      "sha256": "413c816fd63309506536ccafaed1a5d46b3a19831147ee88be8f20ee03851a4a"
+    },
+    {
+      "bytes": 2161,
+      "path": "graph/production/repository_graph_support.parquet",
+      "sha256": "f7797193b2934409192afc7a75fafac91e2eaf862205d3e9073f356adfbd8d3c"
+    },
+    {
+      "bytes": 26403,
+      "path": "graph/production/resource_inventory.parquet",
+      "sha256": "85b9706e44ad94daf47b90cbb7a037f115a219859b12bcb63e924bb33aeaa14b"
+    },
+    {
+      "bytes": 523312,
+      "path": "graph/temporal_raw_dag/cochange_edges_temporal_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    {
+      "bytes": 6867,
+      "path": "graph/temporal_raw_dag/repository_temporal_support.parquet",
+      "sha256": "6fa70b1fa5e3e55b6c0d235e8974ef791938758e031e87ea26e6650b03f88c10"
+    },
+    {
+      "bytes": 1920,
+      "path": "graph/temporal_raw_dag/temporal_extraction_report.json",
+      "sha256": "14ee72e148f0af30aa05170418e29434deed102bbaafece19c31a73f34f6db4e"
+    },
+    {
+      "bytes": 886744,
+      "path": "physical_shards/physical_shards_report.json",
+      "sha256": "deefd513ab3748b7643933d36be4a231cd7fa52d1c71a1c67195ae1cb392a350"
+    },
+    {
+      "bytes": 474493,
+      "path": "physical_shards/shard-00.jsonl",
+      "sha256": "e4f6a6d691296c886c1ffc28dc14787f1cb93ccfe2ee0e5ef05d1865d3be4832"
+    },
+    {
+      "bytes": 474487,
+      "path": "physical_shards/shard-01.jsonl",
+      "sha256": "26ac2b4ea9b4c4c374faeed78e0451f35fcb408bfd71cb53630cc872c253be36"
+    },
+    {
+      "bytes": 474479,
+      "path": "physical_shards/shard-02.jsonl",
+      "sha256": "cc01443ed7ec5e5298659ceb20c679bbbc5ebba5baca9ac0bc3eeddf466bd4b8"
+    },
+    {
+      "bytes": 474471,
+      "path": "physical_shards/shard-03.jsonl",
+      "sha256": "76ef552d360e8305a203e9d4062fd00eee57c50e9bd9ec546ed36c3df9c72334"
+    },
+    {
+      "bytes": 474479,
+      "path": "physical_shards/shard-04.jsonl",
+      "sha256": "e48d3f1de2bf6b1ddcffb232511b426fdb1a02be1f4ced0552a0fe55371bcfd4"
+    },
+    {
+      "bytes": 474110,
+      "path": "physical_shards/shard-05.jsonl",
+      "sha256": "b0bf9cd38d9b00662dfe382cb34990f9515007c99e580d7cdddbba913cdc6654"
+    },
+    {
+      "bytes": 474109,
+      "path": "physical_shards/shard-06.jsonl",
+      "sha256": "9267058ec0bb6fdd043b0d1117f1163b59f53eee8a3535f47aad057b3f589acd"
+    },
+    {
+      "bytes": 474114,
+      "path": "physical_shards/shard-07.jsonl",
+      "sha256": "06af9f24463d14f31f7150f7941a7caf54cb1d60c82ed37d574ac8cc597688a0"
+    },
+    {
+      "bytes": 5476,
+      "path": "pilot/pilot_report.json",
+      "sha256": "eda5f9678ae80ed726038cb1759134dd7d019dbb20d691d1d9ab783ae488da0f"
+    },
+    {
+      "bytes": 10681,
+      "path": "pilot/traces/9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x__ilp__slot-0__rep-0.jsonl",
+      "sha256": "f871ae360dc151ae2fbc532146570a3feea2a74b2b5f54a5889a75aea2ec9a4b"
+    },
+    {
+      "bytes": 1118,
+      "path": "release/candidate_release_binding_report.json",
+      "sha256": "322eb66ded3c62a0f96a22c46afe43ede2c7e66d4d0783ac4838c59425fd0c41"
+    },
+    {
+      "bytes": 507665,
+      "path": "release/manifest_index.parquet",
+      "sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34"
+    },
+    {
+      "bytes": 1302,
+      "path": "release/manifest_release_validation_report.json",
+      "sha256": "47d1b449b949690b9cd9c065180693b4a641a5f1cbc71c40becc983377356ddf"
+    },
+    {
+      "bytes": 1591845,
+      "path": "runlists/report.json",
+      "sha256": "35a4d475a7a6032711590d10a1c4a4ec0ab2ba87b9a3be8a55a552d45d182bfa"
+    },
+    {
+      "bytes": 409660,
+      "path": "runlists/shard-01.txt",
+      "sha256": "62e68da71a98ceb58040a16ae029acdfc67b0d9c43d1d4efd94b719fc40fdac6"
+    },
+    {
+      "bytes": 409504,
+      "path": "runlists/shard-02.txt",
+      "sha256": "4c7b18553c349a50b0ddd38576cd6e18818f9a11d4dc5441d26d8c104185ae33"
+    },
+    {
+      "bytes": 409504,
+      "path": "runlists/shard-03.txt",
+      "sha256": "5165de2ac1f8f9925c4be373dd10c4758ae3d7c2c82f1f33f2067bf390cb51e4"
+    },
+    {
+      "bytes": 409500,
+      "path": "runlists/shard-04.txt",
+      "sha256": "ca2aef981b8a3dfce8626ffc33234b6ad6d2ecbbdac4b2d3135c87d108150ebf"
+    }
+  ],
+  "freeze_status": "NOT_APPLICABLE",
+  "graph": {
+    "dag_release": true,
+    "mode": "COCHANGE-only",
+    "root": "artifact/data/processed/interaction_graphs/cochange_graph_production_v3_dag_20260916"
+  },
+  "parameters": {
+    "file_checksum": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+    "path": "config/parameters.yaml",
+    "source_path": "artifact/configs/parameters.yaml"
+  },
+  "pilot": {
+    "benchmark_readiness": "BLOCKED_STATISTICAL_GATE_NOT_RUN",
+    "confirmatory_overlap": 0,
+    "manifest_id": "9ef38b34f3aada4c69d6e9956dd55f0bc9a2a777270b1e9776faae5d2b1f1234__sensitivity_w1_v1x",
+    "path": "pilot/pilot_report.json",
+    "status": "PASS"
+  },
+  "protocol": {
+    "effective_checksum": "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d",
+    "file_checksum": "6c397220441505b9da308a845b5f5d4b700e32e5c47b9e3b79566fffa2de7b13",
+    "path": "config/runtime_protocol.yaml",
+    "source_path": "artifact/configs/runtime_protocol.yaml"
+  },
+  "runlists": {
+    "count": 4,
+    "pairing": [
+      [
+        "shard-00",
+        "shard-04"
+      ],
+      [
+        "shard-01",
+        "shard-05"
+      ],
+      [
+        "shard-02",
+        "shard-06"
+      ],
+      [
+        "shard-03",
+        "shard-07"
+      ]
+    ],
+    "paths": [
+      "runlists/shard-01.txt",
+      "runlists/shard-02.txt",
+      "runlists/shard-03.txt",
+      "runlists/shard-04.txt"
+    ],
+    "physical_shards": 8,
+    "total_manifests": 9261
+  },
+  "schema": "pact.highs-team-benchmark-package/v1",
+  "status": "PASS",
+  "validation_status": "PASS"
+}
