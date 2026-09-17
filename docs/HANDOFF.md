@@ -135,6 +135,13 @@ summary whose decision is `not_evaluated_nonconfirmatory`, a LaTeX fragment mark
 `NON-CONFIRMATORY SMOKE OUTPUT`, and a figure manifest containing source SHA-256 values.
 Never quote the smoke values.
 
+An external trial release labelled `evidence_class=pilot` may be exercised only with
+the explicit `--allow-pilot` flag on both preflight and execution. This flag keeps the
+pilot label on every trace and CSV and does not relax parameter or protocol checksum
+binding; a pilot release without the exact bound parameter snapshot must still fail.
+Pilot output remains non-confirmatory and must not be passed to analysis as a paper
+result.
+
 ### 0.5 Independent confirmatory run for each person
 
 Use one globally unique run ID but the **same ID for primary and ablations within a
