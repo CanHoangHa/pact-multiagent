@@ -1,5 +1,8 @@
 """Confirmatory allocation methods behind one contract (docs/PLAN.md section 6.2)."""
 
+from dataclasses import fields
+from enum import Enum
+
 from .pact import (
     PactConflictOnly,
     PactCongestionOnly,
@@ -76,6 +79,35 @@ def validate_method_registry(protocol) -> None:
             raise ValueError(
                 f"method registry factory name mismatch: {method_id} != {method_name}"
             )
+        if protocol.protocol_version == "runtime-confirmatory-v2":
+            configured = protocol.method_configs.get(method_id)
+            if not isinstance(configured, dict) and not hasattr(configured, "get"):
+                raise ValueError(f"method config is missing: {method_id}")
+            implementation = f"{factory.__module__}.{factory.__qualname__}"
+            if configured.get("implementation") != implementation:
+                raise ValueError(
+                    f"method implementation identity drift: {method_id}"
+                )
+            actual_effective = _resolved_effective_config(method_id, factory, protocol)
+            expected_effective = configured.get("effective")
+            if dict(expected_effective or {}) != actual_effective:
+                raise ValueError(f"method effective config drift: {method_id}")
+
+
+def _resolved_effective_config(method_id, factory, protocol) -> dict[str, object]:
+    """Resolve constructor defaults once for the v2 protocol identity check."""
+
+    if method_id == "ilp":
+        return dict(protocol.ilp)
+    instance = factory()
+    config = getattr(instance, "_config", None)
+    if config is None:
+        return {}
+    resolved: dict[str, object] = {}
+    for field in fields(config):
+        value = getattr(config, field.name)
+        resolved[field.name] = value.value if isinstance(value, Enum) else value
+    return resolved
 
 __all__ = [
     "METHODS",

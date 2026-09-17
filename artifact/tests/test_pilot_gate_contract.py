@@ -101,7 +101,8 @@ def test_effective_config_drift_changes_registry_and_ilp_mismatch_is_rejected(tm
     drifted = tmp_path / "drifted.yaml"
     drifted.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
     drifted_protocol = load_runtime_protocol(drifted)
-    assert method_registry_checksum(drifted_protocol) != method_registry_checksum(load_runtime_protocol())
+    with pytest.raises(ValueError, match="effective config drift"):
+        method_registry_checksum(drifted_protocol)
 
     payload["ilp"]["backend"] = "cbc"
     invalid = tmp_path / "invalid.yaml"
@@ -214,10 +215,59 @@ def test_gate_rechecks_concrete_runlist_input_output_and_raw_artifacts(tmp_path)
         clean = _clean(summary, tmp_path)
 
 
+def test_gate_requires_declared_base_and_rejects_path_escape(tmp_path):
+    config = load_pilot_gate()
+    summary = _summary()
+    clean = _clean(summary, tmp_path)
+    del clean["artifact_base_dir"]
+    report = validate_blinded_pilot(
+        summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+    )
+    assert report["decision"]["status"] == "BLOCKED"
+
+    outside = tmp_path.parent / "outside-runlist.json"
+    outside.write_text("outside\n", encoding="utf-8")
+    link = tmp_path / "linked-runlist.json"
+    link.symlink_to(outside)
+    clean = _clean(summary, tmp_path)
+    clean["runlist_report_path"] = str(link)
+    clean["runlist_report_sha256"] = _file_digest(outside)
+    report = validate_blinded_pilot(
+        summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+    )
+    assert report["decision"]["status"] == "BLOCKED"
+
+    clean = _clean(summary, tmp_path)
+    clean["runlist_report_path"] = "../outside.json"
+    report = validate_blinded_pilot(
+        summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary)
+    )
+    assert report["decision"]["status"] == "BLOCKED"
+
+
 def test_direct_v2_protocol_cannot_bypass_method_inventory():
     protocol = load_runtime_protocol()
     with pytest.raises(ValueError, match="complete method_configs inventory"):
         replace(protocol, method_configs={})
+
+
+def test_v2_registry_rejects_implementation_and_constructor_drift():
+    protocol = load_runtime_protocol()
+    implementation_drift = dict(protocol.method_configs)
+    implementation_drift["pact"] = {
+        **dict(implementation_drift["pact"]),
+        "implementation": "legacy.PactMethod",
+    }
+    with pytest.raises(ValueError, match="implementation identity drift"):
+        method_registry_checksum(replace(protocol, method_configs=implementation_drift))
+
+    config_drift = dict(protocol.method_configs)
+    config_drift["pact"] = {
+        **dict(config_drift["pact"]),
+        "effective": {**dict(config_drift["pact"]["effective"]), "epsilon": 0.01},
+    }
+    with pytest.raises(ValueError, match="effective config drift"):
+        method_registry_checksum(replace(protocol, method_configs=config_drift))
 
 
 def test_clean_record_cannot_leak_method_names_or_release_mapping(tmp_path):

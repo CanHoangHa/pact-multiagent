@@ -453,6 +453,11 @@ def method_registry_checksum(protocol: RuntimeProtocol) -> str:
         raise TypeError("protocol must be a RuntimeProtocol")
     from .methods import RUNNABLE_METHODS
 
+    if protocol.protocol_version == "runtime-confirmatory-v2":
+        from .methods import validate_method_registry
+
+        validate_method_registry(protocol)
+
     registry = [
         {
             "method_id": method_id,

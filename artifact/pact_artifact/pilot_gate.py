@@ -66,10 +66,18 @@ def _file_sha256(path: Path) -> str:
 def _artifact_path(value: Any, name: str, base_dir: Path | None) -> Path:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty artifact path")
+    if base_dir is None:
+        raise ValueError("artifact_base_dir is required for bound artifacts")
+    root = base_dir.resolve()
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("artifact_base_dir must be an existing absolute directory")
     path = Path(value)
-    if not path.is_absolute() and base_dir is not None:
-        path = base_dir / path
-    return path.resolve()
+    resolved = (root / path).resolve() if not path.is_absolute() else path.resolve()
+    try:
+        resolved.relative_to(root)
+    except ValueError as error:
+        raise ValueError(f"{name} escapes artifact_base_dir") from error
+    return resolved
 
 
 def verify_bound_artifacts(
@@ -79,6 +87,10 @@ def verify_bound_artifacts(
 
     failures: list[str] = []
     root = Path(base_dir).resolve() if base_dir is not None else None
+    if base_dir is None:
+        return ["artifact_base_dir is required for clean reproduction"]
+    if not Path(base_dir).is_absolute() or not Path(base_dir).is_dir():
+        return ["artifact_base_dir must be an existing absolute directory"]
     try:
         runlist = _artifact_path(clean.get("runlist_report_path"), "runlist_report_path", root)
         if _file_sha256(runlist) != clean.get("runlist_report_sha256"):
@@ -248,6 +260,7 @@ def _clean_record_failures(
         "output_paths",
         "raw_summary_path",
         "raw_summary_sha256",
+        "artifact_base_dir",
     )
     missing = [key for key in required if key not in clean]
     if missing:
