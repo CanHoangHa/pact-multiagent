@@ -293,3 +293,88 @@ def test_default_main_does_not_materialize_compatibility_plan(monkeypatch, tmp_p
     monkeypatch.setattr(run_slice, "iter_execution_plan", lambda _args: iter(()))
 
     assert run_slice.main(args) == 0
+
+
+def test_construct_method_keeps_non_ilp_factories_zero_argument(monkeypatch):
+    calls = []
+
+    class ZeroArgumentMethod:
+        def __init__(self, *args, **kwargs):
+            calls.append((args, kwargs))
+
+    monkeypatch.setitem(run_slice.RUNNABLE_METHODS, "independent_choice", ZeroArgumentMethod)
+
+    method = run_slice._construct_method("independent_choice", object(), object())
+
+    assert isinstance(method, ZeroArgumentMethod)
+    assert calls == [((), {})]
+
+
+def test_production_resume_constructs_ilp_with_cell_context_once(monkeypatch, tmp_path):
+    constructions = []
+    runner_calls = []
+    protocol = object()
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    runtime_spec = SimpleNamespace(
+        loaded_protocol=protocol,
+        gamma=1.0,
+        seed_slot=4,
+        repetition_index=2,
+    )
+    trace_path = tmp_path / "runs" / "events.jsonl"
+
+    class FakeIlp:
+        def __init__(self, **kwargs):
+            constructions.append(kwargs)
+
+    class FakeRunner:
+        def __init__(self, *args, **kwargs):
+            runner_calls.append(("init", args, kwargs))
+
+        def run(self, method, path):
+            runner_calls.append(("run", method, path))
+            return SimpleNamespace(trace_path=path)
+
+    class Row:
+        def as_dict(self):
+            return {"method": "ilp", "episode_id": "episode"}
+
+    monkeypatch.setitem(run_slice.RUNNABLE_METHODS, "ilp", FakeIlp)
+    monkeypatch.setattr(
+        run_slice,
+        "iter_execution_plan",
+        lambda _args: iter([(manifest, episode, "ilp", trace_path, runtime_spec)]),
+    )
+    monkeypatch.setattr(run_slice, "AllocationRunner", FakeRunner)
+    monkeypatch.setattr(run_slice, "evaluate_trace", lambda *_args: Row())
+    monkeypatch.setattr(run_slice, "append_episode_row", lambda *_args: None)
+    monkeypatch.setattr(run_slice, "validate_existing_trace", lambda *_args, **_kwargs: Row())
+
+    journal = tmp_path / "rows.journal.jsonl"
+    args = run_slice.parse_args(
+        [
+            "--manifest", str(tmp_path / "episode.json"),
+            "--protocol", "protocol.yaml",
+            "--methods", "ilp",
+            "--run-id", "slice-test",
+            "--runs-root", str(tmp_path / "runs"),
+            "--output", str(tmp_path / "rows.csv"),
+            "--journal", str(journal),
+            "--resume",
+        ]
+    )
+
+    assert run_slice._run_resumable(args) == 0
+    assert constructions == [{
+        "runtime_protocol": protocol,
+        "episode_id": "episode",
+        "seed_slot": 4,
+        "repetition_index": 2,
+    }]
+    assert len([call for call in runner_calls if call[0] == "run"]) == 1
+
+    monkeypatch.setattr(run_slice, "_rebuild_csv_from_journal", lambda *_args: None)
+    assert run_slice._run_resumable(args) == 0
+    assert len(constructions) == 1
+    assert len([call for call in runner_calls if call[0] == "run"]) == 1

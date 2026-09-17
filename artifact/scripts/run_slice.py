@@ -340,6 +340,20 @@ def _cell_key(manifest, method: str, runtime_spec) -> tuple:
     )
 
 
+def _construct_method(name: str, episode, runtime_spec):
+    """Construct one method with the cell context required by production ILP."""
+
+    factory = RUNNABLE_METHODS[name]
+    if name != "ilp" or runtime_spec is None:
+        return factory()
+    return factory(
+        runtime_protocol=runtime_spec.loaded_protocol,
+        episode_id=episode.manifest.episode_id,
+        seed_slot=runtime_spec.seed_slot,
+        repetition_index=runtime_spec.repetition_index,
+    )
+
+
 def _journal_path(args: argparse.Namespace) -> Path:
     return Path(args.journal) if args.journal else Path(f"{args.output}.journal.jsonl")
 
@@ -464,7 +478,9 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     runner = AllocationRunner(
                         episode, run_id=args.run_id, runtime_spec=runtime_spec
                     )
-                    outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
+                    outcome = runner.run(
+                        _construct_method(name, episode, runtime_spec), trace_path
+                    )
                     row = evaluate_trace(outcome.trace_path, episode)
                 row_dict = row.as_dict()
                 _append_journal_record(journal, key, row_dict)
