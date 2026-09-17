@@ -1,0 +1,14 @@
+services:
+  benchmark:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.benchmark
+    image: pact-multiagent:benchmark-highs-v1
+    init: true
+    working_dir: /workspace
+    environment:
+      PYTHONPATH: /workspace/artifact
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../:/workspace
+    entrypoint: ["python"]
