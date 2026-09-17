@@ -52,6 +52,10 @@ def _sha256(path: Path) -> str:
 
 
 def _copy(source: Path, destination: Path, files: list[dict[str, Any]], *, base: Path) -> None:
+    if source.is_symlink():
+        raise ValueError(f"refusing symlink package input: {source}")
+    if not source.is_file():
+        raise FileNotFoundError(f"package input is not a regular file: {source}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(
         _canonical_payload_bytes(source.read_bytes(), source.suffix)

@@ -27,13 +27,19 @@ from pact_artifact.coordination.methods.ilp import (  # noqa: E402
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     load_runtime_protocol,
+    method_registry_checksum,
 )
 from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
-from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
+from pact_artifact.pilot_gate import (  # noqa: E402
+    canonical_digest,
+    load_pilot_gate,
+    verify_bound_artifacts,
+)
 from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
+    validate_package_closure,
     validate_external_candidate_release,
 )
 from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
@@ -45,7 +51,7 @@ from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa:
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
 # map may be transported with different formatting or line endings, but a
 # changed effective control must not silently become a new production protocol.
-EXPECTED_PROTOCOL_CHECKSUM = "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
+EXPECTED_PROTOCOL_CHECKSUM = "d0607685240ffd4af5a778b044582ab74d416479608f55ec2f9c4a804b19cc72"
 EXPECTED_PARAMETERS_FILE_CHECKSUM = "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
 
 
@@ -71,7 +77,7 @@ def _parameters_match_protocol(protocol: Any, parameters: Any) -> None:
         )
 
 
-def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
+def _solver_report(protocol: Any, *, require_solver: bool) -> tuple[dict[str, Any], list[str]]:
     backend = str(protocol.ilp["backend"])
     approved = dict(approved_solver_identity(backend))
     report: dict[str, Any] = {
@@ -86,9 +92,11 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
         ),
         "measured_identity": None,
         "measured_identity_checksum": "ERROR",
-        "identity_status": "fail",
+        "identity_status": "not_requested" if not require_solver else "fail",
     }
     errors: list[str] = []
+    if not require_solver:
+        return report, errors
 
     try:
         import pulp
@@ -126,7 +134,7 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
     return report, errors
 
 
-def _validate_confirmatory_gate(path: str | None, config_path: str) -> None:
+def _validate_confirmatory_gate(path: str | None, config_path: str, protocol: Any) -> None:
     if not path:
         raise ValueError("confirmatory execution requires --pilot-gate-report")
     config = load_pilot_gate(config_path)
@@ -136,6 +144,8 @@ def _validate_confirmatory_gate(path: str | None, config_path: str) -> None:
         raise ValueError(f"cannot read pilot gate report at {path}") from error
     if not isinstance(report, dict):
         raise ValueError("pilot gate report must be a JSON object")
+    if report.get("schema_version") != "pilot-gate-report-v2":
+        raise ValueError("pilot gate report schema is not the registered immutable schema")
     decision = report.get("decision")
     if not isinstance(decision, dict) or decision.get("status") != "PASS":
         raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
@@ -145,6 +155,60 @@ def _validate_confirmatory_gate(path: str | None, config_path: str) -> None:
         raise ValueError("pilot gate variance was not recorded before unblinding")
     if report.get("clean_reproduction_verified") is not True:
         raise ValueError("pilot gate clean reproduction was not verified")
+    binding = report.get("binding")
+    if not isinstance(binding, dict):
+        raise ValueError("pilot gate report provenance binding is missing")
+    if binding.get("protocol_checksum") != protocol.checksum:
+        raise ValueError("pilot gate report is bound to a different runtime protocol")
+    if binding.get("method_registry_checksum") != method_registry_checksum(protocol):
+        raise ValueError("pilot gate report is bound to a different method registry")
+    summary_sha256 = binding.get("summary_sha256")
+    if not isinstance(summary_sha256, str) or len(summary_sha256) != 64:
+        raise ValueError("pilot gate report summary digest is missing")
+    clean = binding.get("clean_reproduction")
+    if not isinstance(clean, dict):
+        raise ValueError("pilot gate clean reproduction binding is missing")
+    if clean.get("success") is not True or clean.get("evaluator_verified") is not True:
+        raise ValueError("pilot gate clean reproduction is not verified")
+    if clean.get("pilot_gate_config_checksum") != config.checksum:
+        raise ValueError("pilot gate clean reproduction uses a different config")
+    if clean.get("protocol_checksum") != protocol.checksum:
+        raise ValueError("pilot gate clean reproduction uses a different protocol")
+    if clean.get("method_registry_checksum") != method_registry_checksum(protocol):
+        raise ValueError("pilot gate clean reproduction uses a different method registry")
+    if clean.get("blinded_summary_sha256") != summary_sha256:
+        raise ValueError("pilot gate clean reproduction summary digest does not match gate binding")
+    metrics = report.get("design_metrics")
+    if not isinstance(metrics, dict) or metrics.get("is_design_metric") is not True:
+        raise ValueError("pilot gate design metrics are missing or invalid")
+    for key in ("repository_count", "conservative_power", "stochastic_mc_fraction"):
+        if key not in metrics:
+            raise ValueError(f"pilot gate design metric is missing: {key}")
+    if decision.get("confirmatory_repositories") not in {
+        config.cohort_rule["initial_confirmatory_repositories"],
+        config.cohort_rule["expanded_confirmatory_repositories"],
+    }:
+        raise ValueError("pilot gate confirmatory repository cohort is not registered")
+    if decision.get("confirmatory_seed_slots") not in {
+        config.cohort_rule["initial_seed_slots"],
+        config.cohort_rule["expanded_seed_slots"],
+    }:
+        raise ValueError("pilot gate confirmatory seed selection is not registered")
+    if decision.get("pilot_runtime_seed_slots") != config.cohort_rule["initial_seed_slots"]:
+        raise ValueError("pilot gate pilot seed selection is not registered")
+    try:
+        decision_id = report.get("decision_id")
+        expected_decision_id = canonical_digest({"decision": decision, "binding": binding})
+    except (TypeError, ValueError) as error:
+        raise ValueError("pilot gate decision binding is invalid") from error
+    if decision_id != expected_decision_id:
+        raise ValueError("pilot gate decision ID does not match its binding")
+    artifact_failures = verify_bound_artifacts(
+        clean,
+        base_dir=clean.get("artifact_base_dir"),
+    )
+    if artifact_failures:
+        raise ValueError("pilot gate bound artifacts failed verification: " + "; ".join(artifact_failures))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -210,9 +274,11 @@ def main(argv: list[str] | None = None) -> int:
     candidate_release = None
     if args.package_manifest:
         try:
+            validate_package_closure(args.package_manifest)
             candidate_release = validate_external_candidate_release(
                 args.package_manifest,
                 repo_root=REPO_ROOT,
+                requested_manifests=args.manifest,
             )
         except (FileNotFoundError, OSError, TypeError, ValueError) as error:
             errors.append(f"external candidate release: {_error_message(error)}")
@@ -256,7 +322,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.pilot_gate_report:
         try:
-            _validate_confirmatory_gate(args.pilot_gate_report, args.pilot_config)
+            if protocol is None:
+                raise ValueError("pilot gate validation requires a valid runtime protocol")
+            _validate_confirmatory_gate(args.pilot_gate_report, args.pilot_config, protocol)
         except (OSError, TypeError, ValueError, KeyError) as error:
             errors.append(f"pilot gate: {_error_message(error)}")
 
@@ -287,7 +355,10 @@ def main(argv: list[str] | None = None) -> int:
             errors.append("pilot gate: confirmatory manifests require --pilot-gate-report")
 
     if protocol is not None:
-        solver, solver_errors = _solver_report(protocol)
+        solver, solver_errors = _solver_report(
+            protocol,
+            require_solver=args.require_solver,
+        )
         errors.extend(solver_errors)
     else:
         solver = {

@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, Iterable
 
 from .release_paths import CURRENT_CANDIDATE_RELEASE_TARGET, canonical_candidate_path
 
@@ -198,6 +198,7 @@ def validate_external_candidate_release(
     package_manifest: str | Path,
     *,
     repo_root: str | Path,
+    requested_manifests: Iterable[str | Path] = (),
 ) -> dict[str, Any]:
     """Validate the external release contract without hashing every manifest.
 
@@ -211,6 +212,7 @@ def validate_external_candidate_release(
     # stack.  PyArrow is needed only when reading the external Parquet index.
     from .workload_revision.core import read_rows
 
+    requested_manifests = tuple(requested_manifests)
     package_path = Path(package_manifest).resolve()
     root = Path(repo_root).resolve()
     try:
@@ -256,18 +258,27 @@ def validate_external_candidate_release(
             f"expected {expected_index_sha}, found {actual_index_sha}"
         )
 
-    rows = read_rows(index, columns=["path"])
+    rows = read_rows(index, columns=["path", "sha256"])
     if len(rows) != expected_count:
         raise ValueError(
             f"external candidate manifest index count mismatch: expected {expected_count}, found {len(rows)}"
         )
     missing: list[str] = []
+    indexed_checksums: dict[str, str] = {}
     for row in rows:
         indexed_path = canonical_candidate_path(str(row.get("path", "")))
         prefix = CURRENT_CANDIDATE_RELEASE_TARGET + "/"
         if not indexed_path.startswith(prefix):
             missing.append(f"outside canonical root: {indexed_path}")
             continue
+        indexed_checksum = row.get("sha256")
+        if not isinstance(indexed_checksum, str) or len(indexed_checksum) != 64:
+            missing.append(f"invalid index checksum: {indexed_path}")
+            continue
+        if indexed_path in indexed_checksums:
+            missing.append(f"duplicate index path: {indexed_path}")
+            continue
+        indexed_checksums[indexed_path] = indexed_checksum
         relative = indexed_path[len(prefix):]
         if not (release_root / Path(relative)).is_file():
             missing.append(indexed_path)
@@ -276,6 +287,33 @@ def validate_external_candidate_release(
             "external candidate manifests missing (first entries): "
             + ", ".join(missing[:5])
         )
+
+    requested_failures: list[str] = []
+    for raw_path in requested_manifests:
+        requested_path = Path(raw_path).resolve()
+        try:
+            relative = requested_path.relative_to(root).as_posix()
+        except ValueError:
+            requested_failures.append(f"requested manifest escapes repository root: {raw_path}")
+            continue
+        indexed_path = canonical_candidate_path(relative)
+        expected_checksum = indexed_checksums.get(indexed_path)
+        if expected_checksum is None:
+            requested_failures.append(f"requested manifest is absent from verified index: {indexed_path}")
+            continue
+        if not requested_path.is_file():
+            requested_failures.append(f"requested manifest is missing: {indexed_path}")
+            continue
+        actual_checksum = hashlib.sha256(
+            canonical_payload_bytes(requested_path.read_bytes(), requested_path.suffix)
+        ).hexdigest()
+        if actual_checksum != expected_checksum:
+            requested_failures.append(
+                f"requested manifest checksum mismatch: {indexed_path} "
+                f"expected {expected_checksum}, found {actual_checksum}"
+            )
+    if requested_failures:
+        raise ValueError("requested candidate manifest verification failed: " + "; ".join(requested_failures))
 
     for report_name in _REQUIRED_RELEASE_REPORTS:
         if not (release_root / report_name).is_file():
@@ -298,4 +336,5 @@ def validate_external_candidate_release(
         "release_json_file_count": json_count,
         "index_sha256": actual_index_sha,
         "raw_manifest_files_in_package": 0,
+        "requested_manifests_verified": len(tuple(requested_manifests)),
     }

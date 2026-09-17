@@ -32,10 +32,10 @@ def test_protocol_argument_is_required():
 def test_setup_report_contains_protocol_parameters_and_solver_identity(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
-
     monkeypatch.setattr(
-        check_setup, "measured_solver_identity", lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+        check_setup,
+        "measured_solver_identity",
+        lambda _backend: pytest.fail("solver identity must not be measured"),
     )
 
     result = check_setup.main(["--protocol", PROTOCOL_PATH])
@@ -48,11 +48,16 @@ def test_setup_report_contains_protocol_parameters_and_solver_identity(
     assert report["parameters"]["file_checksum"]
     assert report["parameters"]["effective_checksum"]
     assert report["solver"]["backend"] == "highs"
-    assert report["solver"]["approved_identity"] == dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    assert report["solver"]["measured_identity"] == dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    assert report["solver"]["identity_status"] == "not_requested"
     assert report["solver"]["approved_identity_checksum"]
-    assert report["solver"]["measured_identity_checksum"]
-    assert report["solver"]["identity_status"] == "pass"
+
+
+def test_require_solver_fails_closed_when_unavailable(capsys: pytest.CaptureFixture[str]):
+    result = check_setup.main(["--protocol", PROTOCOL_PATH, "--require-solver"])
+    assert result != 0
+    report = _report(capsys)
+    assert report["solver"]["identity_status"] == "fail"
+    assert any("solver identity" in error for error in report["errors"])
 
 
 def test_protocol_effective_checksum_mismatch_fails_closed(
@@ -75,16 +80,32 @@ def test_protocol_effective_checksum_mismatch_fails_closed(
     assert any("protocol checksum" in error for error in report["errors"])
 
 
+def test_solver_is_not_requested_without_explicit_flag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(
+        check_setup,
+        "measured_solver_identity",
+        lambda _backend: pytest.fail("solver identity must not be measured"),
+    )
+    result = check_setup.main(["--protocol", PROTOCOL_PATH])
+    assert result == 0
+    assert _report(capsys)["solver"]["identity_status"] == "not_requested"
+
+
 def test_pulp_distribution_module_mismatch_fails_closed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
+    monkeypatch.setattr(
+        check_setup,
+        "_solver_report",
+        lambda _protocol, *, require_solver: (
+            {"identity_status": "fail", "identity_error": "highs_library_version mismatch"},
+            ["solver identity: highs_library_version mismatch"],
+        ),
+    )
 
-    measured = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    measured["highs_library_version"] = "3.2.1"
-    monkeypatch.setattr(check_setup, "measured_solver_identity", lambda backend: measured)
-
-    result = check_setup.main(["--protocol", PROTOCOL_PATH])
+    result = check_setup.main(["--protocol", PROTOCOL_PATH, "--require-solver"])
 
     assert result != 0
     report = _report(capsys)
@@ -150,9 +171,9 @@ def test_package_manifest_validates_external_candidate_release(
     from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
         CURRENT_CANDIDATE_RELEASE_TARGET,
     )
+    import hashlib
     import pyarrow as pa
     import pyarrow.parquet as pq
-    import hashlib
 
     release = tmp_path / CURRENT_CANDIDATE_RELEASE_TARGET
     release.mkdir(parents=True)
@@ -167,7 +188,8 @@ def test_package_manifest_validates_external_candidate_release(
     for name in ("candidate_release_binding_report.json", "manifest_release_validation_report.json"):
         (release / name).write_text("{}\n", encoding="utf-8")
     index = release / "manifest_index.parquet"
-    pq.write_table(pa.table({"path": paths}), index)
+    manifest_sha = hashlib.sha256(b"{}\n").hexdigest()
+    pq.write_table(pa.table({"path": paths, "sha256": [manifest_sha, manifest_sha]}), index)
     package = tmp_path / "package_manifest.json"
     package.write_text(
         json.dumps({
@@ -183,9 +205,21 @@ def test_package_manifest_validates_external_candidate_release(
         encoding="utf-8",
     )
 
-    report = validate_external_candidate_release(package, repo_root=tmp_path)
+    report = validate_external_candidate_release(
+        package,
+        repo_root=tmp_path,
+        requested_manifests=[release / "primary/a.json"],
+    )
     assert report["status"] == "PASS"
     assert report["manifest_count"] == 2
+    assert report["requested_manifests_verified"] == 1
+
+    with pytest.raises(ValueError, match="absent from verified index"):
+        validate_external_candidate_release(
+            package,
+            repo_root=tmp_path,
+            requested_manifests=[release / "primary/missing.json"],
+        )
 
     from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
 
@@ -197,10 +231,15 @@ def test_package_manifest_validates_external_candidate_release(
     monkeypatch.setattr(
         check_setup,
         "validate_external_candidate_release",
-        lambda package_manifest, *, repo_root: {
+        lambda package_manifest, *, repo_root, requested_manifests: {
             "status": "PASS",
             "resolved_root": CURRENT_CANDIDATE_RELEASE_TARGET,
         },
+    )
+    monkeypatch.setattr(
+        check_setup,
+        "validate_package_closure",
+        lambda package_manifest: {"status": "PASS", "files": 0},
     )
     assert check_setup.main([
         "--protocol", PROTOCOL_PATH,
@@ -234,3 +273,35 @@ def test_candidate_manifest_requires_package_manifest(
     assert result != 0
     report = _report(capsys)
     assert any("--package-manifest" in error for error in report["errors"])
+
+
+def test_minimal_pass_gate_cannot_unlock_confirmatory_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    manifest = SimpleNamespace(
+        evidence_class="confirmatory",
+        episode_id="confirmatory-episode",
+        checksum=lambda: "a" * 64,
+        require_parameters_binding=lambda checksum: None,
+    )
+    monkeypatch.setattr(check_setup.EpisodeManifest, "from_path", lambda path: manifest)
+    gate = tmp_path / "fake-gate.json"
+    gate.write_text(
+        json.dumps({
+            "decision": {"status": "PASS"},
+            "pilot_gate_config_checksum": check_setup.load_pilot_gate().checksum,
+            "variance_recorded_before_unblind": True,
+            "clean_reproduction_verified": True,
+        }),
+        encoding="utf-8",
+    )
+    result = check_setup.main([
+        "--protocol", PROTOCOL_PATH,
+        "--manifest", "episode.json",
+        "--pilot-gate-report", str(gate),
+    ])
+    assert result != 0
+    report = _report(capsys)
+    assert any("pilot gate report schema" in error for error in report["errors"])

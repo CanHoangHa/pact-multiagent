@@ -84,6 +84,20 @@ def test_checked_in_operational_package_reports_all_known_graph_mismatches():
         assert relative in message
 
 
+def test_builder_rejects_symlink_input(tmp_path: Path):
+    source = tmp_path / "source.json"
+    source.write_text("{}\n", encoding="utf-8")
+    link = tmp_path / "source-link.json"
+    link.symlink_to(source)
+    with pytest.raises(ValueError, match="symlink package input"):
+        package_highs_benchmark._copy(
+            link,
+            tmp_path / "output.json",
+            [],
+            base=tmp_path,
+        )
+
+
 @pytest.mark.parametrize(
     "mutation",
     [
