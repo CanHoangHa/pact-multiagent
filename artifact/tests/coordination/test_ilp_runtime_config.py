@@ -411,6 +411,12 @@ def test_linux_amd64_uses_the_approved_highspy_identity(monkeypatch):
     )
 
 
+def test_windows_uses_the_windows_approved_highspy_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "AMD64")
+    assert approved_solver_identity("highs") == APPROVED_HIGHS_SOLVER_IDENTITY
+
+
 def test_highs_solver_returns_verified_optimum_on_tiny_problem():
     pulp = __import__("pytest").importorskip("pulp")
     solve = getattr(ilp, "solve_highs_supervised", None)
@@ -461,9 +467,10 @@ def test_highs_process_deadline_is_hard_and_reaps_the_child():
 
 def test_solver_protocol_rejects_controls_or_identity_drift():
     protocol = load_runtime_protocol()
-    validate_solver_protocol(protocol, APPROVED_HIGHS_SOLVER_IDENTITY)
+    expected_identity = approved_solver_identity("highs")
+    validate_solver_protocol(protocol, expected_identity)
 
-    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity = dict(expected_identity)
     bad_identity["highspy_native_sha256"] = "0" * 64
     try:
         validate_solver_protocol(protocol, bad_identity)
@@ -477,7 +484,7 @@ def test_solver_protocol_rejects_controls_or_identity_drift():
     with __import__("pytest").raises(ValueError, match="threads"):
         validate_solver_protocol(
             __import__("dataclasses").replace(protocol, ilp=bad_protocol),
-            APPROVED_HIGHS_SOLVER_IDENTITY,
+            expected_identity,
         )
 
 
@@ -486,7 +493,7 @@ def test_ilp_run_rejects_unapproved_identity_before_solver_invocation(monkeypatc
     config = solver_config_from_protocol(
         protocol, episode_id="episode-a", seed_slot=0, repetition_index=0
     )
-    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity = dict(approved_solver_identity("highs"))
     bad_identity["highspy_native_sha256"] = "0" * 64
     monkeypatch.setattr(ilp, "highs_identity", lambda: bad_identity)
 
@@ -612,6 +619,14 @@ def test_solver_identity_failure_is_explicit_in_diagnostics(monkeypatch):
     assert "probe failure" in diagnostics["solver_identity_error"]
     assert diagnostics["solver_identity_checksum"] == "ERROR"
 
+    bound_checksum = solver_identity_checksum(APPROVED_SOLVER_IDENTITY)
+    bound_diagnostics = SolverReport(
+        "error", None, None, 1.0, "cbc",
+        solver_identity_checksum=bound_checksum,
+    ).diagnostics()
+    assert bound_diagnostics["solver_identity_status"] == "error"
+    assert bound_diagnostics["solver_identity_checksum"] == bound_checksum
+
 
 def test_solver_identity_checksum_is_canonical_but_sensitive_to_identity_changes():
     identity = dict(APPROVED_SOLVER_IDENTITY)
@@ -622,7 +637,7 @@ def test_solver_identity_checksum_is_canonical_but_sensitive_to_identity_changes
     assert solver_identity_checksum(identity) != solver_identity_checksum(changed)
 
 
-def test_supervisor_terminates_a_child_that_exceeds_deadline():
+def test_supervisor_terminates_a_child_that_exceeds_deadline(monkeypatch):
     class FakeProcess:
         pid = 123
         returncode = None
@@ -636,10 +651,23 @@ def test_supervisor_terminates_a_child_that_exceeds_deadline():
             return self.returncode
 
     process = FakeProcess()
+    calls = []
+    monkeypatch.setattr(ilp.os, "name", "posix")
+    monkeypatch.setattr(ilp.os, "getpgid", lambda pid: 456)
+
+    def killpg(pgid, sig):
+        calls.append((pgid, sig))
+        if sig == signal.SIGKILL:
+            process.returncode = -9
+        elif sig == 0:
+            raise ProcessLookupError(pgid)
+
+    monkeypatch.setattr(ilp.os, "killpg", killpg)
     result = supervise_process(lambda: process, deadline_seconds=0.01)
     assert result.hard_timeout is True
     assert result.process_gone is True
     assert process.returncode == -9
+    assert (456, 0) in calls
 
 
 def test_posix_supervisor_does_not_treat_missing_post_wait_pgid_as_gone(monkeypatch):
@@ -724,6 +752,20 @@ def test_posix_supervisor_uses_captured_process_identity(monkeypatch):
     assert calls.count(("getpgid", 123)) == 1
     assert ("killpg", 456, signal.SIGTERM) in calls
     assert ("killpg", 456, 0) in calls
+
+
+def test_posix_identity_keeps_pgid_when_session_probe_races(monkeypatch):
+    class FakeProcess:
+        pid = 123
+
+    monkeypatch.setattr(ilp.os, "name", "posix")
+    monkeypatch.setattr(ilp.os, "getpgid", lambda pid: 456, raising=False)
+
+    def getsid(pid):
+        raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(ilp.os, "getsid", getsid, raising=False)
+    assert ilp._capture_posix_process_identity(FakeProcess()) == (456, None)
 
 
 def test_seed_validation_rejects_tampered_protocol_derived_streams():

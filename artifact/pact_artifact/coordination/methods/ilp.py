@@ -79,7 +79,6 @@ APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64 = {
 }
 APPROVED_SOLVER_IDENTITIES = {
     "cbc": APPROVED_SOLVER_IDENTITY,
-    "highs": APPROVED_HIGHS_SOLVER_IDENTITY,
 }
 _SOLVER_IDENTITY_KEYS = frozenset(APPROVED_SOLVER_IDENTITY)
 _CBC_PROTOCOL_SOLVER_CONTROLS = {
@@ -437,10 +436,18 @@ def _capture_posix_process_identity(process: Any) -> tuple[int, int | None] | No
         return None
     try:
         process_group_id = os.getpgid(process.pid)
-        get_session_id = getattr(os, "getsid", None)
-        session_id = get_session_id(process.pid) if get_session_id else None
     except (ProcessLookupError, OSError, AttributeError):
         return None
+    # ``getsid`` is useful diagnostics, but a process can disappear between
+    # the pgid and sid probes.  Keep the captured pgid so cleanup can still be
+    # verified and the process group can be terminated safely.
+    session_id = None
+    get_session_id = getattr(os, "getsid", None)
+    if get_session_id is not None:
+        try:
+            session_id = get_session_id(process.pid)
+        except (ProcessLookupError, OSError, AttributeError):
+            session_id = None
     return int(process_group_id), None if session_id is None else int(session_id)
 
 
@@ -1201,7 +1208,12 @@ class SolverReport:
                     "solver_cbc_executable_sha256": "unknown",
                     "solver_identity_status": "error",
                     "solver_identity_error": f"{type(error).__name__}: {error}",
-                    "solver_identity_checksum": "ERROR",
+                    # Preserve a checksum supplied by the runtime protocol or
+                    # caller; replacing it with ERROR would discard the
+                    # identity that was already bound to this run.
+                    "solver_identity_checksum": (
+                        self.solver_identity_checksum or "ERROR"
+                    ),
                 })
             payload["solver_backend_version"] = payload["solver_cbc_executable_version"]
         elif self.backend == "highs":
@@ -1221,7 +1233,9 @@ class SolverReport:
                     "solver_highspy_native_sha256": "unknown",
                     "solver_identity_status": "error",
                     "solver_identity_error": f"{type(error).__name__}: {error}",
-                    "solver_identity_checksum": "ERROR",
+                    "solver_identity_checksum": (
+                        self.solver_identity_checksum or "ERROR"
+                    ),
                 })
         if effective_solution_verified and effective_objective is not None:
             payload["solver_objective"] = effective_objective
