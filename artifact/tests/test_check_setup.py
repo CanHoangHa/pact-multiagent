@@ -31,10 +31,10 @@ def test_protocol_argument_is_required():
 def test_setup_report_contains_protocol_parameters_and_solver_identity(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    from pact_artifact.coordination.methods.ilp import APPROVED_SOLVER_IDENTITY
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
 
     monkeypatch.setattr(
-        check_setup, "cbc_identity", lambda: dict(APPROVED_SOLVER_IDENTITY)
+        check_setup, "measured_solver_identity", lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY)
     )
 
     result = check_setup.main(["--protocol", PROTOCOL_PATH])
@@ -46,8 +46,9 @@ def test_setup_report_contains_protocol_parameters_and_solver_identity(
     assert report["protocol"]["file_checksum"]
     assert report["parameters"]["file_checksum"]
     assert report["parameters"]["effective_checksum"]
-    assert report["solver"]["approved_identity"] == dict(APPROVED_SOLVER_IDENTITY)
-    assert report["solver"]["measured_identity"] == dict(APPROVED_SOLVER_IDENTITY)
+    assert report["solver"]["backend"] == "highs"
+    assert report["solver"]["approved_identity"] == dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    assert report["solver"]["measured_identity"] == dict(APPROVED_HIGHS_SOLVER_IDENTITY)
     assert report["solver"]["approved_identity_checksum"]
     assert report["solver"]["measured_identity_checksum"]
     assert report["solver"]["identity_status"] == "pass"
@@ -76,18 +77,18 @@ def test_protocol_effective_checksum_mismatch_fails_closed(
 def test_pulp_distribution_module_mismatch_fails_closed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    from pact_artifact.coordination.methods.ilp import APPROVED_SOLVER_IDENTITY
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
 
-    measured = dict(APPROVED_SOLVER_IDENTITY)
-    measured["pulp_module_version"] = "3.0.2"
-    monkeypatch.setattr(check_setup, "cbc_identity", lambda: measured)
+    measured = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    measured["highs_library_version"] = "3.2.1"
+    monkeypatch.setattr(check_setup, "measured_solver_identity", lambda backend: measured)
 
     result = check_setup.main(["--protocol", PROTOCOL_PATH])
 
     assert result != 0
     report = _report(capsys)
     assert report["solver"]["identity_status"] == "fail"
-    assert "pulp_module_version" in report["solver"]["identity_error"]
+    assert "highs_library_version" in report["solver"]["identity_error"]
 
 
 def test_parameters_binding_mismatch_fails_closed(
@@ -95,10 +96,10 @@ def test_parameters_binding_mismatch_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ):
-    from pact_artifact.coordination.methods.ilp import APPROVED_SOLVER_IDENTITY
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
 
     monkeypatch.setattr(
-        check_setup, "cbc_identity", lambda: dict(APPROVED_SOLVER_IDENTITY)
+        check_setup, "measured_solver_identity", lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY)
     )
     altered = tmp_path / "parameters.yaml"
     altered.write_bytes(

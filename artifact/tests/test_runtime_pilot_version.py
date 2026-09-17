@@ -25,5 +25,9 @@ def test_runtime_protocol_pilot_uses_supported_legacy_runtime_version():
     assert spec.protocol_version == "runtime-v1"
 
 
-def test_ilp_runtime_pilot_reuses_supported_legacy_runtime_version():
-    assert ilp_pilot.PILOT_RUNTIME_PROTOCOL_VERSION == "runtime-v1"
+def test_ilp_runtime_pilot_uses_checked_in_runtime_protocol():
+    from pact_artifact.coordination.protocol import load_runtime_protocol
+
+    assert load_runtime_protocol(ilp_pilot.PROTOCOL).protocol_version == (
+        "runtime-confirmatory-v2"
+    )

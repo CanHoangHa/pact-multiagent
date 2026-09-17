@@ -90,7 +90,8 @@ python artifact/scripts/check_setup.py `
 git diff --exit-code
 ```
 
-Replace `01` with the assigned shard. Acceptance is: tests pass, Git and CBC are
+Replace `01` with the assigned shard. Acceptance is: tests pass, Git and the
+configured HiGHS backend are
 available, every manifest binds to the frozen parameter file and explicit runtime
 protocol, and the worktree has no local code/config edits. Save the JSON printed by
 `check_setup.py` with the shard logs. The `--protocol` argument is mandatory in
@@ -142,17 +143,17 @@ binding; a pilot release without the exact bound parameter snapshot must still f
 Pilot output remains non-confirmatory and must not be passed to analysis as a paper
 result.
 
-### 0.5 Independent confirmatory run for each person
+### 0.5 Independent candidate shard run for each person
 
 Use one globally unique run ID but the **same ID for primary and ablations within a
 shard**. The method sets do not overlap: deterministic PACT belongs to `primary`, while
 `ablations` contains only the four additional arms.
 
 The checked-in `docs/runlists/shard-*.txt` files are retained as historical audit
-provenance and currently point at the protected confirmatory-v3 release. The runtime
-preflight must reject them; rematerialize a candidate-release runlist with the audited
-runlist builder before any shard execution. Do not repoint these files to confirmatory
-manifests or execute a shard as a workaround.
+provenance and point at the protected confirmatory-v3 release. The runtime preflight
+must reject them; use the v3 candidate-release runlists under
+`artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/`. Do not repoint
+historical lists to confirmatory manifests or execute a shard as a workaround.
 
 ```powershell
 $Shard = "01"
@@ -209,10 +210,11 @@ python artifact/scripts/reproduce_results.py `
 ```
 
 Stop rather than publish if any shard is absent, a manifest/method pair is duplicated,
-evidence classes are mixed, CBC was unavailable, or the planned grid was changed. The
-remaining pre-run gates are external inputs: frozen confirmatory manifests, verification
-of the frozen parameter rationale/sensitivity grid and checksum binding, and an installed
-CBC backend. Empirical delay calibration is not part of this static study.
+evidence classes are mixed, HiGHS was unavailable, or the planned grid was changed. The
+remaining pre-run gates are external inputs: the separately protected confirmatory
+release, verification of the frozen parameter rationale/sensitivity grid and checksum
+binding, and an installed HiGHS backend. Empirical delay calibration is not part of
+this static study.
 
 ---
 
@@ -460,7 +462,7 @@ Evaluation integrates once a second method exists.
 |---|---|---|
 | Core integration | contracts, adapter, runner, resource ids, event contracts, transcript vocabulary, budgets | `coordination/{contracts,adapter,runner,trace}` |
 | Comparators | operational setup only; all five non-PACT implementations and frozen semantics are done | manifests/run IDs, no code changes |
-| Optimization | install the `solver` extra and verify CBC availability | environment setup, no algorithm changes |
+| Optimization | install the `solver` extra and verify HiGHS availability | environment setup, no algorithm changes |
 | PACT | operational setup only; all five RQ3 variants are registered | manifests/run IDs, no code changes |
 | Workload/data | frozen SWE-Smith task pool, H/G provenance and checksums; the static delay parameters are already decided by PLAN Decision P1 | `pact_artifact/data/`, manifest inputs |
 | Evaluation | run `scripts/analyze.py`, `scripts/render_results.py` and `scripts/render_figures.py` on completed cells | result paths, no analysis-code changes |

@@ -1,0 +1,26 @@
+{
+  "schema": "pact.swesmith-candidate-v3-release-validation/v1",
+  "status": "PASS",
+  "artifact_role": "manifest_release_validation",
+  "evidence_class": "candidate",
+  "validation_status": "PASS",
+  "freeze_status": "UNFROZEN",
+  "execution_status": "NOT_RUN",
+  "supersedes": "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_candidate_v3_20260916",
+  "release_target": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916",
+  "graph_release": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916",
+  "manifest_count": 9261,
+  "manifest_index": {
+    "path": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/manifest_index.parquet",
+    "sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34",
+    "path_binding": "v3_namespace"
+  },
+  "checks": {
+    "manifest_paths_exist_under_release": "PASS",
+    "semantic_manifest_checksum_matches_index": "PASS",
+    "manifest_bytes_preserved_from_source_release": "PASS",
+    "confirmatory_release_referenced": false,
+    "allocation_runner_invoked": false
+  },
+  "closure_note": "This report covers release path/index binding. Workload and graph closure audits remain separate artifacts."
+}

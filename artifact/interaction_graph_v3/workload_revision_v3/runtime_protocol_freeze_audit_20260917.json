@@ -1,0 +1,135 @@
+{
+  "schema": "pact.runtime-protocol-freeze-audit/v1",
+  "artifact_role": "runtime_protocol_freeze_audit",
+  "evidence_class": "audit_only",
+  "validation_status": "PASS",
+  "freeze_status": "NOT_APPLICABLE",
+  "execution_status": "NOT_RUN",
+  "status": "PASS",
+  "audit_mode": "read_only",
+  "allocation_runner_invoked": false,
+  "runner_imported": false,
+  "checks": {
+    "protocol_checksum": "PASS",
+    "parameters_checksum_and_binding": "PASS",
+    "method_registry": "PASS",
+    "runtime_controls": "PASS",
+    "ilp_solver_identity_and_settings": "PASS",
+    "analysis_settings": "PASS",
+    "manifest_scope": "PASS",
+    "confirmatory_not_run_guard": "PASS"
+  },
+  "protocol": {
+    "path": "artifact/configs/runtime_protocol.yaml",
+    "file_sha256": "6c397220441505b9da308a845b5f5d4b700e32e5c47b9e3b79566fffa2de7b13",
+    "effective_checksum": "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d",
+    "protocol_version": "runtime-confirmatory-v2",
+    "seed_namespace": "pact/runtime/confirmatory-v2",
+    "seed_slots": [0, 1, 2, 3, 4, 5],
+    "repetitions": 6,
+    "activation_order_policy": "hash_shuffle_v1",
+    "tie_breaking_policy": "task_local_sha256_v1",
+    "primary_gamma": 1.0,
+    "gamma_sweep": [0.25, 1.0, 4.0],
+    "primary_methods": [
+      "independent_choice",
+      "fixed_order_greedy",
+      "conflict_aware_greedy",
+      "central_greedy",
+      "ilp",
+      "pact"
+    ],
+    "ablation_methods": [
+      "pact_no_prices",
+      "pact_congestion_only",
+      "pact_conflict_only",
+      "pact_log_linear"
+    ]
+  },
+  "parameters": {
+    "path": "artifact/configs/parameters.yaml",
+    "file_sha256": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+    "effective_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+    "gamma_primary": 1.0,
+    "gamma_sweep": [0.25, 1.0, 4.0]
+  },
+  "method_registry": {
+    "checksum": "b06ea2f4d715bdd8a6d6bd04676dc432834b657755dc2c9f601e37210c264dfa",
+    "primary_methods": [
+      "independent_choice",
+      "fixed_order_greedy",
+      "conflict_aware_greedy",
+      "central_greedy",
+      "ilp",
+      "pact"
+    ],
+    "ablation_methods": [
+      "pact_no_prices",
+      "pact_congestion_only",
+      "pact_conflict_only",
+      "pact_log_linear"
+    ],
+    "resolution": "RUNNABLE_METHODS validated against protocol before execution"
+  },
+  "ilp": {
+    "backend": "highs",
+    "solver_time_limit_seconds": 1.0,
+    "process_time_limit_seconds": 2.0,
+    "threads": 1,
+    "relative_gap": 0.0,
+    "logical_solver_seed_policy": "sha256_episode_slot_v1",
+    "approved_identity": {
+      "highspy_distribution_version": "1.15.1",
+      "highs_library_version": "1.15.1",
+      "highspy_native_sha256": "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
+    },
+    "approved_identity_checksum": "86bccffa378de03832d0bd290995e1601dab57a5b0de5be6d893db1312001837",
+    "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch"
+  },
+  "analysis": {
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 2027,
+    "confidence_level": 0.95,
+    "unit": "repository",
+    "primary_reference": "independent_choice",
+    "exact_reference_status": "optimal",
+    "exact_reference_requires_verified_proof": true,
+    "exact_reference_filter": [
+      "solver_status=optimal",
+      "solver_solution_verified=true",
+      "solver_optimality_proven=true",
+      "solver_allocation_is_reportable=true",
+      "solver_process_gone=true"
+    ]
+  },
+  "inspected_manifest_scopes": {
+    "allowed_evidence_classes": ["candidate", "synthetic"],
+    "paths": [
+      "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916",
+      "artifact/tests (synthetic fixtures only)"
+    ],
+    "allocation_executed": false
+  },
+  "protected_confirmatory_release": {
+    "path": "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_confirmatory_v3_20260916",
+    "evidence_class": "confirmatory",
+    "freeze_status": "FROZEN",
+    "validation_status": "PASS",
+    "execution_status": "NOT_RUN",
+    "checked_by_report_only": true,
+    "allocation_executed": false
+  },
+  "review_contract": {
+    "same_inputs_tools_budget_environment_evaluator": true,
+    "jsonl_is_canonical_raw_artifact": true,
+    "headline_metrics_from_common_evaluator": true,
+    "manifest_seed_and_activation_order_operational": false,
+    "legacy_main_yaml_operational": false,
+    "graph_extensions_import_call_coverage": "future_extension_only"
+  },
+  "notes": [
+    "This audit records frozen controls and provenance checks only; it is not a benchmark result.",
+    "The protected confirmatory-v3 release is referenced only through its freeze report and status metadata; its manifest bytes are not read or modified.",
+    "No performance observation was used to select or alter any protocol value."
+  ]
+}

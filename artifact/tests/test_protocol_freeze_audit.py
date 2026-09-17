@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from pact_artifact.coordination.methods.ilp import (
-    APPROVED_SOLVER_IDENTITY,
+    APPROVED_HIGHS_SOLVER_IDENTITY,
     solver_identity_checksum,
 )
 from pact_artifact.coordination.parameters import load_parameters
@@ -46,8 +46,8 @@ def test_freeze_audit_recomputes_protocol_and_parameters_contract() -> None:
     assert protocol_report["file_sha256"] == _sha256(ROOT / protocol_report["path"])
     assert protocol_report["file_sha256"] == protocol.file_checksum
     assert protocol_report["effective_checksum"] == protocol.checksum
-    assert protocol_report["protocol_version"] == "runtime-confirmatory-v1"
-    assert protocol_report["seed_namespace"] == "pact/runtime/confirmatory-v1"
+    assert protocol_report["protocol_version"] == "runtime-confirmatory-v2"
+    assert protocol_report["seed_namespace"] == "pact/runtime/confirmatory-v2"
     assert protocol_report["seed_slots"] == [0, 1, 2, 3, 4, 5]
     assert protocol_report["repetitions"] == 6
     assert protocol_report["activation_order_policy"] == "hash_shuffle_v1"
@@ -88,14 +88,14 @@ def test_freeze_audit_binds_registry_solver_analysis_and_protected_release() -> 
     assert registry["ablation_methods"] == list(protocol.ablation_methods)
 
     assert report["ilp"] == {
-        "backend": "cbc",
+        "backend": "highs",
         "solver_time_limit_seconds": 1.0,
         "process_time_limit_seconds": 2.0,
         "threads": 1,
         "relative_gap": 0.0,
         "logical_solver_seed_policy": "sha256_episode_slot_v1",
-        "approved_identity": APPROVED_SOLVER_IDENTITY,
-        "approved_identity_checksum": solver_identity_checksum(APPROVED_SOLVER_IDENTITY),
+        "approved_identity": APPROVED_HIGHS_SOLVER_IDENTITY,
+        "approved_identity_checksum": solver_identity_checksum(APPROVED_HIGHS_SOLVER_IDENTITY),
         "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch",
     }
     assert report["analysis"] == {

@@ -21,8 +21,8 @@ def _write_payload(path: Path, payload: dict[str, object]) -> None:
 def test_default_protocol_has_the_frozen_registry_and_controls():
     protocol = load_runtime_protocol()
 
-    assert protocol.protocol_version == "runtime-confirmatory-v1"
-    assert protocol.seed_namespace == "pact/runtime/confirmatory-v1"
+    assert protocol.protocol_version == "runtime-confirmatory-v2"
+    assert protocol.seed_namespace == "pact/runtime/confirmatory-v2"
     assert protocol.seed_slots == (0, 1, 2, 3, 4, 5)
     assert protocol.repetitions == 6
     assert protocol.activation_order_policy == "hash_shuffle_v1"
@@ -44,7 +44,7 @@ def test_default_protocol_has_the_frozen_registry_and_controls():
         "pact_log_linear",
     )
     assert protocol.ilp == {
-        "backend": "cbc",
+        "backend": "highs",
         "solver_time_limit_seconds": 1.0,
         "process_time_limit_seconds": 2.0,
         "threads": 1,
@@ -84,14 +84,14 @@ ilp:
   threads: 1
   process_time_limit_seconds: 2.0
   solver_time_limit_seconds: 1.0
-  backend: cbc
+  backend: highs
 primary_methods: [independent_choice, fixed_order_greedy, conflict_aware_greedy, central_greedy, ilp, pact]
 tie_breaking_policy: task_local_sha256_v1
 repetitions: 6
 seed_slots: [0, 1, 2, 3, 4, 5]
-seed_namespace: pact/runtime/confirmatory-v1
+seed_namespace: pact/runtime/confirmatory-v2
 primary_gamma: 1.0
-protocol_version: runtime-confirmatory-v1
+protocol_version: runtime-confirmatory-v2
 """,
         encoding="utf-8",
     )
@@ -234,7 +234,7 @@ def test_confirmatory_protocol_requires_exact_shape(
     path = tmp_path / f"malformed-{field}.yaml"
     _write_payload(path, payload)
 
-    with pytest.raises(ValueError, match="runtime-confirmatory-v1.*exact"):
+    with pytest.raises(ValueError, match="runtime-confirmatory-v2.*exact"):
         load_runtime_protocol(path)
 
 

@@ -1,0 +1,20 @@
+{
+  "allocation_runner_invoked": false,
+  "artifact_role": "manifest_release_binding",
+  "evidence_class": "candidate",
+  "execution_status": "NOT_RUN",
+  "freeze_status": "UNFROZEN",
+  "graph_release": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916",
+  "manifest_bytes_preserved": true,
+  "manifest_count": 9261,
+  "manifest_semantic_checksums_preserved": true,
+  "path_rebinding": "v2 physical source path to v3 release namespace",
+  "schema": "pact.swesmith-candidate-v3-release-binding/v1",
+  "source_index_sha256": "f5138bdbd766c82d9fd2bca5b28f8a8085a54ebdabf5d51234cacba73c9e463a",
+  "source_release": "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_candidate_v3_20260916",
+  "status": "PASS",
+  "supersedes": "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_candidate_v3_20260916",
+  "target_index_sha256": "8c8dc360012060300989a8ced7b21797e6341834a2768d7144df8be286ebfa34",
+  "target_release": "artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916",
+  "validation_status": "PASS"
+}

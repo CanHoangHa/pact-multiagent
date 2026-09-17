@@ -169,7 +169,7 @@ def test_runtime_spec_from_protocol_derives_runtime_controls_and_identity():
         "runtime-episode", task_ids, 3
     )
     assert dict(spec.solver_config) == {
-        "backend": "cbc",
+        "backend": "highs",
         "solver_time_limit_seconds": 1.0,
         "process_time_limit_seconds": 2.0,
         "threads": 1,
