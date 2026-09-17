@@ -210,6 +210,16 @@ def test_runtime_spec_serializes_registry_identity_and_rejects_registry_drift():
         )
 
 
+def test_legacy_runtime_spec_validates_optional_registry_checksum_independently():
+    spec = runtime_spec(make_manifest())
+    with pytest.raises(ValueError, match="method_registry_checksum"):
+        replace(
+            spec,
+            protocol_checksum="a" * 64,
+            method_registry_checksum="malformed",
+        )
+
+
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     (

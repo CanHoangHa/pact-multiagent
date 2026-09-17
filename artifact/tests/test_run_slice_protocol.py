@@ -356,6 +356,92 @@ def test_real_resume_rejects_registry_drift_before_evaluation(monkeypatch, tmp_p
         )
 
 
+def test_main_resume_valid_cell_and_registry_drift_never_reconstruct_method(
+    monkeypatch, tmp_path
+):
+    manifest = build_manifest(
+        episode_id="main-resume-registry",
+        repository="example/main-resume",
+        revision="0" * 40,
+        demands=(
+            TaskDemand(
+                task_id="task-a",
+                granularity="file",
+                repo_resources=("pkg/a.py",),
+                required_tests=(),
+            ),
+        ),
+        generation=CandidateGeneration(
+            "uniform_workspace_worker_product",
+            1,
+            ReplicaTopology(workspace_replicas=2, validation_workers=1),
+        ),
+        interaction=AbstractInteraction(),
+        interaction_provenance="synthetic",
+        seed=17,
+        activation_order=("task-a",),
+        notes={"evidence_class": "candidate"},
+        parameters_file_checksum=load_parameters().file_checksum,
+    )
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest.to_json(), sort_keys=True), encoding="utf-8"
+    )
+    runs_root = tmp_path / "runs"
+    output = tmp_path / "episode.csv"
+    journal = tmp_path / "episode.journal.jsonl"
+    args = [
+        "--manifest",
+        str(manifest_path),
+        "--protocol",
+        str(Path(run_slice.REPO_ROOT) / "artifact/configs/runtime_protocol.yaml"),
+        "--parameters",
+        str(Path(run_slice.REPO_ROOT) / "artifact/configs/parameters.yaml"),
+        "--methods",
+        "independent_choice",
+        "--run-id",
+        "main-resume",
+        "--runs-root",
+        str(runs_root),
+        "--output",
+        str(output),
+        "--journal",
+        str(journal),
+        "--resume",
+    ]
+
+    # The first invocation creates the real 6-slot x 6-repetition journal and
+    # canonical traces.  A subsequent valid resume must not construct a method.
+    assert run_slice.main(args) == 0
+    constructions = []
+    monkeypatch.setattr(
+        run_slice,
+        "_construct_method",
+        lambda *call_args: constructions.append(call_args)
+        or pytest.fail("valid resume reconstructed a completed method"),
+    )
+    assert run_slice.main(args) == 0
+    assert constructions == []
+
+    first_trace = run_slice.trace_path_for(
+        runs_root,
+        "main-resume",
+        manifest.episode_id,
+        "independent_choice/gamma-1/slot-0/rep-0",
+    )
+    lines = []
+    for line in first_trace.read_text(encoding="utf-8").splitlines():
+        payload = json.loads(line)
+        payload["method_registry_checksum"] = "f" * 64
+        lines.append(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+    first_trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # The journal-backed resume path must reject the trace before either the
+    # method factory or the runner/solver boundary is reached.
+    assert run_slice.main(args) == 2
+    assert constructions == []
+
+
 def test_default_main_does_not_materialize_compatibility_plan(monkeypatch, tmp_path):
     args = _args(tmp_path)
 

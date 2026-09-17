@@ -173,7 +173,7 @@ class RuntimeRunSpec:
             r"[0-9a-f]{64}", self.protocol_checksum
         ):
             raise ValueError("protocol_checksum must be a sha256 hex digest")
-        elif self.method_registry_checksum and not re.fullmatch(
+        if self.method_registry_checksum and not re.fullmatch(
             r"[0-9a-f]{64}", self.method_registry_checksum
         ):
             raise ValueError("method_registry_checksum must be a sha256 hex digest")
