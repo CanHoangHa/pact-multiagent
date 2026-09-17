@@ -24,7 +24,7 @@ __pycache__/
 /artifact/data/delay_pilot/**
 !/artifact/data/delay_pilot/README.md
 !/artifact/data/delay_pilot/workload_manifest.json
-/artifact/data/pilot_manifests_v5/manifests/**
+/artifact/data/pilot_manifests_v*/manifests/**
 /artifact/data/exports/**
 
 # MergeBench and other repository caches/logs are never source artifacts.

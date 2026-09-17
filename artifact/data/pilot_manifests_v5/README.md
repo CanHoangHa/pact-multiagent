@@ -1,4 +1,9 @@
-# Pilot manifest payload
+# Pilot manifest payload v5 — superseded
+
+Do not dispatch this version. The 1,080 manifest payloads remain structurally valid,
+but `pilot_compile_report.json` in the distributed ZIP used CRLF while the tracked Git
+copy uses LF, so its byte checksum cannot pass after a clean checkout. Use v6, which
+also binds the blinded-summary, resume, solver and resource-smoke hardening.
 
 Git tracks the compact pilot metadata in this directory: the compile report, lock,
 manifest index, and four shard lists. The 1,080 files under `manifests/` are generated

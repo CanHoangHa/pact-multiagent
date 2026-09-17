@@ -1020,3 +1020,50 @@ thái candidate. Trước `FROZEN` vẫn phải:
 4. compiler tạo final manifests, `freeze_lock.json` và bốn shard rời nhau.
 
 Không chạy confirmatory methods trước khi bốn bước này hoàn tất.
+
+### 13.4 Pilot execution gate được bổ sung ngày 2026-09-17
+
+Review độc lập bundle v5 phát hiện manifest/data design hợp lệ nhưng execution protocol
+chưa đủ để dispatch. Nhóm chấp nhận các sửa đổi sau; đây là hardening của cách chạy,
+không thay population, H, G, 5 pilot repository hay 1.080 episode đã chọn:
+
+1. `run_slice.py --pilot-blinded` chỉ in tiến độ tổng, không in method/cost/exposure.
+   Raw trace và CSV vẫn là sealed evidence; người quyết định expansion không được mở
+   chúng trước khi summary và pilot gate được ghi bất biến.
+2. `pilot_summary.py` là implementation duy nhất của method-blinded design summary.
+   Nó đòi đủ sáu primary methods cho từng manifest; dùng paired log-cost của comparison
+   đã đăng ký, global label swap, repository-equal-weight variance và percentile
+   bootstrap 95%. Nếu interval SD rộng hơn factor 2, upper endpoint được dùng cho power.
+   Output schema không có method label, observed effect, winner hay ranking.
+3. `run_slice.py` fail-fast trước khi ghi trace nếu set method chứa ILP mà PuLP/CBC
+   không chạy được.
+4. `--resume` chỉ skip trace đã được evaluator đọc lại và khớp `run_id`, `episode_id`,
+   method và manifest checksum. Trace rỗng/dở/hỏng làm cả batch dừng trước khi chạy
+   phần còn thiếu; raw evidence không bị overwrite, CSV dẫn xuất được dựng lại.
+5. JSON metadata được ghi bằng LF ở cấp byte trên mọi OS. Bundle v5 có đúng một lock
+   mismatch ở `pilot_compile_report.json` do CRLF trong ZIP nhưng LF trong Git; vì vậy
+   v5 bị supersede và không được dispatch. Bundle mới phải có zero lock mismatch sau
+   clean-checkout audit.
+6. Resource smoke chọn trước manifest đầu tiên theo lexical order trong index thỏa
+   `N=32` và validation-worker multiplier `2x`; không đọc modeled cost. Formulation cũ
+   timeout sau khoảng 548 giây và dùng peak gần 1,7 GiB. Sau khi collapse conflict theo
+   `(task pair, workspace)` và loại worker symmetry bằng balanced worker assignment
+   tương đương chính xác, cùng case đạt CBC `optimal` trong 0,89 giây, wall time 1,43
+   giây, peak khoảng 40 MiB Python và 28 MiB CBC. Unit test đối chiếu ILP với exhaustive
+   optimum trên instance nhỏ tiếp tục PASS.
+
+Balanced worker reduction không đổi bài toán: validation workers không có cạnh trong G,
+mọi task có Cartesian product của cùng workspace/worker set, và mọi worker dùng cùng
+affine delay không âm. Vì vậy objective tách thành phần workspace và worker; phân công
+worker cân bằng tối thiểu hóa phần worker độc lập với workspace. Đây là exact symmetry
+reduction, không phải heuristic và không làm thay đổi treatment.
+
+Điều kiện dispatch pilot sau hardening:
+
+- code summary/runner/ILP và protocol này đã commit trước khi xem outcome;
+- bundle version mới bind đúng code revision và protocol SHA-256;
+- lock verification từ clean checkout không có mismatch;
+- PuLP/CBC preflight PASS trên từng máy;
+- N=32/2x resource smoke đạt `solver_status=optimal`;
+- runner luôn dùng `--pilot-blinded --resume` và raw outputs được giữ sealed tới khi
+  pilot expansion decision đã ghi.

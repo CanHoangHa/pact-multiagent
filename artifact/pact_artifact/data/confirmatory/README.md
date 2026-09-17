@@ -96,8 +96,10 @@ placement grids are highly repetitive; `run_slice.py` loads them transparently a
 the lock binds the compressed bytes as well as each manifest's canonical checksum.
 
 The generated `manifests/` payload is intentionally excluded from ordinary
-Git history. Distribute `pilot_manifests_v5_bundle.zip` separately and verify
-it against `artifact/data/pilot_manifests_v5_bundle.sha256` before extraction.
+Git history. Distribute the current versioned bundle separately and verify it
+against its tracked `artifact/data/pilot_manifests_<version>_bundle.sha256` before
+extraction. Bundle v5 is superseded because its compile report was hashed before Git
+normalized CRLF to LF; do not dispatch v5 even though its manifest payload is intact.
 Git retains the compile report, pilot lock, manifest index, shard lists, and
 extraction instructions.
 
@@ -106,16 +108,44 @@ shard can be run directly from the repository root:
 
 ```powershell
 python artifact/scripts/run_slice.py `
-  --manifest-list artifact/data/pilot_manifests_v5/shards/shard-01.txt `
+  --manifest-list artifact/data/pilot_manifests_v6/shards/shard-01.txt `
   --methods primary `
   --parameters artifact/configs/parameters.yaml `
-  --run-id pilot-v5-shard-01 `
-  --runs-root artifact/runs/pilot-v5 `
-  --output artifact/results/pilot-v5-shard-01.csv
+  --run-id pilot-v6-shard-01 `
+  --runs-root artifact/runs/pilot-v6 `
+  --output artifact/results/pilot-v6-shard-01.csv `
+  --resume `
+  --pilot-blinded
 ```
 
 The `primary` alias runs the same six methods—five baselines plus PACT—on every
-manifest in the shard.
+manifest in the shard. Selecting `primary` or any set containing `ilp` now fails before
+the first trace unless PuLP and CBC are runnable. `--resume` validates every existing
+trace and reuses only complete, identity-matching evidence; a partial, corrupt or
+mismatched trace stops the whole batch before any missing pair runs. `--pilot-blinded`
+requires pilot manifests and prints only aggregate progress, never method names or
+outcome values.
+
+After all four primary CSVs are sealed, a results custodian—not a person making design
+choices—creates the only pilot summary that may cross the blinding boundary:
+
+```powershell
+python -m pact_artifact.data.confirmatory.pilot_summary `
+  --input artifact/results/pilot-v6-shard-01.csv `
+  --input artifact/results/pilot-v6-shard-02.csv `
+  --input artifact/results/pilot-v6-shard-03.csv `
+  --input artifact/results/pilot-v6-shard-04.csv `
+  --manifest-index artifact/data/pilot_manifests_v6/manifest_index.jsonl `
+  --decision-record docs/protocol/static_allocation_v1/decision_record.json `
+  --output artifact/results/pilot-v6-method-blinded-summary.json
+```
+
+The command requires exactly the frozen six primary methods for every episode, pairs
+the registered comparison within manifest, globally swaps its label orientation, and
+never emits an observed mean, winner, ranking or method-labelled statistic. It reports
+only conservative power under the registered 10% SESOI and stochastic Monte Carlo
+error relative to between-repository variation. Do not open the raw CSVs or traces until
+the summary has been recorded and the one-time pilot gate has been applied.
 
 ## Frozen compilation
 
