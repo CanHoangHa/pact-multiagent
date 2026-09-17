@@ -4,6 +4,10 @@
 remain `eefd8085e389b9a01594f0af00b53340c465f52cdb86548e679ae09318b4eeda`.
 This supplement records later execution hardening without invalidating that lock.
 
+The post-pilot confirmatory decisions are maintained in
+`docs/DATA_FLOW_FINAL_CONFIRMATORY_V2.md`. That versioned continuation may evolve
+before its own freeze; it does not alter the immutable pilot-v7 protocol checksum.
+
 ## Integrated scope
 
 - Frozen64 candidate/audit sampling frame, production COCHANGE-only G, 9,261
