@@ -414,7 +414,47 @@ def test_linux_amd64_uses_the_approved_highspy_identity(monkeypatch):
 def test_windows_uses_the_windows_approved_highspy_identity(monkeypatch):
     monkeypatch.setattr(ilp.platform, "system", lambda: "Windows")
     monkeypatch.setattr(ilp.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cp314-win_amd64"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "win-amd64")
     assert approved_solver_identity("highs") == APPROVED_HIGHS_SOLVER_IDENTITY
+
+
+def test_windows_arm64_has_no_approved_highspy_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cp314-win_arm64"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "win-arm64")
+    with __import__("pytest").raises(ValueError, match="unsupported HiGHS runtime"):
+        approved_solver_identity("highs")
+
+
+def test_linux_highspy_abi_drift_has_no_approved_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cpython-312-x86_64-linux-gnu"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "linux-x86_64")
+    with __import__("pytest").raises(ValueError, match="unsupported HiGHS runtime"):
+        approved_solver_identity("highs")
+
+
+def test_locked_linux_highspy_identity_validates_against_approved_contract():
+    protocol = load_runtime_protocol()
+    measured = ilp.highs_identity()
+    assert measured["highspy_python_abi"] == "cpython-313-x86_64-linux-gnu"
+    assert measured["highspy_wheel_platform"] == "linux_x86_64"
+    assert measured["highspy_native_sha256"] == (
+        "0322442cd184f1b4042f0d78ae8cba7901dfb75bc624ee6bfac1513132a181c9"
+    )
+    validate_solver_protocol(protocol, measured)
 
 
 def test_highs_solver_returns_verified_optimum_on_tiny_problem():
