@@ -14,13 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / (
-    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "artifact/data/manifests/main/"
     "benchmark_package_highs_v1_20260917"
 )
 PROTOCOL = ROOT / "artifact/configs/runtime_protocol.yaml"
 PARAMETERS = ROOT / "artifact/configs/parameters.yaml"
 CANDIDATE_RELATIVE_ROOT = Path(
-    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "artifact/data/manifests/main/"
     "episode_manifests_candidate_v3_20260916"
 )
 

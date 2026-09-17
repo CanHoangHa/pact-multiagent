@@ -1,8 +1,9 @@
 {
   "schema": "pact.pilot-execution-readiness/v2",
-  "status": "READY_FOR_PILOT_DISPATCH",
+  "status": "BLOCKED_POST_MERGE_REVALIDATION_REQUIRED",
   "recorded_at": "2026-09-17T15:30:00+07:00",
-  "frozen_execution_revision": "be1021eab65b08d8508a69e0d2469739b8b871f0",
+  "frozen_execution_revision": null,
+  "dispatch_blocker": "Run canonical package preflight and the 72-cell HiGHS resource smoke on the final merged revision, then record runner/custodian attestations before dispatch.",
   "bundle": {
     "path": "artifact/data/exports/pilot_manifests_v7_bundle.zip",
     "sha256": "a78ce04ffefd870b9067b99989a5fc4c5957630b2cc9cca1937545a1339ee561",
@@ -22,42 +23,20 @@
     "runtime_aware_method_blinded_summary_frozen": true,
     "pilot_blinding_mandatory": true,
     "terminal_method_and_outcome_suppression": true,
-    "exact_pulp_cbc_identity_fail_fast": true,
+    "portable_highs_version_fail_fast": true,
     "runtime_cell_identity_bound_resume": true,
     "deterministic_bundle_builder": true,
-    "shard_01_preflight": "PASS"
+    "shard_01_preflight": "REVALIDATION_REQUIRED_ON_FINAL_MERGED_REVISION"
   },
   "resource_smoke": {
     "purpose": "validate formulation, supervision and process cleanup; never tune the frozen protocol from performance outcomes",
-    "solver": {
-      "pulp_distribution_version": "3.2.1",
-      "pulp_module_version": "3.0.2",
-      "cbc_version": "2.10.3",
-      "identity": "APPROVED"
-    },
-    "small_exact_reference": {
-      "episode_id": "ep-00b2dffb443bdf19f6971ea9",
-      "N": 4,
-      "validation_worker_multiplier": 2.0,
-      "runtime_cells": 36,
-      "canonical_status_counts": {
-        "OPTIMAL": 36
-      },
-      "reportable_exact_cells": 36
-    },
-    "registered_large_case": {
-      "episode_id": "ep-016100ccb9c4a098c5672075",
-      "N": 32,
-      "validation_worker_multiplier": 2.0,
-      "runtime_cells": 36,
-      "canonical_status_counts": {
-        "TIMEOUT_NO_SOLUTION": 35,
-        "FEASIBLE_TIMEOUT": 1
-      },
-      "solver_process_tree_gone": "36/36",
-      "resource_and_process_safety": "PASS",
-      "exact_reference_coverage": "INSUFFICIENT_UNDER_FROZEN_1_SECOND_INTERNAL_LIMIT"
-    }
+    "latest_local_result": "PASS_PRE_MERGE",
+    "solver": "HiGHS 1.15.1",
+    "rows": 72,
+    "n4_status": {"OPTIMAL": 36},
+    "n32_status": {"FEASIBLE_TIMEOUT": 36},
+    "all_processes_gone": true,
+    "final_merged_revision_revalidation": "REQUIRED"
   },
   "blinding_audit": {
     "registered_pact_vs_independent_outcomes_inspected": false,
@@ -67,6 +46,7 @@
   "dispatch_requirements": [
     "verify the separately distributed v7 ZIP SHA-256 and run verify_pilot_bundle.py",
     "run check_setup.py --protocol artifact/configs/runtime_protocol.yaml --require-solver for the assigned shard",
+    "rerun run_resource_smoke_v2.py on the final merged revision and archive its report",
     "run run_slice.py with --protocol, --pilot-blinded and --resume",
     "keep raw traces and CSVs sealed until pilot_summary.py and pilot_gate.py complete",
     "accept only verified OPTIMAL ILP rows in exact confirmatory analysis"

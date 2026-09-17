@@ -19,7 +19,7 @@ before its own freeze; it does not alter the immutable pilot-v7 protocol checksu
 - Candidate-v3 JSON payloads are external (~8.45 GB). Git stores graph closure,
   index, runlists, package metadata and checksums only. On a runner, provision the
   payloads at their canonical Git-ignored path under
-  `artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/`.
+  `artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/`.
 - Provision pilot-v7 payloads under the canonical Git-ignored
   `artifact/data/pilot_manifests_v7/manifests/` path and keep its distributable ZIP
   under `artifact/data/exports/`. No cross-checkout path is required.
