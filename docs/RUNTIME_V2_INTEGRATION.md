@@ -48,7 +48,9 @@ python artifact/scripts/verify_benchmark_package.py
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver
-python artifact/scripts/run_resource_smoke_v2.py --resume
+python artifact/scripts/run_resource_smoke_v2.py `
+  --candidate-root A:\workspace\pact-multiagent\artifact\interaction_graph_v3\workload_revision_v3\episode_manifests_candidate_v3_20260916 `
+  --resume
 ```
 
 Docker alternative:
@@ -59,8 +61,10 @@ docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
   artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver
-docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
-  artifact/scripts/run_resource_smoke_v2.py --resume
+docker compose -f docker/docker-compose.benchmark.yml run --rm `
+  -v "A:\workspace\pact-multiagent\artifact\interaction_graph_v3\workload_revision_v3\episode_manifests_candidate_v3_20260916:/candidate-data:ro" `
+  benchmark artifact/scripts/run_resource_smoke_v2.py `
+  --candidate-root /candidate-data --resume
 ```
 
 Do not run the four full candidate runlists until the resource smoke and blinded

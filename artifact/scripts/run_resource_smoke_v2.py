@@ -19,6 +19,10 @@ PACKAGE = ROOT / (
 )
 PROTOCOL = ROOT / "artifact/configs/runtime_protocol.yaml"
 PARAMETERS = ROOT / "artifact/configs/parameters.yaml"
+CANDIDATE_RELATIVE_ROOT = Path(
+    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "episode_manifests_candidate_v3_20260916"
+)
 
 
 def _sha256(path: Path) -> str:
@@ -29,9 +33,20 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def choose_cases() -> dict[int, dict[str, object]]:
+def _canonical_lf_sha256(path: Path) -> str:
+    """Hash a manifest using the release index's canonical-LF contract."""
+
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def choose_cases(candidate_root: Path | None = None) -> dict[int, dict[str, object]]:
     """Choose cases from metadata only; never inspect a method outcome."""
 
+    candidate_root = (
+        ROOT / CANDIDATE_RELATIVE_ROOT
+        if candidate_root is None
+        else candidate_root.resolve()
+    )
     candidates: dict[int, list[dict[str, object]]] = {4: [], 32: []}
     for shard in sorted((PACKAGE / "physical_shards").glob("shard-*.jsonl")):
         for line in shard.read_text(encoding="utf-8").splitlines():
@@ -44,12 +59,13 @@ def choose_cases() -> dict[int, dict[str, object]]:
         if not rows:
             raise RuntimeError(f"no N={task_count}, validation-worker-2x case in package")
         row = min(rows, key=lambda item: str(item["manifest_id"]))
-        manifest = ROOT / str(row["path"])
+        relative = Path(str(row["path"])).relative_to(CANDIDATE_RELATIVE_ROOT)
+        manifest = candidate_root / relative
         if not manifest.is_file():
             raise FileNotFoundError(
                 f"external candidate payload is not mounted: {manifest}"
             )
-        if _sha256(manifest) != row["sha256"]:
+        if _canonical_lf_sha256(manifest) != row["sha256"]:
             raise ValueError(f"candidate manifest checksum mismatch: {manifest}")
         selected[task_count] = {**row, "resolved_path": str(manifest)}
     return selected
@@ -64,9 +80,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--run-id", default="runtime-v2-highs-n4-n32-v2x")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--candidate-root",
+        type=Path,
+        help=(
+            "external episode_manifests_candidate_v3_20260916 root; defaults to "
+            "the canonical path inside this checkout"
+        ),
+    )
     args = parser.parse_args(argv)
 
-    selected = choose_cases()
+    selected = choose_cases(args.candidate_root)
     output_root = args.output_root.resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     csv_path = output_root / "episode.csv"
