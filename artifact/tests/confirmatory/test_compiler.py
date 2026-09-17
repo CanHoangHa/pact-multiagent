@@ -311,6 +311,13 @@ def test_pilot_compiler_accepts_candidate_g_without_freeze_artifacts(tmp_path):
     assert (tmp_path / "pilot-out/pilot_compile_report.json").is_file()
     assert not (tmp_path / "pilot-out/freeze_lock.json").exists()
     assert not (tmp_path / "pilot-out/freeze_report.json").exists()
+    lock = json.loads(
+        (tmp_path / "pilot-out/pilot_lock.json").read_text(encoding="utf-8")
+    )
+    for relative, expected in lock["outputs"].items():
+        payload = (tmp_path / "pilot-out" / relative).read_bytes()
+        assert b"\r\n" not in payload or relative.endswith(".json.gz")
+        assert hashlib.sha256(payload).hexdigest() == expected
 
 
 def test_pilot_compiler_rejects_non_pilot_partition(tmp_path):

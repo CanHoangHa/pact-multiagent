@@ -25,6 +25,8 @@ class DataCommonTests(unittest.TestCase):
             path = Path(directory) / "manifest.json"
             write_json(path, {"label": "raw"})
             self.assertIn('"label": "raw"', path.read_text(encoding="utf-8"))
+            self.assertNotIn(b"\r\n", path.read_bytes())
+            self.assertTrue(path.read_bytes().endswith(b"\n"))
 
     def test_travistorrent_prefers_named_standard_dump(self) -> None:
         files = [
@@ -63,4 +65,3 @@ class DataCommonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

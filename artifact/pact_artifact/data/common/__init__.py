@@ -129,7 +129,12 @@ def file_record(
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp"
+        "w",
+        encoding="utf-8",
+        newline="\n",
+        dir=path.parent,
+        delete=False,
+        suffix=".tmp",
     ) as stream:
         json.dump(value, stream, indent=2, ensure_ascii=False, sort_keys=True)
         stream.write("\n")
