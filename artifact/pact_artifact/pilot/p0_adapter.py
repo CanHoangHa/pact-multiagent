@@ -90,7 +90,7 @@ if __package__:
         TestReport,
     )
 else:  # ``p0.py`` invokes an adapter by file path in a separate Python process.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from pact_artifact.pilot import p0
     from pact_artifact.pilot.p0_types import (
         AdapterConfig,

@@ -26,13 +26,14 @@ Install a complete run environment and verify it before assigning experiment cel
 
 ```powershell
 python -m pip install -e ".[all]"
-python artifact/scripts/check_setup.py --require-solver --manifest <frozen-manifest.json>
+python artifact/scripts/check_setup.py --protocol artifact/configs/runtime_protocol.yaml --require-solver --manifest <frozen-manifest.json>
 ```
 
 Run the primary methods (repeat `--manifest` for a batch):
 
 ```powershell
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --manifest <frozen-manifest.json> `
   --methods primary `
   --run-id <globally-unique-run-id> `

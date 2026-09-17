@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run_slice.py"
+spec = importlib.util.spec_from_file_location("run_slice_under_test", SCRIPT_PATH)
+assert spec is not None and spec.loader is not None
+run_slice = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run_slice)
+
+
+class _Manifest:
+    def __init__(self, episode_id: str, evidence_class: str = "candidate"):
+        self.episode_id = episode_id
+        self.evidence_class = evidence_class
+        self.notes = {"evidence_class": evidence_class}
+        self.activation_order = ("task-a",)
+
+    @classmethod
+    def from_path(cls, path):
+        return cls(Path(path).stem)
+
+    def validate(self):
+        return None
+
+    def demands(self):
+        return {"task-a": object()}
+
+    def checksum(self):
+        return "a" * 64
+
+
+class _Protocol:
+    primary_gamma = 1.0
+    gamma_sweep = (1.0,)
+    seed_slots = (0,)
+    repetitions = 1
+    protocol_version = "runtime-confirmatory-v1"
+    checksum = "b" * 64
+
+
+def _args(tmp_path, *extra):
+    return [
+        "--manifest", str(tmp_path / "episode.json"),
+        "--protocol", "protocol.yaml",
+        "--methods", "independent_choice",
+        "--runs-root", str(tmp_path / "runs"),
+        "--output", str(tmp_path / "rows.csv"),
+        *extra,
+    ]
+
+
+def test_run_slice_requires_protocol_argument():
+    with pytest.raises(SystemExit) as error:
+        run_slice.parse_args(["--manifest", "episode.json"])
+    assert error.value.code == 2
+
+
+def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_path):
+    calls = []
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64))
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: calls.append(kwargs) or SimpleNamespace(
+            method_id=kwargs["method_id"],
+            protocol_checksum=protocol.checksum,
+        ),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(_args(tmp_path))
+    plan = run_slice.build_execution_plan(args)
+
+    assert len(plan) == 1
+    assert calls == [{
+        "episode_id": "episode",
+        "task_ids": ("task-a",),
+        "method_id": "independent_choice",
+        "gamma": 1.0,
+        "seed_slot": 0,
+        "repetition_index": 0,
+    }]
+
+
+def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64))
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(method_id=kwargs["method_id"]),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+    runner_called = []
+    monkeypatch.setattr(run_slice, "AllocationRunner", lambda *a, **k: runner_called.append(True))
+
+    occupied = tmp_path / "runs" / "slice-001" / "episode" / "independent_choice" / "events.jsonl"
+    occupied.parent.mkdir(parents=True)
+    occupied.write_text("existing\n", encoding="utf-8")
+
+    result = run_slice.main(_args(tmp_path))
+
+    assert result == 3
+    assert runner_called == []
+
+
+def test_legacy_compatibility_is_only_for_smoke(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="candidate")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64))
+
+    with pytest.raises(ValueError, match="historical smoke"):
+        run_slice.build_execution_plan(
+            run_slice.parse_args(_args(tmp_path, "--compatibility", "legacy-manifest"))
+        )

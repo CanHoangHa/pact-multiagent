@@ -73,6 +73,14 @@ class CanonicalEvent:
     resources: tuple[str, ...] = ()
     failure_code: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    seed_namespace: str = ""
+    seed_slot: int | None = None
+    activation_order_checksum: str = ""
+    runtime_protocol_version: str = ""
+    protocol_checksum: str = ""
+    repetition_index: int | None = None
+    construction_seed: int | None = None
+    construction_activation_order_checksum: str = ""
 
     def __post_init__(self) -> None:
         if self.schema_version != EVENT_SCHEMA_VERSION:
@@ -127,6 +135,14 @@ class CanonicalEvent:
             seed=self.seed,
             manifest_checksum=self.manifest_checksum,
             parameters_checksum=self.parameters_checksum,
+            seed_namespace=self.seed_namespace,
+            seed_slot=self.seed_slot,
+            activation_order_checksum=self.activation_order_checksum,
+            runtime_protocol_version=self.runtime_protocol_version,
+            protocol_checksum=self.protocol_checksum,
+            repetition_index=self.repetition_index,
+            construction_seed=self.construction_seed,
+            construction_activation_order_checksum=self.construction_activation_order_checksum,
         )
         validate_payload(
             self.event_type,
@@ -154,6 +170,14 @@ class CanonicalEvent:
             "resources": list(self.resources),
             "failure_code": self.failure_code,
             "metadata": dict(self.metadata),
+            "seed_namespace": self.seed_namespace,
+            "seed_slot": self.seed_slot,
+            "activation_order_checksum": self.activation_order_checksum,
+            "runtime_protocol_version": self.runtime_protocol_version,
+            "protocol_checksum": self.protocol_checksum,
+            "repetition_index": self.repetition_index,
+            "construction_seed": self.construction_seed,
+            "construction_activation_order_checksum": self.construction_activation_order_checksum,
         }
 
     @classmethod
@@ -175,6 +199,16 @@ class CanonicalEvent:
             resources=tuple(payload.get("resources", ())),
             failure_code=payload.get("failure_code"),
             metadata=payload.get("metadata", {}),
+            seed_namespace=payload.get("seed_namespace", ""),
+            seed_slot=payload.get("seed_slot"),
+            activation_order_checksum=payload.get("activation_order_checksum", ""),
+            runtime_protocol_version=payload.get("runtime_protocol_version", ""),
+            protocol_checksum=payload.get("protocol_checksum", ""),
+            repetition_index=payload.get("repetition_index"),
+            construction_seed=payload.get("construction_seed"),
+            construction_activation_order_checksum=payload.get(
+                "construction_activation_order_checksum", ""
+            ),
         )
 
     def serialize(self) -> str:

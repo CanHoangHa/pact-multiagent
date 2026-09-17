@@ -51,6 +51,30 @@ ABLATION_METHODS = (
 
 RQ3_METHODS = (*ABLATION_METHODS[:3], "pact", ABLATION_METHODS[3])
 
+
+def validate_method_registry(protocol) -> None:
+    """Validate the executable registry against a loaded runtime protocol."""
+
+    expected = (*protocol.primary_methods, *protocol.ablation_methods)
+    if tuple(protocol.primary_methods) != PRIMARY_METHODS:
+        raise ValueError("method registry primary order does not match runnable registry")
+    if tuple(protocol.ablation_methods) != ABLATION_METHODS:
+        raise ValueError("method registry ablation order does not match runnable registry")
+    if tuple(RUNNABLE_METHODS) != expected:
+        raise ValueError("method registry names or order do not match protocol registry")
+    for method_id in expected:
+        factory = RUNNABLE_METHODS[method_id]
+        try:
+            method_name = factory().name
+        except Exception as error:
+            raise ValueError(
+                f"method registry factory cannot be constructed: {method_id}"
+            ) from error
+        if method_name != method_id:
+            raise ValueError(
+                f"method registry factory name mismatch: {method_id} != {method_name}"
+            )
+
 __all__ = [
     "METHODS",
     "ABLATIONS",
@@ -58,6 +82,7 @@ __all__ = [
     "PRIMARY_METHODS",
     "ABLATION_METHODS",
     "RQ3_METHODS",
+    "validate_method_registry",
     "CentralGreedy",
     "ConflictAwareGreedy",
     "FixedOrderGreedy",

@@ -40,7 +40,9 @@ candidate bundles and decision budget.
 
 - Every method receives the same immutable candidate mapping, graph, delays,
   game configuration and explicit initial allocation.
-- `budget.seed` is the only experiment-provided source of randomness.
+- Under the runtime protocol, `RuntimeRunSpec` supplies the effective runtime
+  seed and activation order. `budget.seed` is populated from that contract;
+  it is never taken from a frozen manifest's legacy `seed` field.
 - The final allocation must contain exactly the input agents, each assigned a
   bundle from its own `CandidateSet`.
 - Evaluators derive cost and outcome metrics from `final_allocation`; methods do
@@ -69,3 +71,13 @@ cancellation model.
 This interface covers allocation-level methods. Workflow, inference-proxy and
 real-agent baselines require a higher-level episode harness and should not be
 forced to masquerade as bundle allocators.
+
+## Construction/runtime separation
+
+Schema-v2 manifests retain `seed` and `activation_order` as immutable legacy
+construction/canonical provenance because those fields are part of the frozen
+manifest checksum. The new adapter requires an explicit `RuntimeRunSpec` and
+uses its validated order to build `CoordinationInstance`; `AllocationRunner`
+uses its runtime seed for `RunBudget` and stamps both runtime and construction
+identities into the trace. The only path that uses the legacy fields
+operationally is the explicitly named `adapt_legacy` compatibility adapter.

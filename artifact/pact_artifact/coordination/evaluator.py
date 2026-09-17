@@ -61,11 +61,49 @@ EPISODE_COLUMNS = (
     "termination",
     "status",
     "solver_status",
+    "solver_status_canonical",
+    "solver_raw_status",
+    "solver_termination_source",
+    "solver_backend",
+    "solver_backend_version",
+    "solver_pulp_version",
+    "solver_process_gone",
+    "solver_solution_status",
+    "solver_identity_status",
+    "solver_identity_error",
+    "solver_identity_checksum",
+    "solver_cbc_path",
+    "solver_cbc_sha256",
+    "solver_pulp_distribution_version",
+    "solver_pulp_module_version",
+    "solver_cbc_executable_version",
+    "solver_cbc_executable_path",
+    "solver_cbc_executable_sha256",
     "solver_objective",
     "solver_best_bound",
     "solver_gap",
     "solver_runtime_seconds",
+    "solver_process_wall_clock_seconds",
+    "solver_logical_seed",
+    "solver_clp_seed",
+    "solver_cbc_seed",
+    "solver_threads",
+    "solver_time_limit_seconds",
+    "solver_process_time_limit_seconds",
+    "solver_relative_gap",
     "solver_is_exact",
+    "solver_allocation_is_reportable",
+    "solver_solution_verified",
+    "solver_optimality_proven",
+    "exact_reference_exclusion_reason",
+    "runtime_protocol_version",
+    "protocol_checksum",
+    "seed_namespace",
+    "seed_slot",
+    "activation_order_checksum",
+    "repetition_index",
+    "construction_seed",
+    "construction_activation_order_checksum",
     "cost_reference_discrepancy",
     "evidence_class",
 )
@@ -106,12 +144,50 @@ class EpisodeRow:
     status: str
     #: Present only for solver-backed methods.  An empty string means "this method has
     #: no solver", never "the solver said nothing".
-    solver_status: str
-    solver_objective: float | str
-    solver_best_bound: float | str
-    solver_gap: float | str
-    solver_runtime_seconds: float | str
-    solver_is_exact: bool | str
+    solver_status: str | None
+    solver_status_canonical: str | None
+    solver_raw_status: str | None
+    solver_termination_source: str | None
+    solver_backend: str | None
+    solver_backend_version: str | None
+    solver_pulp_version: str | None
+    solver_process_gone: bool | None
+    solver_solution_status: int | str | None
+    solver_identity_status: str | None
+    solver_identity_error: str | None
+    solver_identity_checksum: str | None
+    solver_cbc_path: str | None
+    solver_cbc_sha256: str | None
+    solver_pulp_distribution_version: str | None
+    solver_pulp_module_version: str | None
+    solver_cbc_executable_version: str | None
+    solver_cbc_executable_path: str | None
+    solver_cbc_executable_sha256: str | None
+    solver_objective: float | str | None
+    solver_best_bound: float | str | None
+    solver_gap: float | str | None
+    solver_runtime_seconds: float | str | None
+    solver_process_wall_clock_seconds: float | str | None
+    solver_logical_seed: int | str | None
+    solver_clp_seed: int | str | None
+    solver_cbc_seed: int | str | None
+    solver_threads: int | str | None
+    solver_time_limit_seconds: float | str | None
+    solver_process_time_limit_seconds: float | str | None
+    solver_relative_gap: float | str | None
+    solver_is_exact: bool | None
+    solver_allocation_is_reportable: bool | None
+    solver_solution_verified: bool | None
+    solver_optimality_proven: bool | None
+    exact_reference_exclusion_reason: str | None
+    runtime_protocol_version: str | None
+    protocol_checksum: str | None
+    seed_namespace: str | None
+    seed_slot: int | None
+    activation_order_checksum: str | None
+    repetition_index: int | None
+    construction_seed: int | None
+    construction_activation_order_checksum: str | None
     cost_reference_discrepancy: float
     evidence_class: str
 
@@ -119,8 +195,114 @@ class EpisodeRow:
         return asdict(self)
 
 
+# Keep this list synchronized with the keys emitted by SolverReport.diagnostics().
+# The common evaluator must preserve raw solver provenance even when a field is only
+# populated for CBC or only present on an identity failure.
+_SOLVER_METADATA_COLUMNS = (
+    "solver_status",
+    "solver_status_canonical",
+    "solver_backend",
+    "solver_backend_version",
+    "solver_pulp_version",
+    "solver_pulp_distribution_version",
+    "solver_pulp_module_version",
+    "solver_cbc_path",
+    "solver_cbc_sha256",
+    "solver_cbc_executable_version",
+    "solver_cbc_executable_path",
+    "solver_cbc_executable_sha256",
+    "solver_identity_checksum",
+    "solver_identity_status",
+    "solver_identity_error",
+    "solver_runtime_seconds",
+    "solver_process_wall_clock_seconds",
+    "solver_process_gone",
+    "solver_termination_source",
+    "solver_raw_status",
+    "solver_solution_status",
+    "solver_is_exact",
+    "solver_allocation_is_reportable",
+    "solver_solution_verified",
+    "solver_optimality_proven",
+    "solver_logical_seed",
+    "solver_clp_seed",
+    "solver_cbc_seed",
+    "solver_threads",
+    "solver_time_limit_seconds",
+    "solver_process_time_limit_seconds",
+    "solver_relative_gap",
+    "solver_objective",
+    "solver_best_bound",
+    "solver_gap",
+)
+
+
+def _solver_metadata_fields(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """Copy every known SolverReport metadata field without renaming or imputing."""
+
+    # CSV uses an empty string for an inapplicable solver field.  This is an
+    # explicit absence marker, not an imputed numeric value; it preserves the
+    # historical evaluator contract while retaining every emitted provenance field.
+    return {
+        column: (metadata[column] if column in metadata else "")
+        for column in _SOLVER_METADATA_COLUMNS
+    }
+
+
 class TraceInconsistency(ValueError):
     """Raised when a trace cannot be reconciled with its declared inputs."""
+
+
+def _row_bool(row: Mapping[str, Any], key: str) -> bool:
+    value = row.get(key)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value != 0
+    return isinstance(value, str) and value.strip().lower() in {"true", "1", "yes"}
+
+
+def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
+    """Explain why a row cannot serve as the exact ILP reference.
+
+    A verified timeout incumbent remains a valid allocation observation, but it is
+    never evidence of optimality.  The distinction is kept here, at the common
+    evaluator boundary, so analysis code cannot accidentally use solver status alone.
+    """
+
+    status = str(row.get("solver_status", "")).strip().lower()
+    if not status:
+        return "not_solver_reference"
+    if status in {"unavailable", "none"}:
+        return "solver_unavailable"
+    if status in {"error", "failed"}:
+        source = str(row.get("solver_termination_source", "")).strip().lower()
+        if source in {"process_supervisor", "supervisor", "process_hard"} or row.get(
+            "solver_process_gone"
+        ) is False:
+            return "solver_supervisor_error"
+        return "solver_error"
+    if status in {"timed_out", "timeout", "feasible_timeout"}:
+        if not _row_bool(row, "solver_solution_verified"):
+            return "timeout_without_verified_incumbent"
+        return "timeout_incumbent_not_exact"
+    if status != "optimal":
+        return "solver_status_not_optimal"
+    if not _row_bool(row, "solver_solution_verified"):
+        return "optimality_proof_not_verified"
+    if not _row_bool(row, "solver_optimality_proven"):
+        return "optimality_proof_not_verified"
+    if not _row_bool(row, "solver_allocation_is_reportable"):
+        return "allocation_not_reportable"
+    if not _row_bool(row, "solver_process_gone"):
+        return "solver_process_not_gone"
+    return None
+
+
+def is_exact_reference_eligible(row: Mapping[str, Any]) -> bool:
+    """Return whether a solver row has a verified, proven optimum."""
+
+    return exact_reference_exclusion_reason(row) is None
 
 
 def _require(condition: bool, message: str) -> None:
@@ -292,6 +474,7 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         episode.manifest.candidate_generation.topology.validation_workers
         / episode.manifest.task_count
     )
+    solver_fields = _solver_metadata_fields(termination_event.metadata)
 
     return EpisodeRow(
         run_id=first.run_id,
@@ -325,14 +508,20 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         ticket_fallback_count=ticket_fallback_count,
         termination=str(termination_event.metadata["termination"]),
         status=status,
-        solver_status=str(termination_event.metadata.get("solver_status", "")),
-        solver_objective=termination_event.metadata.get("solver_objective", ""),
-        solver_best_bound=termination_event.metadata.get("solver_best_bound", ""),
-        solver_gap=termination_event.metadata.get("solver_gap", ""),
-        solver_runtime_seconds=termination_event.metadata.get(
-            "solver_runtime_seconds", ""
+        **solver_fields,
+        exact_reference_exclusion_reason=exact_reference_exclusion_reason(
+            solver_fields
         ),
-        solver_is_exact=termination_event.metadata.get("solver_is_exact", ""),
+        runtime_protocol_version=getattr(first, "runtime_protocol_version", None),
+        protocol_checksum=getattr(first, "protocol_checksum", None),
+        seed_namespace=getattr(first, "seed_namespace", None),
+        seed_slot=getattr(first, "seed_slot", None),
+        activation_order_checksum=getattr(first, "activation_order_checksum", None),
+        repetition_index=getattr(first, "repetition_index", None),
+        construction_seed=getattr(first, "construction_seed", None),
+        construction_activation_order_checksum=getattr(
+            first, "construction_activation_order_checksum", None
+        ),
         cost_reference_discrepancy=discrepancy,
         evidence_class=episode.manifest.evidence_class,
     )

@@ -14,7 +14,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
-from pact_artifact.analysis import read_episode_rows  # noqa: E402
+from pact_artifact.analysis import (  # noqa: E402
+    read_episode_rows,
+    validate_analysis_inputs,
+)
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    DEFAULT_RUNTIME_PROTOCOL_PATH,
+    load_runtime_protocol,
+)
 
 
 def _pyplot():
@@ -69,12 +76,24 @@ def density_tradeoff(rows, destination: Path) -> None:
 def optimality_gap(rows, destination: Path) -> bool:
     by_episode = defaultdict(dict)
     for row in rows:
-        by_episode[row["manifest_checksum"]][row["method"]] = row
+        key = (
+            row["manifest_checksum"],
+            row.get("gamma", ""),
+            row.get("seed_slot", ""),
+            row.get("repetition_index", ""),
+        )
+        by_episode[key][row["method"]] = row
     methods = ("fixed_order_greedy", "conflict_aware_greedy", "central_greedy", "pact")
     gaps = {method: [] for method in methods}
     for episode in by_episode.values():
         exact = episode.get("ilp")
-        if not exact or exact.get("solver_status") != "optimal":
+        if not exact or not (
+            exact.get("solver_status") == "optimal"
+            and str(exact.get("solver_solution_verified", "")).lower() == "true"
+            and str(exact.get("solver_optimality_proven", "")).lower() == "true"
+            and str(exact.get("solver_allocation_is_reportable", "")).lower() == "true"
+            and str(exact.get("solver_process_gone", "")).lower() == "true"
+        ):
             continue
         optimum = float(exact["modeled_social_cost"])
         if optimum <= 0:
@@ -131,11 +150,38 @@ def scaling(rows, destination: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument("--summary", required=True, help="analysis summary JSON")
+    parser.add_argument(
+        "--protocol",
+        default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
+        help="checked-in runtime/analysis protocol YAML",
+    )
     parser.add_argument("--output-dir", default="manuscript/figures/generated")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     args = parser.parse_args(argv)
     try:
         rows = read_episode_rows(args.input)
+        summary = json.loads(Path(args.summary).read_text(encoding="utf-8"))
+        provenance = summary.get("provenance") or {}
+        analysis_checksum = summary.get("analysis_protocol_checksum")
+        if not isinstance(analysis_checksum, str) or not analysis_checksum:
+            raise ValueError("summary is missing analysis_protocol_checksum")
+        if provenance.get("analysis_protocol_checksum") != analysis_checksum:
+            raise ValueError("summary analysis provenance checksum does not match")
+        protocol = load_runtime_protocol(args.protocol)
+        if provenance.get("protocol_checksum") != protocol.checksum:
+            raise ValueError("summary protocol checksum does not match requested protocol")
+        current_input_checksums = [
+            hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
+        ]
+        summary_input_checksums = [
+            item.get("sha256") for item in summary.get("input_files", [])
+        ]
+        if summary_input_checksums and current_input_checksums != summary_input_checksums:
+            raise ValueError("figure inputs do not match the analysis summary inputs")
+        validate_analysis_inputs(
+            rows, protocol, allow_nonconfirmatory=args.allow_nonconfirmatory
+        )
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:
             raise ValueError(f"refusing figures from evidence classes {evidence}")
@@ -160,12 +206,18 @@ def main(argv: list[str] | None = None) -> int:
         manifest = {
             "schema_version": "1.0.0",
             "evidence_classes": evidence,
+            "reportable": bool(summary.get("reportable", evidence == ["confirmatory"])),
+            "analysis_protocol_checksum": analysis_checksum,
+            "protocol_checksum": provenance.get("protocol_checksum"),
+            "method_registry_checksum": provenance.get("method_registry_checksum"),
+            "parameters_checksums": provenance.get("parameters_checksums", []),
+            "exclusions": summary.get("exclusions", {}),
             "inputs": [
                 {
                     "path": str(Path(path).resolve()),
-                    "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                    "sha256": checksum,
                 }
-                for path in args.input
+                for path, checksum in zip(args.input, current_input_checksums)
             ],
             "generated": generated,
         }

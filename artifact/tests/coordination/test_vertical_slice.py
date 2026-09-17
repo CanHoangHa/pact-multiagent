@@ -20,7 +20,7 @@ from pact_artifact.coordination import (
     TerminationReason,
     TraceAlreadyExists,
     action_id,
-    adapt,
+    adapt_legacy as adapt,
     evaluate_trace,
     load_parameters,
     rows_to_csv,
@@ -778,6 +778,10 @@ class TestTranscriptPreflight:
 class TestBatchPreflight:
     def plan(self, tmp_path, manifest_path, methods, run_id):
         return [
+            "--protocol",
+            "artifact/configs/runtime_protocol.yaml",
+            "--compatibility",
+            "legacy-manifest",
             "--manifest",
             str(manifest_path),
             "--methods",

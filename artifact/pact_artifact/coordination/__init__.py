@@ -14,7 +14,7 @@ from .contracts import (
     validate_coordination_result,
     validate_transcript,
 )
-from .adapter import AdaptedEpisode, adapt, action_id
+from .adapter import AdaptedEpisode, adapt, adapt_legacy, action_id
 from .evaluator import EPISODE_COLUMNS, EpisodeRow, evaluate_trace, rows_to_csv
 from .methods import (
     ABLATIONS,
@@ -41,6 +41,14 @@ from .runner import (
     TraceAlreadyExists,
     TranscriptInconsistency,
 )
+from .runtime import (
+    RuntimeRunSpec,
+    SolverConfig,
+    activation_order_checksum,
+    derive_runtime_seed,
+    validate_activation_order,
+)
+from .confirmatory_guard import ConfirmatoryExecutionBlocked
 
 __all__ = [
     "EPISODE_COLUMNS",
@@ -79,9 +87,16 @@ __all__ = [
     "TerminationReason",
     "action_id",
     "adapt",
+    "adapt_legacy",
     "evaluate_trace",
     "load_parameters",
     "rows_to_csv",
+    "RuntimeRunSpec",
+    "SolverConfig",
+    "activation_order_checksum",
+    "derive_runtime_seed",
+    "validate_activation_order",
+    "ConfirmatoryExecutionBlocked",
     "run_coordination",
     "validate_transcript",
     "validate_coordination_result",

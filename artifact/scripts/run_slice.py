@@ -37,10 +37,13 @@ from pact_artifact.coordination import (  # noqa: E402
     AllocationRunner,
     TraceAlreadyExists,
     adapt,
+    adapt_legacy,
     evaluate_trace,
     load_parameters,
     rows_to_csv,
 )
+from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
+from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
 from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
 
 
@@ -71,6 +74,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="artifact/configs/parameters.yaml",
         help="frozen parameter set",
     )
+    parser.add_argument(
+        "--protocol",
+        required=True,
+        help="explicit RuntimeProtocol YAML for production execution",
+    )
+    parser.add_argument(
+        "--compatibility",
+        choices=("legacy-manifest",),
+        help="explicit historical smoke-only compatibility mode",
+    )
     parser.add_argument("--gamma", type=float, default=None, help="sweep point override")
     parser.add_argument("--run-id", default="slice-001")
     parser.add_argument("--runs-root", default="artifact/runs/raw")
@@ -86,6 +99,113 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def build_execution_plan(args: argparse.Namespace):
+    """Load and bind a complete execution plan before any runner is invoked."""
+
+    protocol = load_runtime_protocol(args.protocol)
+    parameters = load_parameters(args.parameters, gamma=args.gamma)
+    manifests = [EpisodeManifest.from_path(path) for path in args.manifest]
+    if args.compatibility:
+        for manifest in manifests:
+            if manifest.evidence_class not in {"builder_smoke", "synthetic"}:
+                raise ValueError(
+                    "legacy-manifest compatibility is historical smoke only"
+                )
+        names = (
+            list(PRIMARY_METHODS)
+            if args.methods == "primary"
+            else list(ABLATION_METHODS)
+            if args.methods == "ablations"
+            else [name.strip() for name in args.methods.split(",") if name.strip()]
+        )
+        unknown = [name for name in names if name not in RUNNABLE_METHODS]
+        if unknown:
+            raise ValueError(f"unknown methods {unknown}")
+        planned = []
+        planned_keys = set()
+        runs_root = Path(args.runs_root).resolve()
+        for manifest in manifests:
+            episode = adapt_legacy(manifest, parameters)
+            for name in names:
+                trace_path = trace_path_for(
+                    Path(args.runs_root), args.run_id, manifest.episode_id, name
+                )
+                if runs_root not in trace_path.resolve().parents:
+                    raise ValueError("planned trace path escapes runs_root")
+                key = (manifest.episode_id, name)
+                if key in planned_keys:
+                    raise ValueError(f"duplicate planned compatibility cell: {key}")
+                planned_keys.add(key)
+                planned.append(
+                    (
+                        manifest,
+                        episode,
+                        name,
+                        trace_path,
+                        None,
+                    )
+                )
+        return planned
+
+    if args.gamma is None:
+        gamma_values = (protocol.primary_gamma,)
+    else:
+        protocol.validate_gamma(args.gamma)
+        gamma_values = (args.gamma,)
+    names = (
+        list(PRIMARY_METHODS)
+        if args.methods == "primary"
+        else list(ABLATION_METHODS)
+        if args.methods == "ablations"
+        else [name.strip() for name in args.methods.split(",") if name.strip()]
+    )
+    unknown = [name for name in names if name not in RUNNABLE_METHODS]
+    if unknown:
+        raise ValueError(f"unknown methods {unknown}")
+    planned = []
+    planned_keys = set()
+    runs_root = Path(args.runs_root).resolve()
+    for manifest in manifests:
+        binder = getattr(manifest, "require_parameters_binding", None)
+        if binder is not None:
+            binder(parameters.file_checksum)
+        if manifest.evidence_class not in {"candidate", "synthetic"}:
+            raise ValueError("production run_slice accepts candidate/synthetic manifests only")
+        task_ids = tuple(sorted(manifest.demands()))
+        for name in names:
+            validator = getattr(protocol, "validate_method", None)
+            if validator is not None:
+                validator(name)
+            for gamma in gamma_values:
+                for seed_slot in protocol.seed_slots:
+                    for repetition_index in range(protocol.repetitions):
+                        runtime_spec = RuntimeRunSpec.from_protocol(
+                            protocol,
+                            episode_id=manifest.episode_id,
+                            task_ids=task_ids,
+                            method_id=name,
+                            gamma=gamma,
+                            seed_slot=seed_slot,
+                            repetition_index=repetition_index,
+                        )
+                        episode = adapt(manifest, parameters, runtime_spec=runtime_spec)
+                        trace_path = trace_path_for(
+                            Path(args.runs_root),
+                            args.run_id,
+                            manifest.episode_id,
+                            f"{name}/gamma-{gamma:g}/slot-{seed_slot}/rep-{repetition_index}",
+                        )
+                        resolved_trace = trace_path.resolve()
+                        if runs_root not in resolved_trace.parents:
+                            raise ValueError("planned trace path escapes runs_root")
+                        key = (manifest.episode_id, name, gamma, seed_slot, repetition_index)
+                        if key in planned_keys:
+                            raise ValueError(f"duplicate planned protocol cell: {key}")
+                        planned_keys.add(key)
+                        planned.append((manifest, episode, name, trace_path, runtime_spec))
+    return planned
+
+
 def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -> Path:
     """Where one (episode, method) run writes its canonical trace."""
 
@@ -94,38 +214,19 @@ def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.methods == "primary":
-        names = list(PRIMARY_METHODS)
-    elif args.methods == "ablations":
-        names = list(ABLATION_METHODS)
-    else:
-        names = [name.strip() for name in args.methods.split(",") if name.strip()]
-    unknown = [name for name in names if name not in RUNNABLE_METHODS]
-    if unknown:
-        print(
-            f"unknown methods {unknown}; available: {sorted(RUNNABLE_METHODS)}",
-            file=sys.stderr,
-        )
+    try:
+        planned = build_execution_plan(args)
+    except (OSError, TypeError, ValueError, KeyError) as error:
+        print(f"preflight failed: {error}", file=sys.stderr)
         return 2
-
-    parameters = load_parameters(args.parameters, gamma=args.gamma)
-    runs_root = Path(args.runs_root)
-
-    # Load and bind every manifest, then check every output path, before running
-    # anything.  A batch that would collide halfway through must not leave the first
-    # few methods' traces on disk: a partial batch is the one state where "re-run with
-    # a new run id" stops being a clean instruction.
-    episodes = []
-    for manifest_path in args.manifest:
-        manifest = EpisodeManifest.from_path(manifest_path)
-        episodes.append((manifest, adapt(manifest, parameters)))
-
-    planned = [
-        (manifest, episode, name, trace_path_for(runs_root, args.run_id, manifest.episode_id, name))
-        for manifest, episode in episodes
-        for name in names
-    ]
-    occupied = [path for _, _, _, path in planned if path.exists()]
+    occupied = [item[3] for item in planned if item[3].exists()]
+    # Also reject traces written by the pre-protocol vertical slice at the same
+    # run/method location; otherwise a new protocol run could silently coexist with
+    # an old trace that downstream tooling treats as the same cell.
+    for manifest, _episode, method, _trace, _spec in planned:
+        legacy_path = Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
+        if legacy_path.exists() and legacy_path not in occupied:
+            occupied.append(legacy_path)
     if occupied:
         print(
             f"{len(occupied)} of {len(planned)} planned traces already exist under "
@@ -145,8 +246,8 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     rows = []
-    for manifest, episode, name, trace_path in planned:
-        runner = AllocationRunner(episode, run_id=args.run_id)
+    for manifest, episode, name, trace_path, runtime_spec in planned:
+        runner = AllocationRunner(episode, run_id=args.run_id, runtime_spec=runtime_spec)
         try:
             outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
         except TraceAlreadyExists as error:  # a concurrent writer beat us to it

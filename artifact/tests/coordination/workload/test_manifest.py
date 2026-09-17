@@ -186,6 +186,16 @@ class TestValidation:
         with pytest.raises(ValueError, match="routable conflict share"):
             EpisodeManifest.from_json(payload)
 
+    def test_loading_can_defer_validation_for_rebinding(self):
+        payload = json.loads(make_manifest().serialize())
+        payload["routable_conflict"]["routable_conflict_share"] = 0.123
+
+        deferred = EpisodeManifest.from_json(payload, validate=False)
+
+        assert deferred.routable.share == 0.123
+        with pytest.raises(ValueError, match="routable conflict share"):
+            EpisodeManifest.from_json(payload)
+
     def test_loading_rejects_an_unknown_schema_version(self):
         payload = json.loads(make_manifest().serialize())
         payload["schema_version"] = "0.9.0"

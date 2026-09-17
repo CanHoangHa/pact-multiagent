@@ -233,7 +233,9 @@ class EpisodeManifest:
         }
 
     @classmethod
-    def from_json(cls, payload: Mapping[str, object]) -> "EpisodeManifest":
+    def from_json(
+        cls, payload: Mapping[str, object], *, validate: bool = True
+    ) -> "EpisodeManifest":
         routable_payload = payload["routable_conflict"]  # type: ignore[index]
         manifest = cls(
             schema_version=payload["schema_version"],  # type: ignore[arg-type]
@@ -263,7 +265,8 @@ class EpisodeManifest:
             ),  # type: ignore[arg-type]
             notes=payload.get("notes", {}),  # type: ignore[arg-type]
         )
-        manifest.validate()
+        if validate:
+            manifest.validate()
         return manifest
 
     def to_path(self, path: str | Path) -> Path:
@@ -289,6 +292,30 @@ class EpisodeManifest:
         """What this manifest may be used to claim; unlabelled manifests claim nothing."""
 
         return str(self.notes.get("evidence_class", "unlabelled"))
+
+    @property
+    def legacy_construction_seed(self) -> int:
+        """Schema-v2 compatibility alias; never a runtime control in the new path."""
+
+        return self.seed
+
+    @property
+    def legacy_canonical_order(self) -> tuple[str, ...]:
+        """Schema-v2 compatibility alias for the construction-time task ordering."""
+
+        return self.activation_order
+
+    @property
+    def legacy_construction_seed(self) -> int:
+        """Schema-v2 compatibility alias; never a runtime control in the new path."""
+
+        return self.seed
+
+    @property
+    def legacy_canonical_order(self) -> tuple[str, ...]:
+        """Schema-v2 compatibility alias for the construction-time task ordering."""
+
+        return self.activation_order
 
     def require_parameters_binding(self, parameters_file_checksum: str) -> None:
         """Enforce the manifest-to-parameters binding required of confirmatory runs.

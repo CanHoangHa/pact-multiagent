@@ -18,19 +18,26 @@ from pact_artifact.analysis import (  # noqa: E402
     read_episode_rows,
     write_summary,
 )
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    DEFAULT_RUNTIME_PROTOCOL_PATH,
+    load_runtime_protocol,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
     parser.add_argument(
+        "--protocol",
+        default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
+        help="checked-in runtime/analysis protocol YAML",
+    )
+    parser.add_argument(
         "--output",
         default="artifact/results/statistics/summary.json",
         help="statistics JSON",
     )
-    parser.add_argument("--gamma", type=float, default=1.0)
-    parser.add_argument("--bootstrap-samples", type=int, default=10_000)
-    parser.add_argument("--seed", type=int, default=2027)
+    parser.add_argument("--gamma", type=float, default=None)
     parser.add_argument(
         "--allow-nonconfirmatory",
         action="store_true",
@@ -47,12 +54,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
         summary = analyze(
             rows,
+            protocol=protocol,
             gamma=args.gamma,
-            bootstrap_samples=args.bootstrap_samples,
-            seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
         )
         summary["input_files"] = [
@@ -64,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         if args.adjusted_model:
             summary["adjusted_robustness_model"] = adjusted_robustness_model(
-                rows, gamma=args.gamma
+                rows, gamma=summary["gamma"]
             )
     except (RuntimeError, ValueError) as error:
         print(f"analysis refused: {error}", file=sys.stderr)

@@ -41,17 +41,30 @@ machines and makes a missing method invalidate another person's episodes. Shards
 be balanced round-robin across repository, task count, density and validation capacity.
 No manifest checksum may appear in two shards.
 
-The run lead creates four UTF-8 files with one frozen manifest path per line:
+The run lead creates four UTF-8 candidate-release files with one frozen manifest path per line:
 
 ```text
-docs/runlists/shard-01.txt
-docs/runlists/shard-02.txt
-docs/runlists/shard-03.txt
-docs/runlists/shard-04.txt
+artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt
+artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-02.txt
+artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-03.txt
+artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-04.txt
 ```
 
 Blank lines and lines beginning with `#` are allowed. Freeze these lists in the same
 commit as the manifests and parameters. Suggested ownership:
+
+Materialize them only after the candidate physical JSONL shards are available:
+
+```powershell
+python artifact/scripts/materialize_audit_v2_runlists.py `
+  --source-dir <candidate-physical-jsonl-shard-dir> `
+  --output-dir artifact/interaction_graph_v3/workload_revision_v3/audit_runlists `
+  --report artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/report.json
+```
+
+The builder binds manifest files to the candidate `manifest_index.parquet` using the
+canonical-LF checksum view and records raw-byte checksums separately; it does not
+rewrite CRLF release files.
 
 | Person | Independent run responsibility | Secondary check after own shard |
 |---|---|---|
@@ -71,14 +84,18 @@ Run from the repository root at the exact frozen commit:
 python -m pip install -e ".[all]"
 python -m pytest artifact/tests/game artifact/tests/coordination -q
 python artifact/scripts/check_setup.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver `
-  --manifest-list docs/runlists/shard-01.txt
+  --manifest-list artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt
 git diff --exit-code
 ```
 
 Replace `01` with the assigned shard. Acceptance is: tests pass, Git and CBC are
-available, every manifest binds to the frozen parameter file, and the worktree has no
-local code/config edits. Save the JSON printed by `check_setup.py` with the shard logs.
+available, every manifest binds to the frozen parameter file and explicit runtime
+protocol, and the worktree has no local code/config edits. Save the JSON printed by
+`check_setup.py` with the shard logs. The `--protocol` argument is mandatory in
+production; there is no silent fallback to `manifest.seed`, `manifest.activation_order`,
+or legacy `main.yaml` settings.
 On Windows without GNU Make, `python -m pytest` is the supported equivalent of
 `make test`.
 
@@ -92,10 +109,14 @@ $SmokeId = "smoke-$env:USERNAME-01"
 $SmokeManifest = "artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json"
 
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --compatibility legacy-manifest `
   --manifest $SmokeManifest --methods primary --run-id $SmokeId `
   --output "artifact/results/smoke/$SmokeId-primary.csv"
 
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --compatibility legacy-manifest `
   --manifest $SmokeManifest --methods ablations --run-id $SmokeId `
   --output "artifact/results/smoke/$SmokeId-ablations.csv"
 
@@ -120,18 +141,30 @@ Use one globally unique run ID but the **same ID for primary and ablations withi
 shard**. The method sets do not overlap: deterministic PACT belongs to `primary`, while
 `ablations` contains only the four additional arms.
 
+The checked-in `docs/runlists/shard-*.txt` files are retained as historical audit
+provenance and currently point at the protected confirmatory-v3 release. The runtime
+preflight must reject them; rematerialize a candidate-release runlist with the audited
+runlist builder before any shard execution. Do not repoint these files to confirmatory
+manifests or execute a shard as a workaround.
+
 ```powershell
 $Shard = "01"
 $RunId = "fse27-shard-$Shard-attempt-01"
-$List = "docs/runlists/shard-$Shard.txt"
+$List = "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-$Shard.txt"
 
-python artifact/scripts/check_setup.py --require-solver --manifest-list $List
+if (-not (Test-Path $List)) { throw "candidate audit runlist has not been materialized" }
+
+python artifact/scripts/check_setup.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --require-solver --manifest-list $List
 
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --manifest-list $List --methods primary --run-id $RunId `
   --output "artifact/results/episode_level/shard-$Shard-primary.csv"
 
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --manifest-list $List --methods ablations --run-id $RunId `
   --output "artifact/results/episode_level/shard-$Shard-ablations.csv"
 
@@ -140,9 +173,9 @@ $ManifestCount = (Get-Content $List | Where-Object {
 }).Count
 
 if ((Import-Csv "artifact/results/episode_level/shard-$Shard-primary.csv").Count `
-    -ne 6 * $ManifestCount) { throw "primary row count mismatch" }
+    -ne 216 * $ManifestCount) { throw "primary row count mismatch" }
 if ((Import-Csv "artifact/results/episode_level/shard-$Shard-ablations.csv").Count `
-    -ne 4 * $ManifestCount) { throw "ablation row count mismatch" }
+    -ne 144 * $ManifestCount) { throw "ablation row count mismatch" }
 ```
 
 Do not delete or overwrite raw traces. If a run fails, preserve its trace/log, diagnose
@@ -181,7 +214,7 @@ CBC backend. Empirical delay calibration is not part of this static study.
 One command takes a frozen manifest to an episode row:
 
 ```powershell
-python artifact/scripts/run_slice.py --manifest artifact/results/d1_closure/manifests/<episode>.json
+python artifact/scripts/run_slice.py --protocol artifact/configs/runtime_protocol.yaml --compatibility legacy-manifest --manifest artifact/results/d1_closure/manifests/<episode>.json
 ```
 
 The path it exercises, end to end:
@@ -451,6 +484,8 @@ That pipeline now runs, for all six methods, on `builder_smoke` manifests:
 
 ```powershell
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --compatibility legacy-manifest `
   --manifest artifact/results/d1_closure/manifests/pact-multiagent-n8-e000.json `
   --methods primary `
   --run-id six-smoke
@@ -461,6 +496,8 @@ is emitted only by `primary`:
 
 ```powershell
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
+  --compatibility legacy-manifest `
   --manifest <frozen-manifest.json> `
   --methods ablations `
   --run-id <same-cell-run-id> `

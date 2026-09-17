@@ -36,6 +36,9 @@ from .contracts import (
     validate_coordination_result,
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
+from .runtime import RuntimeRunSpec, activation_order_checksum
+from .methods.ilp import cbc_seed_pair
+from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
 from .workload.placement import Placement
 
 #: A factory, not a clock: every run needs its own clock state, and sharing one counter
@@ -84,6 +87,9 @@ class AllocationRunner:
         episode: AdaptedEpisode,
         *,
         run_id: str,
+        runtime_spec: RuntimeRunSpec | None = None,
+        allow_confirmatory: bool = False,
+        confirmatory_index: str | Path = DEFAULT_CONFIRMATORY_INDEX,
         clock_factory: ClockFactory = counting_clock,
     ) -> None:
         if not callable(clock_factory):
@@ -93,16 +99,107 @@ class AllocationRunner:
             )
         self.episode = episode
         self.run_id = run_id
+        if runtime_spec is None:
+            if episode.runtime_spec is None:
+                raise TypeError(
+                    "runtime_spec is required; use adapt_legacy explicitly for the "
+                    "legacy compatibility path"
+                )
+            if episode.runtime_spec.protocol_version not in {
+                "runtime-v1",
+                "legacy-compatibility-v1",
+            }:
+                raise TypeError(
+                    "production runs require an explicit RuntimeRunSpec; "
+                    "pass runtime_spec explicitly"
+                )
+            selected_spec = episode.runtime_spec
+        else:
+            selected_spec = runtime_spec
+            if (
+                episode.runtime_spec is not None
+                and selected_spec != episode.runtime_spec
+            ):
+                raise ValueError(
+                    "runtime_spec does not match adapted episode runtime controls"
+                )
+        self.runtime_spec = selected_spec
+        if not isinstance(self.runtime_spec, RuntimeRunSpec):
+            raise TypeError(
+                "runtime_spec is required; use adapt_legacy explicitly for the "
+                "legacy compatibility path"
+            )
+        self._validate_protocol_boundary()
+        self.allow_confirmatory = allow_confirmatory
+        self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
 
+    def _validate_protocol_boundary(self) -> None:
+        """Reject production specs not created from a loaded protocol artifact."""
+
+        if self.runtime_spec.protocol_version in {
+            "runtime-v1",
+            "legacy-compatibility-v1",
+        }:
+            return
+        from .protocol import RuntimeProtocol, load_runtime_protocol
+        from .methods import validate_method_registry
+
+        protocol = self.runtime_spec.loaded_protocol
+        if not isinstance(protocol, RuntimeProtocol):
+            raise ValueError(
+                "production RuntimeRunSpec requires a loaded RuntimeProtocol"
+            )
+        approved = load_runtime_protocol()
+        if (
+            protocol.protocol_version != approved.protocol_version
+            or protocol.checksum != approved.checksum
+        ):
+            raise ValueError(
+                "production RuntimeRunSpec requires the approved checked-in protocol"
+            )
+        if protocol.protocol_version != self.runtime_spec.protocol_version:
+            raise ValueError("runtime protocol version does not match loaded RuntimeProtocol")
+        if protocol.checksum != self.runtime_spec.protocol_checksum:
+            raise ValueError("runtime protocol checksum does not match loaded RuntimeProtocol")
+        validate_method_registry(protocol)
+        self.runtime_spec.validate_against_protocol(
+            protocol,
+            episode_id=self.episode.manifest.episode_id,
+            task_ids=tuple(self.episode.manifest.demands()),
+        )
+        protocol.validate_method(self.runtime_spec.method_id)
+        protocol.validate_gamma(self.runtime_spec.gamma)
+        protocol._validate_slot(self.runtime_spec.seed_slot)
+        if self.runtime_spec.repetition_index not in range(protocol.repetitions):
+            raise ValueError("runtime repetition_index is not registered by the protocol")
+
     def identity_for(self, method_name: str) -> RunIdentity:
+        if (
+            self.runtime_spec.method_id != "legacy"
+            and self.runtime_spec.method_id != method_name
+        ):
+            raise ValueError(
+                f"runtime spec method {self.runtime_spec.method_id!r} does not "
+                f"match method {method_name!r}"
+            )
         return RunIdentity(
             run_id=self.run_id,
             episode_id=self.episode.manifest.episode_id,
             method=method_name,
-            seed=self.episode.manifest.seed,
+            seed=self.runtime_spec.effective_seed,
             manifest_checksum=self.episode.manifest.checksum(),
             parameters_checksum=self.episode.parameters.checksum,
+            seed_namespace=self.runtime_spec.seed_namespace,
+            seed_slot=self.runtime_spec.seed_slot,
+            activation_order_checksum=self.runtime_spec.order_checksum,
+            runtime_protocol_version=self.runtime_spec.protocol_version,
+            protocol_checksum=self.runtime_spec.protocol_checksum,
+            repetition_index=self.runtime_spec.repetition_index,
+            construction_seed=self.episode.manifest.seed,
+            construction_activation_order_checksum=activation_order_checksum(
+                self.episode.manifest.activation_order
+            ),
         )
 
     def run(
@@ -112,12 +209,26 @@ class AllocationRunner:
         *,
         max_decisions: int | None = None,
     ) -> RunOutcome:
+        assert_execution_allowed(
+            self.episode.manifest.episode_id,
+            self.episode.manifest.checksum(),
+            index_path=self.confirmatory_index,
+            allow_confirmatory=self.allow_confirmatory,
+        )
         destination = self.check_destination(trace_path)
 
         instance = self.episode.instance
         manifest = self.episode.manifest
+        solver_config = dict(self.runtime_spec.solver_config)
+        if method.name == "ilp" and solver_config.get("backend") == "cbc":
+            logical_seed = int(solver_config["logical_solver_seed"])
+            clp_seed, cbc_seed = cbc_seed_pair(
+                logical_seed, manifest.episode_id, self.runtime_spec.seed_slot
+            )
+            solver_config.update({"clp_seed": clp_seed, "cbc_seed": cbc_seed})
         budget = RunBudget(
-            seed=manifest.seed,
+            seed=self.runtime_spec.effective_seed,
+            solver_config=solver_config,
             max_decisions=(
                 max_decisions if max_decisions is not None else 64 * len(manifest.tasks)
             ),
@@ -239,6 +350,23 @@ class AllocationRunner:
                 "manifest_checksum": identity.manifest_checksum,
                 "parameters_checksum": identity.parameters_checksum,
                 "gamma": self.episode.parameters.gamma,
+                "runtime_protocol_version": self.runtime_spec.protocol_version,
+                "protocol_checksum": self.runtime_spec.protocol_checksum,
+                "seed_namespace": self.runtime_spec.seed_namespace,
+                "seed_slot": self.runtime_spec.seed_slot,
+                "repetition_index": self.runtime_spec.repetition_index,
+                "runtime_seed": self.runtime_spec.effective_seed,
+                "activation_order_checksum": self.runtime_spec.order_checksum,
+                "construction_seed": manifest.seed,
+                "construction_activation_order_checksum": activation_order_checksum(
+                    manifest.activation_order
+                ),
+                "solver_backend": self.runtime_spec.solver_config.get("backend", ""),
+                "solver_logical_seed": self.runtime_spec.solver_config.get("logical_solver_seed", ""),
+                "solver_threads": self.runtime_spec.solver_config.get("threads", ""),
+                "solver_time_limit_seconds": self.runtime_spec.solver_config.get("solver_time_limit_seconds", ""),
+                "solver_process_time_limit_seconds": self.runtime_spec.solver_config.get("process_time_limit_seconds", ""),
+                "solver_relative_gap": self.runtime_spec.solver_config.get("relative_gap", ""),
                 "repository": manifest.repository,
                 "revision": manifest.revision,
                 "routable_conflict_share": manifest.routable.share,

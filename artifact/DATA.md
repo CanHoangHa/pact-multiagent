@@ -37,3 +37,26 @@ missing values remain unknown rather than being guessed.
 
 `data/metadata/validation_findings.json` records observed population mismatches against the proposal.
 These findings must be reconciled before corpus sizes are generated into the manuscript.
+
+## Current SWE-Smith static-allocation G audit (2026-09-16)
+
+The current study follows `docs/PLAN.md` and `docs/HANDOFF.md`; the acquisition/proposal
+references above are historical context. Interaction G is COCHANGE-only, with 1,135
+resources and 16,170 edges across 64 repositories. Original graph bytes are preserved.
+
+The original v2 promotion attempt remains **BLOCKED_PENDING_GIT_HISTORY_POLICY** and is
+preserved as audit evidence under
+`artifact/interaction_graph_v2/workload_revision_v2/cochange_graph_official_freeze_v1_20260916/`.
+A separate official G release was rebuilt from the original DAG with
+`git --no-replace-objects` at
+`artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/`;
+it is PASS/FROZEN/NOT_RUN with the same 1,135 resources and 16,170 COCHANGE edges, and
+zero future-ancestry evidence. Existing candidate metadata and all existing manifest
+bytes remain unchanged; current v2/v3 manifests are still bound to the old G until a
+future manifest release is explicitly built.
+
+All 1,029 existing confirmatory-v3 G views match the preserved graph. Confirmatory
+execution remains NOT_RUN. Input validation is not experiment evidence. The workstream
+scope review is `docs/audits/2026-09-16-audit-v2-workload-data-scope.md`.
+The independent H/D_i/A_i closure audit is
+`artifact/interaction_graph_v3/workload_revision_v3/workload_input_closure_audit_v1_20260916/`.

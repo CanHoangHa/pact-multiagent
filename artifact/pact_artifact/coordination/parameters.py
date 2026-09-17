@@ -98,7 +98,6 @@ class Parameters:
 
         payload = json.dumps(
             {
-                "file_checksum": self.file_checksum,
                 "version": self.version,
                 "gamma": self.gamma,
                 "delay_classes": {
@@ -192,6 +191,9 @@ def load_parameters(
         gamma_sweep=sweep,
         charged_classes=charged,
         excluded_classes=tuple(ontology.get("excluded_classes") or ()),
-        file_checksum=hashlib.sha256(raw_bytes).hexdigest(),
+        # Repository checkouts may transport the same YAML with CRLF or LF.
+        # Normalize only line endings for the protocol-file digest: comments and
+        # all other bytes remain part of the digest.
+        file_checksum=hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest(),
         source_path=str(source).replace("\\", "/"),
     )

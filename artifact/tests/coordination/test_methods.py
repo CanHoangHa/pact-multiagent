@@ -26,7 +26,7 @@ from pact_artifact.coordination import (
     PactLogLinear,
     PactNoPrices,
     RunBudget,
-    adapt,
+    adapt_legacy as adapt,
     evaluate_trace,
     load_parameters,
     run_coordination,

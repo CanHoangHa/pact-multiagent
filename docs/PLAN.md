@@ -389,7 +389,14 @@ reported as reversing.
 
 **Edge weights.** `h(r,s)` derives only from the frozen evidence of §6.1. Weight
 construction, normalization and any truncation are frozen with the manifest and
-checksummed.
+checksummed. For the v1 COCHANGE-only arm, Decision P2 (2026-09-16) freezes
+`h_abs(r,s) = cochange_jaccard(r,s)` for distinct resources, with no additional
+threshold, normalization or truncation; direct same-file collision uses
+`default_collision = 1.0`. IMPORT, CALL and COVERAGE remain outside this arm.
+Temporal leakage is decided by Git ancestry: an evidence commit is admissible only
+when it is an ancestor of the pinned `base_commit_full`. Commit timestamps are
+retained for audit, but timestamp-after-base anomalies are reported separately and
+are not treated as future evidence when ancestry passes.
 
 Exit: one frozen `artifact/configs/parameters.yaml`, referenced by checksum from every
 episode manifest, containing the delay family, class-level `alpha`/`beta`, `gamma`, the
@@ -560,7 +567,12 @@ Freeze one manifest per episode containing:
 Use only interaction evidence supported by the completed pipeline. The minimum
 submission scope is target-file overlap plus Git co-change evidence. Import, call and
 coverage edges may be added only after their extractor, normalization and validation
-are complete and frozen.
+are complete and frozen. For this release, the minimum submission scope is data/protocol
+v1: target-file overlap for H plus Git co-change evidence for G (`G=COCHANGE-only`).
+Import, call and coverage edges are reserved for data/protocol v2; they must not be
+added to v1 manifests or v1 results. Version 2 requires its own extractor,
+normalization, validation, provenance, checksums and manifests, followed by rerunning
+all methods on the v2 inputs.
 
 **Separation of the workload graph from the interaction graph.** The workload-design
 graph `H` (task pairs sharing a target file) selects episodes and sets their density;
