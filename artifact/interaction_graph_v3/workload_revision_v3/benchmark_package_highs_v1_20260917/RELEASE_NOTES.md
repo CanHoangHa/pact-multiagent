@@ -45,22 +45,23 @@ candidate manifest release.
 
 ## Docker execution
 
-The repository provides `Dockerfile.benchmark` and
-`docker-compose.benchmark.yml`. The image pins the benchmark solver extras
+The repository provides `docker/Dockerfile.benchmark` and
+`docker/docker-compose.benchmark.yml`. The image pins the benchmark solver extras
 (`pulp==3.2.1`, `highspy==1.15.1`) and installs `git` for the setup gate. The
 large candidate release is deliberately mounted from the host; it is not
-copied into the image.
+copied into the image. The root `.dockerignore` stays at repository root because
+the Compose build context is the repository root.
 
 From the repository root:
 
 ```powershell
-docker compose -f docker-compose.benchmark.yml build benchmark
+docker compose -f docker/docker-compose.benchmark.yml build benchmark
 ```
 
 Verify the assigned logical shard through Docker:
 
 ```powershell
-docker compose -f docker-compose.benchmark.yml run --rm benchmark `
+docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
   artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --parameters artifact/configs/parameters.yaml `
@@ -74,7 +75,7 @@ Run the benchmark through Docker after preflight passes:
 $runId = "audit-v2-shard-01-<operator>"
 $list = "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt"
 
-docker compose -f docker-compose.benchmark.yml run --rm benchmark `
+docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
   artifact/scripts/run_slice.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --parameters artifact/configs/parameters.yaml `
