@@ -64,6 +64,7 @@ class Contrast:
     ci_high: float | None
     bootstrap_p_two_sided: float | None
     holm_adjusted_p: float | None = None
+    repository_variance: float | None = None
 
     def to_json(self) -> dict[str, object]:
         return asdict(self)
@@ -369,6 +370,11 @@ def contrast(
         ci_low=_percentile(draws, (1.0 - confidence_level) / 2.0),
         ci_high=_percentile(draws, 1.0 - (1.0 - confidence_level) / 2.0),
         bootstrap_p_two_sided=p_value,
+        repository_variance=(
+            sum((value - estimate) ** 2 for value in values) / (len(values) - 1)
+            if len(values) >= 2
+            else None
+        ),
     )
 
 
@@ -571,6 +577,99 @@ def analyze(
             }
             for (method, termination, solver_status), count in sorted(statuses.items())
         ],
+    }
+
+
+def _opaque_method_label(method: str, commitment: str) -> str:
+    digest = hashlib.sha256(f"{commitment}\0{method}".encode("utf-8")).hexdigest()
+    return f"arm-{digest[:16]}"
+
+
+def opaque_method_labels(protocol: RuntimeProtocol, commitment: str) -> dict[str, str]:
+    """Return the deterministic label mapping used only at the unblind boundary."""
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    if not isinstance(commitment, str) or not commitment.strip():
+        raise ValueError("blinding commitment must be a non-empty string")
+    return {
+        method: _opaque_method_label(method, commitment)
+        for method in (*protocol.primary_methods, *protocol.ablation_methods)
+    }
+
+
+def blind_summary(
+    summary: Mapping[str, object],
+    *,
+    protocol: RuntimeProtocol,
+    commitment: str,
+) -> dict[str, object]:
+    """Return a method-blinded derived summary without changing raw analysis data."""
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    if not isinstance(commitment, str) or not commitment.strip():
+        raise ValueError("blinding commitment must be a non-empty string")
+    labels = opaque_method_labels(protocol, commitment)
+
+    def blinded_contrast(item: Mapping[str, object], comparison_id: str) -> dict[str, object]:
+        reference = str(item["reference"])
+        if reference not in labels:
+            raise ValueError(f"contrast references an unregistered method: {reference}")
+        result = {
+            key: value
+            for key, value in item.items()
+            if key not in {"reference", "method", "decision_status", "claim_supported"}
+        }
+        result.update(
+            {
+                "comparison_id": comparison_id,
+                "treatment_label": labels["pact"],
+                "reference_label": labels[reference],
+            }
+        )
+        return result
+
+    primary = summary.get("primary")
+    if not isinstance(primary, Mapping):
+        raise ValueError("analysis summary is missing primary contrast")
+    blinded_primary = blinded_contrast(primary, "primary")
+
+    contrasts = [
+        blinded_contrast(item, f"secondary-{index}")
+        for index, item in enumerate(summary.get("secondary", ()), start=1)
+        if isinstance(item, Mapping)
+    ]
+    contrast_index = len(contrasts) + 1
+    for group_name in ("optimality_gaps", "ablations"):
+        group = summary.get(group_name, ())
+        for item in group:
+            if isinstance(item, Mapping):
+                contrasts.append(blinded_contrast(item, f"contrast-{contrast_index}"))
+                contrast_index += 1
+
+    provenance = summary.get("provenance", {})
+    if not isinstance(provenance, Mapping):
+        raise ValueError("analysis summary has invalid provenance")
+    blinded_provenance = {
+        key: value for key, value in provenance.items() if key != "primary_reference"
+    }
+    commitment_digest = hashlib.sha256(commitment.encode("utf-8")).hexdigest()
+    return {
+        "schema_version": "pilot-blinded-summary-v1",
+        "blinded": True,
+        "evidence_classes": summary.get("evidence_classes", []),
+        "reportable": False,
+        "gamma": summary.get("gamma"),
+        "bootstrap": summary.get("bootstrap"),
+        "provenance": blinded_provenance,
+        "blinding": {
+            "algorithm": "sha256(commitment + NUL + registered_method)",
+            "commitment_digest": commitment_digest,
+            "mapping_released": False,
+        },
+        "primary_comparison": blinded_primary,
+        "contrasts": contrasts,
     }
 
 

@@ -10,32 +10,38 @@ from typing import Any, Sequence
 
 from pact_artifact.coordination.workload import EpisodeManifest
 from .artifact_labels import ArtifactLabels, validate_labels
+from .release_paths import (
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+    canonical_candidate_path,
+    resolve_candidate_path,
+)
 
 
 PAIRS = ((0, 4), (1, 5), (2, 6), (3, 7))
-APPROVED_CANDIDATE_RELEASE_TARGET = (
-    "artifact/interaction_graph_v2/workload_revision_v2/"
-    "episode_manifests_candidate_v3_20260916"
-)
+APPROVED_CANDIDATE_RELEASE_TARGET = CURRENT_CANDIDATE_RELEASE_TARGET
 APPROVED_GRAPH_RELEASE = (
-    "artifact/interaction_graph_v3/workload_revision_v3/"
+    "artifact/data/processed/interaction_graphs/"
     "cochange_graph_production_v3_dag_20260916"
 )
 REPO_ROOT = Path(__file__).resolve().parents[5]
 
 
 def _approved_index() -> dict[str, str]:
+    index_path, _ = resolve_candidate_path(
+        REPO_ROOT,
+        f"{CURRENT_CANDIDATE_RELEASE_TARGET}/manifest_index.parquet",
+    )
     try:
         import pandas as pd
 
         frame = pd.read_parquet(
-            REPO_ROOT / APPROVED_CANDIDATE_RELEASE_TARGET / "manifest_index.parquet",
+            index_path,
             columns=["path", "sha256"],
         )
     except (ImportError, OSError, ValueError) as error:
         raise ValueError(f"cannot read approved candidate manifest index: {error}") from error
     return {
-        str(row.path).replace("\\", "/"): str(row.sha256)
+        canonical_candidate_path(str(row.path)): str(row.sha256)
         for row in frame.itertuples(index=False)
     }
 
@@ -77,8 +83,11 @@ def _semantic_checksum(path: Path) -> str:
 def validate_runlists(runlists: Sequence[Path], *, expected_count: int) -> dict[str, Any]:
     paths: list[str] = []
     for path in runlists:
-        paths.extend(line.strip() for line in path.read_text(encoding="utf-8").splitlines()
-                     if line.strip() and not line.lstrip().startswith("#"))
+        paths.extend(
+            canonical_candidate_path(line.strip())
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        )
     counts: dict[str, int] = {}
     for path in paths:
         counts[path] = counts.get(path, 0) + 1
@@ -118,24 +127,27 @@ def build_runlists(
     index = None if allow_synthetic else _approved_index()
     for records in indexed.values():
         for row in records:
-            path = str(row.get("path", ""))
+            path = str(row.get("path", "")).replace("\\", "/")
             if "episode_manifests_confirmatory_v3_20260916" in path:
                 raise ValueError("confirmatory-v3 is not an audit-v2 runlist target")
-            if not path.startswith(APPROVED_CANDIDATE_RELEASE_TARGET) and not (
+            is_candidate = path.startswith(APPROVED_CANDIDATE_RELEASE_TARGET + "/")
+            if not is_candidate and not (
                 allow_synthetic and path.startswith("release/")
             ):
                 raise ValueError(
                     "runlist record is outside the approved candidate release: "
                     f"{path}"
                 )
-            if path.startswith(APPROVED_CANDIDATE_RELEASE_TARGET):
-                manifest_path = REPO_ROOT / Path(path)
-                if not manifest_path.is_file():
-                    raise ValueError(f"candidate manifest does not exist: {path}")
+            if is_candidate:
+                try:
+                    manifest_path, canonical_path = resolve_candidate_path(REPO_ROOT, path)
+                except (FileNotFoundError, ValueError) as error:
+                    raise ValueError(str(error)) from error
                 if _semantic_checksum(manifest_path) != str(row["sha256"]):
                     raise ValueError(f"candidate manifest semantic checksum mismatch: {path}")
-                if index.get(path) != str(row["sha256"]):
+                if index.get(canonical_path) != str(row["sha256"]):
                     raise ValueError(f"candidate manifest is not bound to the approved index: {path}")
+                row["path"] = canonical_path
     output_dir.mkdir(parents=True, exist_ok=True)
     report_rows = []
     all_records: list[dict[str, Any]] = []

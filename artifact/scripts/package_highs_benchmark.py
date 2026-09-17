@@ -145,8 +145,14 @@ python -m pip install -e \".[all]\"
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver `
+  --package-manifest artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json `
   --manifest-list artifact/data/manifests/main/runlists/shard-01.txt
 ```
+
+The package-manifest check is mandatory for a shard handoff: it verifies that
+the external candidate release is mounted at the canonical path, contains the
+indexed 9,261 manifests and has the frozen index SHA-256. The raw JSON release
+is intentionally not copied into this bounded package or staged by `git add .`.
 
 Replace `shard-01` with the assigned logical shard. Each person runs all primary
 and ablation methods on their complete list. Do not edit manifests, parameters,

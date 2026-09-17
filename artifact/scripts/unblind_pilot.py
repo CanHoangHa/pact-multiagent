@@ -1,0 +1,80 @@
+"""Release method labels only after a frozen pilot gate PASS decision."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "artifact"))
+
+from pact_artifact.analysis import opaque_method_labels  # noqa: E402
+from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
+from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
+
+
+def _read_json(path: str | Path) -> dict[str, object]:
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read JSON artifact at {path}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"JSON artifact at {path} must be an object")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--blinded-summary", required=True)
+    parser.add_argument("--raw-summary", required=True)
+    parser.add_argument("--gate-report", required=True)
+    parser.add_argument("--config", default="artifact/configs/pilot_gate.yaml")
+    parser.add_argument("--protocol", default="artifact/configs/runtime_protocol.yaml")
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args(argv)
+    try:
+        config = load_pilot_gate(args.config)
+        protocol = load_runtime_protocol(args.protocol)
+        blinded = _read_json(args.blinded_summary)
+        raw = _read_json(args.raw_summary)
+        gate = _read_json(args.gate_report)
+        decision = gate.get("decision")
+        if not isinstance(decision, dict) or decision.get("status") != "PASS":
+            raise ValueError("unblind requires a frozen pilot gate PASS report")
+        if gate.get("pilot_gate_config_checksum") != config.checksum:
+            raise ValueError("gate report is bound to a different pilot config")
+        if blinded.get("blinded") is not True:
+            raise ValueError("blinded summary is not marked blinded")
+        pilot_binding = blinded.get("pilot_gate")
+        if not isinstance(pilot_binding, dict) or pilot_binding.get("config_checksum") != config.checksum:
+            raise ValueError("blinded summary is bound to a different pilot config")
+        if raw.get("evidence_classes") != [config.required_evidence_class]:
+            raise ValueError("raw summary is not a pilot-only summary")
+        mapping = opaque_method_labels(protocol, config.commitment)
+        released = dict(raw)
+        released["unblinding"] = {
+            "schema_version": "pilot-unblinding-v1",
+            "gate_report_sha256": hashlib.sha256(
+                Path(args.gate_report).read_bytes()
+            ).hexdigest(),
+            "pilot_gate_config_checksum": config.checksum,
+            "label_to_method": {label: method for method, label in mapping.items()},
+        }
+        destination = Path(args.output)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            json.dumps(released, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    except (OSError, TypeError, ValueError, KeyError) as error:
+        print(f"unblind refused: {error}", file=sys.stderr)
+        return 2
+    print(f"unblinded pilot -> {destination}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

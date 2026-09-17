@@ -52,6 +52,7 @@ from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
+from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -113,6 +114,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="durable JSONL checkpoint; defaults to <output>.journal.jsonl",
     )
+    parser.add_argument(
+        "--pilot-gate-report",
+        help="frozen PASS report required for confirmatory manifests",
+    )
+    parser.add_argument(
+        "--pilot-config",
+        default="artifact/configs/pilot_gate.yaml",
+    )
     args = parser.parse_args(argv)
     for list_path in args.manifest_list:
         source = Path(list_path).resolve()
@@ -125,6 +134,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
     return args
+
+
+def _validate_frozen_gate_for_confirmatory(args: argparse.Namespace) -> None:
+    if not args.pilot_gate_report:
+        raise ValueError("confirmatory execution requires --pilot-gate-report")
+    config = load_pilot_gate(args.pilot_config)
+    try:
+        report = json.loads(Path(args.pilot_gate_report).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read pilot gate report at {args.pilot_gate_report}") from error
+    if not isinstance(report, dict):
+        raise ValueError("pilot gate report must be a JSON object")
+    decision = report.get("decision")
+    if not isinstance(decision, dict) or decision.get("status") != "PASS":
+        raise ValueError("confirmatory execution requires a frozen pilot gate PASS")
+    if report.get("pilot_gate_config_checksum") != config.checksum:
+        raise ValueError("pilot gate report does not match the registered config")
+    if report.get("variance_recorded_before_unblind") is not True:
+        raise ValueError("pilot gate variance was not recorded before unblinding")
+    if report.get("clean_reproduction_verified") is not True:
+        raise ValueError("pilot gate clean reproduction was not verified")
 
 
 def iter_execution_plan(args: argparse.Namespace):
@@ -202,6 +232,9 @@ def iter_execution_plan(args: argparse.Namespace):
         allowed_evidence = {"candidate", "synthetic"}
         if args.allow_pilot:
             allowed_evidence.add("pilot")
+        if manifest.evidence_class == "confirmatory":
+            _validate_frozen_gate_for_confirmatory(args)
+            allowed_evidence.add("confirmatory")
         if manifest.evidence_class not in allowed_evidence:
             raise ValueError(
                 f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
@@ -346,6 +379,34 @@ def _rebuild_csv_from_journal(journal: Path, output: Path) -> None:
     os.replace(temporary, output)
 
 
+def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[Path]]:
+    """Validate a plan without retaining its manifests, episodes, or specs."""
+
+    seen: set[tuple] = set()
+    occupied_count = 0
+    occupied_sample: list[Path] = []
+    planned_count = 0
+    for manifest, _episode, method, trace_path, runtime_spec in iter_execution_plan(args):
+        key = _cell_key(manifest, method, runtime_spec)
+        if key in seen:
+            raise ValueError(f"duplicate execution cell: {key!r}")
+        seen.add(key)
+        planned_count += 1
+
+        paths = [trace_path]
+        legacy_path = (
+            Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
+        )
+        if legacy_path != trace_path:
+            paths.append(legacy_path)
+        for path in paths:
+            if path.exists():
+                occupied_count += 1
+                if len(occupied_sample) < 5:
+                    occupied_sample.append(path)
+    return planned_count, occupied_count, occupied_sample
+
+
 def _run_resumable(args: argparse.Namespace) -> int:
     journal = _journal_path(args)
     output = Path(args.output)
@@ -440,28 +501,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.resume:
         return _run_resumable(args)
     try:
-        planned = build_execution_plan(args)
+        planned_count, occupied_count, occupied_sample = _preflight_streaming_plan(args)
     except (OSError, TypeError, ValueError, KeyError) as error:
         print(f"preflight failed: {error}", file=sys.stderr)
         return 2
-    occupied = [item[3] for item in planned if item[3].exists()]
-    # Also reject traces written by the pre-protocol vertical slice at the same
-    # run/method location; otherwise a new protocol run could silently coexist with
-    # an old trace that downstream tooling treats as the same cell.
-    for manifest, _episode, method, _trace, _spec in planned:
-        legacy_path = Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
-        if legacy_path.exists() and legacy_path not in occupied:
-            occupied.append(legacy_path)
-    if occupied:
+    if occupied_count:
         print(
-            f"{len(occupied)} of {len(planned)} planned traces already exist under "
+            f"{occupied_count} of {planned_count} planned traces already exist under "
             f"run id {args.run_id!r}:",
             file=sys.stderr,
         )
-        for path in occupied[:5]:
+        for path in occupied_sample:
             print(f"  {path}", file=sys.stderr)
-        if len(occupied) > 5:
-            print(f"  ... and {len(occupied) - 5} more", file=sys.stderr)
+        if occupied_count > len(occupied_sample):
+            print(f"  ... and {occupied_count - len(occupied_sample)} more", file=sys.stderr)
         print(
             "\nNothing was run and no trace was written. Raw traces are append-only: "
             "pass a new --run-id. Derived CSV under artifact/results/ may be "
@@ -469,29 +522,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
-
-    rows = []
-    for manifest, episode, name, trace_path, runtime_spec in planned:
-        runner = AllocationRunner(episode, run_id=args.run_id, runtime_spec=runtime_spec)
-        try:
-            outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
-        except TraceAlreadyExists as error:  # a concurrent writer beat us to it
-            print(f"\n{error}", file=sys.stderr)
-            return 3
-        row = evaluate_trace(outcome.trace_path, episode)
-        rows.append(row.as_dict())
-
-    csv_path = rows_to_csv(rows, args.output)
-    classes = sorted({row["evidence_class"] for row in rows})
-    print(f"\ncompleted cells : {len(rows)}")
-    print(f"episode rows    : {csv_path}")
-    print(f"evidence        : {classes}")
-    if classes != ["confirmatory"]:
-        print(
-            "NOTE: these rows are not experimental results; the evidence_class column "
-            "says what they are."
-        )
-    return 0
+    return _run_resumable(args)
 
 
 if __name__ == "__main__":

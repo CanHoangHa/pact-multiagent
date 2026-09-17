@@ -19,11 +19,13 @@ from pact_artifact.coordination.protocol import (  # noqa: E402
     method_registry_checksum,
 )
 from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
-
-APPROVED_CANDIDATE_RELEASE_TARGET = (
-    "artifact/interaction_graph_v2/workload_revision_v2/"
-    "episode_manifests_candidate_v3_20260916"
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+    canonical_candidate_path,
+    resolve_candidate_path,
 )
+
+APPROVED_CANDIDATE_RELEASE_TARGET = CURRENT_CANDIDATE_RELEASE_TARGET
 
 
 def _sha256(path: Path) -> str:
@@ -55,11 +57,13 @@ def _read_runlist(path: Path) -> list[Path]:
         normalized = value.replace("\\", "/")
         if "episode_manifests_confirmatory_v3_20260916" in normalized:
             raise ValueError("runlist points at protected confirmatory-v3")
-        if not normalized.startswith(APPROVED_CANDIDATE_RELEASE_TARGET):
+        canonical_path = canonical_candidate_path(normalized)
+        if not canonical_path.startswith(APPROVED_CANDIDATE_RELEASE_TARGET + "/"):
             raise ValueError("runlist is not bound to the approved candidate release")
-        manifest_path = REPO_ROOT / Path(normalized)
-        if not manifest_path.is_file():
-            raise ValueError(f"candidate manifest does not exist: {normalized}")
+        try:
+            manifest_path, _ = resolve_candidate_path(REPO_ROOT, normalized)
+        except (FileNotFoundError, ValueError) as error:
+            raise ValueError(str(error)) from error
         entries.append(manifest_path)
     if not entries:
         raise ValueError("runlist contains no manifest paths")
@@ -67,7 +71,10 @@ def _read_runlist(path: Path) -> list[Path]:
 
 
 def _candidate_index() -> dict[str, str]:
-    index_path = REPO_ROOT / APPROVED_CANDIDATE_RELEASE_TARGET / "manifest_index.parquet"
+    index_path, _ = resolve_candidate_path(
+        REPO_ROOT,
+        f"{CURRENT_CANDIDATE_RELEASE_TARGET}/manifest_index.parquet",
+    )
     try:
         import pandas as pd
 
@@ -75,7 +82,7 @@ def _candidate_index() -> dict[str, str]:
     except (ImportError, OSError, ValueError) as error:
         raise ValueError(f"cannot read approved candidate manifest index: {error}") from error
     return {
-        str(row.path).replace("\\", "/"): str(row.sha256)
+        canonical_candidate_path(str(row.path)): str(row.sha256)
         for row in frame.itertuples(index=False)
     }
 
@@ -87,7 +94,8 @@ def _validate_candidate_manifest_paths(paths: Sequence[Path]) -> None:
             normalized = str(path.resolve().relative_to(REPO_ROOT.resolve())).replace("\\", "/")
         except ValueError as error:
             raise ValueError("manifest is outside the repository root") from error
-        if not normalized.startswith(APPROVED_CANDIDATE_RELEASE_TARGET):
+        normalized = canonical_candidate_path(normalized)
+        if not normalized.startswith(APPROVED_CANDIDATE_RELEASE_TARGET + "/"):
             raise ValueError("manifest is outside the approved candidate release")
         expected = index.get(normalized)
         if expected is None:
@@ -102,14 +110,13 @@ def _validate_candidate_manifest_paths(paths: Sequence[Path]) -> None:
 def build_validation_report(args: argparse.Namespace) -> dict[str, Any]:
     protocol_path = Path(args.protocol)
     parameters_path = Path(args.parameters)
-    manifests = _manifest_paths(args.manifest)
     protocol = load_runtime_protocol(protocol_path)
     parameters = load_parameters(parameters_path)
     if args.runlist:
         runlist_path = Path(args.runlist)
         manifests = _read_runlist(runlist_path)
     else:
-        manifests = _manifest_paths(manifests)
+        manifests = _manifest_paths(args.manifest)
     _validate_candidate_manifest_paths(manifests)
     if parameters.file_checksum != "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6":
         raise ValueError("parameters file checksum is not the frozen parameters artifact")
@@ -211,6 +218,7 @@ def validate_protocol_preflight(
         runlist=str(runlist_path) if runlist_path is not None else None,
         runs_root=str(runs_root),
         run_id=run_id,
+        gamma=None,
     )
     return build_validation_report(args)
 
@@ -243,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"schema": "pact.runtime-protocol-preflight/v1", "status": "FAIL", "error": f"{type(error).__name__}: {error}"}, sort_keys=True))
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    return 0 if report.get("status") == "PASS" else 1
 
 
 if __name__ == "__main__":

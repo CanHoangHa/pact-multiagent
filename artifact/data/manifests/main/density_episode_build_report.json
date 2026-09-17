@@ -1,0 +1,69 @@
+{
+  "schema": "pact.swesmith-density-episode-workload/v1",
+  "status": "PASS",
+  "evidence_class": "candidate",
+  "pool_id": "swesmith_v1_candidate_2999",
+  "unique_pool_tasks": 2999,
+  "unique_episode_tasks": 2952,
+  "unused_pool_tasks": 47,
+  "repositories": 64,
+  "N_levels": [
+    4,
+    8,
+    16,
+    32
+  ],
+  "density_target_quantiles": [
+    "q10",
+    "q25",
+    "q50",
+    "q75",
+    "q90"
+  ],
+  "legacy_tier_used_for_selection": false,
+  "episodes": 1029,
+  "episodes_by_N": {
+    "4": 312,
+    "8": 283,
+    "16": 239,
+    "32": 195
+  },
+  "support_pass": 203,
+  "support_partial": 14,
+  "support_unsupported": 39,
+  "construction_seed": 20260915,
+  "attempts_per_repository_N": 256,
+  "inputs": {
+    "frozen_pool": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/task_pool_freeze_v1_20260915/task_pool_frozen.parquet",
+      "sha256": "57a2e1f49b6bc108853d228ee7a1579b020ebc053fcdaf4ac47c0eb6093b86ca"
+    },
+    "freeze_manifest": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/task_pool_freeze_v1_20260915/task_pool_freeze_manifest.json",
+      "sha256": "3d105b55a6441a0f34a38b07f22ad6dc1d798114a9b38f806ab9024b5e6e1543"
+    },
+    "h_nodes": {
+      "path": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_nodes.parquet",
+      "sha256": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361"
+    },
+    "h_edges": {
+      "path": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet",
+      "sha256": "c52c8a327cddc70acfac34b4397fdacbd1b0308b338adece78d8095a1bbdacee"
+    }
+  },
+  "outputs": {
+    "episodes": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/density_episode_workload_v1_20260915/episode_workload_candidate.parquet",
+      "sha256": "f5520d659adf3251dc8fb62dee0decb44f0fa2374ced0a3e51a32817ba115394"
+    },
+    "support": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/density_episode_workload_v1_20260915/repository_N_density_support.parquet",
+      "sha256": "e4aad6484a65665cb4f59aa48f420f9582a48506f817f80cb1a83e6944d0461b"
+    },
+    "unused_pool_tasks": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/density_episode_workload_v1_20260915/unused_frozen_pool_tasks.jsonl",
+      "sha256": "c6f98105c554d238b785e20451850d86410cb7524485c50baee5dc916568f9a0"
+    }
+  },
+  "report_payload_sha256": "d4dd23d555f6310eed4b2f4bbe8847c3bc9f4b1199537cf3845c979eae33559b"
+}

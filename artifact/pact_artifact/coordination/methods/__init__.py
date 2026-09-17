@@ -1,6 +1,6 @@
 """Confirmatory allocation methods behind one contract (docs/PLAN.md section 6.2)."""
 
-from ..pact import (
+from .pact import (
     PactConflictOnly,
     PactCongestionOnly,
     PactLogLinear,
@@ -8,7 +8,9 @@ from ..pact import (
     PactMethodConfig,
     PactNoPrices,
 )
-from .greedy import CentralGreedy, ConflictAwareGreedy, FixedOrderGreedy
+from .central_greedy import CentralGreedy
+from .conflict_aware_greedy import ConflictAwareGreedy
+from .fixed_order_greedy import FixedOrderGreedy
 from .ilp import IlpMethod, SolverReport, SolverUnavailable, enumerate_optimum
 from .independent_choice import IndependentChoice
 

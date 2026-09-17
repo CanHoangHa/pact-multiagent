@@ -37,6 +37,11 @@ __pycache__/
 /artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/
 /artifact/interaction_graph_v3.zip
 
+# Legacy generated release mirrors are local provenance only.  The active
+# audit-v2 handoff is rooted under artifact/data/manifests/main; never stage
+# the legacy v2 payload (which is multi-gigabyte) with a blanket add.
+/artifact/interaction_graph_v2/
+
 # MergeBench and other repository caches/logs are never source artifacts.
 /artifact/mergebench_v2/cache/
 /artifact/mergebench_v2/logs/

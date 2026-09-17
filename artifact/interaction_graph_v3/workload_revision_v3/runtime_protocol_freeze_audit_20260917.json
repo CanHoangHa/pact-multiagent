@@ -54,7 +54,7 @@
     "gamma_sweep": [0.25, 1.0, 4.0]
   },
   "method_registry": {
-    "checksum": "b06ea2f4d715bdd8a6d6bd04676dc432834b657755dc2c9f601e37210c264dfa",
+    "checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
     "primary_methods": [
       "independent_choice",
       "fixed_order_greedy",

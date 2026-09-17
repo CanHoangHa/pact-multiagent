@@ -2,27 +2,33 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
+import json
 
 import pytest
 
-from pact_artifact.analysis import analyze, validate_analysis_inputs
+from pact_artifact.analysis import analyze, blind_summary, validate_analysis_inputs
+from pact_artifact.pilot_gate import load_pilot_gate, validate_blinded_pilot
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
 import scripts.render_figures as render_figures
+import scripts.analyze as analyze_script
+import scripts.unblind_pilot as unblind_pilot
 
 
 def _rows(
-    *, evidence: str = "confirmatory", protocol=None
+    *, evidence: str = "confirmatory", protocol=None, repositories=None
 ) -> list[dict[str, str]]:
     protocol = protocol or load_runtime_protocol()
     parameters = load_parameters(gamma=protocol.primary_gamma)
     registry = method_registry_checksum(protocol)
     methods = (*protocol.primary_methods, *protocol.ablation_methods)
     rows: list[dict[str, str]] = []
-    for episode, repository in (("episode-a", "repo-a"), ("episode-b", "repo-b")):
+    repositories = repositories or ("repo-a", "repo-b")
+    for index, repository in enumerate(repositories):
+        episode = f"episode-{index}"
         for method in methods:
             row = {
                 "manifest_checksum": episode,
@@ -80,6 +86,169 @@ def test_analysis_uses_registered_primary_reference_from_protocol():
 
     assert result["primary"]["reference"] == "central_greedy"
     assert result["provenance"]["primary_reference"] == "central_greedy"
+
+
+def test_blinded_summary_hides_method_and_status_fields():
+    protocol = load_runtime_protocol()
+    summary = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
+
+    blinded = blind_summary(summary, protocol=protocol, commitment="registered-v1")
+    serialized = __import__("json").dumps(blinded, sort_keys=True)
+
+    assert blinded["blinded"] is True
+    assert "status_counts" not in blinded
+    assert "primary_reference" not in __import__("json").dumps(blinded["provenance"])
+    assert not any(method in serialized for method in protocol.primary_methods + protocol.ablation_methods)
+    assert not any(status in serialized for status in ("completed", "optimal", "solver_status"))
+    assert blinded == blind_summary(summary, protocol=protocol, commitment="registered-v1")
+
+
+def test_registered_pilot_gate_config_is_versioned_and_protocol_bound():
+    config = load_pilot_gate()
+
+    assert config.schema_version == "pilot-gate-v1"
+    assert config.protocol_version == load_runtime_protocol().protocol_version
+    assert config.min_pilot_repositories == 5
+    assert config.variance_rule["estimator"] == "paired_repository_bootstrap"
+    assert config.checksum
+
+
+def test_pilot_gate_requires_pre_unblind_variance_and_clean_reproduction():
+    protocol = load_runtime_protocol()
+    config = load_pilot_gate()
+    summary = blind_summary(
+        analyze(
+            _rows(evidence="pilot", protocol=protocol, repositories=[f"repo-{i}" for i in range(5)]),
+            protocol=protocol,
+            allow_nonconfirmatory=True,
+        ),
+        protocol=protocol,
+        commitment=config.commitment,
+    )
+    summary["pilot_gate"] = {"config_checksum": config.checksum}
+
+    report = validate_blinded_pilot(summary, config)
+
+    assert report["decision"]["status"] == "BLOCKED"
+    assert "clean-environment" in report["decision"]["reason"]
+
+
+def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
+    protocol = load_runtime_protocol()
+    config = load_pilot_gate()
+    summary = blind_summary(
+        analyze(
+            _rows(evidence="pilot", protocol=protocol, repositories=[f"repo-{i}" for i in range(5)]),
+            protocol=protocol,
+            allow_nonconfirmatory=True,
+        ),
+        protocol=protocol,
+        commitment=config.commitment,
+    )
+    summary["pilot_gate"] = {"config_checksum": config.checksum}
+
+    report = validate_blinded_pilot(
+        summary,
+        config,
+        conservative_power=0.85,
+        stochastic_mc_fraction=0.10,
+        clean_reproduction={
+            "success": True,
+            "pilot_gate_config_checksum": config.checksum,
+        },
+    )
+
+    assert report["decision"] == {
+        "status": "PASS",
+        "confirmatory_repositories": 20,
+        "confirmatory_seed_slots": 6,
+        "expanded_for_power": False,
+        "expanded_for_stochastic_error": False,
+    }
+
+
+def test_blinded_cli_rejects_confirmatory_evidence(monkeypatch, tmp_path):
+    monkeypatch.setattr(analyze_script, "read_episode_rows", lambda _paths: _rows())
+
+    result = analyze_script.main(
+        [
+            "--input",
+            str(tmp_path / "rows.csv"),
+            "--output",
+            str(tmp_path / "summary.json"),
+            "--pilot-blinded",
+        ]
+    )
+
+    assert result == 2
+
+
+def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
+    input_path = tmp_path / "pilot.csv"
+    input_path.write_text("placeholder", encoding="utf-8")
+    output_path = tmp_path / "blinded.json"
+    monkeypatch.setattr(
+        analyze_script,
+        "read_episode_rows",
+        lambda _paths: _rows(evidence="pilot"),
+    )
+
+    result = analyze_script.main(
+        [
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_path),
+            "--pilot-blinded",
+        ]
+    )
+
+    assert result == 0
+    serialized = output_path.read_text(encoding="utf-8")
+    assert not any(method in serialized for method in load_runtime_protocol().primary_methods)
+    assert json.loads(serialized)["blinded"] is True
+
+
+def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path):
+    protocol = load_runtime_protocol()
+    config = load_pilot_gate()
+    raw = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
+    blinded = blind_summary(raw, protocol=protocol, commitment=config.commitment)
+    blinded["pilot_gate"] = {"config_checksum": config.checksum}
+    blinded_path = tmp_path / "blinded.json"
+    raw_path = tmp_path / "raw.json"
+    gate_path = tmp_path / "gate.json"
+    output_path = tmp_path / "unblinded.json"
+    blinded_path.write_text(json.dumps(blinded), encoding="utf-8")
+    raw_path.write_text(json.dumps(raw), encoding="utf-8")
+    gate_path.write_text(
+        json.dumps(
+            {
+                "decision": {"status": "PASS"},
+                "pilot_gate_config_checksum": config.checksum,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = unblind_pilot.main(
+        [
+            "--blinded-summary",
+            str(blinded_path),
+            "--raw-summary",
+            str(raw_path),
+            "--gate-report",
+            str(gate_path),
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    assert result == 0
+    released = json.loads(output_path.read_text(encoding="utf-8"))
+    assert set(released["unblinding"]["label_to_method"].values()) == set(
+        protocol.primary_methods + protocol.ablation_methods
+    )
 
 
 def test_analysis_rejects_unregistered_primary_reference():

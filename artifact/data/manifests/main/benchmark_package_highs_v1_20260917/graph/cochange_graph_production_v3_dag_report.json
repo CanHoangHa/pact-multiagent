@@ -1,0 +1,637 @@
+{
+  "schema": "pact.swesmith-cochange-graph-production/v3",
+  "status": "PASS",
+  "evidence_class": "official",
+  "scope": "G=COCHANGE-only; temporal v2; original Git DAG; H unchanged",
+  "weight_status": "FROZEN_COCHANGE_JACCARD_V1",
+  "temporal_status": "PASS_ANCESTRY_ZERO_FUTURE_EVIDENCE",
+  "timestamp_anomaly_events": 0,
+  "episodes": 1029,
+  "used_tasks": 2952,
+  "resources": 1135,
+  "repositories": 64,
+  "edges": 16170,
+  "inputs": {
+    "episodes": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/density_episode_workload_v1_20260915/episode_workload_candidate.parquet",
+      "sha256": "f5520d659adf3251dc8fb62dee0decb44f0fa2374ced0a3e51a32817ba115394"
+    },
+    "h_nodes": {
+      "path": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_nodes.parquet",
+      "sha256": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361"
+    },
+    "temporal_edges": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/temporal_raw_dag/cochange_edges_temporal_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    "temporal_report": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/temporal_raw_dag/temporal_extraction_report.json",
+      "sha256": "14ee72e148f0af30aa05170418e29434deed102bbaafece19c31a73f34f6db4e"
+    }
+  },
+  "outputs": {
+    "edges": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/cochange_edges_production_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    "resources": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/resource_inventory.parquet",
+      "sha256": "85b9706e44ad94daf47b90cbb7a037f115a219859b12bcb63e924bb33aeaa14b"
+    },
+    "support": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/repository_graph_support.parquet",
+      "sha256": "f7797193b2934409192afc7a75fafac91e2eaf862205d3e9073f356adfbd8d3c"
+    }
+  },
+  "report_payload_sha256": "28ef330d6a2e02fe2fe8c0033c5ba601a6270018133f9a634a9971baee0312d1",
+  "artifact_role": "interaction_graph_release",
+  "freeze_status": "FROZEN",
+  "execution_status": "NOT_RUN",
+  "git_history_policy": "original_dag",
+  "source_graph_release": "new release; existing candidate/confirmatory v2/v3 manifests remain byte-identical and remain bound to their original G",
+  "independent_audit": {
+    "edges": 16170,
+    "resources": 1135,
+    "repositories": 64,
+    "future_ancestry_events": 0,
+    "timestamp_anomaly_events": 0,
+    "repository_audit": [
+      {
+        "repository_id": "Instagram/MonkeyType",
+        "base_commit_full": "70c3acf62950be5dfb28743c7a719bfdecebcd84",
+        "ancestor_commits": 343,
+        "resources": 7,
+        "edges": 13,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "4b38e347bb8047ab0fcd2f9dd076505bd245011dbccfc9b0d81ac402e9a96e5f"
+      },
+      {
+        "repository_id": "Project-MONAI/MONAI",
+        "base_commit_full": "a09c1f08461cec3d2131fde3939ef38c3c4ad5fc",
+        "ancestor_commits": 3204,
+        "resources": 69,
+        "edges": 1264,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "3657aa14b03dff96b3c22d01c7e2185e5c391af4be717b77ff22f2115f6e76e6"
+      },
+      {
+        "repository_id": "PyCQA/flake8",
+        "base_commit_full": "cf1542cefa3e766670b2066dd75c4571d682a649",
+        "ancestor_commits": 2461,
+        "resources": 25,
+        "edges": 279,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "f40d448c24a2f7203c04894f88b780fb03928371866af41cab13b66aeedfd78e"
+      },
+      {
+        "repository_id": "agronholm/exceptiongroup",
+        "base_commit_full": "0b4f49378b585a338ae10abd72ec2006c5057d7b",
+        "ancestor_commits": 178,
+        "resources": 5,
+        "edges": 8,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "f5e187c5702f95d8b9e9e441cf667e142267d676e38485e6317256490bdd2025"
+      },
+      {
+        "repository_id": "agronholm/typeguard",
+        "base_commit_full": "b6a7e4387c30a9f7d635712157c889eb073c1ea3",
+        "ancestor_commits": 645,
+        "resources": 12,
+        "edges": 55,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "4d09c2f39f5ce275cf308dab4321524cd97ac896431786b26f1b10ef6fa70830"
+      },
+      {
+        "repository_id": "benoitc/gunicorn",
+        "base_commit_full": "bacbf8aa5152b94e44aa5d2a94aeaf0318a85248",
+        "ancestor_commits": 3178,
+        "resources": 14,
+        "edges": 91,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "894715d92f115d9f9bdb2b9e2f4f939ad3f22e12ff960a185bb7d2e9ade768b1"
+      },
+      {
+        "repository_id": "bottlepy/bottle",
+        "base_commit_full": "a8dfef301dec35f13e7578306002c40796651629",
+        "ancestor_commits": 1953,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "5cd0eb5a980c637137ba0ab4e3ef6f54b962c121dc938215f8e1fb1993c52a6f"
+      },
+      {
+        "repository_id": "burnash/gspread",
+        "base_commit_full": "a8be3b96f9276779ab680d84a0982282fb184000",
+        "ancestor_commits": 2014,
+        "resources": 5,
+        "edges": 9,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "2ab8b852d931e40b8f2b93b6fb552cadb08fe7a417cad6ca2a07de8b7bfc880f"
+      },
+      {
+        "repository_id": "cantools/cantools",
+        "base_commit_full": "0c6a78711409e4307de34582f795ddb426d58dd8",
+        "ancestor_commits": 1789,
+        "resources": 45,
+        "edges": 990,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "2b90727c0a95a72296493a0b7812f5acba7ece67d4e7215fe647529fbdd18190"
+      },
+      {
+        "repository_id": "chardet/chardet",
+        "base_commit_full": "9630f2382faa50b81be2f96fd3dfab5f6739a0ef",
+        "ancestor_commits": 382,
+        "resources": 24,
+        "edges": 274,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "91676f0186efcc3c554b76b7e0d3c3bce30a4ec2e9ea438a3c8f4b50275ecdb5"
+      },
+      {
+        "repository_id": "cloudpipe/cloudpickle",
+        "base_commit_full": "6220b0ce83ffee5e47e06770a1ee38ca9e47c850",
+        "ancestor_commits": 444,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "bf7b94e7b89b8e2ace65cdb421444b6165274052b55431847dc481a8edc25b2b"
+      },
+      {
+        "repository_id": "conan-io/conan",
+        "base_commit_full": "86f29e137a10bb6ed140c1a8c05c3099987b13c5",
+        "ancestor_commits": 8801,
+        "resources": 76,
+        "edges": 1515,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "7e78056c0197c58fc2b7dbe4a6041f2fc158e24517b4219d26c85a7cff81bf18"
+      },
+      {
+        "repository_id": "cookiecutter/cookiecutter",
+        "base_commit_full": "b4451231809fb9e4fc2a1e95d433cb030e4b9e06",
+        "ancestor_commits": 3084,
+        "resources": 7,
+        "edges": 21,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "16416459ddaeabe520a5cfd4530678a76c71cb1b712c7ffe834a655fd4034498"
+      },
+      {
+        "repository_id": "dask/dask",
+        "base_commit_full": "5f61e42324c3a6cd4da17b5d5ebe4663aa4b8783",
+        "ancestor_commits": 9488,
+        "resources": 50,
+        "edges": 815,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "926f0e9b68a1b2f089156d4e537f94ab08421cb7b90a54d1516eb087eeb494a0"
+      },
+      {
+        "repository_id": "datamade/usaddress",
+        "base_commit_full": "a42a8f0c14bd2e273939fd51c604f10826301e73",
+        "ancestor_commits": 438,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "7bf742e1d9f38d708259f3dee02f922dcc9628f749572b0b97511e2a68e3d575"
+      },
+      {
+        "repository_id": "dbader/schedule",
+        "base_commit_full": "82a43db1b938d8fdf60103bd41f329e06c8d3651",
+        "ancestor_commits": 398,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "1ba0a886b7478b028d380ff105418bf3f7ebde79bceff38a1097404569bbb6fd"
+      },
+      {
+        "repository_id": "django-money/django-money",
+        "base_commit_full": "835c1ab867d11137b964b94936692bea67a038ec",
+        "ancestor_commits": 1205,
+        "resources": 13,
+        "edges": 78,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "583578d5ca959189a7808237107895d923a9d55650dacd1974fd59b09ff975e2"
+      },
+      {
+        "repository_id": "django/daphne",
+        "base_commit_full": "32ac73e1a0fb87af0e3280c89fe4cc3ff1231b37",
+        "ancestor_commits": 435,
+        "resources": 4,
+        "edges": 3,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "4679ad6240012091dc31abfba72d258189aa9056090870983bc2ab50f1bedb4d"
+      },
+      {
+        "repository_id": "erikrose/parsimonious",
+        "base_commit_full": "0d3f5f93c98ae55707f0958366900275d1ce094f",
+        "ancestor_commits": 283,
+        "resources": 5,
+        "edges": 10,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "b40adf27d04ec645dffee8c7f762da268fe76b3b646b1262541d8ee819f6214f"
+      },
+      {
+        "repository_id": "facebookresearch/fvcore",
+        "base_commit_full": "a491d5b9a06746f387aca2f1f9c7c7f28e20bef9",
+        "ancestor_commits": 256,
+        "resources": 16,
+        "edges": 117,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "be193c4dff73c468a5eff8c86c54236658a290d25534889409978d2761be865e"
+      },
+      {
+        "repository_id": "facebookresearch/hydra",
+        "base_commit_full": "0f03eb60c2ecd1fbdb25ede9a2c4faeac81de491",
+        "ancestor_commits": 1908,
+        "resources": 37,
+        "edges": 315,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "c50dd0ab7ff77ed9aad2db751253c7e31c00f99155c63f916f13a75a664abbd4"
+      },
+      {
+        "repository_id": "facelessuser/soupsieve",
+        "base_commit_full": "a8080d97a0355e316981cb0c5c887a861c4244e3",
+        "ancestor_commits": 353,
+        "resources": 6,
+        "edges": 15,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "4d179ff06c3969a9d564ea05a7e6fd4f565101179c8892e372e88a786ce04c09"
+      },
+      {
+        "repository_id": "gawel/pyquery",
+        "base_commit_full": "811cd048ffbe4e69fdc512863671131f98d691fb",
+        "ancestor_commits": 500,
+        "resources": 4,
+        "edges": 5,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "ae0e7f6c473d1a90a40cea83265cf5980e202cfefcf3eb177d3ff55d6b05e3cb"
+      },
+      {
+        "repository_id": "gruns/furl",
+        "base_commit_full": "da386f68b8d077086c25adfd205a4c3d502c3012",
+        "ancestor_commits": 558,
+        "resources": 3,
+        "edges": 3,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "0ff6ae89e2dd5a8344deef9da1fb310a76ca0323e8406c2f984a0d516cf96303"
+      },
+      {
+        "repository_id": "jaraco/inflect",
+        "base_commit_full": "c079a96a573ece60b54bd5210bb0f414beb74dcd",
+        "ancestor_commits": 1114,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "c9c2323e7fbe61047fc008ea7e4ebc063224e02e39f8ed4905fc098236c18a57"
+      },
+      {
+        "repository_id": "jawah/charset_normalizer",
+        "base_commit_full": "1fdd64633572040ab60e62e8b24f29cb7e17660b",
+        "ancestor_commits": 568,
+        "resources": 8,
+        "edges": 28,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "aaf0f5a43ef83b25c46c94a3640a259cde970ee60ab2f7b6aab66fd7903683eb"
+      },
+      {
+        "repository_id": "joke2k/faker",
+        "base_commit_full": "8b401a7d68f5fda1276f36a8fc502ef32050ed72",
+        "ancestor_commits": 3943,
+        "resources": 68,
+        "edges": 1732,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "9bb2a7576f361dae93c597a386ff359db6f16bcb9c3cd9ad7ac227e9d633d518"
+      },
+      {
+        "repository_id": "lepture/mistune",
+        "base_commit_full": "bf54ef67390e02a5cdee7495d4386d7770c1902b",
+        "ancestor_commits": 677,
+        "resources": 31,
+        "edges": 465,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "94508ecc5654045cc4bd9616c8968e65c2a60e1360621813b73fe09cd9fe946e"
+      },
+      {
+        "repository_id": "life4/textdistance",
+        "base_commit_full": "c3aca916bd756a8cb71114688b469ec90ef5b232",
+        "ancestor_commits": 415,
+        "resources": 7,
+        "edges": 21,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "7a5950e803fc5d80f00d44a6ed280bcecd8f40ad6b4c194f2e023870cdd07556"
+      },
+      {
+        "repository_id": "lincolnloop/python-qrcode",
+        "base_commit_full": "456b01d41f16e0cfb0f70c687848e276b78c3e8a",
+        "ancestor_commits": 443,
+        "resources": 15,
+        "edges": 99,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "29d729bffb4181559359fa4a528852f14fd4da04a56ec34dc104c4002a4134db"
+      },
+      {
+        "repository_id": "luozhouyang/python-string-similarity",
+        "base_commit_full": "115acaacf926b41a15664bd34e763d074682bda3",
+        "ancestor_commits": 83,
+        "resources": 14,
+        "edges": 60,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "bcf3b8f2119c9d164515e94554244b649dfcecc0f49cf135f63cd8fa943b9d76"
+      },
+      {
+        "repository_id": "mahmoud/boltons",
+        "base_commit_full": "3bfcfdd04395b6cc74a5c0cdc72c8f64cc4ac01f",
+        "ancestor_commits": 1582,
+        "resources": 24,
+        "edges": 276,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "b0a7e6154474680ac4599b415a0e451c7118950017cb6c013dd0bd4b1146bff0"
+      },
+      {
+        "repository_id": "mahmoud/glom",
+        "base_commit_full": "fb3c4e76f28816aebfd2538980e617742e98a7c2",
+        "ancestor_commits": 1035,
+        "resources": 8,
+        "edges": 28,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "d1579746212129d7640169f165cc9bb18ce0b4e3646585452f150a08e20794d3"
+      },
+      {
+        "repository_id": "marshmallow-code/webargs",
+        "base_commit_full": "dbde72fe5db8a999acd1716d5ef855ab7cc1a274",
+        "ancestor_commits": 1753,
+        "resources": 3,
+        "edges": 3,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "254b668b31df9db2e93218ecf75fd42d7f8c419a3ca553fdc5850bb41f371d1b"
+      },
+      {
+        "repository_id": "matthewwithanm/python-markdownify",
+        "base_commit_full": "6258f5c38b97ab443b4ddf03e6676ce29b392d06",
+        "ancestor_commits": 271,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "39f81538d2d768feeb75eaf35214eb8f5d8df8c9a6ecd4015be8e6bf95a35f38"
+      },
+      {
+        "repository_id": "mewwts/addict",
+        "base_commit_full": "75284f9593dfb929cadd900aff9e35e7c7aec54b",
+        "ancestor_commits": 229,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "a94c1fa4d94cbedc61b9854fd4ba1e92e1dad016e7f81a9ab132e7c42105dbd4"
+      },
+      {
+        "repository_id": "modin-project/modin",
+        "base_commit_full": "8c7799fdbbc2fb0543224160dd928215852b7757",
+        "ancestor_commits": 2989,
+        "resources": 16,
+        "edges": 89,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "1d91d3fd079e0c0ebece06f16e3c5583de529ec258b0784518abf330fd001f2a"
+      },
+      {
+        "repository_id": "mozillazg/python-pinyin",
+        "base_commit_full": "e42dede51abbc40e225da9a8ec8e5bd0043eed21",
+        "ancestor_commits": 827,
+        "resources": 24,
+        "edges": 88,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "5a06acc4c0e3a4d6046bc360c67eb6fe6d38e0e3a6e62bc36553ef9d4e140d51"
+      },
+      {
+        "repository_id": "oauthlib/oauthlib",
+        "base_commit_full": "1fd5253630c03e3f12719dd8c13d43111f66a8d2",
+        "ancestor_commits": 1700,
+        "resources": 51,
+        "edges": 1124,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "797d1f9ff9a80841d8cb6fe6b30b1ed7b17746095e027af316fec5c90dc56189"
+      },
+      {
+        "repository_id": "pandas-dev/pandas",
+        "base_commit_full": "95280573e15be59036f98d82a8792599c10c6603",
+        "ancestor_commits": 36019,
+        "resources": 57,
+        "edges": 1504,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "b47a368c0abf606e414c3918d191a72e98af920d640a67d1bd141ce958ee6bcc"
+      },
+      {
+        "repository_id": "pdfminer/pdfminer.six",
+        "base_commit_full": "1a8bd2f730295b31d6165e4d95fcb5a03793c978",
+        "ancestor_commits": 967,
+        "resources": 25,
+        "edges": 300,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "2fa3f0f2b4ded6f7968c8ed2a98e94c68eae4757f77e58bd66c1e4bed527fc8e"
+      },
+      {
+        "repository_id": "pexpect/ptyprocess",
+        "base_commit_full": "1067dbdaf5cc3ab4786ae355aba7b9512a798734",
+        "ancestor_commits": 148,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "63ae91548e50497fd312fa22206c1460e93f0520a83068ffdc8f7e95becd6f39"
+      },
+      {
+        "repository_id": "prettytable/prettytable",
+        "base_commit_full": "ca90b055f20a6e8a06dcc46c2e3afe8ff1e8d0f1",
+        "ancestor_commits": 659,
+        "resources": 3,
+        "edges": 3,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "27eb70e9e88a6c12c0b63c8330c3af4b60d27991ff8e48bce9be617415e65587"
+      },
+      {
+        "repository_id": "pudo/dataset",
+        "base_commit_full": "5c2dc8d3af1e0af0290dcd7ae2cae92589f305a1",
+        "ancestor_commits": 712,
+        "resources": 5,
+        "edges": 6,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "3f108cf7857bb424ea8754163720276778d48788a7aa9064d23b33f5dccdb76d"
+      },
+      {
+        "repository_id": "pwaller/pyfiglet",
+        "base_commit_full": "f8c5f35be70a4bbf93ac032334311b326bc61688",
+        "ancestor_commits": 270,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "010e36885c62fea8191ac74baf0a2c890c3284cf618ee359a8b933245ca9227a"
+      },
+      {
+        "repository_id": "pyasn1/pyasn1",
+        "base_commit_full": "0f07d7242a78ab4d129b26256d7474f7168cf536",
+        "ancestor_commits": 1011,
+        "resources": 12,
+        "edges": 66,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "6a7b03f6315728e67beea482b9e716a999d5fc1ea6790bf589ad421f127106e7"
+      },
+      {
+        "repository_id": "pyca/pyopenssl",
+        "base_commit_full": "04766a496eb11f69f6226a5a0dfca4db90a5cbd1",
+        "ancestor_commits": 2302,
+        "resources": 4,
+        "edges": 6,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "e7533fbf42d1272eec21552b3073a9e55b2367b90cf637c7626eeb3fbc2cf55f"
+      },
+      {
+        "repository_id": "pydata/patsy",
+        "base_commit_full": "a5d1648401b0ea0649b077f4b98da27db947d2d0",
+        "ancestor_commits": 586,
+        "resources": 17,
+        "edges": 136,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "2a364b0a3e231902cff070e843762b78a5c9ab9a9d4da8595f0552881bad468b"
+      },
+      {
+        "repository_id": "pygments/pygments",
+        "base_commit_full": "27649ebbf5a2519725036b48ec99ef7745f100af",
+        "ancestor_commits": 6915,
+        "resources": 46,
+        "edges": 990,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "679b55e9c18f2d6ad73c185a97221592d52b9fba469d274a392a2284c38b6f58"
+      },
+      {
+        "repository_id": "python-openxml/python-docx",
+        "base_commit_full": "0cf6d71fb47ede07ecd5de2a8655f9f46c5f083d",
+        "ancestor_commits": 1074,
+        "resources": 45,
+        "edges": 930,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "52de0f50582cc79f597f142f229c2da9211146b21649c17a866aa7c7c5578175"
+      },
+      {
+        "repository_id": "r1chardj0n3s/parse",
+        "base_commit_full": "30da9e4f37fdd979487c9fe2673df35b6b204c72",
+        "ancestor_commits": 277,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "8ed372cb8d330b7cdde74693598b622781ea46149c19cfd75bc006cbaa7fd1e0"
+      },
+      {
+        "repository_id": "rubik/radon",
+        "base_commit_full": "54b88e5878b2724bf4d77f97349588b811abdff2",
+        "ancestor_commits": 549,
+        "resources": 5,
+        "edges": 10,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "6b723cd1abf4cd4c1c4afbb437eb0e4d1a58738e828d00f63cfee5bb802303c6"
+      },
+      {
+        "repository_id": "rustedpy/result",
+        "base_commit_full": "0b855e1e38a08d6f0a4b0138b10c127c01e54ab4",
+        "ancestor_commits": 176,
+        "resources": 1,
+        "edges": 0,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "77eca9b2dc4055e657765fee97306899c6b8c8f68524b3bc3f763934994ecddd"
+      },
+      {
+        "repository_id": "scrapy/scrapy",
+        "base_commit_full": "35212ec5b05a3af14c9f87a6193ab24e33d62f9f",
+        "ancestor_commits": 10728,
+        "resources": 37,
+        "edges": 665,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "95a930d97a7cca8714b48af4121806f86873daa5e3f0bc75f022c030d35387e7"
+      },
+      {
+        "repository_id": "seperman/deepdiff",
+        "base_commit_full": "ed2520229d0369813f6e54cdf9c7e68e8073ef62",
+        "ancestor_commits": 1220,
+        "resources": 15,
+        "edges": 82,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "c74d598ef6abdbe469c88b34b89e38a1093af3f50995ae33cd936e3eaf158553"
+      },
+      {
+        "repository_id": "stanfordnlp/dspy",
+        "base_commit_full": "651a4c715ecc6c5e68b68d22172768f0b20f2eea",
+        "ancestor_commits": 3844,
+        "resources": 53,
+        "edges": 472,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "5c8f0c05967f9136bd1593aa47dee02f991accb36ea482864ed4f728bf7f0abe"
+      },
+      {
+        "repository_id": "stanfordnlp/string2string",
+        "base_commit_full": "c4a72f59aafe8db42c4015709078064535dc4191",
+        "ancestor_commits": 16,
+        "resources": 2,
+        "edges": 1,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "8ad3cb85d233bac6660d97e20ff3aa2ca992355d4c4e2fc4a77e948bb1e51671"
+      },
+      {
+        "repository_id": "sunpy/sunpy",
+        "base_commit_full": "f8edfd5c4be873fbd28dec4583e7f737a045f546",
+        "ancestor_commits": 18914,
+        "resources": 51,
+        "edges": 914,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "947581b9e4fe6b671d21f2e4efc8ac45256e0eb081d70b2cb74008aaae77311a"
+      },
+      {
+        "repository_id": "termcolor/termcolor",
+        "base_commit_full": "3a42086feb35647bc5aa5f1065b0327200da6b9b",
+        "ancestor_commits": 147,
+        "resources": 3,
+        "edges": 3,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "0579f39ff1dd2280ef985985b767b97ddd1e22a58281a63f1dcb2bb86ef72f97"
+      },
+      {
+        "repository_id": "theskumar/python-dotenv",
+        "base_commit_full": "2b8635b79f1aa15cade0950117d4e7d12c298766",
+        "ancestor_commits": 369,
+        "resources": 6,
+        "edges": 13,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "2c95d7ec0b3295bc0fe0789208753af909cf3a9d24ed1d6a2e4c1bacc2b63510"
+      },
+      {
+        "repository_id": "tkrajina/gpxpy",
+        "base_commit_full": "09fc46b3cad16b5bf49edf8e7ae873794a959620",
+        "ancestor_commits": 875,
+        "resources": 8,
+        "edges": 28,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "7a6efb2a3ac34c23e07586e2bd012d844e4e2fa94ae07c261d798191c09ea1b6"
+      },
+      {
+        "repository_id": "tox-dev/pipdeptree",
+        "base_commit_full": "c31b641817f8235df97adf178ffd8e4426585f7a",
+        "ancestor_commits": 495,
+        "resources": 15,
+        "edges": 72,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "1440807514034c48b3cb70ef6bd3403496da003deb2006174aff40bc05346a73"
+      },
+      {
+        "repository_id": "tweepy/tweepy",
+        "base_commit_full": "91a41c6e1c955d278c370d51d5cf43b05f7cd979",
+        "ancestor_commits": 3099,
+        "resources": 12,
+        "edges": 66,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "dd3cb00545034c4a0754d44650094a46e2a49459500415f7003aa3d52484e574"
+      },
+      {
+        "repository_id": "weaveworks/grafanalib",
+        "base_commit_full": "5c3b17edaa437f0bc09b5f1b9275dc8fb91689fb",
+        "ancestor_commits": 718,
+        "resources": 7,
+        "edges": 10,
+        "timestamp_anomaly_events": 0,
+        "ancestor_set_sha256": "541e89119e6749436ed40b4672cac385d519dc21bdabe24ae24aec8dfdbde22d"
+      }
+    ]
+  }
+}

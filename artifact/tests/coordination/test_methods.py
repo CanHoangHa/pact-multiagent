@@ -8,6 +8,7 @@ out, no metric computed by the method, no file touched.
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -36,7 +37,7 @@ from pact_artifact.coordination.methods.ilp import (
     SolverUnavailable,
     enumerate_optimum,
 )
-from pact_artifact.coordination.methods.greedy import congestion_of, conflict_of
+from pact_artifact.coordination.methods.greedy_common import congestion_of, conflict_of
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import read_trace
 from pact_artifact.coordination.workload import (
@@ -47,7 +48,7 @@ from pact_artifact.coordination.workload import (
     build_manifest,
 )
 from pact_artifact.coordination.workload.demand import action_id_for_resources
-from pact_artifact.coordination.pact import _TranscriptSink
+from pact_artifact.coordination.methods.pact import _TranscriptSink
 from pact_artifact.game import (
     ActivationEvent,
     AgentId,
@@ -121,6 +122,26 @@ def cost_of(instance, allocation) -> float:
 
 
 class TestEveryMethodHonoursTheContract:
+    def test_comparator_code_is_not_kept_in_legacy_compatibility_modules(self):
+        methods_dir = Path(__file__).parents[2] / "pact_artifact" / "coordination" / "methods"
+        coordination_dir = methods_dir.parent
+        assert not (methods_dir / "greedy.py").exists()
+        assert not (coordination_dir / "pact.py").exists()
+
+    def test_registry_uses_one_owned_module_per_comparator(self):
+        expected_modules = {
+            "independent_choice": "pact_artifact.coordination.methods.independent_choice",
+            "fixed_order_greedy": "pact_artifact.coordination.methods.fixed_order_greedy",
+            "conflict_aware_greedy": "pact_artifact.coordination.methods.conflict_aware_greedy",
+            "central_greedy": "pact_artifact.coordination.methods.central_greedy",
+            "ilp": "pact_artifact.coordination.methods.ilp",
+            "pact": "pact_artifact.coordination.methods.pact",
+        }
+        assert {
+            method_id: METHODS[method_id].__module__
+            for method_id in expected_modules
+        } == expected_modules
+
     @pytest.mark.parametrize("factory", ALL_METHODS, ids=lambda f: f().name)
     def test_result_passes_contract_validation(self, episode, factory):
         instance = episode.instance

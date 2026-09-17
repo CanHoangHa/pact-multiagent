@@ -102,7 +102,12 @@ def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
     monkeypatch.setattr(
         run_slice.RuntimeRunSpec,
         "from_protocol",
-        lambda protocol, **kwargs: SimpleNamespace(method_id=kwargs["method_id"]),
+        lambda protocol, **kwargs: SimpleNamespace(
+            method_id=kwargs["method_id"],
+            gamma=kwargs["gamma"],
+            seed_slot=kwargs["seed_slot"],
+            repetition_index=kwargs["repetition_index"],
+        ),
     )
     monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
     runner_called = []
@@ -160,6 +165,21 @@ def test_production_plan_accepts_pilot_with_explicit_opt_in(monkeypatch, tmp_pat
     args = run_slice.parse_args(_args(tmp_path, "--allow-pilot"))
 
     assert run_slice.build_execution_plan(args)
+
+
+def test_confirmatory_execution_requires_a_frozen_pilot_gate(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="confirmatory")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+
+    result = run_slice.main(_args(tmp_path))
+
+    assert result == 2
 
 
 def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path):
@@ -260,3 +280,16 @@ def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_p
             spec,
             run_id="slice-001",
         )
+
+
+def test_default_main_does_not_materialize_compatibility_plan(monkeypatch, tmp_path):
+    args = _args(tmp_path)
+
+    monkeypatch.setattr(
+        run_slice,
+        "build_execution_plan",
+        lambda _args: pytest.fail("default execution must not materialize the plan"),
+    )
+    monkeypatch.setattr(run_slice, "iter_execution_plan", lambda _args: iter(()))
+
+    assert run_slice.main(args) == 0

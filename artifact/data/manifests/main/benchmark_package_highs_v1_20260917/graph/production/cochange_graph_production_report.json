@@ -1,0 +1,47 @@
+{
+  "schema": "pact.swesmith-cochange-graph-production/v2",
+  "status": "PASS",
+  "evidence_class": "candidate",
+  "scope": "G=COCHANGE-only; temporal v2; H unchanged",
+  "weight_status": "FROZEN_COCHANGE_JACCARD_V1",
+  "temporal_status": "PASS_ANCESTRY_ZERO_FUTURE_EVIDENCE",
+  "timestamp_anomaly_events": 0,
+  "episodes": 1029,
+  "used_tasks": 2952,
+  "resources": 1135,
+  "repositories": 64,
+  "edges": 16170,
+  "inputs": {
+    "episodes": {
+      "path": "artifact/interaction_graph_v1/workload_revision_v1/density_episode_workload_v1_20260915/episode_workload_candidate.parquet",
+      "sha256": "f5520d659adf3251dc8fb62dee0decb44f0fa2374ced0a3e51a32817ba115394"
+    },
+    "h_nodes": {
+      "path": "artifact/interaction_graph_v1/benchmark_sampling/task_overlap_nodes.parquet",
+      "sha256": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361"
+    },
+    "temporal_edges": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/temporal_raw_dag/cochange_edges_temporal_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    "temporal_report": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/temporal_raw_dag/temporal_extraction_report.json",
+      "sha256": "14ee72e148f0af30aa05170418e29434deed102bbaafece19c31a73f34f6db4e"
+    }
+  },
+  "outputs": {
+    "edges": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/cochange_edges_production_v2.parquet",
+      "sha256": "7b0c06eb20bb229b02ea4a0603863e927362c909004b9d620fbfe69003b8304f"
+    },
+    "resources": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/resource_inventory.parquet",
+      "sha256": "85b9706e44ad94daf47b90cbb7a037f115a219859b12bcb63e924bb33aeaa14b"
+    },
+    "support": {
+      "path": "artifact/interaction_graph_v3/workload_revision_v3/cochange_graph_production_v3_dag_20260916/production/repository_graph_support.parquet",
+      "sha256": "f7797193b2934409192afc7a75fafac91e2eaf862205d3e9073f356adfbd8d3c"
+    }
+  },
+  "report_payload_sha256": "8e0fc4bc7ee81efdbd3cc572c7da898f1dff859627b6b6b04dc84a5b709fc68c"
+}

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,3 +116,121 @@ def test_parameters_binding_mismatch_fails_closed(
     assert result != 0
     report = _report(capsys)
     assert any("parameters binding" in error for error in report["errors"])
+
+
+def test_confirmatory_manifest_requires_frozen_pilot_gate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
+
+    monkeypatch.setattr(
+        check_setup, "measured_solver_identity", lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    )
+    manifest = SimpleNamespace(
+        evidence_class="confirmatory",
+        episode_id="confirmatory-episode",
+        checksum=lambda: "a" * 64,
+        require_parameters_binding=lambda checksum: None,
+    )
+    monkeypatch.setattr(check_setup.EpisodeManifest, "from_path", lambda path: manifest)
+
+    result = check_setup.main(["--protocol", PROTOCOL_PATH, "--manifest", "episode.json"])
+
+    assert result != 0
+    report = _report(capsys)
+    assert any("confirmatory manifests require" in error for error in report["errors"])
+
+
+def test_package_manifest_validates_external_candidate_release(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    from pact_artifact.data.benchmark.concurrent_swe.package_release import (
+        validate_external_candidate_release,
+    )
+    from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
+        CURRENT_CANDIDATE_RELEASE_TARGET,
+    )
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import hashlib
+
+    release = tmp_path / CURRENT_CANDIDATE_RELEASE_TARGET
+    release.mkdir(parents=True)
+    paths = [
+        f"{CURRENT_CANDIDATE_RELEASE_TARGET}/primary/a.json",
+        f"{CURRENT_CANDIDATE_RELEASE_TARGET}/primary/b.json",
+    ]
+    for relative in ("primary/a.json", "primary/b.json"):
+        path = release / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}\n", encoding="utf-8")
+    for name in ("candidate_release_binding_report.json", "manifest_release_validation_report.json"):
+        (release / name).write_text("{}\n", encoding="utf-8")
+    index = release / "manifest_index.parquet"
+    pq.write_table(pa.table({"path": paths}), index)
+    package = tmp_path / "package_manifest.json"
+    package.write_text(
+        json.dumps({
+            "candidate_release": {
+                "root": CURRENT_CANDIDATE_RELEASE_TARGET,
+                "external_required": True,
+                "raw_manifest_files_in_package": 0,
+                "manifest_count": 2,
+                "release_json_file_count": 4,
+                "index_sha256": hashlib.sha256(index.read_bytes()).hexdigest(),
+            }
+        }),
+        encoding="utf-8",
+    )
+
+    report = validate_external_candidate_release(package, repo_root=tmp_path)
+    assert report["status"] == "PASS"
+    assert report["manifest_count"] == 2
+
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
+
+    monkeypatch.setattr(
+        check_setup,
+        "measured_solver_identity",
+        lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY),
+    )
+    monkeypatch.setattr(
+        check_setup,
+        "validate_external_candidate_release",
+        lambda package_manifest, *, repo_root: {
+            "status": "PASS",
+            "resolved_root": CURRENT_CANDIDATE_RELEASE_TARGET,
+        },
+    )
+    assert check_setup.main([
+        "--protocol", PROTOCOL_PATH,
+        "--package-manifest", str(package),
+    ]) == 0
+    assert _report(capsys)["candidate_release"]["status"] == "PASS"
+
+
+def test_candidate_manifest_requires_package_manifest(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
+
+    manifest = SimpleNamespace(
+        evidence_class="candidate",
+        episode_id="candidate-episode",
+        checksum=lambda: "a" * 64,
+        require_parameters_binding=lambda checksum: None,
+    )
+    monkeypatch.setattr(
+        check_setup, "measured_solver_identity", lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    )
+    monkeypatch.setattr(check_setup.EpisodeManifest, "from_path", lambda path: manifest)
+
+    result = check_setup.main([
+        "--protocol", PROTOCOL_PATH,
+        "--manifest",
+        "artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/primary/a.json",
+    ])
+
+    assert result != 0
+    report = _report(capsys)
+    assert any("--package-manifest" in error for error in report["errors"])

@@ -1,0 +1,25 @@
+protocol_version: runtime-confirmatory-v2
+seed_namespace: pact/runtime/confirmatory-v2
+seed_slots: [0, 1, 2, 3, 4, 5]
+repetitions: 6
+activation_order_policy: hash_shuffle_v1
+tie_breaking_policy: task_local_sha256_v1
+primary_gamma: 1.0
+gamma_sweep: [0.25, 1.0, 4.0]
+primary_methods: [independent_choice, fixed_order_greedy, conflict_aware_greedy, central_greedy, ilp, pact]
+ablation_methods: [pact_no_prices, pact_congestion_only, pact_conflict_only, pact_log_linear]
+ilp:
+  backend: highs
+  solver_time_limit_seconds: 1.0
+  process_time_limit_seconds: 2.0
+  threads: 1
+  relative_gap: 0.0
+  logical_solver_seed_policy: sha256_episode_slot_v1
+analysis:
+  bootstrap_samples: 10000
+  bootstrap_seed: 2027
+  confidence_level: 0.95
+  unit: repository
+  primary_reference: independent_choice
+  exact_reference_status: optimal
+  exact_reference_requires_verified_proof: true

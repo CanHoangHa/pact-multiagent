@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("--adjusted-model", action="store_true")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
+    parser.add_argument("--pilot-blinded", action="store_true")
+    parser.add_argument(
+        "--pilot-config", default="artifact/configs/pilot_gate.yaml"
+    )
     args = parser.parse_args(argv)
 
     repeated_inputs = [item for path in args.input for item in ("--input", path)]
@@ -46,8 +50,15 @@ def main(argv: list[str] | None = None) -> int:
         analyze.append("--adjusted-model")
     if args.allow_nonconfirmatory:
         analyze.append("--allow-nonconfirmatory")
+    if args.pilot_blinded:
+        analyze.extend(["--pilot-blinded", "--pilot-config", args.pilot_config])
     if _run(analyze) != 0:
         return 2
+
+    if args.pilot_blinded:
+        # Tables and figures are unblinded presentation layers.  A blinded pilot
+        # invocation must stop after persisting the blinded statistical artifact.
+        return 0
 
     table = [
         sys.executable,

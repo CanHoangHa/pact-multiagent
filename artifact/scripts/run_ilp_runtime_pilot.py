@@ -20,13 +20,13 @@ from pact_artifact.coordination import (
 from pact_artifact.coordination.protocol import load_runtime_protocol
 from pact_artifact.coordination.runtime import RuntimeRunSpec
 from pact_artifact.coordination.workload.manifest import EpisodeManifest
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
-V3_CANDIDATE = ROOT / (
-    "artifact/interaction_graph_v3/workload_revision_v3/"
-    "episode_manifests_candidate_v3_20260916"
-)
+V3_CANDIDATE = ROOT / CURRENT_CANDIDATE_RELEASE_TARGET
 V3_CONFIRMATORY = ROOT / (
     "artifact/interaction_graph_v2/workload_revision_v2/"
     "episode_manifests_confirmatory_v3_20260916"
@@ -135,12 +135,9 @@ def main() -> int:
         "backend": protocol.ilp["backend"],
         "allocation_runner_invoked": True,
         "confirmatory_overlap": 0,
-        "benchmark_readiness": (
-            "READY"
-            if evaluated.get("solver_status_canonical") == "OPTIMAL"
-            and evaluated.get("solver_allocation_is_reportable") is True
-            else "BLOCKED"
-        ),
+        "pilot_kind": "engineering_smoke",
+        "pilot_gate_status": "NOT_RUN",
+        "benchmark_readiness": "BLOCKED_STATISTICAL_GATE_NOT_RUN",
         "scope": {
             "manifest_id": manifest.episode_id,
             "path": scope[0].relative_to(ROOT).as_posix(),

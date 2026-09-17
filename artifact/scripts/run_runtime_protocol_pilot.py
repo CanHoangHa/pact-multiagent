@@ -17,11 +17,14 @@ from pact_artifact.coordination import (
 from pact_artifact.coordination.runtime import RuntimeRunSpec, derive_runtime_seed
 from pact_artifact.coordination.trace import read_trace
 from pact_artifact.coordination.workload.manifest import EpisodeManifest
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
+    CURRENT_CANDIDATE_RELEASE_TARGET,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
 V3_CONFIRMATORY = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_confirmatory_v3_20260916"
-V3_CANDIDATE = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/episode_manifests_candidate_v3_20260916"
+V3_CANDIDATE = ROOT / CURRENT_CANDIDATE_RELEASE_TARGET
 OUT = ROOT / "artifact/interaction_graph_v2/workload_revision_v2/runtime_protocol_pilot_v1_20260916"
 NAMESPACE = "pact/runtime/pilot-v1"
 PILOT_RUNTIME_PROTOCOL_VERSION = "runtime-v1"
@@ -156,7 +159,9 @@ def main() -> int:
     repeat = OUT / "traces" / f"{manifest.episode_id}__fixed_order_greedy__slot-0-repeat.jsonl"
     AllocationRunner(adapted, run_id=repeat.stem, runtime_spec=spec, confirmatory_index=V3_CONFIRMATORY / "confirmatory_manifest_index.parquet").run(METHODS["fixed_order_greedy"](), repeat)
     reproducible = _canonical_trace(first) == _canonical_trace(repeat)
-    report = {"schema": "pact.runtime-engineering-pilot/v1", "status": "PASS", "seed_namespace": NAMESPACE,
+    report = {"schema": "pact.runtime-engineering-pilot/v1", "status": "PASS", "pilot_kind": "engineering_smoke",
+              "pilot_gate_status": "NOT_RUN", "benchmark_readiness": "BLOCKED_STATISTICAL_GATE_NOT_RUN",
+              "seed_namespace": NAMESPACE,
               "seed_slots_tested": list(SLOTS), "selected_scope": selected, "results": results,
               "gamma_checks": {str(gamma): {"file_checksum": parameters.file_checksum, "effective_checksum": parameters.checksum} for gamma, parameters in parameters_by_gamma.items()},
               "reproducibility": {"method": "fixed_order_greedy", "same_scientific_events": reproducible,

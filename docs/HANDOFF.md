@@ -58,8 +58,8 @@ Materialize them only after the candidate physical JSONL shards are available:
 ```powershell
 python artifact/scripts/materialize_audit_v2_runlists.py `
   --source-dir <candidate-physical-jsonl-shard-dir> `
-  --output-dir artifact/interaction_graph_v3/workload_revision_v3/audit_runlists `
-  --report artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/report.json
+  --output-dir artifact/data/manifests/main/runlists `
+  --report artifact/data/manifests/main/runlists/report.json
 ```
 
 The builder binds manifest files to the candidate `manifest_index.parquet` using the
@@ -86,7 +86,8 @@ python -m pytest artifact/tests/game artifact/tests/coordination -q
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver `
-  --manifest-list artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-01.txt
+  --package-manifest artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json `
+  --manifest-list artifact/data/manifests/main/runlists/shard-01.txt
 git diff --exit-code
 ```
 
@@ -143,6 +144,24 @@ binding; a pilot release without the exact bound parameter snapshot must still f
 Pilot output remains non-confirmatory and must not be passed to analysis as a paper
 result.
 
+The engineering smoke reports deliberately use `benchmark_readiness=
+BLOCKED_STATISTICAL_GATE_NOT_RUN`; a successful solver/backend check is not a
+statistical pilot gate. A registered pilot analysis is produced separately:
+
+```powershell
+python artifact/scripts/reproduce_results.py `
+  --input artifact/results/episode_level/pilot.csv `
+  --pilot-blinded `
+  --pilot-config artifact/configs/pilot_gate.yaml `
+  --summary artifact/results/statistics/pilot-blinded-summary.json
+```
+
+This command writes no method names, method-specific statuses or input paths. Run
+`run_pilot_gate.py` only after attaching the clean-environment reproduction record and
+the pre-registered power/Monte-Carlo-error inputs. Confirmatory setup must receive the
+resulting frozen `PASS` report through `check_setup.py --pilot-gate-report`; otherwise
+it fails closed. The mapping is released only by `unblind_pilot.py` after that report.
+
 ### 0.5 Independent candidate shard run for each person
 
 Use one globally unique run ID but the **same ID for primary and ablations within a
@@ -152,28 +171,35 @@ shard**. The method sets do not overlap: deterministic PACT belongs to `primary`
 The checked-in `docs/runlists/shard-*.txt` files are retained as historical audit
 provenance and point at the protected confirmatory-v3 release. The runtime preflight
 must reject them; use the v3 candidate-release runlists under
-`artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/`. Do not repoint
+`artifact/data/manifests/main/runlists/`. The full candidate manifest JSON release is
+an external immutable input under
+`artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/`; it is ignored
+by Git and is checked by `check_setup.py --package-manifest`. Do not repoint
 historical lists to confirmatory manifests or execute a shard as a workaround.
 
 ```powershell
 $Shard = "01"
 $RunId = "fse27-shard-$Shard-attempt-01"
-$List = "artifact/interaction_graph_v3/workload_revision_v3/audit_runlists/shard-$Shard.txt"
+$List = "artifact/data/manifests/main/runlists/shard-$Shard.txt"
 
 if (-not (Test-Path $List)) { throw "candidate audit runlist has not been materialized" }
 
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
-  --require-solver --manifest-list $List
+  --require-solver `
+  --package-manifest artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json `
+  --manifest-list $List
 
 python artifact/scripts/run_slice.py `
   --protocol artifact/configs/runtime_protocol.yaml `
-  --manifest-list $List --methods primary --run-id $RunId `
+  --manifest-list $List --methods primary --run-id $RunId --resume `
+  --journal "artifact/results/episode_level/shard-$Shard-primary.journal.jsonl" `
   --output "artifact/results/episode_level/shard-$Shard-primary.csv"
 
 python artifact/scripts/run_slice.py `
   --protocol artifact/configs/runtime_protocol.yaml `
-  --manifest-list $List --methods ablations --run-id $RunId `
+  --manifest-list $List --methods ablations --run-id $RunId --resume `
+  --journal "artifact/results/episode_level/shard-$Shard-ablations.journal.jsonl" `
   --output "artifact/results/episode_level/shard-$Shard-ablations.csv"
 
 $ManifestCount = (Get-Content $List | Where-Object {
