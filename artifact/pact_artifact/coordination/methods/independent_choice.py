@@ -37,7 +37,7 @@ class IndependentChoice:
     ) -> CoordinationResult:
         chosen: dict = {}
         decisions = 0
-        for agent in instance.initial_allocation.agents:
+        for agent in instance.activation_order:
             if decisions >= budget.max_decisions:
                 return CoordinationResult(
                     final_allocation=Allocation(

@@ -192,6 +192,8 @@ def load_parameters(
         gamma_sweep=sweep,
         charged_classes=charged,
         excluded_classes=tuple(ontology.get("excluded_classes") or ()),
+        # Repository checkouts may transport the same YAML with CRLF, LF, or lone CR.
+        # Normalize line endings only; comments and all other bytes remain bound.
         file_checksum=hashlib.sha256(canonical_bytes).hexdigest(),
         source_path=str(source).replace("\\", "/"),
     )

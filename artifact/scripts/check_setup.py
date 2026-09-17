@@ -7,6 +7,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "artifact") not in sys.path:
@@ -18,11 +19,97 @@ from pact_artifact.coordination import (  # noqa: E402
     RQ3_METHODS,
     load_parameters,
 )
+from pact_artifact.coordination.methods.ilp import (  # noqa: E402
+    APPROVED_SOLVER_IDENTITY,
+    cbc_identity,
+    solver_identity_checksum,
+    validate_solver_protocol,
+)
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    load_runtime_protocol,
+)
 from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
+
+
+# This is the canonical checksum of the checked-in runtime protocol.  A YAML
+# map may be transported with different formatting or line endings, but a
+# changed effective control must not silently become a new production protocol.
+EXPECTED_PROTOCOL_CHECKSUM = "a01949cdd809d9c28f6fb54d5e2610e516ce263b9002a8b9de8d8688a43efe6f"
+EXPECTED_PARAMETERS_FILE_CHECKSUM = "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
+
+
+def _error_message(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}"
+
+
+def _parameters_match_protocol(protocol: Any, parameters: Any) -> None:
+    if parameters.file_checksum != EXPECTED_PARAMETERS_FILE_CHECKSUM:
+        raise ValueError(
+            "parameters binding mismatch: parameters file checksum does not match "
+            "the checked-in parameters.yaml"
+        )
+    if parameters.gamma != protocol.primary_gamma:
+        raise ValueError(
+            "parameters binding mismatch: parameters.yaml primary gamma does not "
+            "match the RuntimeProtocol"
+        )
+    if parameters.gamma_sweep != protocol.gamma_sweep:
+        raise ValueError(
+            "parameters binding mismatch: parameters.yaml gamma sweep does not "
+            "match the RuntimeProtocol"
+        )
+
+
+def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
+    report: dict[str, Any] = {
+        "pulp_importable": False,
+        "cbc_available": False,
+        "approved_identity": dict(APPROVED_SOLVER_IDENTITY),
+        "approved_identity_checksum": solver_identity_checksum(
+            APPROVED_SOLVER_IDENTITY
+        ),
+        "measured_identity": None,
+        "measured_identity_checksum": "ERROR",
+        "identity_status": "fail",
+    }
+    errors: list[str] = []
+
+    try:
+        import pulp
+
+        report["pulp_importable"] = True
+        report["cbc_available"] = bool(pulp.PULP_CBC_CMD(msg=False).available())
+    except (ImportError, OSError, RuntimeError) as error:
+        report["identity_error"] = _error_message(error)
+        errors.append(f"solver identity: {report['identity_error']}")
+        return report, errors
+
+    try:
+        measured = dict(cbc_identity())
+        report["measured_identity"] = measured
+        report["measured_identity_checksum"] = solver_identity_checksum(measured)
+        validate_solver_protocol(protocol, measured)
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as error:
+        report["identity_error"] = _error_message(error)
+        errors.append(f"solver identity: {report['identity_error']}")
+        return report, errors
+
+    if not report["cbc_available"]:
+        report["identity_error"] = "CBC executable is unavailable"
+        errors.append(f"solver identity: {report['identity_error']}")
+        return report, errors
+
+    report["identity_status"] = "pass"
+    return report, errors
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--protocol",
+        required=True,
+        help="explicit RuntimeProtocol YAML used for this production preflight",
+    )
     parser.add_argument("--manifest", action="append", default=[])
     parser.add_argument(
         "--manifest-list",
@@ -40,45 +127,114 @@ def main(argv: list[str] | None = None) -> int:
             if path and not path.startswith("#"):
                 args.manifest.append(path)
 
-    parameters = load_parameters(args.parameters)
-    manifests = []
-    for path in args.manifest:
-        manifest = EpisodeManifest.from_path(path)
-        manifest.require_parameters_binding(parameters.file_checksum)
-        manifests.append(
-            {
-                "path": str(Path(path)),
-                "episode_id": manifest.episode_id,
-                "evidence_class": manifest.evidence_class,
-                "checksum": manifest.checksum(),
-            }
-        )
-
-    solver = {"pulp_importable": False, "cbc_available": False}
+    errors: list[str] = []
+    protocol = None
+    parameters = None
     try:
-        import pulp
+        protocol = load_runtime_protocol(args.protocol)
+    except (OSError, TypeError, ValueError) as error:
+        errors.append(f"protocol: {_error_message(error)}")
 
-        solver["pulp_importable"] = True
-        solver["cbc_available"] = bool(pulp.PULP_CBC_CMD(msg=False).available())
-    except ImportError:
-        pass
+    if protocol is not None:
+        protocol_report = {
+            "path": str(Path(args.protocol)),
+            "version": protocol.protocol_version,
+            "file_checksum": protocol.file_checksum,
+            "checksum": protocol.checksum,
+        }
+        if protocol.checksum != EXPECTED_PROTOCOL_CHECKSUM:
+            errors.append(
+                "protocol checksum: loaded effective checksum does not match the "
+                "checked-in RuntimeProtocol"
+            )
+    else:
+        protocol_report = {
+            "path": str(Path(args.protocol)),
+            "version": None,
+            "file_checksum": None,
+            "checksum": None,
+        }
+
+    try:
+        parameters = load_parameters(args.parameters)
+    except (OSError, TypeError, ValueError) as error:
+        errors.append(f"parameters: {_error_message(error)}")
+
+    if protocol is not None and parameters is not None:
+        try:
+            _parameters_match_protocol(protocol, parameters)
+        except ValueError as error:
+            errors.append(str(error))
+
+    manifests = []
+    if parameters is not None:
+        for path in args.manifest:
+            try:
+                manifest = EpisodeManifest.from_path(path)
+                manifest.require_parameters_binding(parameters.file_checksum)
+                manifests.append(
+                    {
+                        "path": str(Path(path)),
+                        "episode_id": manifest.episode_id,
+                        "evidence_class": manifest.evidence_class,
+                        "checksum": manifest.checksum(),
+                    }
+                )
+            except (OSError, TypeError, ValueError) as error:
+                errors.append(f"manifest {path}: {_error_message(error)}")
+
+    if protocol is not None:
+        solver, solver_errors = _solver_report(protocol)
+        errors.extend(solver_errors)
+    else:
+        solver = {
+            "pulp_importable": False,
+            "cbc_available": False,
+            "approved_identity": dict(APPROVED_SOLVER_IDENTITY),
+            "approved_identity_checksum": solver_identity_checksum(
+                APPROVED_SOLVER_IDENTITY
+            ),
+            "measured_identity": None,
+            "measured_identity_checksum": "ERROR",
+            "identity_status": "not_checked",
+        }
 
     report = {
+        "protocol": protocol_report,
+        "protocol_file_checksum": protocol_report["file_checksum"],
+        "protocol_checksum": protocol_report["checksum"],
+        "parameters": {
+            "path": str(Path(args.parameters)),
+            "file_checksum": (
+                parameters.file_checksum if parameters is not None else None
+            ),
+            "effective_checksum": (
+                parameters.checksum if parameters is not None else None
+            ),
+        },
         "python": sys.version.split()[0],
         "git_available": shutil.which("git") is not None,
-        "parameters_file_checksum": parameters.file_checksum,
-        "effective_parameters_checksum": parameters.checksum,
+        "parameters_file_checksum": (
+            parameters.file_checksum if parameters is not None else None
+        ),
+        "effective_parameters_checksum": (
+            parameters.checksum if parameters is not None else None
+        ),
         "primary_methods": list(PRIMARY_METHODS),
         "ablation_methods": list(ABLATION_METHODS),
         "rq3_methods": list(RQ3_METHODS),
         "solver": solver,
         "manifests": manifests,
+        "errors": errors,
     }
     print(json.dumps(report, indent=2, sort_keys=True))
 
     if not report["git_available"]:
         print("setup failed: git is unavailable", file=sys.stderr)
         return 2
+    if errors:
+        print("setup failed: " + "; ".join(errors), file=sys.stderr)
+        return 3 if any(error.startswith("solver identity:") for error in errors) else 2
     if args.require_solver and not solver["cbc_available"]:
         print(
             'setup failed: CBC is unavailable; install with `python -m pip install -e ".[solver]"`',

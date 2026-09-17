@@ -994,10 +994,10 @@ confirmatory hoặc `FROZEN`.
   H/G/parameters/protocol/code vào manifest và gắn `evidence_class=pilot`. Nó chỉ
   tạo `pilot_compile_report.json` + `pilot_lock.json`, tuyệt đối không tạo
   `freeze_lock.json`.
-- `artifact/data/pilot_manifests_v5/`: Git chỉ lưu `manifest_index.jsonl`, bốn
+- `artifact/data/pilot_manifests_v7/`: Git chỉ lưu `manifest_index.jsonl`, bốn
   shard, compile report, pilot lock và hướng dẫn giải nén. 1.080 pilot manifest
   dạng deterministic gzip nằm trong bundle phân phối riêng
-  `pilot_manifests_v5_bundle.zip`; SHA-256 của bundle được lưu trong Git. Sau
+  `pilot_manifests_v7_bundle.zip`; SHA-256 của bundle được lưu trong Git. Sau
   khi giải nén, đây là input sẵn sàng cho runner, chưa phải kết quả
   PACT/baseline.
 - `docs/protocol/static_allocation_v1/decision_record.json`: machine-readable
@@ -1036,10 +1036,13 @@ không thay population, H, G, 5 pilot repository hay 1.080 episode đã chọn:
    bootstrap 95%. Nếu interval SD rộng hơn factor 2, upper endpoint được dùng cho power.
    Output schema không có method label, observed effect, winner hay ranking.
 3. `run_slice.py` fail-fast trước khi ghi trace nếu set method chứa ILP mà PuLP/CBC
-   không chạy được.
+   không chạy được hoặc không khớp đúng solver identity đã khóa. Runtime chính thức
+   dùng PuLP 3.2.1 + CBC 2.10.3; chỉ kiểm tra CBC tồn tại là chưa đủ.
 4. `--resume` chỉ skip trace đã được evaluator đọc lại và khớp `run_id`, `episode_id`,
-   method và manifest checksum. Trace rỗng/dở/hỏng làm cả batch dừng trước khi chạy
-   phần còn thiếu; raw evidence không bị overwrite, CSV dẫn xuất được dựng lại.
+   method, manifest checksum và toàn bộ runtime identity gồm protocol checksum, gamma,
+   seed slot, repetition index, effective seed và activation-order checksum. Trace
+   rỗng/dở/hỏng/sai cell làm cả batch dừng trước khi chạy phần còn thiếu; raw evidence
+   không bị overwrite, CSV dẫn xuất được dựng lại.
 5. JSON metadata được ghi bằng LF ở cấp byte trên mọi OS. Bundle v5 có đúng một lock
    mismatch ở `pilot_compile_report.json` do CRLF trong ZIP nhưng LF trong Git; vì vậy
    v5 bị supersede và không được dispatch. Bundle mới phải có zero lock mismatch sau
@@ -1048,9 +1051,23 @@ không thay population, H, G, 5 pilot repository hay 1.080 episode đã chọn:
    `N=32` và validation-worker multiplier `2x`; không đọc modeled cost. Formulation cũ
    timeout sau khoảng 548 giây và dùng peak gần 1,7 GiB. Sau khi collapse conflict theo
    `(task pair, workspace)` và loại worker symmetry bằng balanced worker assignment
-   tương đương chính xác, cùng case đạt CBC `optimal` trong 0,89 giây, wall time 1,43
-   giây, peak khoảng 40 MiB Python và 28 MiB CBC. Unit test đối chiếu ILP với exhaustive
-   optimum trên instance nhỏ tiếp tục PASS.
+   tương đương chính xác, smoke compatibility trước runtime refactor đạt CBC `optimal`
+   trong 0,89 giây, wall time 1,43 giây, peak khoảng 40 MiB Python và 28 MiB CBC.
+   Sau runtime refactor, một lỗi ghép đường dẫn tạm LP/MPS khiến CBC trả
+   `MissingSolution`; lỗi này đã được sửa và có regression test thật với CBC.
+7. Smoke theo đúng `runtime-confirmatory-v1` chạy đủ 36 cell cho mỗi case mà không đọc
+   modeled cost. `N=4/2x` đạt 36/36 `OPTIMAL`, verified và reportable. `N=32/2x`
+   kết thúc an toàn theo giới hạn đã khóa: 35 `TIMEOUT_NO_SOLUTION`, một
+   `FEASIBLE_TIMEOUT`, và 36/36 process tree được xác nhận đã dừng. Đây là PASS cho
+   resource/process-safety smoke, không phải bằng chứng rằng N=32 có exact optimum.
+   Protocol cấm đổi mốc 1 giây sau khi nhìn performance; exact-reference analysis chỉ
+   dùng row `OPTIMAL` đã verified. Unit test đối chiếu ILP với exhaustive optimum trên
+   instance nhỏ tiếp tục PASS.
+
+Runtime refactor cũng thay cardinality của output: mỗi `(episode, method)` có sáu seed
+slot nhân sáu repetition. `pilot_summary.py` vì vậy pair method trong đúng từng runtime
+cell, kiểm tra đủ lưới 36 cell, bind runtime protocol checksum, rồi mới aggregate theo
+repository. Summary vẫn không xuất method label, observed effect, winner hay ranking.
 
 Balanced worker reduction không đổi bài toán: validation workers không có cạnh trong G,
 mọi task có Cartesian product của cùng workspace/worker set, và mọi worker dùng cùng
@@ -1064,6 +1081,7 @@ reduction, không phải heuristic và không làm thay đổi treatment.
 - bundle version mới bind đúng code revision và protocol SHA-256;
 - lock verification từ clean checkout không có mismatch;
 - PuLP/CBC preflight PASS trên từng máy;
-- N=32/2x resource smoke đạt `solver_status=optimal`;
+- N=4/2x đạt exact/reportable; N=32/2x hoàn tất dưới supervisor, không orphan/OOM và
+  mọi timeout được gắn nhãn trung thực;
 - runner luôn dùng `--pilot-blinded --resume` và raw outputs được giữ sealed tới khi
   pilot expansion decision đã ghi.

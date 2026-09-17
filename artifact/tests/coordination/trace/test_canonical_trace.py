@@ -16,6 +16,7 @@ from pact_artifact.coordination.trace import (
 
 MANIFEST_SUM = "a" * 64
 PARAMS_SUM = "b" * 64
+PROTOCOL_SUM = "c" * 64
 
 
 def identity(**overrides) -> RunIdentity:
@@ -90,6 +91,103 @@ class TestRunIdentity:
         stamped = next(iter(read_trace(tmp_path / "events.jsonl")))
         assert stamped.manifest_checksum == MANIFEST_SUM
         assert stamped.parameters_checksum == PARAMS_SUM
+
+    def test_confirmatory_identity_stamps_protocol_and_repetition(self, tmp_path):
+        with writer(
+            tmp_path,
+            runtime_protocol_version="runtime-confirmatory-v1",
+            protocol_checksum=PROTOCOL_SUM,
+            repetition_index=4,
+            seed_namespace="pact/runtime/confirmatory-v1",
+            seed_slot=2,
+            activation_order_checksum="d" * 64,
+            construction_seed=17,
+            construction_activation_order_checksum="e" * 64,
+        ) as sink:
+            started(sink)
+
+        stamped = next(iter(read_trace(tmp_path / "events.jsonl")))
+        assert stamped.runtime_protocol_version == "runtime-confirmatory-v1"
+        assert stamped.protocol_checksum == PROTOCOL_SUM
+        assert stamped.repetition_index == 4
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        (
+            ("seed_namespace", ""),
+            ("seed_slot", None),
+            ("seed_slot", -1),
+            ("activation_order_checksum", ""),
+            ("construction_seed", None),
+            ("construction_activation_order_checksum", ""),
+            ("protocol_checksum", ""),
+            ("repetition_index", None),
+        ),
+    )
+    def test_confirmatory_identity_requires_complete_runtime_fields(self, field, value):
+        values = dict(
+            runtime_protocol_version="runtime-confirmatory-v1",
+            protocol_checksum=PROTOCOL_SUM,
+            repetition_index=4,
+            seed_namespace="pact/runtime/confirmatory-v1",
+            seed_slot=2,
+            activation_order_checksum="d" * 64,
+            construction_seed=17,
+            construction_activation_order_checksum="e" * 64,
+        )
+        values[field] = value
+        with pytest.raises((TypeError, ValueError), match=field):
+            event(**values)
+
+    def test_read_trace_rejects_missing_confirmatory_runtime_identity(self, tmp_path):
+        path = tmp_path / "events.jsonl"
+        with writer(
+            tmp_path,
+            runtime_protocol_version="runtime-confirmatory-v1",
+            protocol_checksum=PROTOCOL_SUM,
+            repetition_index=0,
+            seed_namespace="pact/runtime/confirmatory-v1",
+            seed_slot=0,
+            activation_order_checksum="d" * 64,
+            construction_seed=17,
+            construction_activation_order_checksum="e" * 64,
+        ) as sink:
+            started(sink)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        del payload["construction_seed"]
+        path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="construction_seed"):
+            list(read_trace(path))
+
+    def test_historical_runtime_v1_identity_still_parses_without_new_fields(self):
+        subject = event(runtime_protocol_version="runtime-v1")
+        assert CanonicalEvent.from_json(json.loads(subject.serialize())) == subject
+
+    def test_reader_rejects_protocol_identity_drift_inside_one_trace(self, tmp_path):
+        path = tmp_path / "events.jsonl"
+        with writer(
+            tmp_path,
+            runtime_protocol_version="runtime-confirmatory-v1",
+            protocol_checksum=PROTOCOL_SUM,
+            repetition_index=0,
+            seed_namespace="pact/runtime/confirmatory-v1",
+            seed_slot=0,
+            activation_order_checksum="d" * 64,
+            construction_seed=17,
+            construction_activation_order_checksum="e" * 64,
+        ) as sink:
+            started(sink)
+            started(sink)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        second = json.loads(lines[1])
+        second["protocol_checksum"] = "e" * 64
+        path.write_text(
+            lines[0] + "\n" + json.dumps(second, sort_keys=True, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="run identity changes mid-trace"):
+            list(read_trace(path))
 
     def test_reader_rejects_identity_drift_inside_one_trace(self, tmp_path):
         path = tmp_path / "events.jsonl"

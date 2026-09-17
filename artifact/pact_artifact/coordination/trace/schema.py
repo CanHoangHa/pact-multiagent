@@ -22,6 +22,10 @@ from typing import Any, Mapping
 #: validation rule so a trace cannot carry an ad-hoc resource spelling.
 REPO_RESOURCE_RE = re.compile(r"^repo:.+@w\d+$")
 WORKER_RESOURCE_RE = re.compile(r"^validation_worker\[\d+\]$")
+_CONFIRMATORY_PROTOCOL_VERSION = "runtime-confirmatory-v1"
+_CONFIRMATORY_SEED_SLOTS = frozenset(range(6))
+_CONFIRMATORY_REPETITIONS = frozenset(range(6))
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def is_canonical_resource(resource: str) -> bool:
@@ -96,6 +100,14 @@ class RunIdentity:
     seed: int
     manifest_checksum: str
     parameters_checksum: str
+    seed_namespace: str = ""
+    seed_slot: int | None = None
+    activation_order_checksum: str = ""
+    runtime_protocol_version: str = ""
+    protocol_checksum: str = ""
+    repetition_index: int | None = None
+    construction_seed: int | None = None
+    construction_activation_order_checksum: str = ""
 
     def __post_init__(self) -> None:
         for value, label in (
@@ -115,6 +127,61 @@ class RunIdentity:
                 raise ValueError(f"{label} must be a sha256 hex digest")
         if not isinstance(self.seed, int) or isinstance(self.seed, bool):
             raise TypeError("seed must be an integer")
+        if self.seed_slot is not None and (
+            not isinstance(self.seed_slot, int)
+            or isinstance(self.seed_slot, bool)
+            or self.seed_slot < 0
+        ):
+            raise ValueError("seed_slot must be a non-negative integer")
+        if self.protocol_checksum and not re.fullmatch(
+            _SHA256_RE.pattern, self.protocol_checksum
+        ):
+            raise ValueError("protocol_checksum must be a sha256 hex digest")
+        if self.runtime_protocol_version not in {"", "runtime-v1", "legacy-compatibility-v1"}:
+            if not self.protocol_checksum:
+                raise ValueError(
+                    "production trace identity requires protocol_checksum"
+                )
+            if self.repetition_index is None:
+                raise ValueError(
+                    "production trace identity requires repetition_index"
+                )
+        if self.repetition_index is not None and (
+            isinstance(self.repetition_index, bool)
+            or not isinstance(self.repetition_index, int)
+            or self.repetition_index < 0
+        ):
+            raise ValueError("repetition_index must be a non-negative integer")
+        if self.runtime_protocol_version == _CONFIRMATORY_PROTOCOL_VERSION:
+            if not isinstance(self.seed_namespace, str) or not self.seed_namespace.strip():
+                raise ValueError("seed_namespace is required for runtime-confirmatory-v1")
+            if self.seed_slot not in _CONFIRMATORY_SEED_SLOTS:
+                raise ValueError(
+                    "seed_slot must be one of 0..5 for runtime-confirmatory-v1"
+                )
+            if not _SHA256_RE.fullmatch(self.activation_order_checksum):
+                raise ValueError(
+                    "activation_order_checksum is required for runtime-confirmatory-v1"
+                )
+            if not isinstance(self.construction_seed, int) or isinstance(
+                self.construction_seed, bool
+            ):
+                raise ValueError(
+                    "construction_seed is required for runtime-confirmatory-v1"
+                )
+            if not _SHA256_RE.fullmatch(self.construction_activation_order_checksum):
+                raise ValueError(
+                    "construction_activation_order_checksum is required for "
+                    "runtime-confirmatory-v1"
+                )
+            if not _SHA256_RE.fullmatch(self.protocol_checksum):
+                raise ValueError(
+                    "protocol_checksum is required for runtime-confirmatory-v1"
+                )
+            if self.repetition_index not in _CONFIRMATORY_REPETITIONS:
+                raise ValueError(
+                    "repetition_index must be one of 0..5 for runtime-confirmatory-v1"
+                )
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -124,7 +191,21 @@ class RunIdentity:
             "seed": self.seed,
             "manifest_checksum": self.manifest_checksum,
             "parameters_checksum": self.parameters_checksum,
+            "seed_namespace": self.seed_namespace,
+            "seed_slot": self.seed_slot,
+            "activation_order_checksum": self.activation_order_checksum,
+            "runtime_protocol_version": self.runtime_protocol_version,
+            "protocol_checksum": self.protocol_checksum,
+            "repetition_index": self.repetition_index,
+            "construction_seed": self.construction_seed,
+            "construction_activation_order_checksum": self.construction_activation_order_checksum,
         }
+
+    @property
+    def runtime_seed(self) -> int:
+        """Explicit alias: ``seed`` is the effective runtime seed on new traces."""
+
+        return self.seed
 
 
 def validate_payload(

@@ -21,11 +21,19 @@ all worker pairs would create millions of duplicate binary variables at N=32.
 from __future__ import annotations
 
 import math
+import hashlib
+import json
+import os
+import re
+import signal
+import subprocess
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
-from typing import Any
+from typing import Any, Mapping
+from importlib import metadata as package_metadata
+from pathlib import Path
 
 from ...game import AgentId, Allocation, Bundle, system_cost
 from ..contracts import (
@@ -40,9 +48,722 @@ from ..workload.demand import (
     parse_repo_resource,
     parse_worker_resource,
 )
+from ..runtime import SolverConfig
 
 #: Solver statuses this artifact recognizes.  Anything else is an error, not a result.
-SOLVER_STATUSES = ("optimal", "timed_out", "infeasible", "unavailable")
+SOLVER_STATUSES = (
+    "optimal", "timed_out", "infeasible", "unbounded", "unavailable", "error",
+)
+CBC_MAX_SEED = 2_147_483_647
+
+# The project pins PuLP in ``pyproject.toml``.  The CBC executable is identified by
+# its version and content hash rather than by its installation path, which is
+# necessarily machine-specific.  PuLP 3.2.1's published package currently
+# reports ``pulp.__version__ == 3.0.2`` from its legacy constants module, so the
+# two version fields are intentionally recorded separately and approved as that
+# exact pair.  A different pair is rejected rather than silently normalized.
+APPROVED_SOLVER_IDENTITY = {
+    "pulp_distribution_version": "3.2.1",
+    "pulp_module_version": "3.0.2",
+    "cbc_executable_version": "2.10.3",
+    "cbc_executable_sha256": (
+        "fb4642eca630f6263c365975aca7e87917cbe82ed7e6ccb79804e2f1f812419c"
+    ),
+}
+_SOLVER_IDENTITY_KEYS = frozenset(APPROVED_SOLVER_IDENTITY)
+_PROTOCOL_SOLVER_CONTROLS = {
+    "backend": "cbc",
+    "solver_time_limit_seconds": 1.0,
+    "process_time_limit_seconds": 2.0,
+    "threads": 1,
+    "relative_gap": 0.0,
+    "logical_solver_seed_policy": "sha256_episode_slot_v1",
+}
+
+
+def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
+    """Hash the complete measured solver identity canonically."""
+
+    if not isinstance(identity, Mapping):
+        raise TypeError("solver identity must be a mapping")
+    try:
+        payload = json.dumps(
+            dict(identity), sort_keys=True, separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as error:
+        raise TypeError("solver identity must be JSON-serializable") from error
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _validate_protocol_solver_controls(protocol: Any) -> None:
+    from ..protocol import RuntimeProtocol
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    if protocol.protocol_version != "runtime-confirmatory-v1":
+        raise ValueError("ILP solver binding requires runtime-confirmatory-v1")
+    for key, expected in _PROTOCOL_SOLVER_CONTROLS.items():
+        actual = protocol.ilp.get(key)
+        if actual != expected:
+            raise ValueError(
+                f"protocol ILP control {key!r} is {actual!r}; expected {expected!r}"
+            )
+
+
+def validate_solver_protocol(
+    protocol: Any, solver_identity: Mapping[str, Any]
+) -> None:
+    """Validate the frozen CBC controls and the approved runtime identity."""
+
+    _validate_protocol_solver_controls(protocol)
+    if not isinstance(solver_identity, Mapping):
+        raise TypeError("solver identity must be a mapping")
+    missing = sorted(_SOLVER_IDENTITY_KEYS - set(solver_identity))
+    if missing:
+        raise ValueError(f"solver identity is missing required fields: {missing}")
+    for key, expected in APPROVED_SOLVER_IDENTITY.items():
+        actual = solver_identity.get(key)
+        if actual != expected:
+            raise ValueError(
+                f"solver identity mismatch for {key!r}: {actual!r} != {expected!r}"
+            )
+
+
+def _validate_cbc_runtime_config(
+    config: Mapping[str, Any], solver_identity: Mapping[str, Any] | None = None,
+    *, protocol: Any | None = None, episode_id: str | None = None,
+    seed_slot: int | None = None, repetition_index: int | None = None,
+) -> Mapping[str, Any]:
+    """Bind a CBC invocation to the checked-in protocol and approved identity."""
+
+    from ..protocol import load_runtime_protocol
+
+    protocol = load_runtime_protocol() if protocol is None else protocol
+    identity = cbc_identity() if solver_identity is None else solver_identity
+    validate_solver_protocol(protocol, identity)
+    required_controls = (
+        "backend", "solver_time_limit_seconds", "process_time_limit_seconds",
+        "threads", "relative_gap", "logical_solver_seed", "clp_seed", "cbc_seed",
+    )
+    missing = [key for key in required_controls if key not in config]
+    if missing:
+        raise ValueError(
+            "CBC RuntimeProtocol controls are incomplete: " + ", ".join(missing)
+        )
+    for key in required_controls[:5]:
+        if config[key] != protocol.ilp[key]:
+            raise ValueError(
+                f"CBC config {key!r} does not match the loaded RuntimeProtocol"
+            )
+    for key in ("clp_seed", "cbc_seed"):
+        value = config[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= CBC_MAX_SEED:
+            raise ValueError(f"CBC {key} must be a positive 32-bit solver seed")
+    context = (episode_id, seed_slot, repetition_index)
+    if any(value is not None for value in context) and not all(
+        value is not None for value in context
+    ):
+        raise ValueError(
+            "CBC protocol seed validation requires episode_id, seed_slot, and "
+            "repetition_index together"
+        )
+    if all(value is not None for value in context):
+        expected_logical = protocol.seed_for(
+            episode_id, seed_slot, "solver", repetition_index=repetition_index
+        )
+        if config["logical_solver_seed"] != expected_logical:
+            raise ValueError("logical_solver_seed is not protocol-derived")
+        expected_clp, expected_cbc = cbc_seed_pair(
+            expected_logical, episode_id, seed_slot
+        )
+        if config["clp_seed"] != expected_clp or config["cbc_seed"] != expected_cbc:
+            raise ValueError("CBC seed streams are not protocol-derived")
+    return identity
+
+
+def _solver_identity_report_fields(identity: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "backend_version": str(identity.get("cbc_executable_version", "")),
+        "pulp_version": str(identity.get("pulp_module_version", "")),
+        "cbc_path": str(identity.get("cbc_executable_path", "")),
+        "cbc_sha256": str(identity.get("cbc_executable_sha256", "")),
+        "solver_identity_checksum": solver_identity_checksum(identity),
+    }
+
+
+def solver_config_from_protocol(
+    protocol: Any, *, episode_id: str, seed_slot: int, repetition_index: int
+) -> dict[str, Any]:
+    """Materialize the complete CBC config for one registered protocol cell."""
+
+    _validate_protocol_solver_controls(protocol)
+    logical_seed = protocol.seed_for(
+        episode_id, seed_slot, "solver", repetition_index=repetition_index
+    )
+    clp_seed, cbc_seed = cbc_seed_pair(logical_seed, episode_id, seed_slot)
+    config = {
+        key: protocol.ilp[key]
+        for key in (
+            "backend", "solver_time_limit_seconds", "process_time_limit_seconds",
+            "threads", "relative_gap",
+        )
+    }
+    config["logical_solver_seed"] = logical_seed
+    # Validate the complete runtime controls before adding the two CBC-specific
+    # derived streams.  This keeps the protocol boundary and SolverConfig's
+    # numerical invariants as a single contract.
+    validated = SolverConfig.from_json(config).to_json()
+    validated.update({
+        "logical_solver_seed": logical_seed,
+        "clp_seed": clp_seed,
+        "cbc_seed": cbc_seed,
+    })
+    return validated
+
+
+@dataclass(frozen=True)
+class ProcessResult:
+    hard_timeout: bool
+    process_gone: bool
+    returncode: int | None
+    elapsed_seconds: float
+
+
+def supervise_process(
+    start_process: Any,
+    *,
+    deadline_seconds: float,
+    terminate_process: Any | None = None,
+) -> ProcessResult:
+    """Wait for a child and terminate it when the project deadline fires."""
+
+    started = time.perf_counter()
+    process = start_process()
+    process_identity = _capture_posix_process_identity(process)
+    try:
+        process.wait(timeout=deadline_seconds)
+    except (TimeoutError, subprocess.TimeoutExpired):
+        try:
+            if terminate_process is not None:
+                if terminate_process is _terminate_process_tree:
+                    terminate_process(process, process_identity=process_identity)
+                else:
+                    terminate_process(process)
+            elif os.name == "nt":
+                process.terminate()
+            else:
+                _terminate_process_tree(process, process_identity=process_identity)
+        except Exception:
+            # A failed tree-kill must not make supervision forget to reap the
+            # process.  The fallback below is intentionally best-effort and the
+            # process_gone bit remains the authoritative safety signal.
+            try:
+                process.kill()
+            except Exception:
+                pass
+        try:
+            process.wait(timeout=0.5)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            try:
+                if terminate_process is not None:
+                    if terminate_process is _terminate_process_tree:
+                        _force_terminate_process_tree(
+                            process, process_identity=process_identity
+                        )
+                    else:
+                        _force_terminate_process_tree(
+                            process, process_identity=process_identity
+                        )
+                elif os.name == "nt":
+                    process.kill()
+                else:
+                    _force_terminate_process_tree(
+                        process, process_identity=process_identity
+                    )
+            except Exception:
+                pass
+            try:
+                process.wait(timeout=1.0)
+            except (TimeoutError, subprocess.TimeoutExpired):
+                pass
+        gone = _process_tree_gone(process, process_identity=process_identity)
+        return ProcessResult(True, gone, process.poll(), time.perf_counter() - started)
+    return ProcessResult(
+        False,
+        _process_tree_gone(process, process_identity=process_identity),
+        process.returncode,
+        time.perf_counter() - started,
+    )
+
+
+def _terminate_process_tree(
+    process: Any,
+    *,
+    process_identity: tuple[int, int | None] | None = None,
+) -> None:
+    if os.name == "nt":
+        try:
+            completed = subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=2.0,
+            )
+            if completed.returncode != 0:
+                process.kill()
+        except (OSError, subprocess.SubprocessError):
+            process.kill()
+    else:
+        try:
+            pgid = process_identity[0] if process_identity is not None else os.getpgid(process.pid)
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        except (OSError, AttributeError):
+            process.terminate()
+
+
+def _force_terminate_process_tree(
+    process: Any,
+    *,
+    process_identity: tuple[int, int | None] | None = None,
+) -> None:
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=2.0,
+            )
+        except (OSError, subprocess.SubprocessError):
+            process.kill()
+        return
+    try:
+        pgid = process_identity[0] if process_identity is not None else os.getpgid(process.pid)
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except (OSError, AttributeError):
+        process.kill()
+
+
+def _capture_posix_process_identity(process: Any) -> tuple[int, int | None] | None:
+    """Capture the process group/session before the parent can exit."""
+
+    if os.name == "nt":
+        return None
+    try:
+        process_group_id = os.getpgid(process.pid)
+        get_session_id = getattr(os, "getsid", None)
+        session_id = get_session_id(process.pid) if get_session_id else None
+    except (ProcessLookupError, OSError, AttributeError):
+        return None
+    return int(process_group_id), None if session_id is None else int(session_id)
+
+
+def _process_tree_gone(
+    process: Any,
+    *,
+    process_identity: tuple[int, int | None] | None = None,
+) -> bool:
+    if process.poll() is None:
+        return False
+    if os.name == "nt":
+        return _windows_process_tree_gone(process)
+    if process_identity is None:
+        # A post-wait getpgid(ProcessLookupError) is not evidence that the full
+        # process group disappeared.  Without a pre-wait identity, fail closed.
+        return False
+    pgid, _session_id = process_identity
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
+def _windows_process_tree_gone(process: Any) -> bool:
+    """Check the parent and descendants using a read-only process snapshot.
+
+    ``taskkill /T`` is best effort; a successful parent exit is not proof that a
+    child CBC process also exited.  If the platform query cannot be completed we
+    fail closed and report a supervisor error.
+    """
+
+    command = (
+        "$root = [int]'{pid}'; "
+        "$rows = Get-CimInstance Win32_Process | "
+        "Select-Object ProcessId,ParentProcessId; "
+        "$rows | ConvertTo-Json -Compress"
+    ).format(pid=process.pid)
+    try:
+        completed = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=2.0, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if completed.returncode != 0:
+        return False
+    output = completed.stdout.strip()
+    if not output:
+        return True
+    try:
+        rows = json.loads(output)
+    except (TypeError, ValueError):
+        return False
+    if isinstance(rows, Mapping):
+        rows = [rows]
+    if not isinstance(rows, list):
+        return False
+    live = {
+        int(row["ProcessId"]): int(row["ParentProcessId"])
+        for row in rows
+        if isinstance(row, Mapping)
+        and row.get("ProcessId") is not None
+        and row.get("ParentProcessId") is not None
+    }
+    root = int(process.pid)
+    descendants = {root}
+    changed = True
+    while changed:
+        changed = False
+        for pid, parent in live.items():
+            if parent in descendants and pid not in descendants:
+                descendants.add(pid)
+                changed = True
+    return not (descendants & set(live))
+
+
+def cbc_seed_pair(logical_seed: int, episode_id: str, seed_slot: int) -> tuple[int, int]:
+    """Derive independent positive CBC-compatible CLP and CBC seeds."""
+
+    def derive(purpose: str) -> int:
+        material = json.dumps(
+            {"logical_seed": logical_seed, "episode_id": episode_id,
+             "seed_slot": seed_slot, "purpose": purpose},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        ).encode("utf-8")
+        raw = int.from_bytes(hashlib.sha256(b"pact-cbc-seed/v1\0" + material).digest()[:8], "big")
+        return (raw % CBC_MAX_SEED) + 1
+
+    return derive("solver/clp"), derive("solver/cbc")
+
+
+def cbc_identity() -> dict[str, str]:
+    """Return independently measured Python-package and CBC identities."""
+
+    import pulp
+
+    distribution_version = package_metadata.version("PuLP")
+    path = Path(pulp.PULP_CBC_CMD(msg=False).path).resolve()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        completed = subprocess.run(
+            [str(path), "-?"], capture_output=True, text=True,
+            timeout=5.0, check=False,
+        )
+        output = completed.stdout + completed.stderr
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError("CBC executable identity probe failed") from error
+    match = re.search(r"Version:\s*([^\s]+)", output)
+    if match is None:
+        raise RuntimeError("CBC executable identity probe did not report a version")
+    return {
+        "pulp_distribution_version": distribution_version,
+        "pulp_module_version": str(getattr(pulp, "__version__", "unknown")),
+        "cbc_executable_version": match.group(1) if match else "unknown",
+        "cbc_executable_path": str(path),
+        "cbc_executable_sha256": digest,
+    }
+
+
+def map_canonical_solver_status(
+    raw_status: str, *, has_incumbent: bool, solution_verified: bool | None = None
+) -> str:
+    """Map raw termination while refusing to treat an unverified value as a solution."""
+
+    normalized = raw_status.strip().split(maxsplit=1)[0].lower() if raw_status.strip() else ""
+    incumbent = has_incumbent if solution_verified is None else (
+        has_incumbent and solution_verified
+    )
+    if normalized == "optimal":
+        return "OPTIMAL" if incumbent else "ERROR"
+    if normalized in {"stopped", "timed_out", "processhardtimeout"}:
+        return "FEASIBLE_TIMEOUT" if incumbent else "TIMEOUT_NO_SOLUTION"
+    if normalized == "infeasible":
+        return "INFEASIBLE"
+    if normalized == "unbounded":
+        return "UNBOUNDED"
+    if normalized in {"unavailable", "not"}:
+        return "UNAVAILABLE"
+    return "ERROR"
+
+
+@dataclass(frozen=True)
+class SolverResult:
+    """Conservative, raw-CBC-derived result independent of PuLP's reinterpretation."""
+
+    status: str
+    objective: float | None
+    best_bound: float | None
+    solution_verified: bool
+    optimality_proven: bool = False
+    solution_status: int | str | None = None
+
+
+def _solution_status_code(solution_status: int | str | None) -> int | None:
+    if solution_status is None:
+        return None
+    if isinstance(solution_status, bool):
+        return None
+    if isinstance(solution_status, int):
+        return solution_status
+    normalized = str(solution_status).strip().lower()
+    return {
+        "optimal": 1,
+        "integer feasible": 2,
+        "feasible": 2,
+        "infeasible": -1,
+        "unbounded": -2,
+        "no solution found": 0,
+    }.get(normalized)
+
+
+def map_cbc_result(
+    *, raw_status: str, timed_out: bool, incumbent_objective: float | None,
+    bound: float | None, solution_verified: bool, optimality_proven: bool = False,
+    solution_status: int | str | None = None,
+) -> SolverResult:
+    """Map CBC termination and solution evidence without inventing optimality.
+
+    In particular, PuLP 3.0.x maps ``Stopped ... objective`` to ``LpStatusOptimal``.
+    The raw first line and the independently verified incumbent are authoritative here;
+    a timeout can carry an objective but can never carry an optimality bound.
+    """
+
+    token = raw_status.strip().split(maxsplit=1)[0].lower() if raw_status.strip() else ""
+    solution_code = _solution_status_code(solution_status)
+    solution_has_incumbent = solution_status is None or solution_code in {1, 2}
+    solution_proves_optimality = solution_status is None or solution_code == 1
+    incumbent = (
+        incumbent_objective
+        if solution_verified and solution_has_incumbent and incumbent_objective is not None
+        else None
+    )
+    if timed_out or token in {"stopped", "timed_out", "processhardtimeout"}:
+        return SolverResult(
+            "FEASIBLE_TIMEOUT" if incumbent is not None else "TIMEOUT_NO_SOLUTION",
+            incumbent, None, incumbent is not None, False, solution_status,
+        )
+    if token == "optimal" and optimality_proven and solution_proves_optimality and incumbent is not None:
+        return SolverResult(
+            "OPTIMAL", incumbent, bound if bound is not None else incumbent,
+            True, True, solution_status,
+        )
+    if token == "optimal":
+        return SolverResult("ERROR", None, None, False, False, solution_status)
+    if token == "infeasible":
+        return SolverResult("INFEASIBLE", None, None, False, False, solution_status)
+    if token == "unbounded":
+        return SolverResult("UNBOUNDED", None, None, False, False, solution_status)
+    if token in {"unavailable", "not"}:
+        return SolverResult("UNAVAILABLE", None, None, False, False, solution_status)
+    return SolverResult("ERROR", None, None, False, False, solution_status)
+
+
+def map_cbc_execution(
+    execution: CbcExecution, *, incumbent_objective: float | None = None,
+    bound: float | None = None,
+) -> SolverResult:
+    """Map one supervised CBC execution, retaining both status channels."""
+
+    classification, _ = classify_cbc_execution(execution)
+    if classification == "error":
+        return SolverResult(
+            "ERROR", None, None, False, False, execution.solution_status
+        )
+    raw_token = execution.raw_status.strip().split(maxsplit=1)[0].lower()
+    return map_cbc_result(
+        raw_status=execution.raw_status,
+        timed_out=execution.hard_timeout or raw_token in {"stopped", "timed_out"},
+        incumbent_objective=incumbent_objective,
+        bound=bound,
+        solution_verified=execution.solution_verified,
+        optimality_proven=execution.optimality_proven,
+        solution_status=execution.solution_status,
+    )
+
+
+def pulp_solver_options(config: dict[str, Any]) -> dict[str, Any]:
+    """Translate explicit runtime controls to PuLP/CBC constructor options."""
+
+    return {
+        "timeLimit": float(config["solver_time_limit_seconds"]),
+        "threads": int(config["threads"]),
+        "gapRel": float(config["relative_gap"]),
+        "timeMode": "elapsed",
+        "options": [
+            "randomSeed", str(int(config["clp_seed"])),
+            "randomCbcSeed", str(int(config["cbc_seed"])),
+        ],
+    }
+
+
+def build_cbc_argv(
+    solver_path: str,
+    mps_path: str,
+    solution_path: str,
+    *,
+    time_limit: float | None,
+    options: list[str] | tuple[str, ...],
+    generated_options: list[str] | tuple[str, ...],
+    maximize: bool = False,
+) -> list[str]:
+    """Build CBC argv while keeping option values separate from option names."""
+
+    args = [solver_path, mps_path]
+    if maximize:
+        args.append("-max")
+    if time_limit is not None:
+        args.extend(["-sec", str(time_limit)])
+    if len(options) % 2:
+        raise ValueError("CBC options must contain name/value pairs")
+    for index in range(0, len(options), 2):
+        args.extend([f"-{options[index]}", options[index + 1]])
+    for option in generated_options:
+        parts = option.split()
+        if not parts:
+            continue
+        name = parts[0] if parts[0].startswith("-") else f"-{parts[0]}"
+        args.extend([name, *parts[1:]])
+    args.extend(["-branch", "-printingOptions", "all", "-solution", solution_path])
+    return args
+
+
+@dataclass(frozen=True)
+class CbcExecution:
+    lp_status: str
+    raw_status: str
+    hard_timeout: bool
+    process_wall_clock_seconds: float
+    process_gone: bool
+    solution_verified: bool = False
+    optimality_proven: bool = False
+    solution_status: int | str | None = None
+
+
+def classify_cbc_execution(execution: CbcExecution) -> tuple[str, str]:
+    """Classify process outcomes, failing closed when the process tree remains."""
+
+    if execution.hard_timeout:
+        if not execution.process_gone:
+            return "error", "process_supervisor"
+        return "timed_out", "process_hard"
+    if execution.process_gone is False:
+        return "error", "process_supervisor"
+    return "", ""
+
+
+def solve_cbc_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution:
+    """Run PuLP's MPS/solution protocol with a project-owned process deadline."""
+
+    import pulp
+
+    clp_seed = int(config["clp_seed"])
+    cbc_seed = int(config["cbc_seed"])
+    options = pulp_solver_options(config)
+    solver = pulp.PULP_CBC_CMD(msg=False, **options)
+    tmp_mps = tmp_lp = tmp_sol = tmp_mst = None
+    try:
+        # PuLP returns paths in the same order as the requested suffixes. Keep the
+        # LP and MPS variables aligned: CBC selects its parser from the extension.
+        tmp_lp, tmp_mps, tmp_sol, tmp_mst = solver.create_tmp_files(
+            problem.name, "lp", "mps", "sol", "mst"
+        )
+        variables, variable_names, constraint_names, _ = problem.writeMPS(
+            tmp_mps, rename=1
+        )
+        args = build_cbc_argv(
+            solver.path,
+            tmp_mps,
+            tmp_sol,
+            time_limit=solver.timeLimit,
+            options=solver.options,
+            generated_options=solver.getOptions(),
+            maximize=problem.sense == pulp.LpMaximize,
+        )
+
+        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        process_result = supervise_process(
+            lambda: subprocess.Popen(
+                args,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                creationflags=creationflags,
+                start_new_session=(os.name != "nt"),
+            ),
+            deadline_seconds=float(config["process_time_limit_seconds"]),
+            terminate_process=_terminate_process_tree,
+        )
+        if process_result.hard_timeout:
+            return CbcExecution(
+                lp_status="Not Solved",
+                raw_status=("ProcessHardTimeout" if process_result.process_gone
+                            else "ProcessSupervisorError"),
+                hard_timeout=True,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone,
+            )
+        if process_result.returncode not in (0, None):
+            return CbcExecution(
+                lp_status="Undefined", raw_status="ProcessError",
+                hard_timeout=False,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone,
+            )
+        if not os.path.exists(tmp_sol):
+            return CbcExecution(
+                lp_status="Undefined", raw_status="MissingSolution",
+                hard_timeout=False,
+                process_wall_clock_seconds=process_result.elapsed_seconds,
+                process_gone=process_result.process_gone,
+            )
+        with open(tmp_sol, encoding="utf-8") as solution_file:
+            raw_status = solution_file.readline().strip()
+        status, values, reduced, shadows, slacks, solution_status = solver.readsol_MPS(
+            tmp_sol, problem, variables, variable_names, constraint_names
+        )
+        problem.assignVarsVals(values)
+        problem.assignVarsDj(reduced)
+        problem.assignConsPi(shadows)
+        problem.assignConsSlack(slacks, activity=True)
+        problem.assignStatus(status, solution_status)
+        return CbcExecution(
+            lp_status=pulp.LpStatus.get(status, "Undefined"),
+            raw_status=raw_status,
+            hard_timeout=False,
+            process_wall_clock_seconds=process_result.elapsed_seconds,
+            process_gone=process_result.process_gone,
+            solution_status=solution_status,
+            solution_verified=(solution_status in {1, 2}),
+            optimality_proven=(
+                raw_status.split(maxsplit=1)[0].lower() == "optimal"
+                and _solution_status_code(solution_status) == 1
+                if raw_status else False
+            ),
+        )
+    finally:
+        for path in (tmp_mps, tmp_lp, tmp_sol, tmp_mst):
+            if path:
+                solver.silent_remove(path)
 
 
 class SolverUnavailable(RuntimeError):
@@ -58,6 +779,25 @@ class SolverReport:
     best_bound: float | None
     runtime_seconds: float
     backend: str
+    backend_version: str = ""
+    pulp_version: str = ""
+    cbc_path: str = ""
+    cbc_sha256: str = ""
+    solver_identity_checksum: str = ""
+    solver_time_limit_seconds: float | None = None
+    process_time_limit_seconds: float | None = None
+    termination_source: str = ""
+    logical_solver_seed: int | None = None
+    clp_seed: int | None = None
+    cbc_seed: int | None = None
+    threads: int | None = None
+    relative_gap: float | None = None
+    raw_status: str = ""
+    process_wall_clock_seconds: float | None = None
+    solution_verified: bool = False
+    optimality_proven: bool = False
+    process_gone: bool | None = None
+    solution_status: int | str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in SOLVER_STATUSES:
@@ -66,38 +806,189 @@ class SolverReport:
             )
         if self.status == "optimal" and self.objective is None:
             raise ValueError("an optimal status must carry its objective value")
+        if self.status == "optimal" and not self.solution_verified:
+            raise ValueError("an optimal status requires a verified solution")
+        if self.status == "optimal" and not self.optimality_proven:
+            raise ValueError("an optimal status requires an optimality proof")
+        if self.optimality_proven and self.status != "optimal":
+            raise ValueError("optimality proof is only valid for an optimal status")
+        if self.optimality_proven and not self.solution_verified:
+            raise ValueError("an optimality proof requires a verified solution")
+        if self.solution_verified and self.objective is None:
+            raise ValueError("a verified solution must carry its objective value")
 
     @property
     def gap(self) -> float | None:
         """Relative gap, or ``None`` when one of the two sides does not exist."""
 
-        if self.objective is None or self.best_bound is None:
+        if (
+            not self.solution_verified
+            or not self.optimality_proven
+            or self.objective is None
+            or self.best_bound is None
+        ):
             return None
         if self.objective == 0:
             return 0.0 if self.best_bound == 0 else None
         return abs(self.objective - self.best_bound) / abs(self.objective)
 
     def diagnostics(self) -> dict[str, Any]:
+        if self.backend == "cbc":
+            reconciled = _reconcile_cbc_report(self)
+            canonical_status = reconciled.status
+            effective_objective = reconciled.objective
+            effective_best_bound = reconciled.best_bound
+            effective_solution_verified = reconciled.solution_verified
+            effective_optimality_proven = reconciled.optimality_proven
+            effective_reportable = _solver_result_is_reportable(
+                self, reconciled
+            )
+        else:
+            canonical_status = map_canonical_solver_status(
+                self.raw_status or self.status,
+                has_incumbent=self.objective is not None,
+                solution_verified=self.solution_verified,
+            )
+            effective_objective = self.objective if self.solution_verified else None
+            effective_best_bound = (
+                self.best_bound
+                if self.solution_verified and self.optimality_proven
+                else None
+            )
+            effective_solution_verified = self.solution_verified
+            effective_optimality_proven = self.optimality_proven
+            effective_reportable = solver_allocation_is_reportable(self)
         payload: dict[str, Any] = {
             "solver_status": self.status,
+            "solver_status_canonical": canonical_status,
             "solver_backend": self.backend,
+            "solver_backend_version": self.backend_version,
+            "solver_pulp_version": self.pulp_version,
+            "solver_cbc_path": self.cbc_path,
+            "solver_cbc_sha256": self.cbc_sha256,
+            "solver_identity_checksum": self.solver_identity_checksum,
             "solver_runtime_seconds": self.runtime_seconds,
+            "solver_process_wall_clock_seconds": (
+                self.process_wall_clock_seconds
+                if self.process_wall_clock_seconds is not None else ""
+            ),
+            "solver_process_gone": (
+                self.process_gone if self.process_gone is not None else ""
+            ),
+            "solver_termination_source": self.termination_source,
+            "solver_raw_status": self.raw_status,
+            "solver_solution_status": (
+                self.solution_status if self.solution_status is not None else ""
+            ),
             # Present only when meaningful: a missing key is an honest absence, an
             # imputed zero is a false claim.
-            "solver_is_exact": self.status == "optimal",
+            "solver_is_exact": (
+                canonical_status == "OPTIMAL"
+                and effective_solution_verified
+                and effective_optimality_proven
+            ),
             # When the status is not `optimal`, the allocation carried alongside it is
             # NOT an optimum, and this flag is what stops a downstream table saying it
             # is.  The episode row copies it verbatim.
-            "solver_allocation_is_reportable": self.status in {"optimal", "timed_out"},
+            "solver_allocation_is_reportable": effective_reportable,
+            "solver_solution_verified": effective_solution_verified,
+            "solver_optimality_proven": effective_optimality_proven,
+            "solver_logical_seed": self.logical_solver_seed if self.logical_solver_seed is not None else "",
+            "solver_clp_seed": self.clp_seed if self.clp_seed is not None else "",
+            "solver_cbc_seed": self.cbc_seed if self.cbc_seed is not None else "",
+            "solver_threads": self.threads if self.threads is not None else "",
+            "solver_time_limit_seconds": self.solver_time_limit_seconds if self.solver_time_limit_seconds is not None else "",
+            "solver_process_time_limit_seconds": self.process_time_limit_seconds if self.process_time_limit_seconds is not None else "",
+            "solver_relative_gap": self.relative_gap if self.relative_gap is not None else "",
         }
-        if self.objective is not None:
-            payload["solver_objective"] = self.objective
-        if self.best_bound is not None:
-            payload["solver_best_bound"] = self.best_bound
-        gap = self.gap
+        if self.backend == "cbc":
+            try:
+                identity = cbc_identity()
+                payload.update({f"solver_{key}": value for key, value in identity.items()})
+                payload["solver_identity_checksum"] = (
+                    self.solver_identity_checksum or solver_identity_checksum(identity)
+                )
+                payload["solver_identity_status"] = "measured"
+            except Exception as error:
+                payload.update({
+                    "solver_pulp_distribution_version": "unknown",
+                    "solver_pulp_module_version": "unknown",
+                    "solver_cbc_executable_version": "unknown",
+                    "solver_cbc_executable_path": "unknown",
+                    "solver_cbc_executable_sha256": "unknown",
+                    "solver_identity_status": "error",
+                    "solver_identity_error": f"{type(error).__name__}: {error}",
+                    "solver_identity_checksum": "ERROR",
+                })
+            payload["solver_backend_version"] = payload["solver_cbc_executable_version"]
+        if effective_solution_verified and effective_objective is not None:
+            payload["solver_objective"] = effective_objective
+        if effective_optimality_proven and effective_best_bound is not None:
+            payload["solver_best_bound"] = effective_best_bound
+        gap = None
+        if (
+            effective_solution_verified
+            and effective_optimality_proven
+            and effective_objective is not None
+            and effective_best_bound is not None
+        ):
+            if effective_objective == 0:
+                gap = 0.0 if effective_best_bound == 0 else None
+            else:
+                gap = abs(effective_objective - effective_best_bound) / abs(
+                    effective_objective
+                )
         if gap is not None:
             payload["solver_gap"] = gap
         return payload
+
+
+def _reconcile_cbc_report(report: SolverReport) -> SolverResult:
+    """Recompute the public CBC claim from both status channels and evidence."""
+
+    raw_status = report.raw_status or report.status
+    raw_token = raw_status.strip().split(maxsplit=1)[0].lower() if raw_status.strip() else ""
+    result = map_cbc_result(
+        raw_status=raw_status,
+        timed_out=report.status == "timed_out"
+        or raw_token in {"stopped", "timed_out", "processhardtimeout"},
+        incumbent_objective=report.objective,
+        bound=report.best_bound,
+        solution_verified=report.solution_verified,
+        optimality_proven=report.optimality_proven,
+        solution_status=report.solution_status,
+    )
+    if report.process_gone is False:
+        return SolverResult(
+            "ERROR", None, None, False, False, report.solution_status
+        )
+    return result
+
+
+def _solver_result_is_reportable(
+    report: SolverReport, result: SolverResult
+) -> bool:
+    if report.backend == "cbc" and report.process_gone is not True:
+        return False
+    if result.status == "OPTIMAL":
+        return result.solution_verified and result.optimality_proven
+    return (
+        result.status == "FEASIBLE_TIMEOUT"
+        and result.objective is not None
+        and result.solution_verified
+    )
+
+
+def solver_allocation_is_reportable(report: SolverReport) -> bool:
+    """Return whether an allocation has a verified objective worth reporting."""
+
+    if report.backend == "cbc" and report.process_gone is not True:
+        return False
+    if report.backend == "cbc":
+        return _solver_result_is_reportable(report, _reconcile_cbc_report(report))
+    if report.status == "optimal":
+        return report.solution_verified and report.optimality_proven
+    return report.status == "timed_out" and report.objective is not None and report.solution_verified
 
 
 def enumerate_optimum(
@@ -151,13 +1042,31 @@ class IlpMethod:
     def __init__(
         self,
         *,
-        timeout_seconds: float = 300.0,
+        backend: str = "enumeration",
+        solver_time_limit_seconds: float = 300.0,
+        process_time_limit_seconds: float = 600.0,
+        threads: int = 1,
+        logical_solver_seed: int = 0,
+        relative_gap: float = 0.0,
         enumeration_limit: int = 20_000,
         allow_enumeration_fallback: bool = True,
+        runtime_protocol: Any | None = None,
+        episode_id: str | None = None,
+        seed_slot: int | None = None,
+        repetition_index: int | None = None,
     ) -> None:
-        self.timeout_seconds = float(timeout_seconds)
+        self.backend = backend
+        self.solver_time_limit_seconds = float(solver_time_limit_seconds)
+        self.process_time_limit_seconds = float(process_time_limit_seconds)
+        self.threads = int(threads)
+        self.logical_solver_seed = int(logical_solver_seed)
+        self.relative_gap = float(relative_gap)
         self.enumeration_limit = int(enumeration_limit)
         self.allow_enumeration_fallback = bool(allow_enumeration_fallback)
+        self.runtime_protocol = runtime_protocol
+        self.episode_id = episode_id
+        self.seed_slot = seed_slot
+        self.repetition_index = repetition_index
 
     @property
     def name(self) -> str:
@@ -167,16 +1076,49 @@ class IlpMethod:
         self, instance: CoordinationInstance, budget: RunBudget
     ) -> CoordinationResult:
         started = time.perf_counter()
-        solved = self._solve_with_pulp(instance)
-        if solved is None:
-            solved = self._solve_by_enumeration(instance, started)
+        config = dict(budget.solver_config)
+        backend = str(config.get("backend", self.backend))
+        if backend == "enumeration":
+            solved = self._solve_by_enumeration(instance, started, config)
+        elif backend == "cbc":
+            if self.episode_id is None or self.seed_slot is None or self.repetition_index is None:
+                raise ValueError(
+                    "CBC production execution requires explicit loaded protocol "
+                    "cell context"
+                )
+            _validate_cbc_runtime_config(
+                config,
+                protocol=self.runtime_protocol,
+                episode_id=self.episode_id,
+                seed_slot=self.seed_slot,
+                repetition_index=self.repetition_index,
+            )
+            solved = self._solve_with_pulp(instance, config)
+            if solved is None:
+                solved = (
+                    instance.initial_allocation,
+                    SolverReport(
+                        status="unavailable", objective=None, best_bound=None,
+                        runtime_seconds=time.perf_counter() - started, backend="cbc",
+                        backend_version="unavailable",
+                        logical_solver_seed=int(config.get("logical_solver_seed", self.logical_solver_seed)),
+                        threads=int(config.get("threads", self.threads)),
+                        solver_time_limit_seconds=float(config.get("solver_time_limit_seconds", self.solver_time_limit_seconds)),
+                        process_time_limit_seconds=float(config.get("process_time_limit_seconds", self.process_time_limit_seconds)),
+                        relative_gap=float(config.get("relative_gap", self.relative_gap)),
+                    ),
+                )
+        else:
+            raise SolverUnavailable(f"unsupported ILP backend {backend!r}")
 
         allocation, report = solved
         termination = {
             "optimal": TerminationReason.COMPLETED,
             "timed_out": TerminationReason.TIMED_OUT,
             "infeasible": TerminationReason.UNAVAILABLE,
+            "unbounded": TerminationReason.UNAVAILABLE,
             "unavailable": TerminationReason.UNAVAILABLE,
+            "error": TerminationReason.UNAVAILABLE,
         }[report.status]
         return CoordinationResult(
             final_allocation=allocation,
@@ -188,7 +1130,7 @@ class IlpMethod:
     # -- backends --------------------------------------------------------------
 
     def _solve_by_enumeration(
-        self, instance: CoordinationInstance, started: float
+        self, instance: CoordinationInstance, started: float, config: dict[str, Any]
     ) -> tuple[Allocation, SolverReport]:
         if not self.allow_enumeration_fallback:
             raise SolverUnavailable(
@@ -209,22 +1151,36 @@ class IlpMethod:
                     best_bound=None,
                     runtime_seconds=runtime,
                     backend="none",
+                    backend_version="builtin",
+                    logical_solver_seed=int(config.get("logical_solver_seed", self.logical_solver_seed)),
+                    threads=int(config.get("threads", self.threads)),
+                    solver_time_limit_seconds=float(config.get("solver_time_limit_seconds", self.solver_time_limit_seconds)),
+                    process_time_limit_seconds=float(config.get("process_time_limit_seconds", self.process_time_limit_seconds)),
+                    relative_gap=float(config.get("relative_gap", self.relative_gap)),
                 ),
             )
         allocation, cost = found
         return (
             allocation,
-            SolverReport(
-                status="optimal",
-                objective=cost,
-                best_bound=cost,
+                SolverReport(
+                    status="optimal",
+                    objective=cost,
+                    best_bound=cost,
                 runtime_seconds=runtime,
                 backend="enumeration",
-            ),
+                backend_version="builtin",
+                logical_solver_seed=int(config.get("logical_solver_seed", self.logical_solver_seed)),
+                threads=int(config.get("threads", self.threads)),
+                solver_time_limit_seconds=float(config.get("solver_time_limit_seconds", self.solver_time_limit_seconds)),
+                    process_time_limit_seconds=float(config.get("process_time_limit_seconds", self.process_time_limit_seconds)),
+                    relative_gap=float(config.get("relative_gap", self.relative_gap)),
+                    solution_verified=True,
+                    optimality_proven=True,
+                ),
         )
 
     def _solve_with_pulp(
-        self, instance: CoordinationInstance
+        self, instance: CoordinationInstance, config: dict[str, Any]
     ) -> tuple[Allocation, SolverReport] | None:
         try:
             import pulp
@@ -235,13 +1191,20 @@ class IlpMethod:
         agents = instance.initial_allocation.agents
         problem = pulp.LpProblem("pact_allocation", pulp.LpMinimize)
 
-        # Worker assignment is separable from workspace assignment: workers have no
-        # interaction edges, every task can use every worker, and every worker shares
-        # the same non-negative affine delay class. A balanced worker allocation is
-        # therefore globally optimal independently of workspace choices. Fixing one
-        # deterministic balanced allocation removes factorial worker symmetry without
-        # changing the optimum.
-        selectable_positions = _balanced_worker_positions(instance)
+        # On the frozen PACT topology, worker assignment is separable from workspace
+        # assignment: workers have no interaction edges, every task can use every
+        # worker, and every worker shares the same non-negative affine delay class.
+        # Fix one deterministic balanced worker allocation to remove factorial worker
+        # symmetry. Generic CoordinationInstance values retain the full formulation.
+        try:
+            selectable_positions = _balanced_worker_positions(instance)
+            workspace_symmetry = True
+        except ValueError:
+            selectable_positions = {
+                agent: tuple(range(len(instance.candidates[agent])))
+                for agent in agents
+            }
+            workspace_symmetry = False
 
         select = {
             (agent, position): pulp.LpVariable(
@@ -303,47 +1266,116 @@ class IlpMethod:
                 ) * instance.delays.delay(resource, level - 1)
                 objective.append(marginal * variable)
 
-        # Conflict: one indicator per co-selected task pair and workspace, at the
-        # 2*gamma system rate. Under the frozen lift, workers have zero h-weight and
-        # repository interactions depend only on workspace equality. Collapsing all
-        # worker-pair duplicates is therefore exact, not a relaxation.
+        # Under the frozen lift, workers have zero h-weight and repository interaction
+        # depends only on workspace equality. Collapse worker-pair duplicates there;
+        # otherwise retain one indicator per generic candidate pair.
         gamma = instance.game_config.gamma
-        workspace_positions = {
-            agent: _positions_by_workspace(
-                instance.candidates[agent].bundles,
-                selectable_positions[agent],
-            )
-            for agent in agents
-        }
-        for left, right in combinations(agents, 2):
-            weight = instance.task_interactions.get(
-                (left, right), instance.task_interactions.get((right, left), 0.0)
-            )
-            if weight <= 0:
-                continue
-            shared_workspaces = sorted(
-                set(workspace_positions[left]) & set(workspace_positions[right])
-            )
-            for workspace in shared_workspaces:
-                left_selected = pulp.lpSum(
-                    select[(left, position)]
-                    for position in workspace_positions[left][workspace]
+        if workspace_symmetry:
+            workspace_positions = {
+                agent: _positions_by_workspace(
+                    instance.candidates[agent].bundles,
+                    selectable_positions[agent],
                 )
-                right_selected = pulp.lpSum(
-                    select[(right, position)]
-                    for position in workspace_positions[right][workspace]
+                for agent in agents
+            }
+            for left, right in combinations(agents, 2):
+                weight = instance.task_interactions.get(
+                    (left, right), instance.task_interactions.get((right, left), 0.0)
                 )
-                together = pulp.LpVariable(
-                    f"z_{left.value}_{right.value}_w{workspace}", cat="Binary"
+                if weight <= 0:
+                    continue
+                shared_workspaces = sorted(
+                    set(workspace_positions[left]) & set(workspace_positions[right])
                 )
-                problem += together >= left_selected + right_selected - 1
-                objective.append(2.0 * gamma * weight * together)
+                for workspace in shared_workspaces:
+                    left_selected = pulp.lpSum(
+                        select[(left, position)]
+                        for position in workspace_positions[left][workspace]
+                    )
+                    right_selected = pulp.lpSum(
+                        select[(right, position)]
+                        for position in workspace_positions[right][workspace]
+                    )
+                    together = pulp.LpVariable(
+                        f"z_{left.value}_{right.value}_w{workspace}", cat="Binary"
+                    )
+                    problem += together >= left_selected + right_selected - 1
+                    objective.append(2.0 * gamma * weight * together)
+        else:
+            for left, right in combinations(agents, 2):
+                for left_position in selectable_positions[left]:
+                    for right_position in selectable_positions[right]:
+                        weight = _pair_conflict(
+                            instance,
+                            instance.candidates[left].bundles[left_position],
+                            instance.candidates[right].bundles[right_position],
+                        )
+                        if weight <= 0:
+                            continue
+                        together = pulp.LpVariable(
+                            f"z_{left.value}_{left_position}_{right.value}_{right_position}",
+                            cat="Binary",
+                        )
+                        problem += together >= (
+                            select[(left, left_position)]
+                            + select[(right, right_position)]
+                            - 1
+                        )
+                        objective.append(2.0 * gamma * weight * together)
 
         problem += pulp.lpSum(objective)
-        solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=self.timeout_seconds)
-        problem.solve(solver)
+        solver_time = float(config["solver_time_limit_seconds"])
+        process_time = float(config["process_time_limit_seconds"])
+        threads = int(config["threads"])
+        logical_seed = int(config["logical_solver_seed"])
+        clp_seed = int(config["clp_seed"])
+        cbc_seed = int(config["cbc_seed"])
+        relative_gap = float(config["relative_gap"])
+        try:
+            execution = solve_cbc_supervised(problem, {
+                "solver_time_limit_seconds": solver_time,
+                "process_time_limit_seconds": process_time,
+                "threads": threads,
+                "relative_gap": relative_gap,
+                "clp_seed": clp_seed,
+                "cbc_seed": cbc_seed,
+            })
+        except Exception:
+            return (
+                instance.initial_allocation,
+                SolverReport(
+                    status="error", objective=None, best_bound=None,
+                    runtime_seconds=time.perf_counter() - started, backend="cbc",
+                    raw_status="ExecutionError", logical_solver_seed=logical_seed,
+                    clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
+                    solver_time_limit_seconds=solver_time,
+                    process_time_limit_seconds=process_time,
+                    relative_gap=relative_gap,
+                ),
+            )
         runtime = time.perf_counter() - started
-        status = pulp.LpStatus[problem.status]
+        classification, classification_source = classify_cbc_execution(execution)
+        if classification == "error":
+            return (
+                instance.initial_allocation,
+                SolverReport(
+                    status="error", objective=None, best_bound=None,
+                    runtime_seconds=runtime, backend="cbc",
+                    raw_status=execution.raw_status,
+                    logical_solver_seed=logical_seed, clp_seed=clp_seed,
+                    cbc_seed=cbc_seed, threads=threads,
+                    solver_time_limit_seconds=solver_time,
+                    process_time_limit_seconds=process_time,
+                    termination_source=classification_source,
+                    process_wall_clock_seconds=execution.process_wall_clock_seconds,
+                    process_gone=execution.process_gone,
+                    relative_gap=relative_gap,
+                    solution_verified=False,
+                    optimality_proven=False,
+                    solution_status=execution.solution_status,
+                ),
+            )
+        status = execution.lp_status
 
         if status == "Infeasible":
             return (
@@ -354,21 +1386,61 @@ class IlpMethod:
                     best_bound=None,
                     runtime_seconds=runtime,
                     backend="cbc",
+                    raw_status=execution.raw_status, logical_solver_seed=logical_seed,
+                    clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
+                    solver_time_limit_seconds=solver_time,
+                    process_time_limit_seconds=process_time,
+                    termination_source="solver_internal" if not execution.hard_timeout else "process_hard",
+                    process_wall_clock_seconds=execution.process_wall_clock_seconds,
+                    process_gone=execution.process_gone,
+                    relative_gap=relative_gap,
+                    solution_status=execution.solution_status,
+                ),
+            )
+
+        if status in {"Unbounded", "Undefined"} or execution.hard_timeout:
+            report_status = "unbounded" if status == "Unbounded" else (
+                "timed_out" if execution.hard_timeout else "error"
+            )
+            return (
+                instance.initial_allocation,
+                SolverReport(
+                    status=report_status, objective=None, best_bound=None,
+                    runtime_seconds=runtime, backend="cbc",
+                    raw_status=execution.raw_status, logical_solver_seed=logical_seed,
+                    clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
+                    solver_time_limit_seconds=solver_time,
+                    process_time_limit_seconds=process_time,
+                    termination_source=("process_hard" if execution.hard_timeout else "solver"),
+                    process_wall_clock_seconds=execution.process_wall_clock_seconds,
+                    process_gone=execution.process_gone,
+                    relative_gap=relative_gap,
+                    solution_status=execution.solution_status,
                 ),
             )
 
         chosen = {}
         for agent in agents:
-            position = next(
-                (
-                    index
-                    for index in selectable_positions[agent]
-                    if select[(agent, index)].value()
-                    and select[(agent, index)].value() > 0.5
-                ),
-                None,
-            )
-            if position is None:
+            selected_positions = []
+            for index in selectable_positions[agent]:
+                value = select[(agent, index)].value()
+                if value is None:
+                    selected_positions = []
+                    break
+                try:
+                    numeric_value = float(value)
+                except (TypeError, ValueError):
+                    selected_positions = []
+                    break
+                if not math.isfinite(numeric_value) or abs(numeric_value - round(numeric_value)) > 1e-6:
+                    selected_positions = []
+                    break
+                if round(numeric_value) not in (0, 1):
+                    selected_positions = []
+                    break
+                if round(numeric_value) == 1:
+                    selected_positions.append(index)
+            if len(selected_positions) != 1:
                 return (
                     instance.initial_allocation,
                     SolverReport(
@@ -377,9 +1449,19 @@ class IlpMethod:
                         best_bound=None,
                         runtime_seconds=runtime,
                         backend="cbc",
+                        raw_status=execution.raw_status or "Stopped",
+                        logical_solver_seed=logical_seed, clp_seed=clp_seed,
+                        cbc_seed=cbc_seed, threads=threads,
+                        solver_time_limit_seconds=solver_time,
+                        process_time_limit_seconds=process_time,
+                        termination_source="solver_internal",
+                        process_wall_clock_seconds=execution.process_wall_clock_seconds,
+                        relative_gap=relative_gap,
+                        process_gone=execution.process_gone,
+                        solution_status=execution.solution_status,
                     ),
                 )
-            chosen[agent] = instance.candidates[agent].bundles[position]
+            chosen[agent] = instance.candidates[agent].bundles[selected_positions[0]]
 
         allocation = Allocation(chosen)
         # Score the incumbent with the common cost function rather than trusting the
@@ -387,14 +1469,35 @@ class IlpMethod:
         cost = system_cost(
             allocation, instance.graph, instance.delays, instance.game_config.gamma
         )
+        mapped = map_cbc_execution(execution, incumbent_objective=cost, bound=None)
+        if mapped.status == "OPTIMAL":
+            report_status = "optimal"
+            termination_source = "solver"
+        elif mapped.status == "FEASIBLE_TIMEOUT":
+            report_status = "timed_out"
+            termination_source = "solver_internal"
+        else:
+            report_status = "error"
+            termination_source = "solver"
         return (
             allocation,
             SolverReport(
-                status="optimal" if status == "Optimal" else "timed_out",
+                status=report_status,
                 objective=cost,
-                best_bound=cost if status == "Optimal" else None,
+                best_bound=mapped.best_bound,
                 runtime_seconds=runtime,
                 backend="cbc",
+                raw_status=execution.raw_status, logical_solver_seed=logical_seed,
+                clp_seed=clp_seed, cbc_seed=cbc_seed, threads=threads,
+                solver_time_limit_seconds=solver_time,
+                process_time_limit_seconds=process_time,
+                termination_source=termination_source,
+                process_wall_clock_seconds=execution.process_wall_clock_seconds,
+                relative_gap=relative_gap,
+                solution_verified=mapped.solution_verified,
+                optimality_proven=mapped.optimality_proven,
+                process_gone=execution.process_gone,
+                solution_status=mapped.solution_status,
             ),
         )
 

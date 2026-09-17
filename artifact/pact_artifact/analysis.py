@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import random
@@ -11,6 +12,13 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from statistics import fmean
 from typing import Iterable, Mapping, Sequence
+
+from .coordination.parameters import load_parameters
+from .coordination.protocol import (
+    RuntimeProtocol,
+    load_runtime_protocol,
+    method_registry_checksum,
+)
 
 
 SECONDARY_REFERENCES = (
@@ -31,6 +39,17 @@ ABLATION_VARIANTS = (
     "pact_congestion_only",
     "pact_conflict_only",
     "pact_log_linear",
+)
+
+ALL_ANALYSIS_METHODS = (*SECONDARY_REFERENCES, "independent_choice", "pact", "ilp", *ABLATION_VARIANTS)
+_IDENTITY_COLUMNS = (
+    "runtime_protocol_version",
+    "protocol_checksum",
+    "parameters_checksum",
+    "parameters_file_checksum",
+    "method_registry_checksum",
+    "seed_slot",
+    "repetition_index",
 )
 
 
@@ -72,6 +91,175 @@ def read_episode_rows(paths: Iterable[str | Path]) -> list[dict[str, str]]:
     return rows
 
 
+def _as_bool(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    return isinstance(value, str) and value.strip().lower() in {"1", "true", "yes"}
+
+
+def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
+    """Return a stable exclusion reason for one ILP reference row."""
+
+    status = str(row.get("solver_status", "")).strip().lower()
+    # Historical analysis rows predate the protocol identity fields.  Preserve their
+    # old status-only behavior for the unbound Python smoke API; protocol-bound rows
+    # always take the proof-aware path below.
+    if "protocol_checksum" not in row and status == "optimal":
+        return None
+    if status != "optimal":
+        if status in {"timed_out", "timeout", "feasible_timeout"}:
+            return (
+                "timeout_incumbent_not_exact"
+                if _as_bool(row.get("solver_solution_verified"))
+                else "timeout_without_verified_incumbent"
+            )
+        if status in {"unavailable", "none"}:
+            return "solver_unavailable"
+        if status in {"error", "failed"}:
+            return "solver_error"
+        return "solver_status_not_optimal"
+    if not _as_bool(row.get("solver_solution_verified")):
+        return "optimality_proof_not_verified"
+    if not _as_bool(row.get("solver_optimality_proven")):
+        return "optimality_proof_not_verified"
+    if not _as_bool(row.get("solver_allocation_is_reportable")):
+        return "allocation_not_reportable"
+    if row.get("solver_process_gone") is False or str(
+        row.get("solver_process_gone", "")
+    ).strip().lower() == "false":
+        return "solver_process_not_gone"
+    return None
+
+
+def _is_exact_reference(row: Mapping[str, object]) -> bool:
+    return row.get("method") == "ilp" and _exact_reference_reason(row) is None
+
+
+def _primary_reference(protocol: RuntimeProtocol) -> str:
+    reference = protocol.analysis["primary_reference"]
+    registered_methods = set(protocol.primary_methods + protocol.ablation_methods)
+    if reference not in registered_methods:
+        raise ValueError(
+            "analysis.primary_reference is not registered in the runtime protocol: "
+            f"{reference!r}"
+        )
+    return reference
+
+
+def _analysis_protocol_checksum(protocol: RuntimeProtocol) -> str:
+    """Hash the complete analysis contract and its executable method registry."""
+
+    payload = {
+        "protocol_checksum": protocol.checksum,
+        "method_registry_checksum": method_registry_checksum(protocol),
+        "analysis": dict(protocol.analysis),
+        "primary_gamma": protocol.primary_gamma,
+        "gamma_sweep": protocol.gamma_sweep,
+        "primary_methods": protocol.primary_methods,
+        "ablation_methods": protocol.ablation_methods,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def validate_analysis_inputs(
+    rows: Sequence[Mapping[str, str]],
+    protocol: RuntimeProtocol,
+    *,
+    allow_nonconfirmatory: bool = False,
+) -> None:
+    """Validate the immutable identity and pairing contract before statistics.
+
+    Validation is deliberately independent of the statistic functions.  A row may be
+    a valid timeout observation, but it cannot be advertised as an exact ILP reference
+    unless the common evaluator recorded a verified solution and proof.
+    """
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    if not rows:
+        raise ValueError("analysis input contains no episode rows")
+
+    expected_methods = set(protocol.primary_methods + protocol.ablation_methods)
+    _primary_reference(protocol)
+    expected_registry = method_registry_checksum(protocol)
+    observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
+    observed_parameters = {str(row.get("parameters_checksum", "")) for row in rows}
+    observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
+    if len(observed_protocol) != 1 or next(iter(observed_protocol)) != protocol.checksum:
+        raise ValueError(f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}")
+    if len(observed_parameters) > 1:
+        raise ValueError(f"mixed parameters checksums: {sorted(observed_parameters)}")
+    if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
+        raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
+
+    versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
+    if versions != {protocol.protocol_version}:
+        raise ValueError(f"mixed runtime protocol versions: {sorted(versions)}")
+    evidence = {str(row.get("evidence_class", "")) for row in rows}
+    if not allow_nonconfirmatory and evidence != {"confirmatory"}:
+        raise ValueError(
+            f"refusing inferential analysis for non-confirmatory evidence {sorted(evidence)}"
+        )
+
+    cells: dict[tuple[str, str, int, int], set[str]] = defaultdict(set)
+    repositories: dict[str, str] = {}
+    for row in rows:
+        missing = [key for key in _IDENTITY_COLUMNS if key not in row or row[key] == ""]
+        if missing:
+            raise ValueError(f"analysis rows are missing protocol identity fields {missing}")
+        method = str(row.get("method", ""))
+        if method not in expected_methods:
+            raise ValueError(f"method is not registered in protocol: {method}")
+        try:
+            gamma = float(row["gamma"])
+            seed_slot = int(row["seed_slot"])
+            repetition_index = int(row["repetition_index"])
+        except (TypeError, ValueError) as error:
+            raise ValueError("analysis row has invalid gamma/seed_slot/repetition_index") from error
+        protocol.validate_gamma(gamma)
+        if seed_slot not in protocol.seed_slots:
+            raise ValueError(f"seed_slot is not registered: {seed_slot}")
+        if not 0 <= repetition_index < protocol.repetitions:
+            raise ValueError(f"repetition_index is not registered: {repetition_index}")
+        manifest = str(row.get("manifest_checksum", ""))
+        if not manifest:
+            raise ValueError("analysis rows require manifest_checksum")
+        cell = (manifest, str(gamma), seed_slot, repetition_index)
+        if method in cells[cell]:
+            raise ValueError(f"duplicate method row in analysis cell: {cell} / {method}")
+        cells[cell].add(method)
+        repository = str(row.get("repository", ""))
+        if manifest in repositories and repositories[manifest] != repository:
+            raise ValueError(f"paired rows disagree on repository for {manifest}")
+        repositories[manifest] = repository
+
+        if method == "ilp":
+            exact_claim = any(
+                _as_bool(row.get(key))
+                for key in ("solver_is_exact", "exact_reference_eligible", "exact_reference_claim")
+            )
+            if exact_claim and not _is_exact_reference(row):
+                raise ValueError(
+                    "exact-reference claim is invalid for non-optimal/unverified ILP row"
+                )
+
+        parameters = load_parameters(gamma=gamma)
+        if row.get("parameters_checksum") != parameters.checksum:
+            raise ValueError(f"parameters checksum does not match gamma={gamma}")
+        if row.get("parameters_file_checksum") != parameters.file_checksum:
+            raise ValueError("parameters file checksum does not match frozen parameters")
+
+    for cell, methods in cells.items():
+        missing = sorted(expected_methods - methods)
+        extra = sorted(methods - expected_methods)
+        if missing or extra:
+            raise ValueError(
+                f"paired method cells incomplete for {cell}: missing={missing}, extra={extra}"
+            )
+
+
 def _percentile(values: Sequence[float], probability: float) -> float:
     ordered = sorted(values)
     position = probability * (len(ordered) - 1)
@@ -90,10 +278,20 @@ def _repository_effects(
     require_reference_optimal: bool = False,
     allow_target_budget_exhausted: bool = False,
 ) -> tuple[dict[str, float], int, int]:
-    by_episode: dict[str, dict[str, Mapping[str, str]]] = defaultdict(dict)
+    by_episode: dict[object, dict[str, Mapping[str, str]]] = defaultdict(dict)
     for row in rows:
         method = row["method"]
-        key = row["manifest_checksum"]
+        # Protocol-bound traces can contain every gamma/seed/repetition cell for one
+        # manifest.  Keep those paired cells distinct; legacy rows retain the old key.
+        if all(key in row for key in ("gamma", "seed_slot", "repetition_index")):
+            key = (
+                row["manifest_checksum"],
+                row["gamma"],
+                row["seed_slot"],
+                row["repetition_index"],
+            )
+        else:
+            key = row["manifest_checksum"]
         if method in by_episode[key]:
             raise ValueError(f"duplicate {method} row for manifest {key}")
         by_episode[key][method] = row
@@ -112,7 +310,7 @@ def _repository_effects(
             continue
         if baseline["termination"] not in {"completed", "converged"}:
             continue
-        if require_reference_optimal and baseline.get("solver_status") != "optimal":
+        if require_reference_optimal and not _is_exact_reference(baseline):
             continue
         baseline_cost = float(baseline["modeled_social_cost"])
         if baseline_cost == 0:
@@ -136,6 +334,7 @@ def contrast(
     target: str = "pact",
     require_reference_optimal: bool = False,
     allow_target_budget_exhausted: bool = False,
+    confidence_level: float = 0.95,
 ) -> Contrast:
     by_repository, episode_count, zero_reference = _repository_effects(
         rows,
@@ -167,8 +366,8 @@ def contrast(
         episode_count=episode_count,
         zero_reference_episodes=zero_reference,
         mean_relative_difference=estimate,
-        ci_low=_percentile(draws, 0.025),
-        ci_high=_percentile(draws, 0.975),
+        ci_low=_percentile(draws, (1.0 - confidence_level) / 2.0),
+        ci_high=_percentile(draws, 1.0 - (1.0 - confidence_level) / 2.0),
         bootstrap_p_two_sided=p_value,
     )
 
@@ -193,16 +392,45 @@ def _holm(contrasts: Sequence[Contrast]) -> list[Contrast]:
 def analyze(
     rows: Sequence[Mapping[str, str]],
     *,
-    gamma: float = 1.0,
-    bootstrap_samples: int = 10_000,
-    seed: int = 2027,
+    protocol: RuntimeProtocol | None = None,
+    gamma: float | None = None,
+    bootstrap_samples: int | None = None,
+    seed: int | None = None,
     allow_nonconfirmatory: bool = False,
 ) -> dict[str, object]:
+    protocol_bound = protocol is not None
+    protocol = protocol or load_runtime_protocol()
+    settings = protocol.analysis
+    selected_gamma = protocol.primary_gamma if gamma is None else float(gamma)
+    protocol.validate_gamma(selected_gamma)
+    protocol_bootstrap_samples = int(settings["bootstrap_samples"])
+    protocol_seed = int(settings["bootstrap_seed"])
+    confidence_level = float(settings["confidence_level"])
+    if protocol_bound and bootstrap_samples is not None and int(bootstrap_samples) != protocol_bootstrap_samples:
+        raise ValueError("bootstrap_samples is controlled by RuntimeProtocol")
+    if protocol_bound and seed is not None and int(seed) != protocol_seed:
+        raise ValueError("bootstrap seed is controlled by RuntimeProtocol")
+    bootstrap_samples = protocol_bootstrap_samples if protocol_bound or bootstrap_samples is None else int(bootstrap_samples)
+    seed = protocol_seed if protocol_bound or seed is None else int(seed)
     if bootstrap_samples < 100:
-        raise ValueError("bootstrap_samples must be at least 100")
-    selected = [row for row in rows if float(row["gamma"]) == gamma]
+        raise ValueError("protocol bootstrap_samples must be at least 100")
+
+    identity_bound = all(
+        all(key in row for key in _IDENTITY_COLUMNS) for row in rows
+    )
+    any_identity = any(
+        any(key in row for key in _IDENTITY_COLUMNS) for row in rows
+    )
+    if any_identity and not identity_bound:
+        raise ValueError("analysis rows have a partial protocol identity")
+    if protocol_bound or identity_bound:
+        validate_analysis_inputs(
+            rows, protocol, allow_nonconfirmatory=allow_nonconfirmatory
+        )
+
+    selected = [row for row in rows if float(row["gamma"]) == selected_gamma]
     if not selected:
-        raise ValueError(f"no rows exist for gamma={gamma}")
+        raise ValueError(f"no rows exist for gamma={selected_gamma}")
     evidence = sorted({row["evidence_class"] for row in selected})
     if evidence != ["confirmatory"] and not allow_nonconfirmatory:
         raise ValueError(
@@ -210,8 +438,13 @@ def analyze(
             "non-confirmatory input is permitted only for pipeline smoke tests"
         )
 
+    primary_reference = _primary_reference(protocol)
     primary = contrast(
-        selected, "independent_choice", bootstrap_samples=bootstrap_samples, seed=seed
+        selected,
+        primary_reference,
+        bootstrap_samples=bootstrap_samples,
+        seed=seed,
+        confidence_level=confidence_level,
     )
     secondary = _holm(
         [
@@ -220,6 +453,7 @@ def analyze(
                 reference,
                 bootstrap_samples=bootstrap_samples,
                 seed=seed + index + 1,
+                confidence_level=confidence_level,
             )
             for index, reference in enumerate(SECONDARY_REFERENCES)
         ]
@@ -234,6 +468,7 @@ def analyze(
                 require_reference_optimal=True,
                 bootstrap_samples=bootstrap_samples,
                 seed=seed + 100 + index,
+                confidence_level=confidence_level,
             ).to_json(),
         }
         for index, method in enumerate(OPTIMALITY_METHODS)
@@ -248,6 +483,7 @@ def analyze(
                 allow_target_budget_exhausted=method == "pact_log_linear",
                 bootstrap_samples=bootstrap_samples,
                 seed=seed + 200 + index,
+                confidence_level=confidence_level,
             ).to_json(),
         }
         for index, method in enumerate(ABLATION_VARIANTS)
@@ -257,15 +493,51 @@ def analyze(
         for row in selected
     )
     confirmatory_ready = evidence == ["confirmatory"] and primary.repository_count >= 20
+    exact_exclusions = Counter()
+    for row in selected:
+        if row.get("method") == "ilp":
+            reason = _exact_reference_reason(row)
+            if reason is not None:
+                exact_exclusions[reason] += 1
+    analysis_checksum = _analysis_protocol_checksum(protocol)
+    method_registry = method_registry_checksum(protocol)
+    parameters_checksums = sorted(
+        {
+            str(row["parameters_checksum"])
+            for row in selected
+            if row.get("parameters_checksum")
+        }
+    )
+    parameters_file_checksums = sorted(
+        {
+            str(row["parameters_file_checksum"])
+            for row in selected
+            if row.get("parameters_file_checksum")
+        }
+    )
+    reportable = evidence == ["confirmatory"]
     return {
         "schema_version": "1.0.0",
         "evidence_classes": evidence,
-        "gamma": gamma,
+        "reportable": reportable,
+        "analysis_protocol_checksum": analysis_checksum,
+        "gamma": selected_gamma,
         "bootstrap": {
-            "unit": "repository",
+            "unit": settings["unit"],
             "samples": bootstrap_samples,
             "seed": seed,
-            "interval": 0.95,
+            "interval": confidence_level,
+        },
+        "provenance": {
+            "protocol_version": protocol.protocol_version,
+            "protocol_checksum": protocol.checksum,
+            "analysis_protocol_checksum": analysis_checksum,
+            "method_registry_checksum": method_registry,
+            "parameters_checksums": parameters_checksums,
+            "parameters_file_checksums": parameters_file_checksums,
+            "primary_reference": primary_reference,
+            "unit": settings["unit"],
+            "identity_bound": identity_bound,
         },
         "primary": {
             **primary.to_json(),
@@ -286,6 +558,10 @@ def analyze(
         "secondary": [item.to_json() for item in secondary],
         "optimality_gaps": optimality_gaps,
         "ablations": ablations,
+        "exclusions": {
+            "exact_reference": dict(sorted(exact_exclusions.items())),
+            "nonconfirmatory_smoke": 0 if evidence == ["confirmatory"] else len(selected),
+        },
         "status_counts": [
             {
                 "method": method,

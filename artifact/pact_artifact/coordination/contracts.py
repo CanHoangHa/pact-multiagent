@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Any, Mapping, Protocol, runtime_checkable
 
 from ..game import (
     AgentId,
@@ -128,6 +128,7 @@ class CoordinationInstance:
 class RunBudget:
     seed: int
     max_decisions: int
+    solver_config: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.seed, int) or isinstance(self.seed, bool):
@@ -138,6 +139,9 @@ class RunBudget:
             raise TypeError("max_decisions must be an integer")
         if self.max_decisions < 0:
             raise ValueError("max_decisions must be non-negative")
+        if not isinstance(self.solver_config, Mapping):
+            raise TypeError("solver_config must be a mapping")
+        object.__setattr__(self, "solver_config", MappingProxyType(dict(self.solver_config)))
 
 
 class TerminationReason(Enum):

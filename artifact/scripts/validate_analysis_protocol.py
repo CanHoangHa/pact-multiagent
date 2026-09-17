@@ -1,0 +1,86 @@
+"""Validate episode rows against the frozen analysis protocol without computing results."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "artifact"))
+
+from pact_artifact.analysis import (  # noqa: E402
+    _analysis_protocol_checksum,
+    read_episode_rows,
+    validate_analysis_inputs,
+)
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    DEFAULT_RUNTIME_PROTOCOL_PATH,
+    load_runtime_protocol,
+    method_registry_checksum,
+)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument(
+        "--protocol",
+        default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
+        help="checked-in runtime/analysis protocol YAML",
+    )
+    parser.add_argument("--output", help="optional validation report JSON")
+    parser.add_argument(
+        "--allow-nonconfirmatory",
+        action="store_true",
+        help="explicit smoke-only validation; report is non-reportable",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        protocol = load_runtime_protocol(args.protocol)
+        rows = read_episode_rows(args.input)
+        validate_analysis_inputs(
+            rows, protocol, allow_nonconfirmatory=args.allow_nonconfirmatory
+        )
+        evidence = sorted({row["evidence_class"] for row in rows})
+        report = {
+            "schema_version": "1.0.0",
+            "status": "PASS",
+            "reportable": evidence == ["confirmatory"],
+            "evidence_classes": evidence,
+            "analysis_protocol_checksum": _analysis_protocol_checksum(protocol),
+            "protocol_checksum": protocol.checksum,
+            "method_registry_checksum": method_registry_checksum(protocol),
+            "parameters_checksums": sorted(
+                {row["parameters_checksum"] for row in rows}
+            ),
+            "inputs": [
+                {
+                    "path": str(Path(path).resolve()),
+                    "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                }
+                for path in args.input
+            ],
+            "row_count": len(rows),
+        }
+    except (OSError, RuntimeError, TypeError, ValueError) as error:
+        print(f"analysis protocol refused: {error}", file=sys.stderr)
+        return 2
+    output = json.dumps(report, indent=2, sort_keys=True)
+    if args.output:
+        destination = Path(args.output)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(output + "\n", encoding="utf-8")
+    print(output)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

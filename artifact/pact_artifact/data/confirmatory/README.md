@@ -108,6 +108,7 @@ shard can be run directly from the repository root:
 
 ```powershell
 python artifact/scripts/run_slice.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --manifest-list artifact/data/pilot_manifests_v6/shards/shard-01.txt `
   --methods primary `
   --parameters artifact/configs/parameters.yaml `
@@ -123,8 +124,10 @@ manifest in the shard. Selecting `primary` or any set containing `ilp` now fails
 the first trace unless PuLP and CBC are runnable. `--resume` validates every existing
 trace and reuses only complete, identity-matching evidence; a partial, corrupt or
 mismatched trace stops the whole batch before any missing pair runs. `--pilot-blinded`
-requires pilot manifests and prints only aggregate progress, never method names or
-outcome values.
+is mandatory for pilot manifests and prints only aggregate progress, never method
+names or outcome values. The runtime protocol expands each `(episode, method)` into
+36 registered cells (six seed slots by six repetitions), and resume validation binds
+every trace to that exact runtime cell.
 
 Before assigning a shard, verify the distributed archive without extracting it:
 
@@ -149,6 +152,7 @@ python -m pact_artifact.data.confirmatory.pilot_summary `
   --input artifact/results/pilot-v6-shard-04.csv `
   --manifest-index artifact/data/pilot_manifests_v6/manifest_index.jsonl `
   --decision-record docs/protocol/static_allocation_v1/decision_record.json `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --output artifact/results/pilot-v6-method-blinded-summary.json
 ```
 

@@ -22,6 +22,7 @@ from statistics import NormalDist, mean, stdev
 from typing import Any
 
 from ...coordination import PRIMARY_METHODS
+from ...coordination.protocol import RuntimeProtocol, load_runtime_protocol
 from ...coordination.workload import EpisodeManifest
 from ..common import write_json
 from .pilot_gate import DECISION_SCHEMA, SUMMARY_SCHEMA
@@ -68,7 +69,12 @@ def _two_sided_normal_power(effect: float, standard_deviation: float, n: int, al
 
 def _canonical_source_checksum(rows: Sequence[Mapping[str, str]]) -> str:
     canonical = json.dumps(
-        sorted((dict(row) for row in rows), key=lambda row: (row["episode_id"], row["method"])),
+        sorted(
+            (dict(row) for row in rows),
+            key=lambda row: json.dumps(
+                row, ensure_ascii=True, separators=(",", ":"), sort_keys=True
+            ),
+        ),
         ensure_ascii=False,
         separators=(",", ":"),
         sort_keys=True,
@@ -94,6 +100,7 @@ def summarize_pilot(
     manifests: Mapping[str, EpisodeManifest],
     decision: Mapping[str, Any],
     *,
+    runtime_protocol: RuntimeProtocol | None = None,
     bootstrap_samples: int = DEFAULT_BOOTSTRAP_SAMPLES,
     bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED,
 ) -> dict[str, Any]:
@@ -106,7 +113,8 @@ def summarize_pilot(
     if not rows:
         raise PilotSummaryError("pilot input contains no episode rows")
 
-    by_episode: dict[str, dict[str, Mapping[str, str]]] = defaultdict(dict)
+    by_cell: dict[tuple[Any, ...], dict[str, Mapping[str, str]]] = defaultdict(dict)
+    cells_by_episode: dict[str, set[tuple[Any, ...]]] = defaultdict(set)
     for row in rows:
         if row.get("evidence_class") != "pilot":
             raise PilotSummaryError("every input row must have evidence_class=pilot")
@@ -114,26 +122,61 @@ def summarize_pilot(
         method = row.get("method", "")
         if method not in PRIMARY_METHODS:
             raise PilotSummaryError(f"unexpected pilot method {method!r}")
-        if method in by_episode[episode_id]:
-            raise PilotSummaryError(f"duplicate ({episode_id}, {method}) pilot row")
-        by_episode[episode_id][method] = row
+        if runtime_protocol is None:
+            runtime_identity: tuple[Any, ...] = ("legacy",)
+        else:
+            if row.get("protocol_checksum") != runtime_protocol.checksum:
+                raise PilotSummaryError(
+                    f"episode {episode_id} is not bound to the frozen runtime protocol"
+                )
+            try:
+                gamma = float(row["gamma"])
+                seed_slot = int(row["seed_slot"])
+                repetition_index = int(row["repetition_index"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise PilotSummaryError(
+                    f"episode {episode_id} has an invalid runtime cell identity"
+                ) from exc
+            if gamma != runtime_protocol.primary_gamma:
+                raise PilotSummaryError("pilot summary accepts only the primary gamma")
+            runtime_protocol._validate_slot(seed_slot)
+            runtime_protocol._validate_repetition(repetition_index)
+            runtime_identity = (gamma, seed_slot, repetition_index)
+        cell = (episode_id, *runtime_identity)
+        if method in by_cell[cell]:
+            raise PilotSummaryError(f"duplicate ({cell}, {method}) pilot row")
+        by_cell[cell][method] = row
+        cells_by_episode[episode_id].add(runtime_identity)
 
     expected_methods = set(PRIMARY_METHODS)
-    for episode_id, methods in by_episode.items():
+    for cell, methods in by_cell.items():
         if set(methods) != expected_methods:
             raise PilotSummaryError(
-                f"episode {episode_id} does not contain exactly the frozen primary methods"
+                f"runtime cell {cell} does not contain exactly the frozen primary methods"
             )
+    if runtime_protocol is not None:
+        expected_runtime_cells = {
+            (runtime_protocol.primary_gamma, seed_slot, repetition_index)
+            for seed_slot in runtime_protocol.seed_slots
+            for repetition_index in range(runtime_protocol.repetitions)
+        }
+        for episode_id, runtime_cells in cells_by_episode.items():
+            if runtime_cells != expected_runtime_cells:
+                raise PilotSummaryError(
+                    f"episode {episode_id} does not contain the complete frozen runtime grid"
+                )
 
     repository_differences: dict[str, list[float]] = defaultdict(list)
     stochastic_cells: dict[tuple[Any, ...], list[float]] = defaultdict(list)
     stochastic_repository_cells: dict[str, list[tuple[Any, ...]]] = defaultdict(list)
+    construction_manifests: dict[tuple[Any, ...], set[str]] = defaultdict(set)
     seen_cells: set[tuple[Any, ...]] = set()
 
     # A single preregistered global swap blinds the orientation while preserving the
     # paired variance.  No observed mean or oriented difference leaves this function.
     orientation = -1.0 if hashlib.sha256(str(bootstrap_seed).encode()).digest()[0] & 1 else 1.0
-    for episode_id, methods in by_episode.items():
+    for cell_identity, methods in by_cell.items():
+        episode_id = str(cell_identity[0])
         checksum = methods[REGISTERED_PAIR[0]].get("manifest_checksum", "")
         if any(row.get("manifest_checksum", "") != checksum for row in methods.values()):
             raise PilotSummaryError(f"episode {episode_id} mixes manifest checksums")
@@ -159,6 +202,7 @@ def summarize_pilot(
         )
         cell = _cell_key(manifest)
         stochastic_cells[cell].append(math.log(stochastic))
+        construction_manifests[cell].add(checksum)
         if cell not in seen_cells:
             stochastic_repository_cells[manifest.repository].append(cell)
             seen_cells.add(cell)
@@ -195,6 +239,11 @@ def summarize_pilot(
     )
 
     expected_seeds = len(decision["episode_protocol"]["activation_seeds"])
+    runtime_repetitions = (
+        1
+        if runtime_protocol is None
+        else len(runtime_protocol.seed_slots) * runtime_protocol.repetitions
+    )
     repository_mc_variances: list[float] = []
     repository_stochastic_means: list[float] = []
     for repository in sorted(stochastic_repository_cells):
@@ -203,10 +252,17 @@ def summarize_pilot(
         cell_mean_variances: list[float] = []
         for cell in cells:
             values = stochastic_cells[cell]
-            if len(values) != expected_seeds:
+            if len(construction_manifests[cell]) != expected_seeds:
+                raise PilotSummaryError(
+                    f"a construction cell in {repository} has "
+                    f"{len(construction_manifests[cell])} manifests; "
+                    f"expected {expected_seeds}"
+                )
+            expected_values = expected_seeds * runtime_repetitions
+            if len(values) != expected_values:
                 raise PilotSummaryError(
                     f"a stochastic cell in {repository} has {len(values)} seeds; "
-                    f"expected {expected_seeds}"
+                    f"expected {expected_values} construction/runtime observations"
                 )
             cell_means.append(mean(values))
             cell_mean_variances.append(_sample_sd(values) ** 2 / len(values))
@@ -227,7 +283,7 @@ def summarize_pilot(
         )
 
     stability = "upper-bootstrap-sd-used" if unstable else "point-sd-used"
-    return {
+    summary = {
         "schema": SUMMARY_SCHEMA,
         "method_blinded": True,
         "pilot_repository_count": pilot_repositories,
@@ -239,6 +295,10 @@ def summarize_pilot(
         ),
         "source_report_sha256": _canonical_source_checksum(rows),
     }
+    if runtime_protocol is not None:
+        summary["runtime_protocol_checksum"] = runtime_protocol.checksum
+        summary["runtime_cells_per_episode"] = runtime_repetitions
+    return summary
 
 
 def _load_rows(paths: Sequence[Path]) -> list[dict[str, str]]:
@@ -269,6 +329,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--input", action="append", type=Path, required=True)
     parser.add_argument("--manifest-index", type=Path, required=True)
     parser.add_argument("--decision-record", type=Path, required=True)
+    parser.add_argument("--protocol", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--bootstrap-samples", type=int, default=DEFAULT_BOOTSTRAP_SAMPLES)
     parser.add_argument("--bootstrap-seed", type=int, default=DEFAULT_BOOTSTRAP_SEED)
@@ -279,6 +340,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _load_rows(args.input),
         _load_manifests(args.manifest_index),
         json.loads(args.decision_record.read_text(encoding="utf-8-sig")),
+        runtime_protocol=load_runtime_protocol(args.protocol),
         bootstrap_samples=args.bootstrap_samples,
         bootstrap_seed=args.bootstrap_seed,
     )

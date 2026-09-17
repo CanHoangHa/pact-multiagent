@@ -17,6 +17,7 @@ import pathlib
 import pytest
 
 ARTIFACT = pathlib.Path(__file__).resolve().parents[1]
+CURRENT_IMPORT_ROOTS = (ARTIFACT / "pact_artifact", ARTIFACT / "tests")
 
 #: Top-level names that must never be imported directly; they live under `pact_artifact.`.
 FORBIDDEN_ROOTS = {
@@ -30,9 +31,13 @@ FORBIDDEN_ROOTS = {
 
 
 def python_files() -> list[pathlib.Path]:
+    # `artifact/` also stores immutable historical snapshots and external
+    # repositories.  Those files can intentionally contain Python 2 code or
+    # unresolved merge markers and are not part of the current import graph.
     return [
         path
-        for path in sorted(ARTIFACT.rglob("*.py"))
+        for root in CURRENT_IMPORT_ROOTS
+        for path in sorted(root.rglob("*.py"))
         if "__pycache__" not in path.parts
     ]
 

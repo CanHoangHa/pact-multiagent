@@ -15,6 +15,7 @@ inputs onto the pure core, and every method receives the identical instance.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from itertools import combinations
 from typing import Iterable, Mapping
 
@@ -28,6 +29,7 @@ from ..game import (
 )
 from .contracts import CoordinationInstance
 from .parameters import Parameters
+from .runtime import RuntimeRunSpec, validate_activation_order
 from .workload.demand import (
     is_repo_resource,
     is_worker_resource,
@@ -90,6 +92,7 @@ class AdaptedEpisode:
     manifest: EpisodeManifest
     parameters: Parameters
     placement_of: Mapping[tuple[str, str], Placement]
+    runtime_spec: RuntimeRunSpec | None = None
 
     @property
     def task_ids(self) -> tuple[str, ...]:
@@ -112,7 +115,12 @@ def bundle_key(bundle: Bundle) -> str:
     return "|".join(resource.value for resource in bundle)
 
 
-def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
+def adapt(
+    manifest: EpisodeManifest,
+    parameters: Parameters,
+    *,
+    runtime_spec: RuntimeRunSpec | None = None,
+) -> AdaptedEpisode:
     """Build the shared instance every method runs against.
 
     The manifest-to-parameters binding is checked here rather than only in a script, so
@@ -120,8 +128,16 @@ def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
     frozen against.
     """
 
+    if not isinstance(runtime_spec, RuntimeRunSpec):
+        raise TypeError("runtime_spec is required for the new runtime protocol")
     manifest.validate()
     manifest.require_parameters_binding(parameters.file_checksum)
+    validate_activation_order(runtime_spec.activation_order, tuple(manifest.demands()))
+    if not math.isclose(runtime_spec.gamma, parameters.gamma, rel_tol=1e-12, abs_tol=1e-12):
+        raise ValueError(
+            f"runtime gamma {runtime_spec.gamma} does not match loaded parameters "
+            f"gamma {parameters.gamma}"
+        )
 
     candidates: dict[AgentId, CandidateSet] = {}
     initial: dict[AgentId, Bundle] = {}
@@ -156,7 +172,7 @@ def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
         graph=graph,
         delays=parameters.delay_provider(),
         game_config=GameConfig(gamma=parameters.gamma),
-        activation_order=tuple(AgentId(task_id) for task_id in manifest.activation_order),
+        activation_order=tuple(AgentId(task_id) for task_id in runtime_spec.activation_order),
         task_interactions=task_interactions,
     )
     return AdaptedEpisode(
@@ -164,4 +180,23 @@ def adapt(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
         manifest=manifest,
         parameters=parameters,
         placement_of=placement_of,
+        runtime_spec=runtime_spec,
     )
+
+
+def adapt_legacy(manifest: EpisodeManifest, parameters: Parameters) -> AdaptedEpisode:
+    """Explicit compatibility adapter for pre-runtime-protocol callers and tests."""
+
+    from .runtime import RuntimeRunSpec
+
+    legacy = RuntimeRunSpec(
+        protocol_version="legacy-compatibility-v1",
+        seed_namespace="legacy-manifest",
+        seed_slot=0,
+        effective_seed=manifest.seed,
+        activation_order=tuple(manifest.activation_order),
+        method_id="legacy",
+        gamma=parameters.gamma,
+        solver_config={},
+    )
+    return adapt(manifest, parameters, runtime_spec=legacy)

@@ -22,7 +22,7 @@ data = ["pandas>=2,<3", "pyarrow>=15", "requests>=2.31,<3"]
 analysis = ["numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8"]
 
 # Exact optimality reference (M8). PuLP ships the CBC solver binary.
-solver = ["pulp>=2.8"]
+solver = ["pulp==3.2.1"]
 
 # Everything, for a full local environment.
 all = [
