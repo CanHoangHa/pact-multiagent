@@ -26,11 +26,10 @@ __pycache__/
 !/artifact/data/delay_pilot/README.md
 !/artifact/data/delay_pilot/workload_manifest.json
 
-# The canonical candidate release is materialized locally under the Blueprint
-# manifest tree, but its 9,261 JSON files remain an external immutable payload.
+# A legacy local mirror of the candidate release is also an external immutable
+# payload.  Its index and reports are distributed through the benchmark
+# package, so do not leave an exception that lets `git add .` stage this tree.
 /artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/**
-!/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/
-!/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916/manifest_index.parquet
 
 # The active v3 release is an external immutable payload (~8.45 GiB).  The
 # package carries its index/reports; never allow a blanket `git add .` to stage
