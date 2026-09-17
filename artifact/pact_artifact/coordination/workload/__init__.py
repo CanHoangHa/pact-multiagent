@@ -30,6 +30,7 @@ from .manifest import (
     EpisodeManifest,
     TaskEntry,
     build_manifest,
+    resolve_manifest_path,
 )
 from .placement import (
     GENERATOR_NAME,
@@ -87,6 +88,7 @@ __all__ = [
     "project",
     "repo_resource_id",
     "routable_conflict",
+    "resolve_manifest_path",
     "validate_candidate_set",
     "worker_resource_id",
 ]

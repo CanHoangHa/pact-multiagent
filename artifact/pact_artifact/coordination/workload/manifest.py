@@ -28,6 +28,35 @@ from .routable import AbstractInteraction, RoutableConflictReport, routable_conf
 MANIFEST_SCHEMA_VERSION = "1.1.0"
 
 
+def resolve_manifest_path(
+    raw_path: str | Path, *, base_dir: str | Path | None = None
+) -> Path:
+    """Resolve repository-root and list-relative manifest references safely.
+
+    Candidate-v3 runlists contain repository-root paths, while pilot bundles use
+    paths relative to the shard file.  Accept either convention, but fail when
+    both candidates exist so a checkout cannot silently bind a different input.
+    """
+
+    path = Path(raw_path)
+    if path.is_absolute():
+        if not path.is_file():
+            raise FileNotFoundError(f"manifest path does not exist: {path}")
+        return path.resolve()
+
+    candidates = [path]
+    if base_dir is not None:
+        candidates.append(Path(base_dir) / path)
+    existing = list(
+        dict.fromkeys(candidate.resolve() for candidate in candidates if candidate.is_file())
+    )
+    if len(existing) > 1:
+        raise ValueError(f"ambiguous manifest path {raw_path!r}: {existing}")
+    if existing:
+        return existing[0]
+    raise FileNotFoundError(f"manifest path does not exist: {raw_path}")
+
+
 @dataclass(frozen=True)
 class TaskEntry:
     """One task: its immutable demand and the placements generated for it.
@@ -282,7 +311,7 @@ class EpisodeManifest:
 
     @classmethod
     def from_path(cls, path: str | Path) -> EpisodeManifest:
-        source = Path(path)
+        source = resolve_manifest_path(path)
         payload = source.read_bytes()
         if source.suffix == ".gz":
             payload = gzip.decompress(payload)

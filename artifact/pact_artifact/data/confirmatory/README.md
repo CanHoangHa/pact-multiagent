@@ -123,7 +123,8 @@ python artifact/scripts/run_slice.py `
 
 The `primary` alias runs the same six methods—five baselines plus PACT—on every
 manifest in the shard. Selecting `primary` or any set containing `ilp` now fails before
-the first trace unless PuLP and CBC are runnable. `--resume` validates every existing
+the first trace unless PuLP and the protocol-selected solver are runnable. Runtime v2
+uses PuLP 3.2.1 with HiGHS 1.15.1. `--resume` validates every existing
 trace and reuses only complete, identity-matching evidence; a partial, corrupt or
 mismatched trace stops the whole batch before any missing pair runs. `--pilot-blinded`
 is mandatory for pilot manifests and prints only aggregate progress, never method
