@@ -35,6 +35,7 @@ from pact_artifact.coordination.workload import (  # noqa: E402
 from pact_artifact.pilot_gate import load_pilot_gate  # noqa: E402
 from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
     validate_external_candidate_release,
+    validate_package_files,
 )
 from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
     canonical_candidate_path,
@@ -208,8 +209,10 @@ def main(argv: list[str] | None = None) -> int:
             "--package-manifest so the mounted 9,261-file release is verified"
         )
     candidate_release = None
+    package_integrity = None
     if args.package_manifest:
         try:
+            package_integrity = validate_package_files(args.package_manifest)
             candidate_release = validate_external_candidate_release(
                 args.package_manifest,
                 repo_root=REPO_ROOT,
@@ -332,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         "solver": solver,
         "manifests": manifests,
         "candidate_release": candidate_release,
+        "package_integrity": package_integrity,
         "errors": errors,
     }
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -196,6 +196,11 @@ def test_package_manifest_validates_external_candidate_release(
     )
     monkeypatch.setattr(
         check_setup,
+        "validate_package_files",
+        lambda package_manifest: {"status": "PASS", "verified_files": 0},
+    )
+    monkeypatch.setattr(
+        check_setup,
         "validate_external_candidate_release",
         lambda package_manifest, *, repo_root: {
             "status": "PASS",

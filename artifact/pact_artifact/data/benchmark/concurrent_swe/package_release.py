@@ -17,6 +17,60 @@ _REQUIRED_RELEASE_REPORTS = (
 )
 
 
+def validate_package_files(package_manifest: str | Path) -> dict[str, Any]:
+    """Verify every bounded package payload before trusting its release metadata."""
+
+    manifest_path = Path(package_manifest).resolve()
+    try:
+        package = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read benchmark package manifest {manifest_path}: {error}") from error
+    if not isinstance(package, dict) or not isinstance(package.get("files"), list):
+        raise ValueError("benchmark package manifest must contain a files list")
+
+    package_root = manifest_path.parent
+    seen: set[str] = set()
+    verified: list[tuple[str, str]] = []
+    for item in package["files"]:
+        if not isinstance(item, dict):
+            raise ValueError("benchmark package files entries must be objects")
+        relative = str(item.get("path", "")).replace("\\", "/")
+        if not relative or relative in seen:
+            raise ValueError(f"invalid or duplicate package path: {relative!r}")
+        seen.add(relative)
+        payload = _repo_relative_path(package_root, relative)
+        if not payload.is_file():
+            raise FileNotFoundError(f"benchmark package payload is missing: {relative}")
+        expected_size = item.get("bytes")
+        if expected_size != payload.stat().st_size:
+            raise ValueError(
+                f"benchmark package size mismatch for {relative}: "
+                f"expected {expected_size}, found {payload.stat().st_size}"
+            )
+        expected_sha = str(item.get("sha256", ""))
+        actual_sha = _sha256(payload)
+        if expected_sha != actual_sha:
+            raise ValueError(
+                f"benchmark package SHA-256 mismatch for {relative}: "
+                f"expected {expected_sha}, found {actual_sha}"
+            )
+        verified.append((relative, actual_sha))
+
+    checksum_path = package_root / "checksums.sha256"
+    try:
+        declared = checksum_path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise ValueError(f"cannot read benchmark package checksums: {checksum_path}") from error
+    expected_lines = [f"{digest}  {relative}" for relative, digest in sorted(verified)]
+    if declared != expected_lines:
+        raise ValueError("checksums.sha256 does not exactly match package_manifest.json")
+    return {
+        "status": "PASS",
+        "package_manifest": str(manifest_path),
+        "verified_files": len(verified),
+    }
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
