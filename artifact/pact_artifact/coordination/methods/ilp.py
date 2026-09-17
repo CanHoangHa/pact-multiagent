@@ -23,7 +23,6 @@ import hashlib
 import json
 import multiprocessing
 import os
-import platform
 import re
 import signal
 import subprocess
@@ -66,16 +65,6 @@ APPROVED_SOLVER_IDENTITY = {
 APPROVED_HIGHS_SOLVER_IDENTITY = {
     "highspy_distribution_version": "1.15.1",
     "highs_library_version": "1.15.1",
-    "highspy_native_sha256": (
-        "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
-    ),
-}
-APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64 = {
-    "highspy_distribution_version": "1.15.1",
-    "highs_library_version": "1.15.1",
-    "highspy_native_sha256": (
-        "9c0530e770e89845fd34d35a36c6a172cb2e247a766dab4505b7fc9bcccb45d9"
-    ),
 }
 APPROVED_SOLVER_IDENTITIES = {
     "cbc": APPROVED_SOLVER_IDENTITY,
@@ -143,17 +132,6 @@ def highs_identity() -> dict[str, Any]:
 
 
 def approved_solver_identity(backend: str) -> Mapping[str, Any]:
-    if backend == "highs":
-        system = platform.system().lower()
-        machine = platform.machine().lower()
-        if system == "windows":
-            return APPROVED_HIGHS_SOLVER_IDENTITY
-        if system == "linux" and machine in {"amd64", "x86_64"}:
-            return APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
-        raise ValueError(
-            "unsupported HiGHS runtime platform; approved platforms are "
-            "Windows and Linux amd64"
-        )
     try:
         return APPROVED_SOLVER_IDENTITIES[backend]
     except KeyError as error:
@@ -192,7 +170,12 @@ def _validate_protocol_solver_controls(protocol: Any) -> None:
 def validate_solver_protocol(
     protocol: Any, solver_identity: Mapping[str, Any]
 ) -> None:
-    """Validate the frozen backend controls and approved solver identity."""
+    """Validate frozen controls and portable solver-version identity.
+
+    Native paths and binary hashes are retained in every trace as provenance,
+    but are intentionally not equality gates: official ``highspy`` wheels for
+    different supported Python/platform builds contain different native bytes.
+    """
 
     _validate_protocol_solver_controls(protocol)
     if not isinstance(solver_identity, Mapping):

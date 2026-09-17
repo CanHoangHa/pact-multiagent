@@ -7,7 +7,6 @@ from pact_artifact.coordination.contracts import CoordinationInstance, RunBudget
 from pact_artifact.coordination.methods import ilp
 from pact_artifact.coordination.methods.ilp import (
     APPROVED_HIGHS_SOLVER_IDENTITY,
-    APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64,
     APPROVED_SOLVER_IDENTITY,
     CbcExecution,
     cbc_seed_pair,
@@ -402,13 +401,9 @@ def test_highs_native_module_discovery_accepts_linux_shared_objects(tmp_path):
     assert ilp._highs_native_candidates(tmp_path) == [native]
 
 
-def test_linux_amd64_uses_the_approved_highspy_identity(monkeypatch):
-    monkeypatch.setattr(ilp.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(ilp.platform, "machine", lambda: "x86_64")
-    assert (
-        approved_solver_identity("highs")
-        == APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
-    )
+def test_highs_approved_identity_is_portable_across_native_wheels():
+    assert approved_solver_identity("highs") == APPROVED_HIGHS_SOLVER_IDENTITY
+    assert "highspy_native_sha256" not in approved_solver_identity("highs")
 
 
 def test_highs_solver_returns_verified_optimum_on_tiny_problem():
@@ -459,12 +454,17 @@ def test_highs_process_deadline_is_hard_and_reaps_the_child():
     assert execution.raw_status == "ProcessHardTimeout"
 
 
-def test_solver_protocol_rejects_controls_or_identity_drift():
+def test_solver_protocol_rejects_controls_or_version_drift_but_records_native_hash():
     protocol = load_runtime_protocol()
-    validate_solver_protocol(protocol, APPROVED_HIGHS_SOLVER_IDENTITY)
+    measured = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    measured.update(
+        highspy_native_path="platform-specific/_core.pyd",
+        highspy_native_sha256="0" * 64,
+    )
+    validate_solver_protocol(protocol, measured)
 
-    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    bad_identity["highspy_native_sha256"] = "0" * 64
+    bad_identity = dict(measured)
+    bad_identity["highs_library_version"] = "1.15.0"
     try:
         validate_solver_protocol(protocol, bad_identity)
     except ValueError as error:
@@ -481,13 +481,13 @@ def test_solver_protocol_rejects_controls_or_identity_drift():
         )
 
 
-def test_ilp_run_rejects_unapproved_identity_before_solver_invocation(monkeypatch):
+def test_ilp_run_rejects_unapproved_version_before_solver_invocation(monkeypatch):
     protocol = load_runtime_protocol()
     config = solver_config_from_protocol(
         protocol, episode_id="episode-a", seed_slot=0, repetition_index=0
     )
     bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
-    bad_identity["highspy_native_sha256"] = "0" * 64
+    bad_identity["highs_library_version"] = "1.15.0"
     monkeypatch.setattr(ilp, "highs_identity", lambda: bad_identity)
 
     with __import__("pytest").raises(ValueError, match="identity mismatch"):
