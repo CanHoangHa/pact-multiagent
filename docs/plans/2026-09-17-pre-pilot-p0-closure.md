@@ -36,7 +36,7 @@ This plan is a delta-only closure plan. It does not replace the existing runtime
 6. Clean-reproduction evidence is insufficiently bound to inputs and outputs.
 7. Production evaluator CSV lacks `method_registry_checksum`, while analysis requires it.
 8. Analysis checks only observed cells, not the frozen manifest/slot/repetition universe.
-9. The gate can choose 12 seed slots, but the current protocol/runner cannot execute a registered 12-slot selection.
+9. The gate can recommend 12 seed slots, but that post-pilot decision must not silently mutate the six-slot pilot protocol or invalidate frozen pilot/candidate bindings.
 10. Stale method YAMLs disagree with effective runtime defaults and are not part of the frozen runtime identity.
 
 ## 4. Non-goals
@@ -58,7 +58,7 @@ This plan is a delta-only closure plan. It does not replace the existing runtime
 5. Pilot design metrics are pure functions of complete, blinded evaluator rows plus frozen configuration. The CLI cannot accept decision-driving floats.
 6. Pilot and confirmatory analysis require a frozen runlist report. Candidate/builder smoke may retain the existing lightweight non-confirmatory path.
 7. A method-registry/effective-config checksum is carried from protocol to runtime spec, JSONL, evaluator CSV, analysis summary, and gate report. Analysis never fills a missing checksum from the current checkout.
-8. The protocol registers up to 12 deterministic seed slots. A validated gate report selects only the registered prefix of 6 or 12.
+8. The pilot runtime remains frozen at six deterministic seed slots. A validated gate report records a 6-or-12 recommendation for the separate post-pilot confirmatory protocol freeze; this branch does not rewrite the pilot protocol to execute 12 slots.
 
 ## 6. Dependency graph
 
@@ -103,7 +103,7 @@ Decisions to record before gate implementation:
 - Paired repository-level effect and conservative power formula for the registered 10% effect at `alpha=0.05`.
 - Repository bootstrap unit, samples, seed, confidence interval, and unstable-variance rule.
 - Stochastic Monte Carlo variance and its fraction of between-repository variance, including the zero-denominator rule.
-- Pilot uses the first 6 registered slots; the gate may select the first 6 or all 12 registered slots for confirmatory execution.
+- Pilot uses the six slots already registered in its frozen runtime protocol. The gate may recommend 6 or 12 slots for the later confirmatory protocol freeze, but does not change the pilot runtime.
 - Exact checksum fields carried in runtime rows and clean-reproduction records.
 - Pilot/confirmatory analysis must bind a frozen runlist report and expected grid.
 
@@ -240,7 +240,7 @@ rtk git diff --check
 
 Work:
 
-- Register 12 deterministic available seed slots; validate only prefix selections of 6 or 12.
+- Preserve the six deterministic seed slots in the pilot runtime protocol; register the allowed confirmatory recommendation values 6 and 12 in the pilot-gate contract.
 - Freeze effective PACT and ablation parameters in the runtime protocol.
 - Keep the existing ILP section as the solver source of truth.
 - Include method order, implementation identity, and resolved effective configuration in the method-registry checksum.
@@ -252,7 +252,7 @@ Work:
 - Changing an effective method parameter changes the protocol/method-registry checksum.
 - Runtime defaults that disagree with frozen effective configuration are rejected.
 - No method reads the stale method YAMLs at execution time.
-- Only registered slot prefixes 6 and 12 are accepted.
+- The pilot runtime still accepts exactly its frozen six slots; the gate emits only the registered recommendation value 6 or 12.
 
 **Verification:**
 
@@ -289,7 +289,7 @@ Work:
 - For ILP only, pass `runtime_spec.loaded_protocol`, episode ID, seed slot, and repetition index.
 - Do not duplicate backend, timeout, or seed configuration already carried by `RuntimeRunSpec → AllocationRunner → RunBudget`.
 - Carry method-registry/effective-config checksum through runtime metadata, JSONL, evaluator CSV, and resume validation.
-- Make 6/12 slot selection come only from a validated registered selection, never an arbitrary CLI integer.
+- Keep pilot execution on its frozen six-slot runtime; do not add an arbitrary runtime slot-count CLI.
 
 **Acceptance criteria:**
 
@@ -354,7 +354,7 @@ Work:
 - Build the expected manifest × method × selected-slot × repetition grid.
 - Require observed manifests and cells to equal the expected universe exactly.
 - Bind semantic manifest identity, repository, evidence class, expected/observed row count, and runlist-universe digest in the summary.
-- Require the gate-selected 20/40 repositories and 6/12 slots for confirmatory analysis.
+- Require the pilot grid to contain its frozen six slots. Record the gate-selected 20/40 repositories and 6/12 recommendation for the later confirmatory protocol; do not present it as an executed pilot grid.
 - Keep the explicitly non-confirmatory candidate/builder-smoke path lightweight.
 
 **Acceptance criteria:**
