@@ -128,3 +128,35 @@ def test_legacy_compatibility_is_only_for_smoke(monkeypatch, tmp_path):
         run_slice.build_execution_plan(
             run_slice.parse_args(_args(tmp_path, "--compatibility", "legacy-manifest"))
         )
+
+
+def test_production_plan_rejects_pilot_without_explicit_opt_in(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="pilot")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64)
+    )
+
+    with pytest.raises(ValueError, match="pilot.*allow-pilot"):
+        run_slice.build_execution_plan(run_slice.parse_args(_args(tmp_path)))
+
+
+def test_production_plan_accepts_pilot_with_explicit_opt_in(monkeypatch, tmp_path):
+    manifest = _Manifest("episode", evidence_class="pilot")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice, "load_parameters", lambda path, gamma: SimpleNamespace(file_checksum="c" * 64)
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(method_id=kwargs["method_id"]),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(_args(tmp_path, "--allow-pilot"))
+
+    assert run_slice.build_execution_plan(args)

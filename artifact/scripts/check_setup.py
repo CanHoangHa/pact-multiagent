@@ -28,7 +28,10 @@ from pact_artifact.coordination.methods.ilp import (  # noqa: E402
 from pact_artifact.coordination.protocol import (  # noqa: E402
     load_runtime_protocol,
 )
-from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
+from pact_artifact.coordination.workload import (  # noqa: E402
+    EpisodeManifest,
+    resolve_manifest_path,
+)
 
 
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
@@ -119,13 +122,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--parameters", default="artifact/configs/parameters.yaml")
     parser.add_argument("--require-solver", action="store_true")
+    parser.add_argument(
+        "--allow-pilot",
+        action="store_true",
+        help="allow preflighting non-confirmatory manifests labelled evidence_class=pilot",
+    )
     args = parser.parse_args(argv)
 
     for list_path in args.manifest_list:
-        for raw in Path(list_path).read_text(encoding="utf-8").splitlines():
+        source = Path(list_path).resolve()
+        for raw in source.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
-                args.manifest.append(path)
+                args.manifest.append(
+                    str(resolve_manifest_path(path, base_dir=source.parent))
+                )
 
     errors: list[str] = []
     protocol = None
@@ -171,6 +182,11 @@ def main(argv: list[str] | None = None) -> int:
         for path in args.manifest:
             try:
                 manifest = EpisodeManifest.from_path(path)
+                if manifest.evidence_class == "pilot" and not args.allow_pilot:
+                    raise ValueError(
+                        "pilot evidence requires explicit --allow-pilot and remains "
+                        "non-confirmatory"
+                    )
                 manifest.require_parameters_binding(parameters.file_checksum)
                 manifests.append(
                     {

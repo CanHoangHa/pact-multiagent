@@ -44,7 +44,10 @@ from pact_artifact.coordination import (  # noqa: E402
 )
 from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
-from pact_artifact.coordination.workload import EpisodeManifest  # noqa: E402
+from pact_artifact.coordination.workload import (  # noqa: E402
+    EpisodeManifest,
+    resolve_manifest_path,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -84,16 +87,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=("legacy-manifest",),
         help="explicit historical smoke-only compatibility mode",
     )
+    parser.add_argument(
+        "--allow-pilot",
+        action="store_true",
+        help="allow non-confirmatory manifests labelled evidence_class=pilot",
+    )
     parser.add_argument("--gamma", type=float, default=None, help="sweep point override")
     parser.add_argument("--run-id", default="slice-001")
     parser.add_argument("--runs-root", default="artifact/runs/raw")
     parser.add_argument("--output", default="artifact/results/episode_level/episode.csv")
     args = parser.parse_args(argv)
     for list_path in args.manifest_list:
-        for raw in Path(list_path).read_text(encoding="utf-8").splitlines():
+        source = Path(list_path).resolve()
+        for raw in source.read_text(encoding="utf-8").splitlines():
             path = raw.strip()
             if path and not path.startswith("#"):
-                args.manifest.append(path)
+                args.manifest.append(
+                    str(resolve_manifest_path(path, base_dir=source.parent))
+                )
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
     return args
@@ -169,8 +180,14 @@ def build_execution_plan(args: argparse.Namespace):
         binder = getattr(manifest, "require_parameters_binding", None)
         if binder is not None:
             binder(parameters.file_checksum)
-        if manifest.evidence_class not in {"candidate", "synthetic"}:
-            raise ValueError("production run_slice accepts candidate/synthetic manifests only")
+        allowed_evidence = {"candidate", "synthetic"}
+        if args.allow_pilot:
+            allowed_evidence.add("pilot")
+        if manifest.evidence_class not in allowed_evidence:
+            raise ValueError(
+                f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
+                "pass --allow-pilot for non-confirmatory pilot evidence"
+            )
         task_ids = tuple(sorted(manifest.demands()))
         for name in names:
             validator = getattr(protocol, "validate_method", None)
