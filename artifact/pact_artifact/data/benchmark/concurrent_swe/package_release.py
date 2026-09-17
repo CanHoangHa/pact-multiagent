@@ -9,7 +9,6 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from .release_paths import CURRENT_CANDIDATE_RELEASE_TARGET, canonical_candidate_path
-from .workload_revision.core import read_rows
 
 
 _REQUIRED_RELEASE_REPORTS = (
@@ -143,27 +142,32 @@ def validate_package_closure(
             f"filesystem_only={sorted(filesystem_paths - manifest_paths)}"
         )
 
+    mismatches: dict[str, list[str]] = {}
     for relative, item in manifest_entries.items():
         payload = root / Path(relative)
         if not payload.is_file():
-            raise FileNotFoundError(f"package payload is missing: {relative}")
+            mismatches.setdefault(relative, []).append("missing")
+            continue
         actual_bytes = canonical_payload_bytes(payload.read_bytes(), payload.suffix)
         actual_digest = hashlib.sha256(actual_bytes).hexdigest()
         if item["bytes"] != len(actual_bytes):
-            raise ValueError(
-                f"package byte count mismatch for {relative}: "
-                f"expected {item['bytes']}, found {len(actual_bytes)}"
+            mismatches.setdefault(relative, []).append(
+                f"byte count expected {item['bytes']}, found {len(actual_bytes)}"
             )
         if item["sha256"] != actual_digest:
-            raise ValueError(
-                f"package SHA-256 mismatch for {relative}: "
-                f"expected {item['sha256']}, found {actual_digest}"
+            mismatches.setdefault(relative, []).append(
+                f"manifest SHA-256 expected {item['sha256']}, found {actual_digest}"
             )
         if checksum_entries[relative] != actual_digest:
-            raise ValueError(
-                f"checksum SHA-256 mismatch for {relative}: "
-                f"expected {checksum_entries[relative]}, found {actual_digest}"
+            mismatches.setdefault(relative, []).append(
+                f"checksum SHA-256 expected {checksum_entries[relative]}, found {actual_digest}"
             )
+    if mismatches:
+        details = "\n".join(
+            f"- {relative}: {'; '.join(reasons)}"
+            for relative, reasons in sorted(mismatches.items())
+        )
+        raise ValueError(f"package payload mismatches:\n{details}")
 
     return {
         "status": "PASS",
@@ -202,6 +206,10 @@ def validate_external_candidate_release(
     individual manifest checksums remain bound by the index and are checked by
     the runlist/release validators as each input is consumed.
     """
+
+    # Keep package closure/help/test imports independent from the optional data
+    # stack.  PyArrow is needed only when reading the external Parquet index.
+    from .workload_revision.core import read_rows
 
     package_path = Path(package_manifest).resolve()
     root = Path(repo_root).resolve()

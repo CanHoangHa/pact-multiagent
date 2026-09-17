@@ -68,7 +68,34 @@ def test_package_closure_accepts_clean_fixture_with_canonical_text_hash(tmp_path
     assert report["files"] == 2
 
 
-@pytest.mark.parametrize("mutation", ["tamper", "missing", "extra", "duplicate", "escape"])
+def test_checked_in_operational_package_reports_all_known_graph_mismatches():
+    root = Path(
+        "artifact/data/manifests/main/benchmark_package_highs_v1_20260917"
+    )
+    with pytest.raises(ValueError, match="package payload mismatches") as error:
+        validate_package_closure(root / "package_manifest.json")
+    message = str(error.value)
+    for relative in (
+        "graph/cochange_graph_production_v3_dag_report.json",
+        "graph/g_release_manifest.json",
+        "graph/production/cochange_graph_production_report.json",
+        "graph/temporal_raw_dag/temporal_extraction_report.json",
+    ):
+        assert relative in message
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "tamper",
+        "missing",
+        "extra",
+        "duplicate",
+        "escape",
+        "checksum_duplicate",
+        "checksum_escape",
+    ],
+)
 def test_package_closure_rejects_invalid_fixture(mutation: str, tmp_path: Path):
     root = _fixture_package(tmp_path)
     manifest_path = root / "package_manifest.json"
@@ -85,5 +112,18 @@ def test_package_closure_rejects_invalid_fixture(mutation: str, tmp_path: Path):
     elif mutation == "escape":
         package["files"][0]["path"] = "../outside.txt"
         manifest_path.write_text(json.dumps(package), encoding="utf-8")
+    elif mutation == "checksum_duplicate":
+        checksum_path = root / "checksums.sha256"
+        checksum_path.write_text(
+            checksum_path.read_text(encoding="utf-8")
+            + checksum_path.read_text(encoding="utf-8").splitlines()[0]
+            + "\n",
+            encoding="utf-8",
+        )
+    elif mutation == "checksum_escape":
+        checksum_path = root / "checksums.sha256"
+        first = checksum_path.read_text(encoding="utf-8").splitlines()[0]
+        digest, _relative = first.split("  ", 1)
+        checksum_path.write_text(f"{digest}  ../outside.bin\n", encoding="utf-8")
     with pytest.raises((ValueError, FileNotFoundError)):
         validate_package_closure(manifest_path)
