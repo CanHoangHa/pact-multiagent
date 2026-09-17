@@ -1,0 +1,47 @@
+{
+  "schema": "pact.pilot-execution-readiness/v1",
+  "status": "READY_FOR_PILOT_DISPATCH",
+  "recorded_at": "2026-09-17T10:25:00+07:00",
+  "outcome_values_inspected": false,
+  "frozen_execution_revision": "38c2a9d9eab050527b348e9cc8849e9ba2a187fb",
+  "bundle": {
+    "path": "artifact/data/exports/pilot_manifests_v6_bundle.zip",
+    "sha256": "2cc9ca86d85046b43e5d10d0094d4ed8755835d18336754141dbe5eb65b296f2",
+    "code_revision": "38c2a9d9eab050527b348e9cc8849e9ba2a187fb",
+    "protocol_sha256": "1a55250a79527fe4420e3d2405a89f1687a7af09fe0c89e4e3f7e6090f6f6249",
+    "locked_outputs": 1086,
+    "manifests_loaded_and_bound": 1080,
+    "repositories": 5,
+    "shard_sizes": [269, 269, 271, 271],
+    "shards_disjoint_and_complete": true,
+    "lock_mismatches": 0,
+    "locked_text_lf_normalized": true
+  },
+  "execution_gates": {
+    "method_blinded_summary_frozen": true,
+    "terminal_outcome_suppression": true,
+    "ilp_pulp_cbc_fail_fast": true,
+    "append_only_validated_resume": true,
+    "cross_platform_metadata_bytes": true
+  },
+  "resource_smoke": {
+    "selection_rule": "lexicographically-first-manifest-in-index-with-N32-and-multiplier2",
+    "episode_id": "ep-016100ccb9c4a098c5672075",
+    "N": 32,
+    "validation_worker_multiplier": 2.0,
+    "formulation": "workspace-collapsed-balanced-worker-v2",
+    "solver": "PuLP 3.3.2 bundled CBC",
+    "solver_status": "optimal",
+    "solver_runtime_seconds": 0.8883428999979515,
+    "wall_seconds": 1.4293891,
+    "python_peak_working_set_bytes": 41689088,
+    "cbc_peak_working_set_bytes": 29151232,
+    "modeled_cost_inspected": false
+  },
+  "dispatch_requirements": [
+    "verify bundle SHA-256 and run verify_pilot_bundle.py",
+    "run check_setup.py --require-solver for the assigned shard",
+    "use run_slice.py with --pilot-blinded --resume",
+    "keep raw traces and CSVs sealed until pilot_summary.py and pilot_gate.py complete"
+  ]
+}

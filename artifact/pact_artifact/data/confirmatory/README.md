@@ -126,6 +126,18 @@ mismatched trace stops the whole batch before any missing pair runs. `--pilot-bl
 requires pilot manifests and prints only aggregate progress, never method names or
 outcome values.
 
+Before assigning a shard, verify the distributed archive without extracting it:
+
+```powershell
+python artifact/scripts/verify_pilot_bundle.py `
+  --bundle artifact/data/exports/pilot_manifests_v6_bundle.zip `
+  --expected-sha256 2cc9ca86d85046b43e5d10d0094d4ed8755835d18336754141dbe5eb65b296f2
+```
+
+Acceptance is `status=PASS`, 1,080 loaded/bound manifests, zero lock mismatches, LF-only
+locked text, and disjoint shard sizes `[269,269,271,271]`. The machine-readable
+pre-dispatch record is `docs/protocol/static_allocation_v1/PILOT_EXECUTION_READINESS.json`.
+
 After all four primary CSVs are sealed, a results custodian—not a person making design
 choices—creates the only pilot summary that may cross the blinding boundary:
 
