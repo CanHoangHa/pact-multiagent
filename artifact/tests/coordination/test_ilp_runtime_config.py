@@ -521,9 +521,16 @@ def test_solver_protocol_rejects_controls_or_identity_drift():
 
     bad_protocol = protocol.ilp.copy()
     bad_protocol["threads"] = 2
+    bad_method_configs = dict(protocol.method_configs)
+    bad_method_configs["ilp"] = {
+        **dict(bad_method_configs["ilp"]),
+        "effective": bad_protocol,
+    }
     with __import__("pytest").raises(ValueError, match="threads"):
         validate_solver_protocol(
-            __import__("dataclasses").replace(protocol, ilp=bad_protocol),
+            __import__("dataclasses").replace(
+                protocol, ilp=bad_protocol, method_configs=bad_method_configs
+            ),
             expected_identity,
         )
 
@@ -812,16 +819,21 @@ def test_seed_validation_rejects_tampered_protocol_derived_streams():
     import dataclasses
 
     protocol = load_runtime_protocol()
+    cbc_ilp = {
+        "backend": "cbc",
+        "solver_time_limit_seconds": 1.0,
+        "process_time_limit_seconds": 2.0,
+        "threads": 1,
+        "relative_gap": 0.0,
+        "logical_solver_seed_policy": "sha256_episode_slot_v1",
+    }
+    cbc_method_configs = dict(protocol.method_configs)
+    cbc_method_configs["ilp"] = {
+        **dict(cbc_method_configs["ilp"]),
+        "effective": cbc_ilp,
+    }
     cbc_protocol = dataclasses.replace(
-        protocol,
-        ilp={
-            "backend": "cbc",
-            "solver_time_limit_seconds": 1.0,
-            "process_time_limit_seconds": 2.0,
-            "threads": 1,
-            "relative_gap": 0.0,
-            "logical_solver_seed_policy": "sha256_episode_slot_v1",
-        },
+        protocol, ilp=cbc_ilp, method_configs=cbc_method_configs
     )
     config = solver_config_from_protocol(
         cbc_protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
