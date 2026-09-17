@@ -303,7 +303,11 @@ class EpisodeManifest:
     def to_path(self, path: str | Path) -> Path:
         destination = Path(path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(self.serialize(), encoding="utf-8")
+        serialized = self.serialize().encode("utf-8")
+        if destination.suffix == ".gz":
+            destination.write_bytes(gzip.compress(serialized, mtime=0))
+        else:
+            destination.write_bytes(serialized)
         return destination
 
     @classmethod
