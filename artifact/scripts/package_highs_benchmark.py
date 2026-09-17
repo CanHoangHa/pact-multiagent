@@ -11,15 +11,23 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
-from pact_artifact.data.benchmark.concurrent_swe.release_paths import (
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(ROOT / "artifact"))
+
+from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
+    canonical_payload_bytes,
+    validate_package_closure,
+)
+from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa: E402
     CURRENT_CANDIDATE_RELEASE_TARGET,
 )
 
 
-ROOT = Path(__file__).resolve().parents[2]
 RELEASE = ROOT / CURRENT_CANDIDATE_RELEASE_TARGET
 GRAPH = ROOT / "artifact/data/processed/interaction_graphs/cochange_graph_production_v3_dag_20260916"
 PHYSICAL = ROOT / "artifact/data/manifests/main/physical_shards"
@@ -29,15 +37,10 @@ PROTOCOL = ROOT / "artifact/configs/runtime_protocol.yaml"
 PARAMETERS = ROOT / "artifact/configs/parameters.yaml"
 
 
-_TEXT_SUFFIXES = frozenset({".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".toml"})
-
-
 def _canonical_payload_bytes(payload: bytes, suffix: str) -> bytes:
-    """Make text payload bytes independent of a Windows checkout's line ending."""
+    """Compatibility wrapper for the shared package checksum contract."""
 
-    if suffix.lower() in _TEXT_SUFFIXES:
-        return payload.replace(b"\r\n", b"\n")
-    return payload
+    return canonical_payload_bytes(payload, suffix)
 
 
 def _sha256(path: Path) -> str:
@@ -58,33 +61,6 @@ def _copy(source: Path, destination: Path, files: list[dict[str, Any]], *, base:
         "sha256": _sha256(destination),
         "bytes": destination.stat().st_size,
     })
-
-
-def canonicalize_existing_package(output: Path) -> None:
-    """Repair an existing package's text bytes and regenerate its metadata."""
-
-    for path in output.rglob("*"):
-        if path.is_file() and path.suffix.lower() in _TEXT_SUFFIXES:
-            path.write_bytes(_canonical_payload_bytes(path.read_bytes(), path.suffix))
-    manifest_path = output / "package_manifest.json"
-    package = json.loads(manifest_path.read_text(encoding="utf-8"))
-    for item in package["files"]:
-        payload = output / item["path"]
-        item["sha256"] = _sha256(payload)
-        item["bytes"] = payload.stat().st_size
-    manifest_path.write_text(
-        json.dumps(package, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    (output / "checksums.sha256").write_text(
-        "".join(
-            f"{item['sha256']}  {item['path']}\n"
-            for item in sorted(package["files"], key=lambda item: item["path"])
-        ),
-        encoding="utf-8",
-        newline="\n",
-    )
 
 
 def build(output: Path) -> dict[str, Any]:
@@ -233,6 +209,7 @@ is opened.
     manifest_path.write_text(json.dumps(package, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     checksums = "".join(f"{item['sha256']}  {item['path']}\n" for item in package["files"])
     (output / "checksums.sha256").write_text(checksums, encoding="utf-8", newline="\n")
+    validate_package_closure(manifest_path)
     return package
 
 
