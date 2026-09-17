@@ -13,7 +13,12 @@ This supplement records later execution hardening without invalidating that lock
 - Pilot-v7 remains the five-repository method-blinded design pilot. Candidate-v3
   does not replace it and is not confirmatory evidence.
 - Candidate-v3 JSON payloads are external (~8.45 GB). Git stores graph closure,
-  index, runlists, package metadata and checksums only.
+  index, runlists, package metadata and checksums only. On a runner, provision the
+  payloads at their canonical Git-ignored path under
+  `artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916/`.
+- Provision pilot-v7 payloads under the canonical Git-ignored
+  `artifact/data/pilot_manifests_v7/manifests/` path and keep its distributable ZIP
+  under `artifact/data/exports/`. No cross-checkout path is required.
 
 ## Execution hardening
 
@@ -48,9 +53,7 @@ python artifact/scripts/verify_benchmark_package.py
 python artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver
-python artifact/scripts/run_resource_smoke_v2.py `
-  --candidate-root A:\workspace\pact-multiagent\artifact\interaction_graph_v3\workload_revision_v3\episode_manifests_candidate_v3_20260916 `
-  --resume
+python artifact/scripts/run_resource_smoke_v2.py --resume
 ```
 
 Docker alternative:
@@ -61,10 +64,8 @@ docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
   artifact/scripts/check_setup.py `
   --protocol artifact/configs/runtime_protocol.yaml `
   --require-solver
-docker compose -f docker/docker-compose.benchmark.yml run --rm `
-  -v "A:\workspace\pact-multiagent\artifact\interaction_graph_v3\workload_revision_v3\episode_manifests_candidate_v3_20260916:/candidate-data:ro" `
-  benchmark artifact/scripts/run_resource_smoke_v2.py `
-  --candidate-root /candidate-data --resume
+docker compose -f docker/docker-compose.benchmark.yml run --rm benchmark `
+  artifact/scripts/run_resource_smoke_v2.py --resume
 ```
 
 Do not run the four full candidate runlists until the resource smoke and blinded
