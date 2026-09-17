@@ -11,15 +11,18 @@ and this module enforces in code:
   optimality gap meaningless, so the objective is assembled from the same quantities the
   evaluator recomputes and is checked against exhaustive enumeration in the tests.
 
-The model is a straightforward assignment formulation: one binary per (task, candidate),
-one selection constraint per task, congestion linearized per resource by counting
-occupancy levels, and conflict linearized per co-placed pair.
+The model is an assignment formulation: one binary per (task, candidate), one selection
+constraint per task, congestion linearized per resource by counting occupancy levels,
+and conflict linearized per co-placed task pair and workspace.  Worker choices do not
+affect interaction cost under the frozen lift, so expanding the same workspace pair over
+all worker pairs would create millions of duplicate binary variables at N=32.
 """
 
 from __future__ import annotations
 
 import math
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Any
@@ -30,6 +33,12 @@ from ..contracts import (
     CoordinationResult,
     RunBudget,
     TerminationReason,
+)
+from ..workload.demand import (
+    is_repo_resource,
+    is_worker_resource,
+    parse_repo_resource,
+    parse_worker_resource,
 )
 
 #: Solver statuses this artifact recognizes.  Anything else is an error, not a result.
@@ -226,18 +235,26 @@ class IlpMethod:
         agents = instance.initial_allocation.agents
         problem = pulp.LpProblem("pact_allocation", pulp.LpMinimize)
 
+        # Worker assignment is separable from workspace assignment: workers have no
+        # interaction edges, every task can use every worker, and every worker shares
+        # the same non-negative affine delay class. A balanced worker allocation is
+        # therefore globally optimal independently of workspace choices. Fixing one
+        # deterministic balanced allocation removes factorial worker symmetry without
+        # changing the optimum.
+        selectable_positions = _balanced_worker_positions(instance)
+
         select = {
             (agent, position): pulp.LpVariable(
                 f"x_{agent.value}_{position}", cat="Binary"
             )
             for agent in agents
-            for position in range(len(instance.candidates[agent]))
+            for position in selectable_positions[agent]
         }
         for agent in agents:
             problem += (
                 pulp.lpSum(
                     select[(agent, position)]
-                    for position in range(len(instance.candidates[agent]))
+                    for position in selectable_positions[agent]
                 )
                 == 1
             )
@@ -250,15 +267,15 @@ class IlpMethod:
             {
                 resource.value
                 for agent in agents
-                for candidate in instance.candidates[agent]
-                for resource in candidate
+                for position in selectable_positions[agent]
+                for resource in instance.candidates[agent].bundles[position]
             }
         )
         holders = {
             value: [
                 (agent, position)
                 for agent in agents
-                for position in range(len(instance.candidates[agent]))
+                for position in selectable_positions[agent]
                 if any(
                     resource.value == value
                     for resource in instance.candidates[agent].bundles[position]
@@ -286,28 +303,41 @@ class IlpMethod:
                 ) * instance.delays.delay(resource, level - 1)
                 objective.append(marginal * variable)
 
-        # Conflict: one indicator per co-selected pair, at the 2*gamma system rate.
+        # Conflict: one indicator per co-selected task pair and workspace, at the
+        # 2*gamma system rate. Under the frozen lift, workers have zero h-weight and
+        # repository interactions depend only on workspace equality. Collapsing all
+        # worker-pair duplicates is therefore exact, not a relaxation.
         gamma = instance.game_config.gamma
+        workspace_positions = {
+            agent: _positions_by_workspace(
+                instance.candidates[agent].bundles,
+                selectable_positions[agent],
+            )
+            for agent in agents
+        }
         for left, right in combinations(agents, 2):
-            for left_position in range(len(instance.candidates[left])):
-                for right_position in range(len(instance.candidates[right])):
-                    weight = _pair_conflict(
-                        instance,
-                        instance.candidates[left].bundles[left_position],
-                        instance.candidates[right].bundles[right_position],
-                    )
-                    if weight <= 0:
-                        continue
-                    together = pulp.LpVariable(
-                        f"z_{left.value}_{left_position}_{right.value}_{right_position}",
-                        cat="Binary",
-                    )
-                    problem += together >= (
-                        select[(left, left_position)]
-                        + select[(right, right_position)]
-                        - 1
-                    )
-                    objective.append(2.0 * gamma * weight * together)
+            weight = instance.task_interactions.get(
+                (left, right), instance.task_interactions.get((right, left), 0.0)
+            )
+            if weight <= 0:
+                continue
+            shared_workspaces = sorted(
+                set(workspace_positions[left]) & set(workspace_positions[right])
+            )
+            for workspace in shared_workspaces:
+                left_selected = pulp.lpSum(
+                    select[(left, position)]
+                    for position in workspace_positions[left][workspace]
+                )
+                right_selected = pulp.lpSum(
+                    select[(right, position)]
+                    for position in workspace_positions[right][workspace]
+                )
+                together = pulp.LpVariable(
+                    f"z_{left.value}_{right.value}_w{workspace}", cat="Binary"
+                )
+                problem += together >= left_selected + right_selected - 1
+                objective.append(2.0 * gamma * weight * together)
 
         problem += pulp.lpSum(objective)
         solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=self.timeout_seconds)
@@ -332,7 +362,7 @@ class IlpMethod:
             position = next(
                 (
                     index
-                    for index in range(len(instance.candidates[agent]))
+                    for index in selectable_positions[agent]
                     if select[(agent, index)].value()
                     and select[(agent, index)].value() > 0.5
                 ),
@@ -369,15 +399,74 @@ class IlpMethod:
         )
 
 
-def _pair_conflict(
-    instance: CoordinationInstance, left: Bundle, right: Bundle
-) -> float:
-    graph = instance.graph
-    total = 0.0
-    for first in left:
-        for second in right:
-            if first == second:
-                total += graph.collision_weight(first)
-            else:
-                total += graph.weight(first, second)
-    return total
+def _positions_by_workspace(
+    bundles: Sequence[Bundle], positions: Sequence[int] | None = None
+) -> dict[int, list[int]]:
+    """Group candidate indices by their single repository workspace."""
+
+    grouped: dict[int, list[int]] = {}
+    for position in range(len(bundles)) if positions is None else positions:
+        bundle = bundles[position]
+        workspaces = {
+            parse_repo_resource(resource.value)[1]
+            for resource in bundle
+            if is_repo_resource(resource.value)
+        }
+        if len(workspaces) != 1:
+            raise ValueError(
+                "every ILP candidate must place all repository resources in exactly "
+                "one workspace"
+            )
+        workspace = next(iter(workspaces))
+        grouped.setdefault(workspace, []).append(position)
+    return grouped
+
+
+def _worker_of(bundle: Bundle) -> int:
+    workers = {
+        parse_worker_resource(resource.value)
+        for resource in bundle
+        if is_worker_resource(resource.value)
+    }
+    if len(workers) != 1:
+        raise ValueError(
+            "every ILP candidate must contain exactly one validation worker"
+        )
+    return next(iter(workers))
+
+
+def _balanced_worker_positions(
+    instance: CoordinationInstance,
+) -> dict[AgentId, tuple[int, ...]]:
+    """Keep all workspaces but fix one balanced worker choice per task."""
+
+    agents = tuple(sorted(instance.initial_allocation.agents, key=lambda item: item.value))
+    first = agents[0]
+    worker_ids = sorted({_worker_of(bundle) for bundle in instance.candidates[first]})
+    if not worker_ids:
+        raise ValueError("ILP candidates expose no validation workers")
+
+    selected: dict[AgentId, tuple[int, ...]] = {}
+    expected_workspaces: set[int] | None = None
+    for agent_index, agent in enumerate(agents):
+        bundles = instance.candidates[agent].bundles
+        available_workers = {_worker_of(bundle) for bundle in bundles}
+        if available_workers != set(worker_ids):
+            raise ValueError("every task must expose the same validation-worker set")
+        assigned_worker = worker_ids[agent_index % len(worker_ids)]
+        positions = tuple(
+            position
+            for position, bundle in enumerate(bundles)
+            if _worker_of(bundle) == assigned_worker
+        )
+        by_workspace = _positions_by_workspace(bundles, positions)
+        if any(len(values) != 1 for values in by_workspace.values()):
+            raise ValueError(
+                "candidate topology must contain one placement per workspace/worker pair"
+            )
+        if expected_workspaces is None:
+            expected_workspaces = set(by_workspace)
+        elif set(by_workspace) != expected_workspaces:
+            raise ValueError("every task must expose the same workspace set")
+        selected[agent] = positions
+    return selected
