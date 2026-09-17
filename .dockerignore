@@ -1,21 +1,24 @@
-.git/
+.git
 .gitignore
-.pytest-temp-*/
-.pytest_cache/
-__pycache__/
+.worktrees
+.venv
+__pycache__
 *.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
 
-# Benchmark data is mounted from the host so the image stays small. Keep only
-# the runtime package, scripts, and frozen config in the build context.
-artifact/*
-!artifact/pact_artifact/
-!artifact/pact_artifact/**
-!artifact/scripts/
-!artifact/scripts/**
-!artifact/configs/
-!artifact/configs/**
+# External immutable payloads are mounted read-only by Compose.
+artifact/data/manifests/main/episode_manifests_candidate_v3_20260916
+artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916
+artifact/interaction_graph_v3.zip
 
-# Local reports and unrelated workspace outputs.
-target*_*.json
-target*_*.jsonl
-*.log
+# Local caches, runs, and derived result artifacts never belong in the image.
+artifact/data/raw
+artifact/data/normalized
+artifact/data/curated
+artifact/data/repos
+artifact/runs
+artifact/results
+artifact/mergebench_v2/cache
+artifact/mergebench_v2/logs
