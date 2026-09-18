@@ -606,63 +606,6 @@ def analyze(
     }
 
 
-def canonical_summary_sha256(summary: Mapping[str, object]) -> str:
-    """Bind a derived artifact to the exact logical raw summary."""
-
-    payload = json.dumps(
-        dict(summary), sort_keys=True, separators=(",", ":"), ensure_ascii=True
-    ).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
-
-def blind_summary(
-    summary: Mapping[str, object],
-    *,
-    protocol: RuntimeProtocol,
-) -> dict[str, object]:
-    """Return only design diagnostics needed by the pilot gate.
-
-    No method label, directional effect, confidence interval, p-value, status or
-    cost is released.  This is stronger than pseudonymizing public method names:
-    a public deterministic label can always be reversed by enumeration.
-    """
-
-    if not isinstance(protocol, RuntimeProtocol):
-        raise TypeError("protocol must be a RuntimeProtocol")
-
-    primary = summary.get("primary")
-    if not isinstance(primary, Mapping):
-        raise ValueError("analysis summary is missing primary contrast")
-
-    provenance = summary.get("provenance", {})
-    if not isinstance(provenance, Mapping):
-        raise ValueError("analysis summary has invalid provenance")
-    blinded_provenance = {
-        key: value for key, value in provenance.items() if key != "primary_reference"
-    }
-    return {
-        "schema_version": "pilot-blinded-summary-v1",
-        "blinded": True,
-        "evidence_classes": summary.get("evidence_classes", []),
-        "reportable": False,
-        "gamma": summary.get("gamma"),
-        "bootstrap": summary.get("bootstrap"),
-        "provenance": blinded_provenance,
-        "blinding": {
-            "algorithm": "aggregate-only-no-method-labels-v1",
-            "mapping_released": False,
-        },
-        "source_summary_sha256": canonical_summary_sha256(summary),
-        "primary_comparison": {
-            "comparison_id": "primary",
-            "repository_count": primary.get("repository_count"),
-            "episode_count": primary.get("episode_count"),
-            "zero_reference_episodes": primary.get("zero_reference_episodes"),
-            "repository_variance": primary.get("repository_variance"),
-        },
-    }
-
-
 def adjusted_robustness_model(
     rows: Sequence[Mapping[str, str]], *, gamma: float = 1.0
 ) -> dict[str, object]:

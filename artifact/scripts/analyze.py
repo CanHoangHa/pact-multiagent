@@ -15,13 +15,8 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 from pact_artifact.analysis import (  # noqa: E402
     adjusted_robustness_model,
     analyze,
-    blind_summary,
     read_episode_rows,
     write_summary,
-)
-from pact_artifact.pilot_gate import (  # noqa: E402
-    DEFAULT_PILOT_GATE_PATH,
-    load_pilot_gate,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     DEFAULT_RUNTIME_PROTOCOL_PATH,
@@ -48,12 +43,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--pilot-blinded",
         action="store_true",
-        help="write only the registered method-blinded pilot summary",
-    )
-    parser.add_argument(
-        "--pilot-config",
-        default=str(DEFAULT_PILOT_GATE_PATH),
-        help="registered pilot-gate configuration",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--allow-nonconfirmatory",
@@ -71,47 +61,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        if args.pilot_blinded and Path(args.output).exists():
-            raise ValueError("pilot-blinded output is immutable; choose a new output path")
+        if args.pilot_blinded:
+            raise ValueError(
+                "legacy analyze --pilot-blinded workflow is retired; use "
+                "python -m pact_artifact.data.confirmatory.pilot_summary"
+            )
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
-        pilot_config = load_pilot_gate(args.pilot_config) if args.pilot_blinded else None
-        if pilot_config is not None:
-            if args.adjusted_model:
-                raise ValueError("adjusted robustness output is not permitted while blinded")
-            if protocol.protocol_version != pilot_config.protocol_version:
-                raise ValueError("pilot gate is bound to a different runtime protocol")
-            evidence = {str(row.get("evidence_class", "")) for row in rows}
-            if evidence != {pilot_config.required_evidence_class}:
-                raise ValueError(
-                    "pilot-blinded analysis requires only "
-                    f"{pilot_config.required_evidence_class!r} evidence, got {sorted(evidence)}"
-                )
         summary = analyze(
             rows,
             protocol=protocol,
             gamma=args.gamma,
             bootstrap_samples=args.bootstrap_samples,
             seed=args.seed,
-            allow_nonconfirmatory=args.allow_nonconfirmatory or args.pilot_blinded,
+            allow_nonconfirmatory=args.allow_nonconfirmatory,
         )
-        if pilot_config is not None:
-            summary = blind_summary(summary, protocol=protocol)
-            summary["pilot_gate"] = {
-                "config_checksum": pilot_config.checksum,
-                "gate_rule_version": pilot_config.gate_rule_version,
+        summary["input_files"] = [
+            {
+                "path": str(Path(path).resolve()),
+                "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
             }
-            summary["input_artifact_digests"] = [
-                hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
-            ]
-        else:
-            summary["input_files"] = [
-                {
-                    "path": str(Path(path).resolve()),
-                    "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
-                }
-                for path in args.input
-            ]
+            for path in args.input
+        ]
         if args.adjusted_model:
             summary["adjusted_robustness_model"] = adjusted_robustness_model(
                 rows, gamma=summary["gamma"]

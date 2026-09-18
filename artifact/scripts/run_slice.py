@@ -127,10 +127,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--pilot-gate-report",
         help="frozen PASS report required for confirmatory manifests",
     )
-    parser.add_argument(
-        "--pilot-config",
-        default="artifact/configs/pilot_gate.yaml",
-    )
     args = parser.parse_args(argv)
     args.pilot_blinded = args.pilot_blinded or args.allow_pilot
     for list_path in args.manifest_list:

@@ -127,7 +127,7 @@ def _solver_report(protocol: Any) -> tuple[dict[str, Any], list[str]]:
     return report, errors
 
 
-def _validate_confirmatory_gate(path: str | None, _config_path: str) -> None:
+def _validate_confirmatory_gate(path: str | None) -> None:
     if not path:
         raise ValueError("confirmatory execution requires --pilot-gate-report")
     try:
@@ -176,10 +176,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pilot-gate-report",
         help="frozen PASS report required for confirmatory execution",
-    )
-    parser.add_argument(
-        "--pilot-config",
-        default="artifact/configs/pilot_gate.yaml",
     )
     parser.add_argument(
         "--package-manifest",
@@ -263,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.pilot_gate_report:
         try:
-            _validate_confirmatory_gate(args.pilot_gate_report, args.pilot_config)
+            _validate_confirmatory_gate(args.pilot_gate_report)
         except (OSError, TypeError, ValueError, KeyError) as error:
             errors.append(f"pilot gate: {_error_message(error)}")
 
