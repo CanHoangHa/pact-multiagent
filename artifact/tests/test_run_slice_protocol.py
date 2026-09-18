@@ -238,6 +238,47 @@ def test_resume_flag_is_explicitly_available_for_large_shards(tmp_path):
     assert args.resume is True
 
 
+def test_ilp_method_is_bound_to_frozen_runtime_cell(monkeypatch):
+    calls = []
+    method = object()
+    monkeypatch.setitem(
+        run_slice.RUNNABLE_METHODS,
+        "ilp",
+        lambda **kwargs: calls.append(kwargs) or method,
+    )
+    protocol = object()
+    runtime_spec = SimpleNamespace(
+        loaded_protocol=protocol,
+        seed_slot=2,
+        repetition_index=3,
+    )
+
+    assert run_slice._method_for_cell(
+        "ilp", runtime_spec, episode_id="episode-1"
+    ) is method
+    assert calls == [{
+        "runtime_protocol": protocol,
+        "episode_id": "episode-1",
+        "seed_slot": 2,
+        "repetition_index": 3,
+    }]
+
+
+def test_non_ilp_method_uses_default_factory(monkeypatch):
+    calls = []
+    method = object()
+    monkeypatch.setitem(
+        run_slice.RUNNABLE_METHODS,
+        "pact",
+        lambda **kwargs: calls.append(kwargs) or method,
+    )
+
+    assert run_slice._method_for_cell(
+        "pact", SimpleNamespace(), episode_id="episode-1"
+    ) is method
+    assert calls == [{}]
+
+
 def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     manifest.checksum = lambda: "a" * 64
