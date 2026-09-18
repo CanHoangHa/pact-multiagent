@@ -75,6 +75,31 @@ def test_protocol_effective_checksum_mismatch_fails_closed(
     assert any("protocol checksum" in error for error in report["errors"])
 
 
+def test_runtime_protocol_v3_is_an_explicitly_approved_preflight(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
+
+    monkeypatch.setattr(
+        check_setup,
+        "measured_solver_identity",
+        lambda backend: dict(APPROVED_HIGHS_SOLVER_IDENTITY),
+    )
+
+    result = check_setup.main(
+        ["--protocol", "artifact/configs/runtime_protocol_v3.yaml"]
+    )
+
+    assert result == 0
+    report = _report(capsys)
+    assert report["errors"] == []
+    assert report["protocol"]["version"] == "runtime-confirmatory-v3"
+    assert report["protocol"]["checksum"] == (
+        check_setup.EXPECTED_PROTOCOL_CHECKSUMS["runtime-confirmatory-v3"]
+    )
+    assert report["protocol"]["expected_checksum"] == report["protocol"]["checksum"]
+
+
 def test_pulp_distribution_module_mismatch_fails_closed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

@@ -27,7 +27,7 @@ class _PilotManifest:
 
 def _install_clean_setup(monkeypatch):
     protocol = SimpleNamespace(
-        protocol_version="runtime-confirmatory-v1",
+        protocol_version="runtime-confirmatory-v2",
         file_checksum="f" * 64,
         checksum=check_setup.EXPECTED_PROTOCOL_CHECKSUM,
         primary_gamma=1.0,

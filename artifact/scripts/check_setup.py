@@ -46,7 +46,16 @@ from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa:
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
 # map may be transported with different formatting or line endings, but a
 # changed effective control must not silently become a new production protocol.
-EXPECTED_PROTOCOL_CHECKSUM = "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
+EXPECTED_PROTOCOL_CHECKSUMS = {
+    "runtime-confirmatory-v2": (
+        "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
+    ),
+    "runtime-confirmatory-v3": (
+        "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168"
+    ),
+}
+# Compatibility alias for callers/tests bound to the canonical v2 protocol.
+EXPECTED_PROTOCOL_CHECKSUM = EXPECTED_PROTOCOL_CHECKSUMS["runtime-confirmatory-v2"]
 EXPECTED_PARAMETERS_FILE_CHECKSUM = "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
 
 
@@ -233,10 +242,19 @@ def main(argv: list[str] | None = None) -> int:
             "file_checksum": protocol.file_checksum,
             "checksum": protocol.checksum,
         }
-        if protocol.checksum != EXPECTED_PROTOCOL_CHECKSUM:
+        expected_protocol_checksum = EXPECTED_PROTOCOL_CHECKSUMS.get(
+            protocol.protocol_version
+        )
+        protocol_report["expected_checksum"] = expected_protocol_checksum
+        if expected_protocol_checksum is None:
+            errors.append(
+                "protocol checksum: runtime protocol version is not an approved "
+                "checked-in production protocol"
+            )
+        elif protocol.checksum != expected_protocol_checksum:
             errors.append(
                 "protocol checksum: loaded effective checksum does not match the "
-                "checked-in RuntimeProtocol"
+                f"checked-in {protocol.protocol_version} RuntimeProtocol"
             )
     else:
         protocol_report = {
@@ -244,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             "version": None,
             "file_checksum": None,
             "checksum": None,
+            "expected_checksum": None,
         }
 
     try:
