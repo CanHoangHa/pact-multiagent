@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 
@@ -11,12 +12,33 @@ pilot = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pilot)
 
 
-def test_ilp_pilot_scope_is_one_v3_candidate_n4_manifest():
-    scope = pilot._choose_scope()
+def test_ilp_pilot_scope_is_one_v3_candidate_n4_manifest(tmp_path):
+    level = tmp_path / pilot.PILOT_LEVEL
+    level.mkdir()
+    fixtures = (
+        ("repo-b", 0.5, 4),
+        ("repo-a", 0.8, 4),
+        ("repo-a", 0.2, 4),
+        ("repo-a", 0.1, 8),
+    )
+    for index, (repository, delta, task_count) in enumerate(fixtures):
+        (level / f"candidate-{index}.json").write_text(
+            json.dumps(
+                {
+                    "repository": repository,
+                    "notes": {"actual_delta": delta, "task_count": task_count},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    scope = pilot._choose_scope(tmp_path)
 
     assert len(scope) == 1
-    assert scope[0].is_relative_to(pilot.V3_CANDIDATE)
-    assert pilot.EpisodeManifest.from_path(scope[0]).task_count == 4
+    assert scope[0].is_relative_to(tmp_path)
+    selected = json.loads(scope[0].read_text(encoding="utf-8"))
+    assert selected["repository"] == "repo-a"
+    assert selected["notes"] == {"actual_delta": 0.2, "task_count": 4}
     assert pilot.OUT.as_posix().endswith(
         "interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917"
     )

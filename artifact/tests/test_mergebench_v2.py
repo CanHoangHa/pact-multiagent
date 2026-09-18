@@ -33,11 +33,23 @@ from pact_artifact.data.mergebench_v2.smoke_runner import _marker_blocks
 from pact_artifact.data.mergebench_v2.partition_engine import (ExecutionMode, PartitionCheckpoint,
     PartitionScheduler, PartitionState, SupervisorConfig as EngineSupervisorConfig,
     SharedHydrationCache, official_partitions, partition_targets, total_official_target)
+from pact_artifact.data.mergebench_v2.resource_guard import ResourceGuard
 from pact_artifact.data.mergebench_v2.partition_finalizer import validate_global_case_identity, validate_partition_accounting
 from pact_artifact.data.swesmith_sampler import select_rows
 from pact_artifact.data.interaction_graph import GraphBuilder, write_graph
 
 class V2Tests(unittest.TestCase):
+    @staticmethod
+    def scheduler(config, mode=ExecutionMode.DISCOVERY_ONLY):
+        """Build a deterministic unit scheduler without weakening production guards."""
+
+        guard = ResourceGuard(
+            config,
+            rss_reader=lambda: 0,
+            disk_reader=lambda _path: config.disk_safety_floor_bytes + 1,
+        )
+        return PartitionScheduler(config, mode, resource_guard=guard)
+
     def source_row(self, i=0):
         q, a = "q", "a"; d = content_hash(q, a)
         return {"case_id":case_id("m",i,d),"content_hash":d,"official_member":"m",
@@ -176,7 +188,9 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(partition_targets()["java_train"], 3424)
 
     def test_partition_scheduler_resume_and_early_stop(self):
-        scheduler = PartitionScheduler(EngineSupervisorConfig(max_logical_workers=1, max_active_repositories=1), ExecutionMode.DISCOVERY_ONLY)
+        scheduler = self.scheduler(
+            EngineSupervisorConfig(max_logical_workers=1, max_active_repositories=1)
+        )
         spec = official_partitions()[0]
         checkpoint = PartitionCheckpoint(spec.partition_id, official_target=2)
         seen = []
@@ -189,7 +203,9 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(len(seen), 2)
 
     def test_partition_scheduler_tracks_only_valid_completed_prefix_and_calls_coordinator(self):
-        scheduler = PartitionScheduler(EngineSupervisorConfig(max_logical_workers=2, max_active_repositories=2), ExecutionMode.DISCOVERY_ONLY)
+        scheduler = self.scheduler(
+            EngineSupervisorConfig(max_logical_workers=2, max_active_repositories=2)
+        )
         spec = official_partitions()[0]
         checkpoint = PartitionCheckpoint(spec.partition_id, official_target=99)
         callbacks = []
@@ -216,7 +232,9 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(calls, [1]); self.assertEqual(cache.hydration_calls, 1)
 
     def test_overlapping_repository_inputs_are_deduplicated(self):
-        scheduler = PartitionScheduler(EngineSupervisorConfig(max_logical_workers=1, max_active_repositories=1))
+        scheduler = self.scheduler(
+            EngineSupervisorConfig(max_logical_workers=1, max_active_repositories=1)
+        )
         checkpoint = PartitionCheckpoint("python", official_target=1)
         spec = next(s for s in official_partitions() if s.partition_id == "python")
         seen = []

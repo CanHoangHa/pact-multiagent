@@ -48,11 +48,11 @@ def _sha(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _choose_scope() -> list[Path]:
+def _choose_scope(candidate_root: Path = V3_CANDIDATE) -> list[Path]:
     """Return exactly one smallest candidate manifest for the engineering pilot."""
 
     candidates = []
-    for path in sorted((V3_CANDIDATE / PILOT_LEVEL).glob("*.json")):
+    for path in sorted((candidate_root / PILOT_LEVEL).glob("*.json")):
         payload = json.loads(path.read_text(encoding="utf-8"))
         if int(payload.get("notes", {}).get("task_count", -1)) == 4:
             candidates.append((
