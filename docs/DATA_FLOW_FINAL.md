@@ -664,6 +664,7 @@ G, cửa sổ lịch sử hoặc sample size theo cảm tính.
 | Full-history/co-change artifacts cũ | Preliminary | Chỉ dùng kiểm extractor/provenance; không thay projected G v1 |
 | Pilot compiler | Đã hiện thực, fail-closed | Chỉ nhận `partition=pilot` + G `CANDIDATE`; xuất `evidence_class=pilot`, `pilot_lock.json`, không xuất freeze lock |
 | Pilot manifests v5 | Đã compile PASS: metadata/checksum của 1.080 manifest từ 5 pilot repositories và 4 shard được lưu tại `artifact/data/pilot_manifests_v5/`; payload được phân phối riêng bằng `pilot_manifests_v5_bundle.zip` | Đầu vào chung cho PACT/baseline pilot sau khi giải nén; mang `evidence_class=pilot`, chưa chạy benchmark và không phải confirmatory evidence |
+| Runtime protocol v4 / Pilot manifests v9 | ILP chạy một lần/episode; calibration outcome-blind trên 5 ca N=16 và 5 ca N=32 chốt solver/process budget 5/6 giây. N=16 đạt 5/5 OPTIMAL ở cả 2/5/10 giây; N=32 chỉ 2/5 OPTIMAL ở 5 và 10 giây. | N<=16 chỉ được dùng làm exact reference khi có verified `OPTIMAL`; N=32 là budgeted baseline, không có exact-optimum claim. Phải public-path Docker smoke PASS trước khi dispatch 4 shard. |
 | Confirmatory compiler | Đã hiện thực, fail-closed | Chạy ở ranh giới cuối sau khi episodes và G đã freeze |
 | Confirmatory manifests/shards | Chưa có | Đây mới là output cuối còn phải tạo |
 

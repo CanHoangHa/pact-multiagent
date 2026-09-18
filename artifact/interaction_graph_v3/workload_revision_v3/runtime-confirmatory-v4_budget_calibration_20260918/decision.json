@@ -1,0 +1,21 @@
+{
+  "schema": "pact.runtime-confirmatory-v4/ilp-budget-decision/v1",
+  "evidence_class": "audit_only",
+  "outcome_blinding": "no PACT or baseline outcomes were read",
+  "calibration_report": "ilp_budget_calibration.json",
+  "calibration_report_sha256": "a423c9ed91832c34f0235dfde106f54bc83606df7161e153573ff806f42212f8",
+  "selected_cases": 10,
+  "decision": {
+    "solver_time_limit_seconds": 5.0,
+    "process_time_limit_seconds": 6.0,
+    "ilp_cell_policy": "one_per_episode",
+    "exact_reference_scope": "N<=16 only when status is OPTIMAL and the incumbent is verified",
+    "N32_role": "budgeted baseline; no exact-optimum claim"
+  },
+  "rationale": {
+    "N16": "All five repository-level maximum-topology cases were OPTIMAL at 2, 5, and 10 seconds. Five seconds provides cross-machine headroom over the slowest 2-second run.",
+    "N32": "Two of five cases were OPTIMAL at both 5 and 10 seconds; increasing to 10 seconds did not improve support, so 5 seconds is the smallest stable plateau budget.",
+    "blinding": "The calibration executed ILP only and did not read PACT or baseline outcomes."
+  },
+  "status": "FROZEN_PENDING_PUBLIC_PATH_SMOKE"
+}
