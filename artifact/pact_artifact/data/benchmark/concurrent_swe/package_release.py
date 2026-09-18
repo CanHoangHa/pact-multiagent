@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .release_paths import CURRENT_CANDIDATE_RELEASE_TARGET, canonical_candidate_path
-from .workload_revision.core import read_rows
 
 
 _REQUIRED_RELEASE_REPORTS = (
@@ -146,6 +145,13 @@ def validate_external_candidate_release(
             f"expected {expected_index_sha}, found {actual_index_sha}"
         )
 
+    try:
+        from .workload_revision.core import read_rows
+    except ImportError as error:
+        raise ValueError(
+            "external candidate index validation requires the data extra: "
+            "install with `python -m pip install -e '.[data]'`"
+        ) from error
     rows = read_rows(index, columns=["path"])
     if len(rows) != expected_count:
         raise ValueError(

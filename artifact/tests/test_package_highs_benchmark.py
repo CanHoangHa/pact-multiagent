@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 from pathlib import Path
+import sys
 
 from scripts import package_highs_benchmark
 from pact_artifact.data.benchmark.concurrent_swe.package_release import (
@@ -13,6 +15,19 @@ from pact_artifact.data.benchmark.concurrent_swe.package_release import (
 def test_text_package_payloads_are_canonicalized_to_lf_before_hashing():
     assert package_highs_benchmark._canonical_payload_bytes(b"a\r\nb\r\n", ".json") == b"a\nb\n"
     assert package_highs_benchmark._canonical_payload_bytes(b"a\r\nb", ".parquet") == b"a\r\nb"
+
+
+def test_package_integrity_import_does_not_require_pyarrow(monkeypatch):
+    module_name = (
+        "pact_artifact.data.benchmark.concurrent_swe.package_release"
+    )
+    monkeypatch.setitem(sys.modules, "pyarrow", None)
+    monkeypatch.setitem(sys.modules, "pyarrow.parquet", None)
+    monkeypatch.delitem(sys.modules, module_name, raising=False)
+
+    module = importlib.import_module(module_name)
+
+    assert callable(module.validate_package_files)
 
 
 def test_checked_in_package_checksums_match_canonical_payloads():
