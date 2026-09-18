@@ -279,6 +279,14 @@ def test_non_ilp_method_uses_default_factory(monkeypatch):
     assert calls == [{}]
 
 
+def test_only_production_ilp_cells_require_process_isolation():
+    runtime_spec = SimpleNamespace()
+
+    assert run_slice._requires_cell_isolation("ilp", runtime_spec) is True
+    assert run_slice._requires_cell_isolation("ilp", None) is False
+    assert run_slice._requires_cell_isolation("pact", runtime_spec) is False
+
+
 def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     manifest.checksum = lambda: "a" * 64

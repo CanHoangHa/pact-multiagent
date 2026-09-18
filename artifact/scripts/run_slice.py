@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import os
 import sys
 from pathlib import Path
@@ -365,6 +366,131 @@ def _method_for_cell(name: str, runtime_spec, *, episode_id: str):
     return factory()
 
 
+def _isolated_ilp_worker(
+    episode,
+    trace_path: str,
+    runtime_spec,
+    run_id: str,
+    connection,
+) -> None:
+    """Run one production ILP cell in a disposable process.
+
+    PuLP builds a large cyclic object graph for N=32.  A long-lived shard process
+    may retain that allocator heap even after the Python objects are unreachable.
+    Process isolation makes reclamation an operating-system guarantee without
+    changing the frozen method, solver controls, trace, or evaluator.
+    """
+
+    try:
+        runner = AllocationRunner(
+            episode, run_id=run_id, runtime_spec=runtime_spec
+        )
+        runner.run(
+            _method_for_cell(
+                "ilp",
+                runtime_spec,
+                episode_id=episode.manifest.episode_id,
+            ),
+            trace_path,
+        )
+        connection.send({"ok": True})
+    except Exception as error:
+        try:
+            connection.send(
+                {"ok": False, "error": type(error).__name__}
+            )
+        except (BrokenPipeError, EOFError, OSError):
+            pass
+    finally:
+        connection.close()
+
+
+def _requires_cell_isolation(name: str, runtime_spec) -> bool:
+    """Return whether a cell needs production ILP process isolation."""
+
+    return name == "ilp" and runtime_spec is not None
+
+
+def _run_missing_cell(
+    episode,
+    name: str,
+    trace_path: Path,
+    runtime_spec,
+    *,
+    run_id: str,
+):
+    """Execute a missing cell, isolating production ILP allocator state."""
+
+    if not _requires_cell_isolation(name, runtime_spec):
+        runner = AllocationRunner(
+            episode, run_id=run_id, runtime_spec=runtime_spec
+        )
+        outcome = runner.run(
+            _method_for_cell(
+                name,
+                runtime_spec,
+                episode_id=episode.manifest.episode_id,
+            ),
+            trace_path,
+        )
+        return evaluate_trace(outcome.trace_path, episode)
+
+    context = multiprocessing.get_context("spawn")
+    parent_connection, child_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_isolated_ilp_worker,
+        args=(
+            episode,
+            str(trace_path),
+            runtime_spec,
+            run_id,
+            child_connection,
+        ),
+        name="pact-ilp-cell-worker",
+    )
+    try:
+        process.start()
+        child_connection.close()
+        process.join()
+        exit_code = process.exitcode
+        payload = (
+            parent_connection.recv()
+            if parent_connection.poll(0.5)
+            else None
+        )
+        if exit_code != 0:
+            raise ValueError(
+                f"isolated ILP cell exited with code {exit_code}"
+            )
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            error_name = (
+                payload.get("error", "MissingResult")
+                if isinstance(payload, dict)
+                else "MissingResult"
+            )
+            raise ValueError(f"isolated ILP cell failed: {error_name}")
+        return evaluate_trace(trace_path, episode)
+    finally:
+        try:
+            child_connection.close()
+        except OSError:
+            pass
+        try:
+            parent_connection.close()
+        except OSError:
+            pass
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=1.0)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=1.0)
+        try:
+            process.close()
+        except (OSError, ValueError):
+            pass
+
+
 def _journal_path(args: argparse.Namespace) -> Path:
     return Path(args.journal) if args.journal else Path(f"{args.output}.journal.jsonl")
 
@@ -486,18 +612,13 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         run_id=args.run_id,
                     )
                 else:
-                    runner = AllocationRunner(
-                        episode, run_id=args.run_id, runtime_spec=runtime_spec
-                    )
-                    outcome = runner.run(
-                        _method_for_cell(
-                            name,
-                            runtime_spec,
-                            episode_id=manifest.episode_id,
-                        ),
+                    row = _run_missing_cell(
+                        episode,
+                        name,
                         trace_path,
+                        runtime_spec,
+                        run_id=args.run_id,
                     )
-                    row = evaluate_trace(outcome.trace_path, episode)
                 row_dict = row.as_dict()
                 _append_journal_record(journal, key, row_dict)
                 append_episode_row(row_dict, output)
