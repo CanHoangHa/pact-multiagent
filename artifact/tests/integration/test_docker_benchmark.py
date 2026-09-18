@@ -21,10 +21,17 @@ def test_compose_uses_baked_code_and_read_only_canonical_payload_mounts():
     assert ":ro" in compose
     assert "/workspace/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916:ro" in compose
     assert "/workspace/artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917:ro" in compose
+    assert "/workspace/artifact/data/manifests/main/benchmark_package_highs_v1_20260917:ro" in compose
     assert "runlists/shard-01.txt" in compose
     assert "pyproject.toml uv.lock" in dockerfile
+    assert "COPY artifact ." not in dockerfile
+    assert "COPY artifact/pact_artifact" in dockerfile
+    assert "COPY artifact/scripts" in dockerfile
+    assert "package_manifest.json" in dockerfile
     assert "uv sync --locked --all-extras" in dockerfile
     assert "episode_manifests_candidate_v3_20260916" in dockerignore
+    assert "runtime_ilp_pilot_highs_v3_20260917" in dockerignore
+    assert "benchmark_package_highs_v1_20260917/*" in dockerignore
 
 
 @pytest.mark.integration

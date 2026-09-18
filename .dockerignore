@@ -12,6 +12,15 @@ __pycache__
 artifact/data/manifests/main/episode_manifests_candidate_v3_20260916
 artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916
 artifact/interaction_graph_v3.zip
+artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917
+
+# The complete package payload is supplied as an immutable read-only mount.
+artifact/data/manifests/main/benchmark_package_highs_v1_20260917/*
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/checksums.sha256
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/**
 
 # Local caches, runs, and derived result artifacts never belong in the image.
 artifact/data/raw
