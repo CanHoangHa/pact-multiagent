@@ -382,6 +382,19 @@ def test_only_production_ilp_cells_require_process_isolation():
     assert run_slice._requires_cell_isolation("pact", runtime_spec) is False
 
 
+def test_ilp_lifecycle_watchdog_wraps_the_frozen_process_budget():
+    spec = SimpleNamespace(
+        solver_config={"process_time_limit_seconds": 2.0}
+    )
+
+    assert run_slice._ilp_lifecycle_watchdog_seconds(spec) == pytest.approx(4.0)
+
+    with pytest.raises(ValueError, match="process_time_limit_seconds"):
+        run_slice._ilp_lifecycle_watchdog_seconds(
+            SimpleNamespace(solver_config={})
+        )
+
+
 def test_resume_rejects_a_trace_with_a_different_runtime_seed(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     manifest.checksum = lambda: "a" * 64

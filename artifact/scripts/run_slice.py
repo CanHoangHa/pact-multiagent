@@ -59,6 +59,9 @@ from pact_artifact.coordination.workload import (  # noqa: E402
 from pact_artifact.data.confirmatory.pilot_gate import OUTPUT_SCHEMA  # noqa: E402
 
 
+ILP_LIFECYCLE_WATCHDOG_GRACE_SECONDS = 2.0
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -417,6 +420,25 @@ def _requires_cell_isolation(name: str, runtime_spec) -> bool:
     return name == "ilp" and runtime_spec is not None
 
 
+def _ilp_lifecycle_watchdog_seconds(runtime_spec) -> float:
+    """Bound the disposable process that owns model construction and solving.
+
+    The solver report enforces the frozen process budget from the start of model
+    construction.  This outer grace is only for process startup/result transport and
+    guarantees a wedged builder cannot block an entire shard indefinitely.
+    """
+
+    try:
+        process_limit = float(runtime_spec.solver_config["process_time_limit_seconds"])
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(
+            "production ILP cell lacks process_time_limit_seconds"
+        ) from error
+    if process_limit <= 0:
+        raise ValueError("ILP process_time_limit_seconds must be positive")
+    return process_limit + ILP_LIFECYCLE_WATCHDOG_GRACE_SECONDS
+
+
 def _run_missing_cell(
     episode,
     name: str,
@@ -462,7 +484,18 @@ def _run_missing_cell(
     try:
         process.start()
         child_connection.close()
-        process.join()
+        watchdog_seconds = _ilp_lifecycle_watchdog_seconds(runtime_spec)
+        process.join(timeout=watchdog_seconds)
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=1.0)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=1.0)
+            raise ValueError(
+                "isolated ILP cell exceeded the full-lifecycle watchdog "
+                f"({watchdog_seconds:g}s including supervision grace)"
+            )
         exit_code = process.exitcode
         if exit_code != 0:
             raise ValueError(
