@@ -4,7 +4,7 @@
 - Branch: `fix/pre-pilot-p0`
 - Base: `feature/fetch-data@98fbfb7c`
 - Scope: close reproduced code, environment, package, reproduction, and statistical-gate blockers before the registered pilot
-- Status: implementation-ready after the statistical-contract checkpoint in Task 0
+- Status: scoped implementation complete on `fix/pre-pilot-p0`; formal code-ready/pilot-ready remain blocked by the external handoff listed in the closure report
 
 ## 1. Objective
 
