@@ -504,7 +504,6 @@ def analyze(
         evidence
         and set(evidence) & {"pilot", "confirmatory"}
         and runlist_report is None
-        and not allow_nonconfirmatory
     ):
         raise ValueError(
             "pilot/confirmatory analysis requires a frozen runlist report"

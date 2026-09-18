@@ -100,6 +100,8 @@ def _rows(protocol, identity: dict[str, str]) -> list[dict[str, str]]:
                         "parameters_checksum": parameters.checksum,
                         "parameters_file_checksum": parameters.file_checksum,
                         "method_registry_checksum": registry,
+                        "modeled_social_cost": "80.0" if method == "pact" else "100.0",
+                        "termination": "completed",
                     }
                 )
     return rows
@@ -206,6 +208,26 @@ def test_direct_confirmatory_analysis_requires_frozen_runlist(tmp_path):
             _rows(protocol, identity),
             protocol=protocol,
         )
+
+
+def test_direct_pilot_analysis_cannot_bypass_grid_with_smoke_flag(tmp_path):
+    protocol = load_runtime_protocol()
+    identity = _fixture(tmp_path)[1]
+    rows = _rows(protocol, identity)
+    for row in rows:
+        row["evidence_class"] = "pilot"
+    with pytest.raises(ValueError, match="requires a frozen runlist report"):
+        analyze(rows, protocol=protocol, allow_nonconfirmatory=True)
+
+
+def test_candidate_smoke_remains_lightweight_without_frozen_runlist(tmp_path):
+    protocol = load_runtime_protocol()
+    identity = _fixture(tmp_path)[1]
+    rows = _rows(protocol, identity)
+    for row in rows:
+        row["evidence_class"] = "candidate"
+    summary = analyze(rows, protocol=protocol, allow_nonconfirmatory=True)
+    assert summary["reportable"] is False
 
 
 def test_path_traversal_and_symlink_escape_are_rejected(tmp_path):
