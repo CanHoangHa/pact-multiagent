@@ -27,6 +27,7 @@ _CONFIRMATORY_PROTOCOL_VERSIONS = frozenset(
         "runtime-confirmatory-v1",
         "runtime-confirmatory-v2",
         "runtime-confirmatory-v3",
+        "runtime-confirmatory-v4",
     }
 )
 _CONFIRMATORY_SEED_SLOTS = frozenset(range(6))

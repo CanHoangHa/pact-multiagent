@@ -94,6 +94,11 @@ _HIGHS_PROTOCOL_SOLVER_CONTROLS = {
     "relative_gap": 0.0,
     "logical_solver_seed_policy": "sha256_episode_slot_v1",
 }
+_HIGHS_PROTOCOL_SOLVER_CONTROLS_V4 = {
+    **_HIGHS_PROTOCOL_SOLVER_CONTROLS,
+    "solver_time_limit_seconds": 5.0,
+    "process_time_limit_seconds": 6.0,
+}
 
 
 def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
@@ -158,16 +163,21 @@ def _validate_protocol_solver_controls(protocol: Any) -> None:
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
-    controls = {
-        "cbc": _CBC_PROTOCOL_SOLVER_CONTROLS,
-        "highs": _HIGHS_PROTOCOL_SOLVER_CONTROLS,
-    }.get(protocol.ilp.get("backend"))
+    controls = (
+        _HIGHS_PROTOCOL_SOLVER_CONTROLS_V4
+        if protocol.protocol_version == "runtime-confirmatory-v4"
+        else {
+            "cbc": _CBC_PROTOCOL_SOLVER_CONTROLS,
+            "highs": _HIGHS_PROTOCOL_SOLVER_CONTROLS,
+        }.get(protocol.ilp.get("backend"))
+    )
     if controls is None:
         raise ValueError(f"unsupported ILP backend: {protocol.ilp.get('backend')!r}")
     if protocol.protocol_version not in {
         "runtime-confirmatory-v1",
         "runtime-confirmatory-v2",
         "runtime-confirmatory-v3",
+        "runtime-confirmatory-v4",
     }:
         raise ValueError("ILP solver binding requires a supported confirmatory runtime protocol")
     for key, expected in controls.items():

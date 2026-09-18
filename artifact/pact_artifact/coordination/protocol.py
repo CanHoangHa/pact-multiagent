@@ -86,6 +86,9 @@ APPROVED_RUNTIME_PROTOCOL_CHECKSUMS = MappingProxyType(
         "runtime-confirmatory-v3": (
             "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168"
         ),
+        "runtime-confirmatory-v4": (
+            "ab9598b52fd2244b6f01d281170fbcb6c6fb3aa0c98872dd1c16ff8a1dcdc4a9"
+        ),
     }
 )
 
@@ -254,7 +257,10 @@ class RuntimeProtocol:
         if set(self.primary_methods) & set(self.ablation_methods):
             raise ValueError("primary and ablation method registries must not overlap")
         if self.protocol_version in {
-            "runtime-confirmatory-v1", "runtime-confirmatory-v2", "runtime-confirmatory-v3"
+            "runtime-confirmatory-v1",
+            "runtime-confirmatory-v2",
+            "runtime-confirmatory-v3",
+            "runtime-confirmatory-v4",
         }:
             if self.seed_slots != _CONFIRMATORY_SEED_SLOTS:
                 raise ValueError(
