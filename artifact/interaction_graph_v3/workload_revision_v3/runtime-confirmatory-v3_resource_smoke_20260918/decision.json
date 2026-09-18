@@ -1,5 +1,7 @@
 {
   "schema": "pact.runtime-confirmatory-v3/ilp-decision/v1",
+  "evidence_class": "audit_only",
+  "status": "PROVISIONAL_PENDING_PUBLIC_PATH_SMOKE",
   "protocol_version": "runtime-confirmatory-v3",
   "protocol_checksum": "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168",
   "frozen_budget": {

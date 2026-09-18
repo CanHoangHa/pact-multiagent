@@ -16,3 +16,8 @@ Every shard must be executed with `artifact/configs/runtime_protocol_v3.yaml` pl
 methods retain the six-seed, six-repetition grid. The v7 payload remains frozen.
 Do not inspect raw trace/CSV outcomes before the method-blinded summary and pilot gate
 have been recorded.
+
+Do not dispatch a shard until `artifact/scripts/resource_smoke_ilp_v3.py` reports
+`PASS` in Linux Docker for the exact commit being distributed. The earlier checked-in
+synthetic ILP report is diagnostic evidence only; it does not replace this public-path
+smoke over four real pilot manifests.
