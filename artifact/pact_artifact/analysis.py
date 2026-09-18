@@ -16,6 +16,7 @@ from typing import Iterable, Mapping, Sequence
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
     RuntimeProtocol,
+    iter_protocol_cells,
     load_runtime_protocol,
     method_registry_checksum,
 )
@@ -263,22 +264,37 @@ def validate_analysis_inputs(
                 f"{sorted(parameter_files)}"
             )
 
+    expected_by_cell: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
+    for manifest in repositories:
+        for protocol_cell in iter_protocol_cells(protocol, manifest):
+            if protocol_cell.gamma not in observed_gammas:
+                continue
+            expected_by_cell[
+                (
+                    manifest,
+                    protocol_cell.gamma,
+                    protocol_cell.seed_slot,
+                    protocol_cell.repetition_index,
+                )
+            ].add(protocol_cell.method_id)
+
+    unexpected_cells = sorted(set(cells) - set(expected_by_cell))
+    if unexpected_cells:
+        raise ValueError(
+            "analysis contains runtime cells outside the protocol plan: "
+            f"sample={unexpected_cells[:5]}"
+        )
+
     for cell, methods in cells.items():
-        missing = sorted(expected_methods - methods)
-        extra = sorted(methods - expected_methods)
+        expected_for_cell = expected_by_cell[cell]
+        missing = sorted(expected_for_cell - methods)
+        extra = sorted(methods - expected_for_cell)
         if missing or extra:
             raise ValueError(
                 f"paired method cells incomplete for {cell}: missing={missing}, extra={extra}"
             )
 
-    expected_cells = {
-        (manifest, gamma, seed_slot, repetition_index)
-        for manifest in repositories
-        for gamma in observed_gammas
-        for seed_slot in protocol.seed_slots
-        for repetition_index in range(protocol.repetitions)
-    }
-    missing_cells = sorted(expected_cells - set(cells))
+    missing_cells = sorted(set(expected_by_cell) - set(cells))
     if missing_cells:
         sample = missing_cells[:5]
         raise ValueError(
@@ -304,10 +320,20 @@ def _repository_effects(
     target: str = "pact",
     require_reference_optimal: bool = False,
     allow_target_budget_exhausted: bool = False,
+    episode_level_reference: bool = False,
 ) -> tuple[dict[str, float], int, int]:
     by_episode: dict[object, dict[str, Mapping[str, str]]] = defaultdict(dict)
+    episode_references: dict[str, Mapping[str, str]] = {}
     for row in rows:
         method = row["method"]
+        manifest = row["manifest_checksum"]
+        if episode_level_reference and method == reference:
+            if manifest in episode_references:
+                raise ValueError(
+                    f"duplicate episode-level {reference} row for manifest {manifest}"
+                )
+            episode_references[manifest] = row
+            continue
         # Protocol-bound traces can contain every gamma/seed/repetition cell for one
         # manifest.  Keep those paired cells distinct; legacy rows retain the old key.
         if all(key in row for key in ("gamma", "seed_slot", "repetition_index")):
@@ -326,10 +352,19 @@ def _repository_effects(
     effects: dict[str, list[float]] = defaultdict(list)
     zero_reference = 0
     episode_count = 0
-    for methods in by_episode.values():
-        if target not in methods or reference not in methods:
+    for key, methods in by_episode.items():
+        if target not in methods:
             continue
-        treatment, baseline = methods[target], methods[reference]
+        if episode_level_reference:
+            manifest = key[0] if isinstance(key, tuple) else str(key)
+            baseline = episode_references.get(manifest)
+            if baseline is None:
+                continue
+        else:
+            baseline = methods.get(reference)
+            if baseline is None:
+                continue
+        treatment = methods[target]
         valid_target_terminations = {"completed", "converged"}
         if allow_target_budget_exhausted:
             valid_target_terminations.add("budget_exhausted")
@@ -361,6 +396,7 @@ def contrast(
     target: str = "pact",
     require_reference_optimal: bool = False,
     allow_target_budget_exhausted: bool = False,
+    episode_level_reference: bool = False,
     confidence_level: float = 0.95,
 ) -> Contrast:
     by_repository, episode_count, zero_reference = _repository_effects(
@@ -369,6 +405,7 @@ def contrast(
         target=target,
         require_reference_optimal=require_reference_optimal,
         allow_target_budget_exhausted=allow_target_budget_exhausted,
+        episode_level_reference=episode_level_reference,
     )
     values = list(by_repository.values())
     if not values:
@@ -498,6 +535,9 @@ def analyze(
                 "ilp",
                 target=method,
                 require_reference_optimal=True,
+                episode_level_reference=(
+                    protocol.ilp.get("cell_policy") == "one_per_episode"
+                ),
                 bootstrap_samples=bootstrap_samples,
                 seed=seed + 100 + index,
                 confidence_level=confidence_level,

@@ -11,6 +11,7 @@ from pact_artifact.analysis import (
 )
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.protocol import (
+    iter_protocol_cells,
     load_runtime_protocol,
     method_registry_checksum,
 )
@@ -27,42 +28,42 @@ def _rows(
 ) -> list[dict[str, str]]:
     protocol = protocol or load_runtime_protocol()
     registry = method_registry_checksum(protocol)
-    methods = (*protocol.primary_methods, *protocol.ablation_methods)
     rows: list[dict[str, str]] = []
     repositories = repositories or ("repo-a", "repo-b")
     gammas = gammas or (protocol.primary_gamma,)
     for index, repository in enumerate(repositories):
         episode = f"episode-{index}"
-        for gamma in gammas:
-            parameters = load_parameters(gamma=gamma)
-            for seed_slot in protocol.seed_slots:
-                for repetition_index in range(protocol.repetitions):
-                    for method in methods:
-                        row = {
-                            "manifest_checksum": episode,
-                            "episode_id": episode,
-                            "repository": repository,
-                            "method": method,
-                            "gamma": str(gamma),
-                            "seed_slot": str(seed_slot),
-                            "repetition_index": str(repetition_index),
-                            "runtime_protocol_version": protocol.protocol_version,
-                            "protocol_checksum": protocol.checksum,
-                            "parameters_checksum": parameters.checksum,
-                            "parameters_file_checksum": parameters.file_checksum,
-                            "method_registry_checksum": registry,
-                            "modeled_social_cost": "80.0" if method == "pact" else "100.0",
-                            "termination": "completed",
-                            "evidence_class": evidence,
-                        }
-                        if method == "ilp":
-                            row.update(
-                                solver_status="optimal",
-                                solver_solution_verified="true",
-                                solver_optimality_proven="true",
-                                solver_allocation_is_reportable="true",
-                            )
-                        rows.append(row)
+        for cell in iter_protocol_cells(protocol, episode):
+            if cell.gamma not in gammas:
+                continue
+            parameters = load_parameters(gamma=cell.gamma)
+            row = {
+                "manifest_checksum": episode,
+                "episode_id": episode,
+                "repository": repository,
+                "method": cell.method_id,
+                "gamma": str(cell.gamma),
+                "seed_slot": str(cell.seed_slot),
+                "repetition_index": str(cell.repetition_index),
+                "runtime_protocol_version": protocol.protocol_version,
+                "protocol_checksum": protocol.checksum,
+                "parameters_checksum": parameters.checksum,
+                "parameters_file_checksum": parameters.file_checksum,
+                "method_registry_checksum": registry,
+                "modeled_social_cost": (
+                    "80.0" if cell.method_id == "pact" else "100.0"
+                ),
+                "termination": "completed",
+                "evidence_class": evidence,
+            }
+            if cell.method_id == "ilp":
+                row.update(
+                    solver_status="optimal",
+                    solver_solution_verified="true",
+                    solver_optimality_proven="true",
+                    solver_allocation_is_reportable="true",
+                )
+            rows.append(row)
     return rows
 
 
@@ -178,6 +179,40 @@ def test_registered_gamma_sweep_uses_one_parameters_checksum_per_gamma():
     assert result["provenance"]["parameters_checksums"] == [
         load_parameters(gamma=0.25).checksum
     ]
+
+
+def test_v3_accepts_one_ilp_row_per_episode_and_reuses_it_as_reference():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v3.yaml")
+    rows = _rows(protocol=protocol)
+
+    validate_analysis_inputs(rows, protocol)
+    result = analyze(rows, protocol=protocol)
+
+    assert len([row for row in rows if row["method"] == "ilp"]) == 2
+    assert all(item["episode_count"] == 2 * 6 * 6 for item in result["optimality_gaps"])
+
+
+def test_v3_rejects_repeated_ilp_cell_and_missing_stochastic_cell():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v3.yaml")
+    rows = _rows(protocol=protocol)
+    ilp = next(row for row in rows if row["method"] == "ilp")
+    repeated = dict(ilp, seed_slot="1")
+
+    with pytest.raises(ValueError, match="paired method cells"):
+        validate_analysis_inputs([*rows, repeated], protocol)
+
+    missing = [
+        row
+        for row in rows
+        if not (
+            row["manifest_checksum"] == "episode-0"
+            and row["method"] == "pact"
+            and row["seed_slot"] == "0"
+            and row["repetition_index"] == "5"
+        )
+    ]
+    with pytest.raises(ValueError, match="paired method cells"):
+        validate_analysis_inputs(missing, protocol)
 
 
 def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion():
