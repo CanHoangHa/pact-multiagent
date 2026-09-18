@@ -498,6 +498,17 @@ def analyze(
     if not selected:
         raise ValueError(f"no rows exist for gamma={selected_gamma}")
     evidence = sorted({row["evidence_class"] for row in selected})
+    if (
+        (protocol_bound or identity_bound)
+        and
+        evidence
+        and set(evidence) & {"pilot", "confirmatory"}
+        and runlist_report is None
+        and not allow_nonconfirmatory
+    ):
+        raise ValueError(
+            "pilot/confirmatory analysis requires a frozen runlist report"
+        )
     if evidence != ["confirmatory"] and not allow_nonconfirmatory:
         raise ValueError(
             f"refusing inferential analysis for evidence classes {evidence}; "

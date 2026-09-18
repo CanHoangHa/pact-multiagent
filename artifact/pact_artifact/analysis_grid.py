@@ -29,6 +29,12 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+def _transport_path(raw: str | Path) -> str:
+    """Normalize paths transported through JSON/text across OS boundaries."""
+
+    return str(raw).replace("\\", "/")
+
+
 def _universe_digest(values: Iterable[Mapping[str, Any]]) -> str:
     payload = [
         _canonical(
@@ -44,7 +50,7 @@ def _universe_digest(values: Iterable[Mapping[str, Any]]) -> str:
 
 
 def _safe_resolve(raw: str | Path, *, base_dir: Path, label: str) -> Path:
-    value = Path(raw)
+    value = Path(_transport_path(raw))
     if value.is_absolute():
         raise ValueError(f"{label} must be relative to declared artifact_base_dir")
     lexical = base_dir / value
@@ -70,10 +76,11 @@ def _safe_resolve(raw: str | Path, *, base_dir: Path, label: str) -> Path:
 def _bound_path(raw: str, *, base_dir: Path, local_dir: Path, label: str) -> Path:
     """Resolve local report paths first, then repository-root paths."""
 
-    local = local_dir / raw
-    if not Path(raw).is_absolute() and local.exists():
+    normalized = _transport_path(raw)
+    local = local_dir / normalized
+    if not Path(normalized).is_absolute() and local.exists():
         return _safe_resolve(str(local.relative_to(base_dir)), base_dir=base_dir, label=label)
-    return _safe_resolve(raw, base_dir=base_dir, label=label)
+    return _safe_resolve(normalized, base_dir=base_dir, label=label)
 
 
 def _require_digest(value: Any, label: str) -> str:
@@ -109,10 +116,9 @@ def _manifest_identity(path: Path, declared_checksum: str | None) -> dict[str, s
     from .coordination.workload import EpisodeManifest
 
     try:
-        checksum = EpisodeManifest.from_json(payload, validate=False).checksum()
-    except (KeyError, TypeError, ValueError):
-        serialized = json.dumps(payload, sort_keys=True, indent=2) + "\n"
-        checksum = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+        checksum = EpisodeManifest.from_json(payload).checksum()
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"invalid EpisodeManifest schema/content: {path}") from error
     if declared_checksum is not None and checksum != declared_checksum:
         raise ValueError(f"manifest semantic checksum mismatch: {path}")
     return {
@@ -452,9 +458,6 @@ def validate_complete_grid(
         "expected_row_count": len(expected),
         "observed_row_count": len(observed),
         "pilot_runtime_seed_slots": list(_PILOT_SLOTS),
-        "confirmatory_repository_recommendation": [20, 40],
-        "confirmatory_seed_slot_recommendation": [6, 12],
-        "recommendation_scope": "post_pilot_confirmatory_protocol_freeze",
     }
 
 

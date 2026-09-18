@@ -99,6 +99,32 @@ def test_reproduce_passes_summary_to_figures_and_stops_before_blinded_layers(
     assert "render_figures.py" not in calls[0]
 
 
+def test_reproduce_forwards_frozen_runlist_report(monkeypatch, tmp_path: Path):
+    input_path = tmp_path / "episode.csv"
+    input_path.write_text("fixture", encoding="utf-8")
+    report_path = tmp_path / "runlist-report.json"
+    report_path.write_text("{}", encoding="utf-8")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        reproduce_results,
+        "_run",
+        lambda arguments: calls.append(arguments) or 0,
+    )
+
+    result = reproduce_results.main(
+        [
+            "--input",
+            str(input_path),
+            "--runlist-report",
+            str(report_path),
+        ]
+    )
+
+    assert result == 0
+    assert "--runlist-report" in calls[0]
+    assert calls[0][calls[0].index("--runlist-report") + 1] == str(report_path)
+
+
 def test_figures_select_summary_gamma_and_bind_digests(monkeypatch, tmp_path: Path):
     input_path = tmp_path / "episode.csv"
     input_path.write_text("fixture", encoding="utf-8")

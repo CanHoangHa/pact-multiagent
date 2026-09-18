@@ -103,7 +103,7 @@ def _clean_record(summary, tmp_path, raw_path=None):
 
 def test_protocol_settings_are_the_only_analysis_settings():
     protocol = load_runtime_protocol()
-    result = analyze(_rows(), protocol=protocol)
+    result = analyze(_rows(), protocol=protocol, allow_nonconfirmatory=True)
 
     assert result["analysis_protocol_checksum"]
     assert result["analysis_protocol_checksum"] == result["provenance"]["analysis_protocol_checksum"]
@@ -118,7 +118,7 @@ def test_protocol_settings_are_the_only_analysis_settings():
 
 def test_analysis_uses_registered_primary_reference_from_protocol():
     protocol = _protocol_with_primary_reference("central_greedy")
-    result = analyze(_rows(protocol=protocol), protocol=protocol)
+    result = analyze(_rows(protocol=protocol), protocol=protocol, allow_nonconfirmatory=True)
 
     assert result["primary"]["reference"] == "central_greedy"
     assert result["provenance"]["primary_reference"] == "central_greedy"
@@ -348,7 +348,7 @@ def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion
         validate_analysis_inputs(rows, protocol)
 
     ilp.pop("solver_is_exact")
-    result = analyze(rows, protocol=protocol)
+    result = analyze(rows, protocol=protocol, allow_nonconfirmatory=True)
     assert result["exclusions"]["exact_reference"]["timeout_incumbent_not_exact"] == 1
     assert all(item["episode_count"] == 1 for item in result["optimality_gaps"])
 
