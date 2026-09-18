@@ -1,10 +1,12 @@
 .PHONY: test runtime-test pilot
 
+PYTHON ?= python
+
 test:
-	python -m pytest
+	$(PYTHON) -m pytest
 
 runtime-test:
-	PYTHONPATH=src python -m pytest tests
+	$(PYTHON) -m pytest artifact/tests
 
 pilot:
-	PYTHONPATH=artifact python -m pact_artifact.pact.cli.pilot --method $(METHOD) --output-root artifact/runs/raw
+	$(PYTHON) -m pact_artifact.pact.cli.pilot --method $(METHOD) --output-root artifact/runs/raw
