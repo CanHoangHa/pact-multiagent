@@ -49,6 +49,7 @@ _ILP_KEYS = frozenset(
         "threads",
         "relative_gap",
         "logical_solver_seed_policy",
+        "cell_policy",
     }
 )
 _ANALYSIS_KEYS = frozenset(
@@ -242,7 +243,9 @@ class RuntimeProtocol:
             raise ValueError("ablation_methods must not contain duplicates")
         if set(self.primary_methods) & set(self.ablation_methods):
             raise ValueError("primary and ablation method registries must not overlap")
-        if self.protocol_version in {"runtime-confirmatory-v1", "runtime-confirmatory-v2"}:
+        if self.protocol_version in {
+            "runtime-confirmatory-v1", "runtime-confirmatory-v2", "runtime-confirmatory-v3"
+        }:
             if self.seed_slots != _CONFIRMATORY_SEED_SLOTS:
                 raise ValueError(
                     f"{self.protocol_version} requires seed_slots to match the exact frozen value"
@@ -285,6 +288,9 @@ class RuntimeProtocol:
             ilp.get("logical_solver_seed_policy"),
             "ilp.logical_solver_seed_policy",
         )
+        cell_policy = ilp.get("cell_policy", "full_grid")
+        if cell_policy not in {"full_grid", "one_per_episode"}:
+            raise ValueError("ilp.cell_policy must be 'full_grid' or 'one_per_episode'")
 
     @staticmethod
     def _validate_analysis(analysis: Mapping[str, Any]) -> None:
@@ -453,10 +459,25 @@ def iter_protocol_cells(
     validate_method_registry(protocol)
     for method_id in (*protocol.primary_methods, *protocol.ablation_methods):
         protocol.validate_method(method_id)
-        for gamma in protocol.gamma_sweep:
+        gamma_values = (
+            (protocol.primary_gamma,)
+            if method_id == "ilp" and protocol.ilp.get("cell_policy") == "one_per_episode"
+            else protocol.gamma_sweep
+        )
+        seed_slots = (
+            (protocol.seed_slots[0],)
+            if method_id == "ilp" and protocol.ilp.get("cell_policy") == "one_per_episode"
+            else protocol.seed_slots
+        )
+        repetitions = (
+            1
+            if method_id == "ilp" and protocol.ilp.get("cell_policy") == "one_per_episode"
+            else protocol.repetitions
+        )
+        for gamma in gamma_values:
             protocol.validate_gamma(gamma)
-            for seed_slot in protocol.seed_slots:
-                for repetition_index in range(protocol.repetitions):
+            for seed_slot in seed_slots:
+                for repetition_index in range(repetitions):
                     yield ProtocolCell(
                         episode_id=episode_id,
                         method_id=method_id,

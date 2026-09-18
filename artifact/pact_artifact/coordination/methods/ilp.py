@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Any, Mapping
+from collections.abc import Sequence
 from importlib import metadata as package_metadata
 from pathlib import Path
 
@@ -41,6 +42,12 @@ from ..contracts import (
     TerminationReason,
 )
 from ..runtime import SolverConfig
+from ..workload.demand import (
+    is_repo_resource,
+    is_worker_resource,
+    parse_repo_resource,
+    parse_worker_resource,
+)
 
 #: Solver statuses this artifact recognizes.  Anything else is an error, not a result.
 SOLVER_STATUSES = (
@@ -157,7 +164,11 @@ def _validate_protocol_solver_controls(protocol: Any) -> None:
     }.get(protocol.ilp.get("backend"))
     if controls is None:
         raise ValueError(f"unsupported ILP backend: {protocol.ilp.get('backend')!r}")
-    if protocol.protocol_version not in {"runtime-confirmatory-v1", "runtime-confirmatory-v2"}:
+    if protocol.protocol_version not in {
+        "runtime-confirmatory-v1",
+        "runtime-confirmatory-v2",
+        "runtime-confirmatory-v3",
+    }:
         raise ValueError("ILP solver binding requires a supported confirmatory runtime protocol")
     for key, expected in controls.items():
         actual = protocol.ilp.get(key)
@@ -1095,6 +1106,12 @@ class SolverReport:
     optimality_proven: bool = False
     process_gone: bool | None = None
     solution_status: int | str | None = None
+    model_build_seconds: float | None = None
+    solver_seconds: float | None = None
+    total_wall_seconds: float | None = None
+    variable_count: int | None = None
+    constraint_count: int | None = None
+    formulation: str = ""
 
     def __post_init__(self) -> None:
         if self.status not in SOLVER_STATUSES:
@@ -1162,6 +1179,19 @@ class SolverReport:
             "solver_cbc_sha256": self.cbc_sha256,
             "solver_identity_checksum": self.solver_identity_checksum,
             "solver_runtime_seconds": self.runtime_seconds,
+            "model_build_seconds": (
+                self.model_build_seconds if self.model_build_seconds is not None else ""
+            ),
+            "solver_seconds": (
+                self.solver_seconds if self.solver_seconds is not None else ""
+            ),
+            "total_wall_seconds": (
+                self.total_wall_seconds
+                if self.total_wall_seconds is not None else self.runtime_seconds
+            ),
+            "variable_count": self.variable_count if self.variable_count is not None else "",
+            "constraint_count": self.constraint_count if self.constraint_count is not None else "",
+            "ilp_formulation": self.formulation,
             "solver_process_wall_clock_seconds": (
                 self.process_wall_clock_seconds
                 if self.process_wall_clock_seconds is not None else ""
@@ -1366,6 +1396,7 @@ class IlpMethod:
         episode_id: str | None = None,
         seed_slot: int | None = None,
         repetition_index: int | None = None,
+        formulation: str = "compact",
     ) -> None:
         self.backend = backend
         self.solver_time_limit_seconds = float(solver_time_limit_seconds)
@@ -1379,6 +1410,9 @@ class IlpMethod:
         self.episode_id = episode_id
         self.seed_slot = seed_slot
         self.repetition_index = repetition_index
+        if formulation not in {"compact", "full"}:
+            raise ValueError("formulation must be 'compact' or 'full'")
+        self.formulation = formulation
 
     @property
     def name(self) -> str:
@@ -1408,7 +1442,9 @@ class IlpMethod:
                 )
             else:
                 validate_solver_protocol(self.runtime_protocol, highs_identity())
-            solved = self._solve_with_pulp(instance, config)
+            solved = self._solve_with_pulp(
+                instance, config, compact_mode=self.formulation == "compact"
+            )
             if solved is None:
                 solved = (
                     instance.initial_allocation,
@@ -1495,7 +1531,11 @@ class IlpMethod:
         )
 
     def _solve_with_pulp(
-        self, instance: CoordinationInstance, config: dict[str, Any]
+        self,
+        instance: CoordinationInstance,
+        config: dict[str, Any],
+        *,
+        compact_mode: bool | None = None,
     ) -> tuple[Allocation, SolverReport] | None:
         try:
             import pulp
@@ -1503,21 +1543,39 @@ class IlpMethod:
             return None
 
         started = time.perf_counter()
+        model_started = started
         agents = instance.initial_allocation.agents
         problem = pulp.LpProblem("pact_allocation", pulp.LpMinimize)
 
+        # Under the frozen workload lift, worker assignment is separable from
+        # workspace assignment.  Fix one deterministic balanced worker per task to
+        # remove the worker symmetry while preserving the exact optimum.
+        if compact_mode is None:
+            # Private callers from the pre-runtime test harness explicitly exercise
+            # the unrestricted formulation. Production `run()` always passes the
+            # configured formulation, whose default is compact.
+            compact_mode = False
+        if compact_mode:
+            selectable_positions = _balanced_worker_positions(instance)
+        else:
+            # Full formulation is retained only as an explicit validation/debug path.
+            selectable_positions = {
+                agent: tuple(range(len(instance.candidates[agent])))
+                for agent in agents
+            }
+        formulation_label = "compact" if compact_mode else "full"
         select = {
             (agent, position): pulp.LpVariable(
                 f"x_{agent.value}_{position}", cat="Binary"
             )
             for agent in agents
-            for position in range(len(instance.candidates[agent]))
+            for position in selectable_positions[agent]
         }
         for agent in agents:
             problem += (
                 pulp.lpSum(
                     select[(agent, position)]
-                    for position in range(len(instance.candidates[agent]))
+                    for position in selectable_positions[agent]
                 )
                 == 1
             )
@@ -1530,15 +1588,15 @@ class IlpMethod:
             {
                 resource.value
                 for agent in agents
-                for candidate in instance.candidates[agent]
-                for resource in candidate
+                for position in selectable_positions[agent]
+                for resource in instance.candidates[agent].bundles[position]
             }
         )
         holders = {
             value: [
                 (agent, position)
                 for agent in agents
-                for position in range(len(instance.candidates[agent]))
+                for position in selectable_positions[agent]
                 if any(
                     resource.value == value
                     for resource in instance.candidates[agent].bundles[position]
@@ -1566,38 +1624,94 @@ class IlpMethod:
                 ) * instance.delays.delay(resource, level - 1)
                 objective.append(marginal * variable)
 
-        # Conflict: one indicator per co-selected pair, at the 2*gamma system rate.
+        # Conflict: one indicator per co-selected task pair and workspace, at the
+        # 2*gamma system rate. Worker choices are fixed above, so indexing by worker
+        # pairs would only duplicate this exact objective.
         gamma = instance.game_config.gamma
-        for left, right in combinations(agents, 2):
-            for left_position in range(len(instance.candidates[left])):
-                for right_position in range(len(instance.candidates[right])):
-                    weight = _pair_conflict(
-                        instance,
-                        instance.candidates[left].bundles[left_position],
-                        instance.candidates[right].bundles[right_position],
+        if compact_mode:
+            workspace_positions = {
+                agent: _positions_by_workspace(
+                    instance.candidates[agent].bundles,
+                    selectable_positions[agent],
+                )
+                for agent in agents
+            }
+            for left, right in combinations(agents, 2):
+                weight = instance.task_interaction(left, right)
+                if weight <= 0:
+                    continue
+                for workspace in sorted(
+                    set(workspace_positions[left]) & set(workspace_positions[right])
+                ):
+                    left_selected = pulp.lpSum(
+                        select[(left, position)]
+                        for position in workspace_positions[left][workspace]
                     )
-                    if weight <= 0:
-                        continue
+                    right_selected = pulp.lpSum(
+                        select[(right, position)]
+                        for position in workspace_positions[right][workspace]
+                    )
                     together = pulp.LpVariable(
-                        f"z_{left.value}_{left_position}_{right.value}_{right_position}",
-                        cat="Binary",
+                        f"z_{left.value}_{right.value}_w{workspace}", cat="Binary"
                     )
-                    problem += together >= (
-                        select[(left, left_position)]
-                        + select[(right, right_position)]
-                        - 1
-                    )
+                    problem += together >= left_selected + right_selected - 1
                     objective.append(2.0 * gamma * weight * together)
+        else:
+            for left, right in combinations(agents, 2):
+                for left_position in selectable_positions[left]:
+                    for right_position in selectable_positions[right]:
+                        weight = _pair_conflict(
+                            instance,
+                            instance.candidates[left].bundles[left_position],
+                            instance.candidates[right].bundles[right_position],
+                        )
+                        if weight <= 0:
+                            continue
+                        together = pulp.LpVariable(
+                            f"z_{left.value}_{left_position}_{right.value}_{right_position}",
+                            cat="Binary",
+                        )
+                        problem += together >= (
+                            select[(left, left_position)]
+                            + select[(right, right_position)]
+                            - 1
+                        )
+                        objective.append(2.0 * gamma * weight * together)
 
         problem += pulp.lpSum(objective)
+        model_build_seconds = time.perf_counter() - model_started
+        variable_count = len(problem.variables())
+        constraint_count = len(problem.constraints)
         backend = str(config.get("backend", self.backend))
-        solver_time = float(config["solver_time_limit_seconds"])
-        process_time = float(config["process_time_limit_seconds"])
+        configured_solver_time = float(config["solver_time_limit_seconds"])
+        configured_process_time = float(config["process_time_limit_seconds"])
+        remaining_deadline = configured_process_time - model_build_seconds
+        if remaining_deadline <= 0:
+            return (
+                instance.initial_allocation,
+                SolverReport(
+                    status="timed_out", objective=None, best_bound=None,
+                    runtime_seconds=time.perf_counter() - started, backend=backend,
+                    raw_status="ModelBuildDeadline",
+                    solver_time_limit_seconds=0.0,
+                    process_time_limit_seconds=configured_process_time,
+                    termination_source="model_build",
+                    model_build_seconds=model_build_seconds,
+                    solver_seconds=0.0,
+                    total_wall_seconds=time.perf_counter() - started,
+                    variable_count=variable_count,
+                    constraint_count=constraint_count,
+                    formulation=formulation_label,
+                ),
+            )
+        solver_time = min(configured_solver_time, remaining_deadline)
+        process_time = min(configured_process_time, remaining_deadline)
         threads = int(config["threads"])
         logical_seed = int(config["logical_solver_seed"])
         clp_seed = int(config["clp_seed"]) if "clp_seed" in config else None
         cbc_seed = int(config["cbc_seed"]) if "cbc_seed" in config else None
         relative_gap = float(config["relative_gap"])
+        solver_started = time.perf_counter()
         try:
             solver_config = {
                 "solver_time_limit_seconds": solver_time,
@@ -1624,8 +1738,14 @@ class IlpMethod:
                     solver_time_limit_seconds=solver_time,
                     process_time_limit_seconds=process_time,
                     relative_gap=relative_gap,
+                    model_build_seconds=model_build_seconds,
+                    solver_seconds=time.perf_counter() - solver_started,
+                    total_wall_seconds=time.perf_counter() - started,
+                    variable_count=variable_count,
+                    constraint_count=constraint_count,
                 ),
             )
+        solver_seconds = time.perf_counter() - solver_started
         runtime = time.perf_counter() - started
         classification, classification_source = (
             classify_cbc_execution(execution)
@@ -1649,6 +1769,11 @@ class IlpMethod:
                     solution_verified=False,
                     optimality_proven=False,
                     solution_status=execution.solution_status,
+                    model_build_seconds=model_build_seconds,
+                    solver_seconds=solver_seconds,
+                    total_wall_seconds=runtime,
+                    variable_count=variable_count,
+                    constraint_count=constraint_count,
                 ),
             )
         status = execution.lp_status
@@ -1671,6 +1796,11 @@ class IlpMethod:
                     process_gone=execution.process_gone,
                     relative_gap=relative_gap,
                     solution_status=execution.solution_status,
+                    model_build_seconds=model_build_seconds,
+                    solver_seconds=solver_seconds,
+                    total_wall_seconds=runtime,
+                    variable_count=variable_count,
+                    constraint_count=constraint_count,
                 ),
             )
 
@@ -1692,13 +1822,18 @@ class IlpMethod:
                     process_gone=execution.process_gone,
                     relative_gap=relative_gap,
                     solution_status=execution.solution_status,
+                    model_build_seconds=model_build_seconds,
+                    solver_seconds=solver_seconds,
+                    total_wall_seconds=runtime,
+                    variable_count=variable_count,
+                    constraint_count=constraint_count,
                 ),
             )
 
         chosen = {}
         for agent in agents:
             selected_positions = []
-            for index in range(len(instance.candidates[agent])):
+            for index in selectable_positions[agent]:
                 value = select[(agent, index)].value()
                 if value is None:
                     selected_positions = []
@@ -1735,6 +1870,11 @@ class IlpMethod:
                         relative_gap=relative_gap,
                         process_gone=execution.process_gone,
                         solution_status=execution.solution_status,
+                        model_build_seconds=model_build_seconds,
+                        solver_seconds=solver_seconds,
+                        total_wall_seconds=runtime,
+                        variable_count=variable_count,
+                        constraint_count=constraint_count,
                     ),
                 )
             chosen[agent] = instance.candidates[agent].bundles[selected_positions[0]]
@@ -1745,11 +1885,24 @@ class IlpMethod:
         cost = system_cost(
             allocation, instance.graph, instance.delays, instance.game_config.gamma
         )
+        runtime = time.perf_counter() - started
         mapped = (
             map_cbc_execution(execution, incumbent_objective=cost, bound=None)
             if backend == "cbc"
             else map_highs_execution(execution, incumbent_objective=cost)
         )
+        # Construction, supervised solve, and incumbent extraction share one wall
+        # deadline. A solver-reported OPTIMAL result is downgraded if the enclosing
+        # lifecycle crossed that deadline before extraction completed.
+        if runtime > configured_process_time:
+            mapped = SolverResult(
+                "FEASIBLE_TIMEOUT",
+                cost,
+                mapped.best_bound,
+                True,
+                False,
+                mapped.solution_status,
+            )
         if mapped.status == "OPTIMAL":
             report_status = "optimal"
             termination_source = "solver"
@@ -1778,8 +1931,164 @@ class IlpMethod:
                 optimality_proven=mapped.optimality_proven,
                 process_gone=execution.process_gone,
                 solution_status=mapped.solution_status,
+                model_build_seconds=model_build_seconds,
+                solver_seconds=solver_seconds,
+                total_wall_seconds=runtime,
+                variable_count=variable_count,
+                constraint_count=constraint_count,
+                formulation=formulation_label,
             ),
         )
+
+
+def _positions_by_workspace(
+    bundles: Sequence[Bundle], positions: Sequence[int] | None = None
+) -> dict[int, list[int]]:
+    """Group candidate indices by their single repository workspace."""
+
+    grouped: dict[int, list[int]] = {}
+    selected = range(len(bundles)) if positions is None else positions
+    for position in selected:
+        bundle = bundles[position]
+        workspaces = {
+            parse_repo_resource(resource.value)[1]
+            for resource in bundle
+            if is_repo_resource(resource.value)
+        }
+        if len(workspaces) != 1:
+            raise ValueError(
+                "every ILP candidate must place all repository resources in exactly "
+                "one workspace"
+            )
+        workspace = next(iter(workspaces))
+        grouped.setdefault(workspace, []).append(position)
+    return grouped
+
+
+def _worker_of(bundle: Bundle) -> int:
+    workers = {
+        parse_worker_resource(resource.value)
+        for resource in bundle
+        if is_worker_resource(resource.value)
+    }
+    if len(workers) != 1:
+        raise ValueError(
+            "every ILP candidate must contain exactly one validation worker"
+        )
+    return next(iter(workers))
+
+
+def _balanced_worker_positions(
+    instance: CoordinationInstance,
+) -> dict[AgentId, tuple[int, ...]]:
+    """Fix a deterministic balanced worker assignment when compact mode is exact.
+
+    Compact mode is deliberately rejected unless every task exposes the complete
+    workspace-by-worker product, all tasks have the same worker set, workers have no
+    interaction edges, and workers share one delay class.  Those guards are what make
+    the worker objective separable from workspace placement.
+    """
+
+    from ...game import ResourceId
+
+    agents = tuple(sorted(instance.initial_allocation.agents, key=lambda item: item.value))
+    if not agents:
+        raise ValueError("ILP candidates expose no tasks")
+
+    worker_sets: list[set[int]] = []
+    workspace_sets: list[set[int]] = []
+    product_positions: dict[AgentId, dict[tuple[int, int], int]] = {}
+    worker_resources: dict[int, ResourceId] = {}
+    for agent in agents:
+        pairs: dict[tuple[int, int], int] = {}
+        for position, bundle in enumerate(instance.candidates[agent].bundles):
+            worker = _worker_of(bundle)
+            workers = {
+                parse_worker_resource(resource.value)
+                for resource in bundle
+                if is_worker_resource(resource.value)
+            }
+            worker_resources.setdefault(
+                worker,
+                next(resource for resource in bundle if is_worker_resource(resource.value)),
+            )
+            workspaces = {
+                parse_repo_resource(resource.value)[1]
+                for resource in bundle
+                if is_repo_resource(resource.value)
+            }
+            if len(workspaces) != 1:
+                raise ValueError(
+                    "every ILP candidate must place all repository resources in exactly "
+                    "one workspace"
+                )
+            workspace = next(iter(workspaces))
+            key = (workspace, worker)
+            if key in pairs:
+                raise ValueError("candidate topology must contain one placement per workspace/worker pair")
+            pairs[key] = position
+        if not pairs:
+            raise ValueError("ILP candidates expose no validation workers")
+        workers = {worker for _workspace, worker in pairs}
+        workspaces = {workspace for workspace, _worker in pairs}
+        worker_sets.append(workers)
+        workspace_sets.append(workspaces)
+        product_positions[agent] = pairs
+
+    expected_workers = worker_sets[0]
+    expected_workspaces = workspace_sets[0]
+    if any(workers != expected_workers for workers in worker_sets[1:]):
+        raise ValueError("every task must expose the same validation-worker set")
+    if any(workspaces != expected_workspaces for workspaces in workspace_sets[1:]):
+        raise ValueError("every task must expose the same workspace set")
+    expected_pairs = {
+        (workspace, worker)
+        for workspace in expected_workspaces
+        for worker in expected_workers
+    }
+    if any(set(pairs) != expected_pairs for pairs in product_positions.values()):
+        raise ValueError("candidate topology must contain the complete workspace-by-worker product")
+    for agent, pairs in product_positions.items():
+        for worker in expected_workers:
+            eligible_workspaces = {
+                workspace for workspace, candidate_worker in pairs
+                if candidate_worker == worker
+            }
+            if eligible_workspaces != expected_workspaces:
+                raise ValueError(
+                    "compact ILP requires task-independent worker eligibility"
+                )
+    # Worker interaction edges must be absent in both the graph and direct collisions.
+    for worker, resource in worker_resources.items():
+        if instance.graph.collision_weight(resource) != 0:
+            raise ValueError("compact ILP requires zero worker-interaction edges")
+        if any(instance.graph.weight(resource, neighbor) != 0 for neighbor in instance.graph.neighbors(resource)):
+            raise ValueError("compact ILP requires zero worker-interaction edges")
+
+    # The compact decomposition requires one common worker delay class.  The frozen
+    # provider exposes classify(); retain a value-based fallback for test doubles.
+    classes = getattr(instance.delays, "classify", None)
+    if callable(classes):
+        worker_classes = {classes(resource) for resource in worker_resources.values()}
+        if len(worker_classes) != 1:
+            raise ValueError("compact ILP requires one worker delay class")
+    else:
+        signatures = {
+            tuple(instance.delays.delay(resource, occupancy) for occupancy in (0, 1, 2))
+            for resource in worker_resources.values()
+        }
+        if len(signatures) != 1:
+            raise ValueError("compact ILP requires one worker delay class")
+
+    worker_ids = sorted(expected_workers)
+    selected: dict[AgentId, tuple[int, ...]] = {}
+    for agent_index, agent in enumerate(agents):
+        assigned_worker = worker_ids[agent_index % len(worker_ids)]
+        selected[agent] = tuple(
+            product_positions[agent][(workspace, assigned_worker)]
+            for workspace in sorted(expected_workspaces)
+        )
+    return selected
 
 
 def _pair_conflict(
