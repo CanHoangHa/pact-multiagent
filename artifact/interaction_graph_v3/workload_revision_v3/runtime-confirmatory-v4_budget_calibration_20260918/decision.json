@@ -4,6 +4,8 @@
   "outcome_blinding": "no PACT or baseline outcomes were read",
   "calibration_report": "ilp_budget_calibration.json",
   "calibration_report_sha256": "a423c9ed91832c34f0235dfde106f54bc83606df7161e153573ff806f42212f8",
+  "public_path_smoke_report": "public_path_smoke_report.json",
+  "public_path_smoke_report_sha256": "e5b8c6d634c7f9dc1e5551897a3e4c0998665f3d064376681429fdb744d76408",
   "selected_cases": 10,
   "decision": {
     "solver_time_limit_seconds": 5.0,
@@ -17,5 +19,5 @@
     "N32": "Two of five cases were OPTIMAL at both 5 and 10 seconds; increasing to 10 seconds did not improve support, so 5 seconds is the smallest stable plateau budget.",
     "blinding": "The calibration executed ILP only and did not read PACT or baseline outcomes."
   },
-  "status": "FROZEN_PENDING_PUBLIC_PATH_SMOKE"
+  "status": "FROZEN_PUBLIC_PATH_SMOKE_PASS"
 }
