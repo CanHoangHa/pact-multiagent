@@ -311,6 +311,22 @@ class TestGreedyFamily:
         assert len(scored) == tasks * candidates
         assert all("candidate_cost" in event.metadata for event in scored)
 
+    def test_greedy_placement_order_is_numeric_not_lexicographic(self, parameters):
+        episode = adapt(
+            make_manifest(task_count=1, workspaces=2, workers=16), parameters
+        )
+        result = run_coordination(
+            FixedOrderGreedy(),
+            episode.instance,
+            RunBudget(seed=17, max_decisions=256),
+        )
+        scored_actions = [
+            record.action_id
+            for record in result.transcript
+            if record.kind.value == "candidate_scored"
+        ]
+        assert scored_actions[:12] == [f"w0/v{worker}" for worker in range(12)]
+
     def test_budget_exhaustion_still_returns_a_complete_allocation(self, episode):
         result = run_coordination(
             FixedOrderGreedy(), episode.instance, RunBudget(seed=1, max_decisions=1)

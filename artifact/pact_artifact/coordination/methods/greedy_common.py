@@ -19,7 +19,37 @@ from ..contracts import (
     RunBudget,
     TerminationReason,
 )
-from ..workload.demand import action_id_for_resources
+from ..workload.demand import (
+    action_id_for_resources,
+    is_repo_resource,
+    is_worker_resource,
+    parse_repo_resource,
+    parse_worker_resource,
+)
+
+
+def _placement_sort_key(bundle: Bundle) -> tuple[object, ...]:
+    """Order real placements numerically, with a structural synthetic fallback.
+
+    Resource identifiers are strings, so their generic bundle ordering puts worker
+    10 before worker 2.  The confirmatory protocol instead freezes placement order
+    as ``(workspace_id, worker_id)``.  Synthetic game bundles do not use the
+    placement vocabulary and retain the generic deterministic ordering.
+    """
+
+    workspaces = {
+        parse_repo_resource(resource.value)[1]
+        for resource in bundle
+        if is_repo_resource(resource.value)
+    }
+    workers = {
+        parse_worker_resource(resource.value)
+        for resource in bundle
+        if is_worker_resource(resource.value)
+    }
+    if len(workspaces) == 1 and len(workers) == 1:
+        return (0, next(iter(workspaces)), next(iter(workers)))
+    return (1, *bundle.sort_key)
 
 
 def _occupancy(placed: dict[AgentId, Bundle]) -> dict[str, int]:
@@ -113,12 +143,15 @@ class SequentialGreedy:
 
             loads = _occupancy(placed)
             others = list(placed.values())
-            scored = [
-                (self.step_cost(instance, candidate, loads, others), candidate)
-                for candidate in instance.candidates[agent]
-            ]
+            scored = sorted(
+                (
+                    (self.step_cost(instance, candidate, loads, others), candidate)
+                    for candidate in instance.candidates[agent]
+                ),
+                key=lambda item: _placement_sort_key(item[1]),
+            )
             best_cost, best = min(
-                scored, key=lambda item: (item[0], item[1].sort_key)
+                scored, key=lambda item: (item[0], _placement_sort_key(item[1]))
             )
 
             for cost, candidate in scored:
