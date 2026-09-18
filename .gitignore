@@ -63,7 +63,7 @@ __pycache__/
 # Run traces and derived results are generated locally; retain directory markers.
 /artifact/runs/raw/**
 /artifact/runs/failed/**
-/artifact/runs/resource-smoke/**
+/artifact/runs/resource-smoke*/**
 /artifact/results/episode_level/**
 /artifact/results/resource_smoke/**
 /artifact/results/statistics/**
