@@ -142,7 +142,7 @@ class AllocationRunner:
             "legacy-compatibility-v1",
         }:
             return
-        from .protocol import RuntimeProtocol, load_runtime_protocol
+        from .protocol import RuntimeProtocol, require_approved_runtime_protocol
         from .methods import validate_method_registry
 
         protocol = self.runtime_spec.loaded_protocol
@@ -150,14 +150,7 @@ class AllocationRunner:
             raise ValueError(
                 "production RuntimeRunSpec requires a loaded RuntimeProtocol"
             )
-        approved = load_runtime_protocol()
-        if (
-            protocol.protocol_version != approved.protocol_version
-            or protocol.checksum != approved.checksum
-        ):
-            raise ValueError(
-                "production RuntimeRunSpec requires the approved checked-in protocol"
-            )
+        require_approved_runtime_protocol(protocol)
         if protocol.protocol_version != self.runtime_spec.protocol_version:
             raise ValueError("runtime protocol version does not match loaded RuntimeProtocol")
         if protocol.checksum != self.runtime_spec.protocol_checksum:

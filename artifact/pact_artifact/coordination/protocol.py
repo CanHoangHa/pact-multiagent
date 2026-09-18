@@ -78,6 +78,16 @@ _CONFIRMATORY_ABLATION_METHODS = (
     "pact_conflict_only",
     "pact_log_linear",
 )
+APPROVED_RUNTIME_PROTOCOL_CHECKSUMS = MappingProxyType(
+    {
+        "runtime-confirmatory-v2": (
+            "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
+        ),
+        "runtime-confirmatory-v3": (
+            "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168"
+        ),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -419,6 +429,18 @@ class RuntimeProtocol:
             raise ValueError(
                 f"repetition_index is not registered: {repetition_index}"
             )
+
+
+def require_approved_runtime_protocol(protocol: RuntimeProtocol) -> None:
+    """Fail closed unless ``protocol`` is an approved checked-in contract."""
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    expected = APPROVED_RUNTIME_PROTOCOL_CHECKSUMS.get(protocol.protocol_version)
+    if expected is None or protocol.checksum != expected:
+        raise ValueError(
+            "production RuntimeRunSpec requires the approved checked-in protocol"
+        )
 
 
 def method_registry_checksum(protocol: RuntimeProtocol) -> str:

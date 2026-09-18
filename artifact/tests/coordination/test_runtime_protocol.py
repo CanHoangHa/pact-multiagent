@@ -360,6 +360,29 @@ def test_runner_rejects_self_consistent_unapproved_protocol_object(tmp_path, var
     assert not (tmp_path / "events.jsonl").exists()
 
 
+def test_runner_accepts_the_checked_in_runtime_protocol_v3():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v3.yaml")
+    manifest = make_manifest()
+    spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(manifest.demands()),
+        method_id="independent_choice",
+        gamma=protocol.primary_gamma,
+        seed_slot=protocol.seed_slots[0],
+        repetition_index=0,
+    )
+    episode = adapt(manifest, load_parameters(), runtime_spec=spec)
+
+    runner = AllocationRunner(
+        episode,
+        run_id="approved-runtime-v3",
+        runtime_spec=spec,
+    )
+
+    assert runner.runtime_spec.protocol_version == "runtime-confirmatory-v3"
+
+
 def test_adapter_requires_explicit_runtime_spec():
     with pytest.raises(TypeError, match="runtime_spec is required"):
         adapt(make_manifest(), load_parameters())

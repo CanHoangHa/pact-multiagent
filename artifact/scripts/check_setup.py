@@ -26,6 +26,7 @@ from pact_artifact.coordination.methods.ilp import (  # noqa: E402
     validate_solver_protocol,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
+    APPROVED_RUNTIME_PROTOCOL_CHECKSUMS,
     load_runtime_protocol,
 )
 from pact_artifact.coordination.workload import (  # noqa: E402
@@ -46,14 +47,7 @@ from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa:
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
 # map may be transported with different formatting or line endings, but a
 # changed effective control must not silently become a new production protocol.
-EXPECTED_PROTOCOL_CHECKSUMS = {
-    "runtime-confirmatory-v2": (
-        "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d"
-    ),
-    "runtime-confirmatory-v3": (
-        "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168"
-    ),
-}
+EXPECTED_PROTOCOL_CHECKSUMS = APPROVED_RUNTIME_PROTOCOL_CHECKSUMS
 # Compatibility alias for callers/tests bound to the canonical v2 protocol.
 EXPECTED_PROTOCOL_CHECKSUM = EXPECTED_PROTOCOL_CHECKSUMS["runtime-confirmatory-v2"]
 EXPECTED_PARAMETERS_FILE_CHECKSUM = "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
