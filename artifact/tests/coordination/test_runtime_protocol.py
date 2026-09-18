@@ -8,7 +8,9 @@ from pact_artifact.coordination import (
     AllocationRunner,
     IndependentChoice,
     adapt,
+    evaluate_trace,
     load_parameters,
+    rows_to_csv,
 )
 from pact_artifact.coordination.runtime import (
     RuntimeRunSpec,
@@ -17,6 +19,7 @@ from pact_artifact.coordination.runtime import (
     validate_activation_order,
 )
 from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.protocol import method_registry_checksum
 from pact_artifact.coordination.confirmatory_guard import (
     ConfirmatoryExecutionBlocked,
     assert_execution_allowed,
@@ -160,6 +163,7 @@ def test_runtime_spec_from_protocol_derives_runtime_controls_and_identity():
 
     assert spec.protocol_version == protocol.protocol_version
     assert spec.protocol_checksum == protocol.checksum
+    assert spec.method_registry_checksum == method_registry_checksum(protocol)
     assert spec.repetition_index == 4
     assert spec.seed_namespace == protocol.seed_namespace
     assert spec.effective_seed == protocol.runtime_seed_for(
@@ -178,6 +182,42 @@ def test_runtime_spec_from_protocol_derives_runtime_controls_and_identity():
                 "runtime-episode", 3, "solver", repetition_index=4
             ),
     }
+
+
+def test_runtime_spec_serializes_registry_identity_and_rejects_registry_drift():
+    protocol = load_runtime_protocol()
+    task_ids = ("task-0", "task-1", "task-2")
+    spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id="runtime-episode",
+        task_ids=task_ids,
+        method_id="independent_choice",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+
+    payload = spec.to_json()
+    assert payload["method_registry_checksum"] == method_registry_checksum(protocol)
+    assert RuntimeRunSpec.from_json(payload) == spec
+
+    drifted = RuntimeRunSpec.from_json(
+        {**payload, "method_registry_checksum": "f" * 64}
+    )
+    with pytest.raises(ValueError, match="method registry checksum"):
+        drifted.validate_against_protocol(
+            protocol, episode_id="runtime-episode", task_ids=task_ids
+        )
+
+
+def test_legacy_runtime_spec_validates_optional_registry_checksum_independently():
+    spec = runtime_spec(make_manifest())
+    with pytest.raises(ValueError, match="method_registry_checksum"):
+        replace(
+            spec,
+            protocol_checksum="a" * 64,
+            method_registry_checksum="malformed",
+        )
 
 
 @pytest.mark.parametrize(
@@ -239,6 +279,31 @@ def test_protocol_identity_is_recorded_alongside_manifest_provenance(tmp_path):
     assert event.construction_activation_order_checksum == activation_order_checksum(
         manifest.activation_order
     )
+
+
+def test_production_evaluator_csv_preserves_method_registry_checksum(tmp_path):
+    manifest = make_manifest()
+    protocol = load_runtime_protocol()
+    spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(manifest.demands()),
+        method_id="independent_choice",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    episode = adapt(manifest, load_parameters(), runtime_spec=spec)
+    outcome = AllocationRunner(
+        episode, run_id="production-evaluator", runtime_spec=spec
+    ).run(IndependentChoice(), tmp_path / "events.jsonl")
+
+    row = evaluate_trace(outcome.trace_path, episode)
+    assert row.method_registry_checksum == spec.method_registry_checksum
+    csv_path = rows_to_csv([row.as_dict()], tmp_path / "episode.csv")
+    csv_header, csv_value = csv_path.read_text(encoding="utf-8").splitlines()[:2]
+    assert "method_registry_checksum" in csv_header.split(",")
+    assert spec.method_registry_checksum in csv_value
 
 
 def test_runner_rejects_a_runtime_spec_different_from_adapted_episode(tmp_path):

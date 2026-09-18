@@ -171,13 +171,37 @@ def main(argv: list[str] | None = None) -> int:
         protocol = load_runtime_protocol(args.protocol)
         if provenance.get("protocol_checksum") != protocol.checksum:
             raise ValueError("summary protocol checksum does not match requested protocol")
+        summary_gamma = summary.get("gamma")
+        if isinstance(summary_gamma, bool) or not isinstance(summary_gamma, (int, float)):
+            raise ValueError("summary is missing a numeric gamma")
+        try:
+            protocol.validate_gamma(float(summary_gamma))
+        except ValueError as error:
+            raise ValueError("summary gamma is not registered") from error
+        summary_gamma = float(summary_gamma)
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
-        summary_input_checksums = [
-            item.get("sha256") for item in summary.get("input_files", [])
+        summary_input_files = summary.get("input_files")
+        if not isinstance(summary_input_files, list) or not summary_input_files:
+            raise ValueError("summary is missing ordered input_files digests")
+        current_input_paths = [str(Path(path).resolve()) for path in args.input]
+        summary_input_paths = [
+            item.get("path") if isinstance(item, dict) else None
+            for item in summary_input_files
         ]
-        if summary_input_checksums and current_input_checksums != summary_input_checksums:
+        if any(not isinstance(path, str) or not path for path in summary_input_paths):
+            raise ValueError("summary input_files contain an invalid path")
+        summary_input_checksums = [
+            item.get("sha256") if isinstance(item, dict) else None
+            for item in summary_input_files
+        ]
+        if any(not isinstance(checksum, str) or not checksum for checksum in summary_input_checksums):
+            raise ValueError("summary input_files contain an invalid digest")
+        if (
+            current_input_paths != summary_input_paths
+            or current_input_checksums != summary_input_checksums
+        ):
             raise ValueError("figure inputs do not match the analysis summary inputs")
         validate_analysis_inputs(
             rows, protocol, allow_nonconfirmatory=args.allow_nonconfirmatory
@@ -185,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:
             raise ValueError(f"refusing figures from evidence classes {evidence}")
+        selected_rows = [
+            row for row in rows if float(row["gamma"]) == summary_gamma
+        ]
+        if not selected_rows:
+            raise ValueError(f"summary gamma={summary_gamma} has no input rows")
         required = {
             "interaction_density",
             "task_count",
@@ -192,14 +221,16 @@ def main(argv: list[str] | None = None) -> int:
             "activation_count",
             "decisions",
         }
-        missing = required - set(rows[0])
+        missing = required - set(selected_rows[0])
         if missing:
             raise ValueError(f"episode rows are missing figure columns {sorted(missing)}")
         destination = Path(args.output_dir)
         destination.mkdir(parents=True, exist_ok=True)
-        density_tradeoff(rows, destination / "density_tradeoff.pdf")
-        scaling(rows, destination / "scaling.pdf")
-        exact_rendered = optimality_gap(rows, destination / "optimality_gap.pdf")
+        density_tradeoff(selected_rows, destination / "density_tradeoff.pdf")
+        scaling(selected_rows, destination / "scaling.pdf")
+        exact_rendered = optimality_gap(
+            selected_rows, destination / "optimality_gap.pdf"
+        )
         generated = ["density_tradeoff.pdf", "scaling.pdf"]
         if exact_rendered:
             generated.append("optimality_gap.pdf")
@@ -207,6 +238,11 @@ def main(argv: list[str] | None = None) -> int:
             "schema_version": "1.0.0",
             "evidence_classes": evidence,
             "reportable": bool(summary.get("reportable", evidence == ["confirmatory"])),
+            "gamma": summary_gamma,
+            "selected_row_count": len(selected_rows),
+            "summary_sha256": hashlib.sha256(
+                Path(args.summary).read_bytes()
+            ).hexdigest(),
             "analysis_protocol_checksum": analysis_checksum,
             "protocol_checksum": provenance.get("protocol_checksum"),
             "method_registry_checksum": provenance.get("method_registry_checksum"),
@@ -219,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 for path, checksum in zip(args.input, current_input_checksums)
             ],
+            "input_digests": current_input_checksums,
             "generated": generated,
         }
         (destination / "figure_manifest.json").write_text(

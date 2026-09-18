@@ -102,6 +102,7 @@ EPISODE_COLUMNS = (
     "exact_reference_exclusion_reason",
     "runtime_protocol_version",
     "protocol_checksum",
+    "method_registry_checksum",
     "seed_namespace",
     "seed_slot",
     "activation_order_checksum",
@@ -190,6 +191,7 @@ class EpisodeRow:
     exact_reference_exclusion_reason: str | None
     runtime_protocol_version: str | None
     protocol_checksum: str | None
+    method_registry_checksum: str | None
     seed_namespace: str | None
     seed_slot: int | None
     activation_order_checksum: str | None
@@ -526,6 +528,7 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         ),
         runtime_protocol_version=getattr(first, "runtime_protocol_version", None),
         protocol_checksum=getattr(first, "protocol_checksum", None),
+        method_registry_checksum=getattr(first, "method_registry_checksum", None),
         seed_namespace=getattr(first, "seed_namespace", None),
         seed_slot=getattr(first, "seed_slot", None),
         activation_order_checksum=getattr(first, "activation_order_checksum", None),

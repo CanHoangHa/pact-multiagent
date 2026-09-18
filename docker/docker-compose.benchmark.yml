@@ -11,5 +11,15 @@ services:
       PYTHONPATH: /workspace/artifact
       PYTHONUNBUFFERED: "1"
     volumes:
-      - ../:/workspace
-    entrypoint: ["python"]
+      - ${PACT_CANDIDATE_RELEASE_ROOT:-../artifact/data/manifests/main/episode_manifests_candidate_v3_20260916}:/workspace/artifact/data/manifests/main/episode_manifests_candidate_v3_20260916:ro
+      - ${PACT_PILOT_RELEASE_ROOT:-../artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917}:/workspace/artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917:ro
+      - ${PACT_PACKAGE_ROOT:-../artifact/data/manifests/main/benchmark_package_highs_v1_20260917}:/workspace/artifact/data/manifests/main/benchmark_package_highs_v1_20260917:ro
+    entrypoint: ["python", "artifact/scripts/check_setup.py"]
+    command:
+      - --protocol
+      - artifact/configs/runtime_protocol.yaml
+      - --require-solver
+      - --package-manifest
+      - artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json
+      - --manifest-list
+      - artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/shard-01.txt

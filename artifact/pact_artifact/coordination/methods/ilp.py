@@ -27,6 +27,7 @@ import platform
 import re
 import signal
 import subprocess
+import sysconfig
 import time
 from dataclasses import dataclass
 from itertools import combinations
@@ -66,6 +67,8 @@ APPROVED_SOLVER_IDENTITY = {
 APPROVED_HIGHS_SOLVER_IDENTITY = {
     "highspy_distribution_version": "1.15.1",
     "highs_library_version": "1.15.1",
+    "highspy_python_abi": "cp314-win_amd64",
+    "highspy_wheel_platform": "win_amd64",
     "highspy_native_sha256": (
         "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
     ),
@@ -73,13 +76,14 @@ APPROVED_HIGHS_SOLVER_IDENTITY = {
 APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64 = {
     "highspy_distribution_version": "1.15.1",
     "highs_library_version": "1.15.1",
+    "highspy_python_abi": "cpython-313-x86_64-linux-gnu",
+    "highspy_wheel_platform": "linux_x86_64",
     "highspy_native_sha256": (
-        "9c0530e770e89845fd34d35a36c6a172cb2e247a766dab4505b7fc9bcccb45d9"
+        "0322442cd184f1b4042f0d78ae8cba7901dfb75bc624ee6bfac1513132a181c9"
     ),
 }
 APPROVED_SOLVER_IDENTITIES = {
     "cbc": APPROVED_SOLVER_IDENTITY,
-    "highs": APPROVED_HIGHS_SOLVER_IDENTITY,
 }
 _SOLVER_IDENTITY_KEYS = frozenset(APPROVED_SOLVER_IDENTITY)
 _CBC_PROTOCOL_SOLVER_CONTROLS = {
@@ -137,22 +141,45 @@ def highs_identity() -> dict[str, Any]:
     return {
         "highspy_distribution_version": package_metadata.version("highspy"),
         "highs_library_version": highspy.Highs().version(),
+        "highspy_python_abi": str(sysconfig.get_config_var("SOABI") or ""),
+        "highspy_wheel_platform": str(sysconfig.get_platform()).replace("-", "_").lower(),
         "highspy_native_path": str(native),
         "highspy_native_sha256": digest,
     }
 
 
+def _normalized_machine() -> str:
+    machine = platform.machine().lower()
+    return {"amd64": "x86_64", "x86_64": "x86_64"}.get(machine, machine)
+
+
+def _highs_runtime_contract() -> tuple[str, str, str, str]:
+    return (
+        platform.system().lower(),
+        _normalized_machine(),
+        str(sysconfig.get_config_var("SOABI") or ""),
+        str(sysconfig.get_platform()).replace("-", "_").lower(),
+    )
+
+
+_APPROVED_HIGHS_IDENTITIES = {
+    (
+        "windows", "x86_64", "cp314-win_amd64", "win_amd64",
+    ): APPROVED_HIGHS_SOLVER_IDENTITY,
+    (
+        "linux", "x86_64", "cpython-313-x86_64-linux-gnu", "linux_x86_64",
+    ): APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64,
+}
+
+
 def approved_solver_identity(backend: str) -> Mapping[str, Any]:
     if backend == "highs":
-        system = platform.system().lower()
-        machine = platform.machine().lower()
-        if system == "windows":
-            return APPROVED_HIGHS_SOLVER_IDENTITY
-        if system == "linux" and machine in {"amd64", "x86_64"}:
-            return APPROVED_HIGHS_SOLVER_IDENTITY_LINUX_AMD64
+        contract = _highs_runtime_contract()
+        if contract in _APPROVED_HIGHS_IDENTITIES:
+            return _APPROVED_HIGHS_IDENTITIES[contract]
         raise ValueError(
-            "unsupported HiGHS runtime platform; approved platforms are "
-            "Windows and Linux amd64"
+            "unsupported HiGHS runtime contract; approved contracts are "
+            + ", ".join(repr(key) for key in _APPROVED_HIGHS_IDENTITIES)
         )
     try:
         return APPROVED_SOLVER_IDENTITIES[backend]
@@ -437,10 +464,18 @@ def _capture_posix_process_identity(process: Any) -> tuple[int, int | None] | No
         return None
     try:
         process_group_id = os.getpgid(process.pid)
-        get_session_id = getattr(os, "getsid", None)
-        session_id = get_session_id(process.pid) if get_session_id else None
     except (ProcessLookupError, OSError, AttributeError):
         return None
+    # ``getsid`` is useful diagnostics, but a process can disappear between
+    # the pgid and sid probes.  Keep the captured pgid so cleanup can still be
+    # verified and the process group can be terminated safely.
+    session_id = None
+    get_session_id = getattr(os, "getsid", None)
+    if get_session_id is not None:
+        try:
+            session_id = get_session_id(process.pid)
+        except (ProcessLookupError, OSError, AttributeError):
+            session_id = None
     return int(process_group_id), None if session_id is None else int(session_id)
 
 
@@ -1201,7 +1236,12 @@ class SolverReport:
                     "solver_cbc_executable_sha256": "unknown",
                     "solver_identity_status": "error",
                     "solver_identity_error": f"{type(error).__name__}: {error}",
-                    "solver_identity_checksum": "ERROR",
+                    # Preserve a checksum supplied by the runtime protocol or
+                    # caller; replacing it with ERROR would discard the
+                    # identity that was already bound to this run.
+                    "solver_identity_checksum": (
+                        self.solver_identity_checksum or "ERROR"
+                    ),
                 })
             payload["solver_backend_version"] = payload["solver_cbc_executable_version"]
         elif self.backend == "highs":
@@ -1217,11 +1257,15 @@ class SolverReport:
                 payload.update({
                     "solver_highspy_distribution_version": "unknown",
                     "solver_highs_library_version": "unknown",
+                    "solver_highspy_python_abi": "unknown",
+                    "solver_highspy_wheel_platform": "unknown",
                     "solver_highspy_native_path": "unknown",
                     "solver_highspy_native_sha256": "unknown",
                     "solver_identity_status": "error",
                     "solver_identity_error": f"{type(error).__name__}: {error}",
-                    "solver_identity_checksum": "ERROR",
+                    "solver_identity_checksum": (
+                        self.solver_identity_checksum or "ERROR"
+                    ),
                 })
         if effective_solution_verified and effective_objective is not None:
             payload["solver_objective"] = effective_objective

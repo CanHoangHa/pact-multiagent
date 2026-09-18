@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -29,20 +30,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", required=True, help="method-blinded pilot summary")
     parser.add_argument("--config", default="artifact/configs/pilot_gate.yaml")
     parser.add_argument("--clean-reproduction", required=True)
-    parser.add_argument("--conservative-power", type=float, required=True)
-    parser.add_argument("--stochastic-mc-fraction", type=float, required=True)
     parser.add_argument("--output", required=True, help="immutable pilot gate report")
     args = parser.parse_args(argv)
     try:
         config = load_pilot_gate(args.config)
+        summary_path = Path(args.summary)
+        summary_bytes = summary_path.read_bytes()
         report = validate_blinded_pilot(
-            _read_json(args.summary),
+            json.loads(summary_bytes),
             config,
-            conservative_power=args.conservative_power,
-            stochastic_mc_fraction=args.stochastic_mc_fraction,
             clean_reproduction=_read_json(args.clean_reproduction),
+            summary_sha256=hashlib.sha256(summary_bytes).hexdigest(),
         )
         destination = Path(args.output)
+        if destination.exists():
+            raise ValueError(f"refusing to overwrite immutable gate report at {destination}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     except (OSError, TypeError, ValueError, KeyError) as error:

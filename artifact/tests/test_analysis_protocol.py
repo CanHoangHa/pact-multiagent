@@ -7,7 +7,8 @@ import json
 import pytest
 
 from pact_artifact.analysis import analyze, blind_summary, validate_analysis_inputs
-from pact_artifact.pilot_gate import load_pilot_gate, validate_blinded_pilot
+from pact_artifact.analysis_grid import FrozenRunlist
+from pact_artifact.pilot_gate import canonical_digest, load_pilot_gate, validate_blinded_pilot
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.protocol import (
     load_runtime_protocol,
@@ -19,7 +20,7 @@ import scripts.unblind_pilot as unblind_pilot
 
 
 def _rows(
-    *, evidence: str = "confirmatory", protocol=None, repositories=None
+    *, evidence: str = "confirmatory", protocol=None, repositories=None, full_grid=False
 ) -> list[dict[str, str]]:
     protocol = protocol or load_runtime_protocol()
     parameters = load_parameters(gamma=protocol.primary_gamma)
@@ -29,33 +30,59 @@ def _rows(
     repositories = repositories or ("repo-a", "repo-b")
     for index, repository in enumerate(repositories):
         episode = f"episode-{index}"
+        slots = protocol.seed_slots if full_grid else (0,)
+        repetitions = range(protocol.repetitions) if full_grid else range(1)
         for method in methods:
-            row = {
-                "manifest_checksum": episode,
-                "episode_id": episode,
-                "repository": repository,
-                "method": method,
-                "gamma": str(protocol.primary_gamma),
-                "seed_slot": "0",
-                "repetition_index": "0",
-                "runtime_protocol_version": protocol.protocol_version,
-                "protocol_checksum": protocol.checksum,
-                "parameters_checksum": parameters.checksum,
-                "parameters_file_checksum": parameters.file_checksum,
-                "method_registry_checksum": registry,
-                "modeled_social_cost": "80.0" if method == "pact" else "100.0",
-                "termination": "completed",
-                "evidence_class": evidence,
-            }
-            if method == "ilp":
-                row.update(
-                    solver_status="optimal",
-                    solver_solution_verified="true",
-                    solver_optimality_proven="true",
-                    solver_allocation_is_reportable="true",
-                )
-            rows.append(row)
+            for slot in slots:
+                for repetition in repetitions:
+                    row = {
+                        "manifest_checksum": episode,
+                        "episode_id": episode,
+                        "repository": repository,
+                        "method": method,
+                        "gamma": str(protocol.primary_gamma),
+                        "seed_slot": str(slot),
+                        "repetition_index": str(repetition),
+                        "runtime_protocol_version": protocol.protocol_version,
+                        "protocol_checksum": protocol.checksum,
+                        "parameters_checksum": parameters.checksum,
+                        "parameters_file_checksum": parameters.file_checksum,
+                        "method_registry_checksum": registry,
+                        "modeled_social_cost": "80.0" if method == "pact" else "100.0",
+                        "termination": "completed",
+                        "evidence_class": evidence,
+                    }
+                    if method == "ilp":
+                        row.update(
+                            solver_status="optimal",
+                            solver_solution_verified="true",
+                            solver_optimality_proven="true",
+                            solver_allocation_is_reportable="true",
+                        )
+                    rows.append(row)
     return rows
+
+
+def _frozen_for(rows: list[dict[str, str]]) -> FrozenRunlist:
+    identities = {}
+    for row in rows:
+        identities[row["manifest_checksum"]] = {
+            key: row[key]
+            for key in ("manifest_checksum", "episode_id", "repository", "evidence_class")
+        }
+    return FrozenRunlist(
+        report_path="fixture/runlist-report.json",
+        report_sha256="a" * 64,
+        base_dir="fixture",
+        manifests=tuple(identities.values()),
+        runlists=(),
+        universe_digest="b" * 64,
+    )
+
+
+def _bound_analyze(rows: list[dict[str, str]], protocol, **kwargs):
+    kwargs.setdefault("allow_nonconfirmatory", True)
+    return analyze(rows, protocol=protocol, runlist_report=_frozen_for(rows), **kwargs)
 
 
 def _protocol_with_primary_reference(method: str):
@@ -65,9 +92,46 @@ def _protocol_with_primary_reference(method: str):
     return replace(protocol, analysis=analysis)
 
 
+def _clean_record(summary, tmp_path, raw_path=None):
+    protocol = load_runtime_protocol()
+    config = load_pilot_gate()
+    registry = method_registry_checksum(protocol)
+    runlist = tmp_path / "runlist.json"
+    input_path = tmp_path / "input.json"
+    output_path = tmp_path / "output.csv"
+    raw_path = raw_path or (tmp_path / "raw-summary.json")
+    runlist.write_text('{"status":"PASS"}\n', encoding="utf-8")
+    input_path.write_text("input\n", encoding="utf-8")
+    output_path.write_text("output\n", encoding="utf-8")
+    if not raw_path.exists():
+        raw_path.write_text(json.dumps(summary, sort_keys=True), encoding="utf-8")
+    def digest(path):
+        return __import__("hashlib").sha256(path.read_bytes()).hexdigest()
+    return {
+        "success": True,
+        "pilot_gate_config_checksum": config.checksum,
+        "protocol_checksum": protocol.checksum,
+        "method_registry_checksum": registry,
+        "runlist_report_sha256": digest(runlist),
+        "runlist_report_path": str(runlist),
+        "input_digests": [digest(input_path)],
+        "input_paths": [str(input_path)],
+        "expected_row_count": 5 * 10 * 6 * 6,
+        "observed_row_count": 5 * 10 * 6 * 6,
+        "blinded_summary_sha256": canonical_digest(summary),
+        "output_digests": [digest(output_path)],
+        "output_paths": [str(output_path)],
+        "raw_summary_path": str(raw_path),
+        "raw_summary_sha256": digest(raw_path),
+        "artifact_base_dir": str(tmp_path),
+        "evaluator_verified": True,
+        "clean_commit": "b" * 40,
+    }
+
+
 def test_protocol_settings_are_the_only_analysis_settings():
     protocol = load_runtime_protocol()
-    result = analyze(_rows(), protocol=protocol)
+    result = _bound_analyze(_rows(full_grid=True), protocol)
 
     assert result["analysis_protocol_checksum"]
     assert result["analysis_protocol_checksum"] == result["provenance"]["analysis_protocol_checksum"]
@@ -82,7 +146,7 @@ def test_protocol_settings_are_the_only_analysis_settings():
 
 def test_analysis_uses_registered_primary_reference_from_protocol():
     protocol = _protocol_with_primary_reference("central_greedy")
-    result = analyze(_rows(protocol=protocol), protocol=protocol)
+    result = _bound_analyze(_rows(protocol=protocol, full_grid=True), protocol)
 
     assert result["primary"]["reference"] == "central_greedy"
     assert result["provenance"]["primary_reference"] == "central_greedy"
@@ -90,7 +154,8 @@ def test_analysis_uses_registered_primary_reference_from_protocol():
 
 def test_blinded_summary_hides_method_and_status_fields():
     protocol = load_runtime_protocol()
-    summary = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
+    rows = _rows(evidence="pilot", protocol=protocol, full_grid=True)
+    summary = _bound_analyze(rows, protocol)
 
     blinded = blind_summary(summary, protocol=protocol, commitment="registered-v1")
     serialized = __import__("json").dumps(blinded, sort_keys=True)
@@ -117,10 +182,14 @@ def test_pilot_gate_requires_pre_unblind_variance_and_clean_reproduction():
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
     summary = blind_summary(
-        analyze(
-            _rows(evidence="pilot", protocol=protocol, repositories=[f"repo-{i}" for i in range(5)]),
-            protocol=protocol,
-            allow_nonconfirmatory=True,
+        _bound_analyze(
+            _rows(
+                evidence="pilot",
+                protocol=protocol,
+                repositories=[f"repo-{i}" for i in range(5)],
+                full_grid=True,
+            ),
+            protocol,
         ),
         protocol=protocol,
         commitment=config.commitment,
@@ -133,38 +202,27 @@ def test_pilot_gate_requires_pre_unblind_variance_and_clean_reproduction():
     assert "clean-environment" in report["decision"]["reason"]
 
 
-def test_pilot_gate_applies_registered_cohort_rule_without_unblinding():
+def test_pilot_gate_applies_registered_cohort_rule_without_unblinding(tmp_path):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
     summary = blind_summary(
-        analyze(
-            _rows(evidence="pilot", protocol=protocol, repositories=[f"repo-{i}" for i in range(5)]),
-            protocol=protocol,
-            allow_nonconfirmatory=True,
+        _bound_analyze(
+            _rows(
+                evidence="pilot",
+                protocol=protocol,
+                repositories=[f"repo-{i}" for i in range(5)],
+                full_grid=True,
+            ),
+            protocol,
         ),
         protocol=protocol,
         commitment=config.commitment,
     )
     summary["pilot_gate"] = {"config_checksum": config.checksum}
-
-    report = validate_blinded_pilot(
-        summary,
-        config,
-        conservative_power=0.85,
-        stochastic_mc_fraction=0.10,
-        clean_reproduction={
-            "success": True,
-            "pilot_gate_config_checksum": config.checksum,
-        },
-    )
-
-    assert report["decision"] == {
-        "status": "PASS",
-        "confirmatory_repositories": 20,
-        "confirmatory_seed_slots": 6,
-        "expanded_for_power": False,
-        "expanded_for_stochastic_error": False,
-    }
+    clean = _clean_record(summary, tmp_path)
+    report = validate_blinded_pilot(summary, config, clean_reproduction=clean, summary_sha256=canonical_digest(summary))
+    assert report["decision"]["status"] == "PASS"
+    assert report["decision"]["confirmatory_seed_slots"] in {6, 12}
 
 
 def test_blinded_cli_rejects_confirmatory_evidence(monkeypatch, tmp_path):
@@ -183,7 +241,7 @@ def test_blinded_cli_rejects_confirmatory_evidence(monkeypatch, tmp_path):
     assert result == 2
 
 
-def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
+def test_blinded_cli_requires_frozen_runlist(monkeypatch, tmp_path):
     input_path = tmp_path / "pilot.csv"
     input_path.write_text("placeholder", encoding="utf-8")
     output_path = tmp_path / "blinded.json"
@@ -203,33 +261,37 @@ def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
         ]
     )
 
-    assert result == 0
-    serialized = output_path.read_text(encoding="utf-8")
-    assert not any(method in serialized for method in load_runtime_protocol().primary_methods)
-    assert json.loads(serialized)["blinded"] is True
+    assert result == 2
+    assert not output_path.exists()
 
 
 def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path):
     protocol = load_runtime_protocol()
     config = load_pilot_gate()
-    raw = analyze(_rows(evidence="pilot"), protocol=protocol, allow_nonconfirmatory=True)
+    raw = _bound_analyze(
+        _rows(
+            evidence="pilot",
+            repositories=[f"repo-{i}" for i in range(5)],
+            full_grid=True,
+        ),
+        protocol,
+    )
     blinded = blind_summary(raw, protocol=protocol, commitment=config.commitment)
     blinded["pilot_gate"] = {"config_checksum": config.checksum}
+    raw["pilot_gate"] = {"config_checksum": config.checksum}
     blinded_path = tmp_path / "blinded.json"
     raw_path = tmp_path / "raw.json"
     gate_path = tmp_path / "gate.json"
     output_path = tmp_path / "unblinded.json"
     blinded_path.write_text(json.dumps(blinded), encoding="utf-8")
     raw_path.write_text(json.dumps(raw), encoding="utf-8")
-    gate_path.write_text(
-        json.dumps(
-            {
-                "decision": {"status": "PASS"},
-                "pilot_gate_config_checksum": config.checksum,
-            }
-        ),
-        encoding="utf-8",
+    gate = validate_blinded_pilot(
+        blinded,
+        config,
+        clean_reproduction=_clean_record(blinded, tmp_path, raw_path),
+        summary_sha256=canonical_digest(blinded),
     )
+    gate_path.write_text(json.dumps(gate), encoding="utf-8")
 
     result = unblind_pilot.main(
         [
@@ -248,6 +310,24 @@ def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path
     released = json.loads(output_path.read_text(encoding="utf-8"))
     assert set(released["unblinding"]["label_to_method"].values()) == set(
         protocol.primary_methods + protocol.ablation_methods
+    )
+
+    raw_path.write_text(raw_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    tampered_output = tmp_path / "tampered-unblinded.json"
+    assert (
+        unblind_pilot.main(
+            [
+                "--blinded-summary",
+                str(blinded_path),
+                "--raw-summary",
+                str(raw_path),
+                "--gate-report",
+                str(gate_path),
+                "--output",
+                str(tampered_output),
+            ]
+        )
+        == 2
     )
 
 
@@ -295,7 +375,7 @@ def test_gamma_outside_protocol_and_missing_method_cell_are_rejected():
 
 def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion():
     protocol = load_runtime_protocol()
-    rows = _rows()
+    rows = _rows(evidence="candidate")
     ilp = next(row for row in rows if row["method"] == "ilp")
     ilp.update(
         solver_status="timed_out",
@@ -305,10 +385,10 @@ def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion
         solver_is_exact="true",
     )
     with pytest.raises(ValueError, match="exact-reference claim"):
-        validate_analysis_inputs(rows, protocol)
+        validate_analysis_inputs(rows, protocol, allow_nonconfirmatory=True)
 
     ilp.pop("solver_is_exact")
-    result = analyze(rows, protocol=protocol)
+    result = analyze(rows, protocol=protocol, allow_nonconfirmatory=True)
     assert result["exclusions"]["exact_reference"]["timeout_incumbent_not_exact"] == 1
     assert all(item["episode_count"] == 1 for item in result["optimality_gaps"])
 

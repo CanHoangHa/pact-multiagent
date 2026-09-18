@@ -17,6 +17,7 @@ from pact_artifact.coordination.trace import (
 MANIFEST_SUM = "a" * 64
 PARAMS_SUM = "b" * 64
 PROTOCOL_SUM = "c" * 64
+REGISTRY_SUM = "d" * 64
 
 
 def identity(**overrides) -> RunIdentity:
@@ -110,6 +111,28 @@ class TestRunIdentity:
         assert stamped.runtime_protocol_version == "runtime-confirmatory-v1"
         assert stamped.protocol_checksum == PROTOCOL_SUM
         assert stamped.repetition_index == 4
+
+    def test_runtime_v2_identity_stamps_registry_checksum(self, tmp_path):
+        with writer(
+            tmp_path,
+            runtime_protocol_version="runtime-confirmatory-v2",
+            protocol_checksum=PROTOCOL_SUM,
+            method_registry_checksum=REGISTRY_SUM,
+            repetition_index=4,
+        ) as sink:
+            started(sink)
+
+        stamped = next(iter(read_trace(tmp_path / "events.jsonl")))
+        assert stamped.method_registry_checksum == REGISTRY_SUM
+        assert CanonicalEvent.from_json(json.loads(stamped.serialize())) == stamped
+
+    def test_runtime_v2_identity_requires_registry_checksum(self):
+        with pytest.raises(ValueError, match="method_registry_checksum"):
+            event(
+                runtime_protocol_version="runtime-confirmatory-v2",
+                protocol_checksum=PROTOCOL_SUM,
+                repetition_index=0,
+            )
 
     @pytest.mark.parametrize(
         ("field", "value"),

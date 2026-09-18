@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from pact_artifact.coordination.methods.ilp import (
-    APPROVED_HIGHS_SOLVER_IDENTITY,
+    approved_solver_identity,
     solver_identity_checksum,
 )
 from pact_artifact.coordination.parameters import load_parameters
@@ -81,6 +81,7 @@ def test_freeze_audit_recomputes_protocol_and_parameters_contract() -> None:
 def test_freeze_audit_binds_registry_solver_analysis_and_protected_release() -> None:
     report = json.loads(AUDIT.read_text(encoding="utf-8"))
     protocol = load_runtime_protocol()
+    approved_highs_identity = approved_solver_identity("highs")
 
     registry = report["method_registry"]
     assert registry["checksum"] == method_registry_checksum(protocol)
@@ -94,8 +95,8 @@ def test_freeze_audit_binds_registry_solver_analysis_and_protected_release() -> 
         "threads": 1,
         "relative_gap": 0.0,
         "logical_solver_seed_policy": "sha256_episode_slot_v1",
-        "approved_identity": APPROVED_HIGHS_SOLVER_IDENTITY,
-        "approved_identity_checksum": solver_identity_checksum(APPROVED_HIGHS_SOLVER_IDENTITY),
+        "approved_identity": approved_highs_identity,
+        "approved_identity_checksum": solver_identity_checksum(approved_highs_identity),
         "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch",
     }
     assert report["analysis"] == {

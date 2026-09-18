@@ -314,6 +314,9 @@ def validate_existing_trace(
                 "repetition_index": selected_spec.repetition_index,
             }
         )
+        registry_checksum = getattr(selected_spec, "method_registry_checksum", None)
+        if registry_checksum is not None:
+            expected["method_registry_checksum"] = registry_checksum
     for field, value in expected.items():
         if getattr(first, field, None) != value:
             raise ValueError(
@@ -337,6 +340,20 @@ def _cell_key(manifest, method: str, runtime_spec) -> tuple:
         float(runtime_spec.gamma),
         int(runtime_spec.seed_slot),
         int(runtime_spec.repetition_index),
+    )
+
+
+def _construct_method(name: str, episode, runtime_spec):
+    """Construct one method with the cell context required by production ILP."""
+
+    factory = RUNNABLE_METHODS[name]
+    if name != "ilp" or runtime_spec is None:
+        return factory()
+    return factory(
+        runtime_protocol=runtime_spec.loaded_protocol,
+        episode_id=episode.manifest.episode_id,
+        seed_slot=runtime_spec.seed_slot,
+        repetition_index=runtime_spec.repetition_index,
     )
 
 
@@ -464,7 +481,9 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     runner = AllocationRunner(
                         episode, run_id=args.run_id, runtime_spec=runtime_spec
                     )
-                    outcome = runner.run(RUNNABLE_METHODS[name](), trace_path)
+                    outcome = runner.run(
+                        _construct_method(name, episode, runtime_spec), trace_path
+                    )
                     row = evaluate_trace(outcome.trace_path, episode)
                 row_dict = row.as_dict()
                 _append_journal_record(journal, key, row_dict)

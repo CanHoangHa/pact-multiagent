@@ -18,6 +18,7 @@ Phạm vi rà soát này chỉ đọc và chuẩn hóa nguồn hiện có. Khôn
 | [08. Merge-Bench và replay](08-mergebench-and-replay-status.md) | Hoàn tất một phần / bị chặn ở provenance bridge | Official release 12.331 cases và smoke reproduction đã được kiểm tra | 0 case có provenance đủ để gán vào frozen64; replay eligibility normalized = 0 |
 | [09. TravisTorrent và delay calibration](09-travistorrent-and-delay-calibration.md) | Hoàn tất một phần | Raw file integrity PASS; normalized jobs/builds/projects có manifest | Production delay calibration chưa hoàn tất; proposal count và observed count khác phạm vi |
 | [10. Git-history và Interaction Graph G](10-git-history-and-interaction-graph-g.md) | Hoàn tất một phần | Frozen64 history extraction `complete`, conservation check `PASS` | Đây chưa phải production G cho workload cuối; IMPORT/CALL/COVERAGE và G gắn với 3.000 task chưa có |
+| [11. Đóng critical P0 trước pilot](11-pre-pilot-p0-closure.md) | Hoàn tất phần code; chưa pilot-ready | 26 commit, candidate smoke 216/216 cell và resume byte-stable | Full suite còn 2 lỗi do artifact ngoài nhánh; package handoff và Docker live preflight chưa hoàn tất |
 
 Template dùng cho các báo cáo tiếp theo: [TEMPLATE.md](TEMPLATE.md).
 

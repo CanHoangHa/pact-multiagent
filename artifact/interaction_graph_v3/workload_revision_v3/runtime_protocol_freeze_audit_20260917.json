@@ -21,8 +21,8 @@
   },
   "protocol": {
     "path": "artifact/configs/runtime_protocol.yaml",
-    "file_sha256": "6c397220441505b9da308a845b5f5d4b700e32e5c47b9e3b79566fffa2de7b13",
-    "effective_checksum": "5f63f9b2f8dd214045a5016c52c2dabfbdba21511d88666a0197b5d21aecb33d",
+    "file_sha256": "ae03a94fd1a343ca8d693c866baea6f2377db335f52883fb7b05ed260fdabfde",
+    "effective_checksum": "d0607685240ffd4af5a778b044582ab74d416479608f55ec2f9c4a804b19cc72",
     "protocol_version": "runtime-confirmatory-v2",
     "seed_namespace": "pact/runtime/confirmatory-v2",
     "seed_slots": [0, 1, 2, 3, 4, 5],
@@ -54,7 +54,7 @@
     "gamma_sweep": [0.25, 1.0, 4.0]
   },
   "method_registry": {
-    "checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
+    "checksum": "8e5bce32c2d851e603f6ddc946e31dcb491a70c94b3ecaa3a595437461b959a8",
     "primary_methods": [
       "independent_choice",
       "fixed_order_greedy",
@@ -81,9 +81,11 @@
     "approved_identity": {
       "highspy_distribution_version": "1.15.1",
       "highs_library_version": "1.15.1",
-      "highspy_native_sha256": "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
+      "highspy_native_sha256": "0322442cd184f1b4042f0d78ae8cba7901dfb75bc624ee6bfac1513132a181c9",
+      "highspy_python_abi": "cpython-313-x86_64-linux-gnu",
+      "highspy_wheel_platform": "linux_x86_64"
     },
-    "approved_identity_checksum": "86bccffa378de03832d0bd290995e1601dab57a5b0de5be6d893db1312001837",
+    "approved_identity_checksum": "43effe2fd8c84638a7a1778dc0936e6996e1d40e3b455997adc1e38f34fc9a9a",
     "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch"
   },
   "analysis": {

@@ -19,6 +19,11 @@ from .coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
+from .analysis_grid import (
+    FrozenRunlist,
+    load_frozen_runlist_report,
+    validate_complete_grid,
+)
 
 
 SECONDARY_REFERENCES = (
@@ -271,6 +276,60 @@ def _percentile(values: Sequence[float], probability: float) -> float:
     return ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
 
 
+def _repository_variance_interval(
+    values: Sequence[float], *, samples: int, seed: int, confidence_level: float
+) -> tuple[float, float]:
+    """Bootstrap the between-repository sample variance for the pilot design gate."""
+
+    if len(values) < 2:
+        variance = 0.0
+        return variance, variance
+    rng = random.Random(seed)
+    draws: list[float] = []
+    for _ in range(samples):
+        sample = [rng.choice(values) for _ in values]
+        mean = fmean(sample)
+        draws.append(sum((value - mean) ** 2 for value in sample) / (len(sample) - 1))
+    tail = (1.0 - confidence_level) / 2.0
+    return _percentile(draws, tail), _percentile(draws, 1.0 - tail)
+
+
+def _within_repository_mc_variance(
+    rows: Sequence[Mapping[str, str]], reference: str, target: str = "pact"
+) -> float:
+    """Estimate stochastic variance within each repository across protocol cells."""
+
+    by_cell: dict[tuple[str, str, str, str], dict[str, Mapping[str, str]]] = defaultdict(dict)
+    for row in rows:
+        if row.get("method") not in {reference, target}:
+            continue
+        key = (
+            str(row.get("manifest_checksum", "")),
+            str(row.get("gamma", "")),
+            str(row.get("seed_slot", "")),
+            str(row.get("repetition_index", "")),
+        )
+        by_cell[key][str(row["method"])] = row
+    by_repository: dict[str, list[float]] = defaultdict(list)
+    for cell in by_cell.values():
+        if reference not in cell or target not in cell:
+            continue
+        baseline = float(cell[reference]["modeled_social_cost"])
+        if baseline == 0:
+            continue
+        if cell[target]["termination"] not in {"completed", "converged"}:
+            continue
+        by_repository[str(cell[target]["repository"])].append(
+            (float(cell[target]["modeled_social_cost"]) - baseline) / baseline
+        )
+    variances = []
+    for values in by_repository.values():
+        if len(values) >= 2:
+            mean = fmean(values)
+            variances.append(sum((value - mean) ** 2 for value in values) / (len(values) - 1))
+    return fmean(variances) if variances else 0.0
+
+
 def _repository_effects(
     rows: Sequence[Mapping[str, str]],
     reference: str,
@@ -403,6 +462,7 @@ def analyze(
     bootstrap_samples: int | None = None,
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
+    runlist_report: str | Path | FrozenRunlist | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
@@ -438,10 +498,35 @@ def analyze(
     if not selected:
         raise ValueError(f"no rows exist for gamma={selected_gamma}")
     evidence = sorted({row["evidence_class"] for row in selected})
+    if (
+        (protocol_bound or identity_bound)
+        and
+        evidence
+        and set(evidence) & {"pilot", "confirmatory"}
+        and runlist_report is None
+    ):
+        raise ValueError(
+            "pilot/confirmatory analysis requires a frozen runlist report"
+        )
     if evidence != ["confirmatory"] and not allow_nonconfirmatory:
         raise ValueError(
             f"refusing inferential analysis for evidence classes {evidence}; "
             "non-confirmatory input is permitted only for pipeline smoke tests"
+        )
+
+    grid_summary: dict[str, object] | None = None
+    if runlist_report is not None:
+        frozen = (
+            runlist_report
+            if isinstance(runlist_report, FrozenRunlist)
+            else load_frozen_runlist_report(runlist_report)
+        )
+        grid_summary = validate_complete_grid(
+            selected,
+            protocol,
+            frozen,
+            gamma=selected_gamma,
+            evidence_class=evidence[0] if len(evidence) == 1 else None,
         )
 
     primary_reference = _primary_reference(protocol)
@@ -452,6 +537,24 @@ def analyze(
         seed=seed,
         confidence_level=confidence_level,
     )
+    primary_values, _, _ = _repository_effects(selected, primary_reference)
+    primary_payload = primary.to_json()
+    variance_low, variance_high = _repository_variance_interval(
+        list(primary_values.values()),
+        samples=bootstrap_samples,
+        seed=seed + 300,
+        confidence_level=confidence_level,
+    )
+    primary_payload["repository_variance_interval"] = {
+        "low": variance_low,
+        "high": variance_high,
+    }
+    stochastic = {
+        "monte_carlo_variance": _within_repository_mc_variance(
+            selected, primary_reference
+        ),
+        "estimator": "mean_within_repository_cell_sample_variance",
+    }
     secondary = _holm(
         [
             contrast(
@@ -522,7 +625,7 @@ def analyze(
         }
     )
     reportable = evidence == ["confirmatory"]
-    return {
+    result = {
         "schema_version": "1.0.0",
         "evidence_classes": evidence,
         "reportable": reportable,
@@ -546,7 +649,7 @@ def analyze(
             "identity_bound": identity_bound,
         },
         "primary": {
-            **primary.to_json(),
+            **primary_payload,
             "smallest_effect_of_interest": -0.10,
             "decision_status": (
                 "evaluated"
@@ -577,7 +680,20 @@ def analyze(
             }
             for (method, termination, solver_status), count in sorted(statuses.items())
         ],
+        "stochastic": stochastic,
     }
+    if grid_summary is not None:
+        result["analysis_grid"] = grid_summary
+        result["provenance"].update(
+            {
+                "runlist_universe_digest": grid_summary["runlist_universe_digest"],
+                "expected_row_count": grid_summary["expected_row_count"],
+                "observed_row_count": grid_summary["observed_row_count"],
+                "manifest_count": grid_summary["manifest_count"],
+                "runlist_report_sha256": grid_summary["report_sha256"],
+            }
+        )
+    return result
 
 
 def _opaque_method_label(method: str, commitment: str) -> str:
@@ -592,10 +708,11 @@ def opaque_method_labels(protocol: RuntimeProtocol, commitment: str) -> dict[str
         raise TypeError("protocol must be a RuntimeProtocol")
     if not isinstance(commitment, str) or not commitment.strip():
         raise ValueError("blinding commitment must be a non-empty string")
-    return {
+    result = {
         method: _opaque_method_label(method, commitment)
         for method in (*protocol.primary_methods, *protocol.ablation_methods)
     }
+    return result
 
 
 def blind_summary(
@@ -655,7 +772,7 @@ def blind_summary(
         key: value for key, value in provenance.items() if key != "primary_reference"
     }
     commitment_digest = hashlib.sha256(commitment.encode("utf-8")).hexdigest()
-    return {
+    result = {
         "schema_version": "pilot-blinded-summary-v1",
         "blinded": True,
         "evidence_classes": summary.get("evidence_classes", []),
@@ -669,8 +786,16 @@ def blind_summary(
             "mapping_released": False,
         },
         "primary_comparison": blinded_primary,
+        "stochastic": summary.get("stochastic", {}),
         "contrasts": contrasts,
     }
+    if isinstance(summary.get("analysis_grid"), Mapping):
+        result["analysis_grid"] = dict(summary["analysis_grid"])
+    serialized = json.dumps(result, sort_keys=True)
+    leaked = [method for method in labels if method in serialized]
+    if leaked:
+        raise ValueError(f"blinded summary leaks registered method names: {leaked}")
+    return result
 
 
 def adjusted_robustness_model(

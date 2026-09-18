@@ -37,6 +37,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "gamma_sweep",
         "primary_methods",
         "ablation_methods",
+        "method_configs",
         "ilp",
         "analysis",
     }
@@ -207,6 +208,7 @@ class RuntimeProtocol:
     ilp: Mapping[str, Any]
     analysis: Mapping[str, Any]
     _file_checksum: str
+    method_configs: Mapping[str, Any] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "seed_slots", tuple(self.seed_slots))
@@ -215,8 +217,10 @@ class RuntimeProtocol:
         object.__setattr__(self, "ablation_methods", tuple(self.ablation_methods))
         ilp = _require_mapping(self.ilp, "ilp")
         analysis = _require_mapping(self.analysis, "analysis")
+        method_configs = _require_mapping(self.method_configs, "method_configs")
         object.__setattr__(self, "ilp", _freeze_mapping(ilp))
         object.__setattr__(self, "analysis", _freeze_mapping(analysis))
+        object.__setattr__(self, "method_configs", _freeze_mapping(method_configs))
         _require_string(self.protocol_version, "protocol_version")
         _require_string(self.seed_namespace, "seed_namespace")
         if not self.seed_slots or len(set(self.seed_slots)) != len(self.seed_slots):
@@ -242,6 +246,33 @@ class RuntimeProtocol:
             raise ValueError("ablation_methods must not contain duplicates")
         if set(self.primary_methods) & set(self.ablation_methods):
             raise ValueError("primary and ablation method registries must not overlap")
+        expected_methods = set(self.primary_methods + self.ablation_methods)
+        if not method_configs and self.protocol_version != "runtime-confirmatory-v2":
+            method_configs = {method: {"implementation": "legacy", "effective": {}}
+                              for method in expected_methods}
+            object.__setattr__(self, "method_configs", _freeze_mapping(method_configs))
+        if self.protocol_version == "runtime-confirmatory-v2" and set(method_configs) != expected_methods:
+            raise ValueError("runtime-confirmatory-v2 requires a complete method_configs inventory")
+        for method_id, method_config in method_configs.items():
+            config = _require_mapping(method_config, f"method_configs.{method_id}")
+            _reject_unknown_keys(
+                config, frozenset({"implementation", "effective"}),
+                f"method_configs.{method_id}",
+            )
+            _require_string(
+                config.get("implementation"),
+                f"method_configs.{method_id}.implementation",
+            )
+            _require_mapping(config.get("effective"), f"method_configs.{method_id}.effective")
+        ilp_config = method_configs.get("ilp")
+        if isinstance(ilp_config, Mapping):
+            effective_ilp = ilp_config.get("effective")
+            if (
+                isinstance(effective_ilp, Mapping)
+                and ilp_config.get("implementation") != "legacy"
+                and dict(effective_ilp) != dict(ilp)
+            ):
+                raise ValueError("method_configs.ilp.effective must equal protocol.ilp")
         if self.protocol_version in {"runtime-confirmatory-v1", "runtime-confirmatory-v2"}:
             if self.seed_slots != _CONFIRMATORY_SEED_SLOTS:
                 raise ValueError(
@@ -324,6 +355,7 @@ class RuntimeProtocol:
             "gamma_sweep": self.gamma_sweep,
             "primary_methods": self.primary_methods,
             "ablation_methods": self.ablation_methods,
+            "method_configs": self.method_configs,
             "ilp": self.ilp,
             "analysis": self.analysis,
         }
@@ -414,13 +446,17 @@ class RuntimeProtocol:
                 f"repetition_index is not registered: {repetition_index}"
             )
 
-
 def method_registry_checksum(protocol: RuntimeProtocol) -> str:
     """Hash the protocol registry together with the runnable implementation registry."""
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
     from .methods import RUNNABLE_METHODS
+
+    if protocol.protocol_version == "runtime-confirmatory-v2":
+        from .methods import validate_method_registry
+
+        validate_method_registry(protocol)
 
     registry = [
         {
@@ -430,10 +466,17 @@ def method_registry_checksum(protocol: RuntimeProtocol) -> str:
         }
         for method_id, factory in RUNNABLE_METHODS.items()
     ]
+    expected_methods = set(protocol.primary_methods + protocol.ablation_methods)
+    if protocol.protocol_version == "runtime-confirmatory-v2" and set(protocol.method_configs) != expected_methods:
+        raise ValueError("runtime-confirmatory-v2 requires a complete method_configs inventory")
     payload = {
         "primary_methods": protocol.primary_methods,
         "ablation_methods": protocol.ablation_methods,
         "runnable_methods": registry,
+        "effective_method_configs": {
+            method_id: protocol.method_configs[method_id]
+            for method_id in (*protocol.primary_methods, *protocol.ablation_methods)
+        },
     }
     return hashlib.sha256(_canonical_json(payload)).hexdigest()
 
@@ -494,6 +537,16 @@ def load_runtime_protocol(
         raise ValueError("gamma_sweep must exactly equal parameters.yaml declared sweep")
     ilp = _require_mapping(payload.get("ilp"), "ilp")
     analysis = _require_mapping(payload.get("analysis"), "analysis")
+    RuntimeProtocol._validate_ilp(ilp)
+    method_configs = payload.get("method_configs")
+    if method_configs is None and protocol_path != DEFAULT_RUNTIME_PROTOCOL_PATH:
+        method_configs = load_runtime_protocol().method_configs
+    method_configs = _require_mapping(method_configs, "method_configs")
+    expected_method_configs = set(payload.get("primary_methods", ())) | set(
+        payload.get("ablation_methods", ())
+    )
+    if set(method_configs) != expected_method_configs:
+        raise ValueError("method_configs must contain exactly the registered methods")
     return RuntimeProtocol(
         protocol_version=_require_string(payload.get("protocol_version"), "protocol_version"),
         seed_namespace=_require_string(payload.get("seed_namespace"), "seed_namespace"),
@@ -508,7 +561,8 @@ def load_runtime_protocol(
         primary_gamma=primary_gamma,
         gamma_sweep=gamma_sweep,
         primary_methods=tuple(payload.get("primary_methods", ())),
-        ablation_methods=tuple(payload.get("ablation_methods", ())),
+    ablation_methods=tuple(payload.get("ablation_methods", ())),
+        method_configs=_freeze_mapping(method_configs),
         ilp=_freeze_mapping(ilp),
         analysis=_freeze_mapping(analysis),
         _file_checksum=hashlib.sha256(raw).hexdigest(),

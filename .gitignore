@@ -89,3 +89,6 @@ run.log
 suite_check.log
 target800_launcher.err
 target800_launcher.out
+
+# Isolated agent worktrees
+.worktrees/

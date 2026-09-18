@@ -411,6 +411,52 @@ def test_linux_amd64_uses_the_approved_highspy_identity(monkeypatch):
     )
 
 
+def test_windows_uses_the_windows_approved_highspy_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cp314-win_amd64"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "win-amd64")
+    assert approved_solver_identity("highs") == APPROVED_HIGHS_SOLVER_IDENTITY
+
+
+def test_windows_arm64_has_no_approved_highspy_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cp314-win_arm64"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "win-arm64")
+    with __import__("pytest").raises(ValueError, match="unsupported HiGHS runtime"):
+        approved_solver_identity("highs")
+
+
+def test_linux_highspy_abi_drift_has_no_approved_identity(monkeypatch):
+    monkeypatch.setattr(ilp.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(ilp.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(
+        ilp.sysconfig, "get_config_var", lambda name: "cpython-312-x86_64-linux-gnu"
+        if name == "SOABI" else None,
+    )
+    monkeypatch.setattr(ilp.sysconfig, "get_platform", lambda: "linux-x86_64")
+    with __import__("pytest").raises(ValueError, match="unsupported HiGHS runtime"):
+        approved_solver_identity("highs")
+
+
+def test_locked_linux_highspy_identity_validates_against_approved_contract():
+    protocol = load_runtime_protocol()
+    measured = ilp.highs_identity()
+    assert measured["highspy_python_abi"] == "cpython-313-x86_64-linux-gnu"
+    assert measured["highspy_wheel_platform"] == "linux_x86_64"
+    assert measured["highspy_native_sha256"] == (
+        "0322442cd184f1b4042f0d78ae8cba7901dfb75bc624ee6bfac1513132a181c9"
+    )
+    validate_solver_protocol(protocol, measured)
+
+
 def test_highs_solver_returns_verified_optimum_on_tiny_problem():
     pulp = __import__("pytest").importorskip("pulp")
     solve = getattr(ilp, "solve_highs_supervised", None)
@@ -461,9 +507,10 @@ def test_highs_process_deadline_is_hard_and_reaps_the_child():
 
 def test_solver_protocol_rejects_controls_or_identity_drift():
     protocol = load_runtime_protocol()
-    validate_solver_protocol(protocol, APPROVED_HIGHS_SOLVER_IDENTITY)
+    expected_identity = approved_solver_identity("highs")
+    validate_solver_protocol(protocol, expected_identity)
 
-    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity = dict(expected_identity)
     bad_identity["highspy_native_sha256"] = "0" * 64
     try:
         validate_solver_protocol(protocol, bad_identity)
@@ -474,10 +521,17 @@ def test_solver_protocol_rejects_controls_or_identity_drift():
 
     bad_protocol = protocol.ilp.copy()
     bad_protocol["threads"] = 2
+    bad_method_configs = dict(protocol.method_configs)
+    bad_method_configs["ilp"] = {
+        **dict(bad_method_configs["ilp"]),
+        "effective": bad_protocol,
+    }
     with __import__("pytest").raises(ValueError, match="threads"):
         validate_solver_protocol(
-            __import__("dataclasses").replace(protocol, ilp=bad_protocol),
-            APPROVED_HIGHS_SOLVER_IDENTITY,
+            __import__("dataclasses").replace(
+                protocol, ilp=bad_protocol, method_configs=bad_method_configs
+            ),
+            expected_identity,
         )
 
 
@@ -486,7 +540,7 @@ def test_ilp_run_rejects_unapproved_identity_before_solver_invocation(monkeypatc
     config = solver_config_from_protocol(
         protocol, episode_id="episode-a", seed_slot=0, repetition_index=0
     )
-    bad_identity = dict(APPROVED_HIGHS_SOLVER_IDENTITY)
+    bad_identity = dict(approved_solver_identity("highs"))
     bad_identity["highspy_native_sha256"] = "0" * 64
     monkeypatch.setattr(ilp, "highs_identity", lambda: bad_identity)
 
@@ -612,6 +666,14 @@ def test_solver_identity_failure_is_explicit_in_diagnostics(monkeypatch):
     assert "probe failure" in diagnostics["solver_identity_error"]
     assert diagnostics["solver_identity_checksum"] == "ERROR"
 
+    bound_checksum = solver_identity_checksum(APPROVED_SOLVER_IDENTITY)
+    bound_diagnostics = SolverReport(
+        "error", None, None, 1.0, "cbc",
+        solver_identity_checksum=bound_checksum,
+    ).diagnostics()
+    assert bound_diagnostics["solver_identity_status"] == "error"
+    assert bound_diagnostics["solver_identity_checksum"] == bound_checksum
+
 
 def test_solver_identity_checksum_is_canonical_but_sensitive_to_identity_changes():
     identity = dict(APPROVED_SOLVER_IDENTITY)
@@ -622,7 +684,7 @@ def test_solver_identity_checksum_is_canonical_but_sensitive_to_identity_changes
     assert solver_identity_checksum(identity) != solver_identity_checksum(changed)
 
 
-def test_supervisor_terminates_a_child_that_exceeds_deadline():
+def test_supervisor_terminates_a_child_that_exceeds_deadline(monkeypatch):
     class FakeProcess:
         pid = 123
         returncode = None
@@ -636,10 +698,23 @@ def test_supervisor_terminates_a_child_that_exceeds_deadline():
             return self.returncode
 
     process = FakeProcess()
+    calls = []
+    monkeypatch.setattr(ilp.os, "name", "posix")
+    monkeypatch.setattr(ilp.os, "getpgid", lambda pid: 456)
+
+    def killpg(pgid, sig):
+        calls.append((pgid, sig))
+        if sig == signal.SIGKILL:
+            process.returncode = -9
+        elif sig == 0:
+            raise ProcessLookupError(pgid)
+
+    monkeypatch.setattr(ilp.os, "killpg", killpg)
     result = supervise_process(lambda: process, deadline_seconds=0.01)
     assert result.hard_timeout is True
     assert result.process_gone is True
     assert process.returncode == -9
+    assert (456, 0) in calls
 
 
 def test_posix_supervisor_does_not_treat_missing_post_wait_pgid_as_gone(monkeypatch):
@@ -726,20 +801,39 @@ def test_posix_supervisor_uses_captured_process_identity(monkeypatch):
     assert ("killpg", 456, 0) in calls
 
 
+def test_posix_identity_keeps_pgid_when_session_probe_races(monkeypatch):
+    class FakeProcess:
+        pid = 123
+
+    monkeypatch.setattr(ilp.os, "name", "posix")
+    monkeypatch.setattr(ilp.os, "getpgid", lambda pid: 456, raising=False)
+
+    def getsid(pid):
+        raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(ilp.os, "getsid", getsid, raising=False)
+    assert ilp._capture_posix_process_identity(FakeProcess()) == (456, None)
+
+
 def test_seed_validation_rejects_tampered_protocol_derived_streams():
     import dataclasses
 
     protocol = load_runtime_protocol()
+    cbc_ilp = {
+        "backend": "cbc",
+        "solver_time_limit_seconds": 1.0,
+        "process_time_limit_seconds": 2.0,
+        "threads": 1,
+        "relative_gap": 0.0,
+        "logical_solver_seed_policy": "sha256_episode_slot_v1",
+    }
+    cbc_method_configs = dict(protocol.method_configs)
+    cbc_method_configs["ilp"] = {
+        **dict(cbc_method_configs["ilp"]),
+        "effective": cbc_ilp,
+    }
     cbc_protocol = dataclasses.replace(
-        protocol,
-        ilp={
-            "backend": "cbc",
-            "solver_time_limit_seconds": 1.0,
-            "process_time_limit_seconds": 2.0,
-            "threads": 1,
-            "relative_gap": 0.0,
-            "logical_solver_seed_policy": "sha256_episode_slot_v1",
-        },
+        protocol, ilp=cbc_ilp, method_configs=cbc_method_configs
     )
     config = solver_config_from_protocol(
         cbc_protocol, episode_id="episode-a", seed_slot=2, repetition_index=4

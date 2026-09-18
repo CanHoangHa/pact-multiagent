@@ -28,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     parser.add_argument("--pilot-blinded", action="store_true")
     parser.add_argument(
+        "--runlist-report",
+        default=None,
+        help="PASS frozen runlist report required for pilot/confirmatory analysis",
+    )
+    parser.add_argument(
         "--pilot-config", default="artifact/configs/pilot_gate.yaml"
     )
     args = parser.parse_args(argv)
@@ -52,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         analyze.append("--allow-nonconfirmatory")
     if args.pilot_blinded:
         analyze.extend(["--pilot-blinded", "--pilot-config", args.pilot_config])
+    if args.runlist_report:
+        analyze.extend(["--runlist-report", args.runlist_report])
     if _run(analyze) != 0:
         return 2
 
@@ -72,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.executable,
         "artifact/scripts/render_figures.py",
         *repeated_inputs,
+        "--summary",
+        args.summary,
         "--output-dir",
         args.figures,
     ]

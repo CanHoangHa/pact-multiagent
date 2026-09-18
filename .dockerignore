@@ -1,12 +1,17 @@
-.git/
+.git
 .gitignore
-.pytest-temp-*/
-.pytest_cache/
-__pycache__/
+.worktrees
+.venv
+__pycache__
 *.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
 
-# Benchmark data is mounted from the host so the image stays small. Keep only
-# the runtime package, scripts, and frozen config in the build context.
+# The benchmark image has a strict source allowlist. All other artifact
+# subtrees, including generated/legacy interaction-graph packages, physical
+# shards, pilot traces/reports, manifests and result payloads, stay outside
+# the build context. Runtime payloads are mounted read-only by Compose.
 artifact/*
 !artifact/pact_artifact/
 !artifact/pact_artifact/**
@@ -14,8 +19,11 @@ artifact/*
 !artifact/scripts/**
 !artifact/configs/
 !artifact/configs/**
-
-# Local reports and unrelated workspace outputs.
-target*_*.json
-target*_*.jsonl
-*.log
+!artifact/data/
+!artifact/data/manifests/
+!artifact/data/manifests/main/
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/checksums.sha256
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/
+!artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/**
