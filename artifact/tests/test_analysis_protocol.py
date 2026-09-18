@@ -204,7 +204,7 @@ def test_blinded_cli_rejects_confirmatory_evidence(monkeypatch, tmp_path):
     assert result == 2
 
 
-def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
+def test_blinded_cli_requires_frozen_runlist(monkeypatch, tmp_path):
     input_path = tmp_path / "pilot.csv"
     input_path.write_text("placeholder", encoding="utf-8")
     output_path = tmp_path / "blinded.json"
@@ -224,10 +224,8 @@ def test_blinded_cli_writes_only_blinded_artifact(monkeypatch, tmp_path):
         ]
     )
 
-    assert result == 0
-    serialized = output_path.read_text(encoding="utf-8")
-    assert not any(method in serialized for method in load_runtime_protocol().primary_methods)
-    assert json.loads(serialized)["blinded"] is True
+    assert result == 2
+    assert not output_path.exists()
 
 
 def test_unblind_requires_gate_pass_and_releases_mapping_only_afterward(tmp_path):

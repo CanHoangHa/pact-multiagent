@@ -19,6 +19,11 @@ from .coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
+from .analysis_grid import (
+    FrozenRunlist,
+    load_frozen_runlist_report,
+    validate_complete_grid,
+)
 
 
 SECONDARY_REFERENCES = (
@@ -457,6 +462,7 @@ def analyze(
     bootstrap_samples: int | None = None,
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
+    runlist_report: str | Path | FrozenRunlist | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
@@ -496,6 +502,21 @@ def analyze(
         raise ValueError(
             f"refusing inferential analysis for evidence classes {evidence}; "
             "non-confirmatory input is permitted only for pipeline smoke tests"
+        )
+
+    grid_summary: dict[str, object] | None = None
+    if runlist_report is not None:
+        frozen = (
+            runlist_report
+            if isinstance(runlist_report, FrozenRunlist)
+            else load_frozen_runlist_report(runlist_report)
+        )
+        grid_summary = validate_complete_grid(
+            selected,
+            protocol,
+            frozen,
+            gamma=selected_gamma,
+            evidence_class=evidence[0] if len(evidence) == 1 else None,
         )
 
     primary_reference = _primary_reference(protocol)
@@ -651,6 +672,17 @@ def analyze(
         ],
         "stochastic": stochastic,
     }
+    if grid_summary is not None:
+        result["analysis_grid"] = grid_summary
+        result["provenance"].update(
+            {
+                "runlist_universe_digest": grid_summary["runlist_universe_digest"],
+                "expected_row_count": grid_summary["expected_row_count"],
+                "observed_row_count": grid_summary["observed_row_count"],
+                "manifest_count": grid_summary["manifest_count"],
+                "runlist_report_sha256": grid_summary["report_sha256"],
+            }
+        )
     return result
 
 
@@ -747,6 +779,8 @@ def blind_summary(
         "stochastic": summary.get("stochastic", {}),
         "contrasts": contrasts,
     }
+    if isinstance(summary.get("analysis_grid"), Mapping):
+        result["analysis_grid"] = dict(summary["analysis_grid"])
     serialized = json.dumps(result, sort_keys=True)
     leaked = [method for method in labels if method in serialized]
     if leaked:

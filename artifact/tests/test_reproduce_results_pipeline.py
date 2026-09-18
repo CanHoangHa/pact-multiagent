@@ -266,7 +266,7 @@ def _write_analysis_fixture(path: Path) -> None:
                         "method_registry_checksum": registry,
                         "modeled_social_cost": "80.0" if method == "pact" else "100.0",
                         "termination": "completed",
-                        "evidence_class": "confirmatory",
+                        "evidence_class": "candidate",
                         "interaction_density": "0.5",
                         "normalized_realized_exposure": "0.25",
                         "activation_count": "2",

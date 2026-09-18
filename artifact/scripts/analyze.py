@@ -56,6 +56,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="registered pilot-gate configuration",
     )
     parser.add_argument(
+        "--runlist-report",
+        default=None,
+        help="PASS frozen runlist report required for pilot/confirmatory analysis",
+    )
+    parser.add_argument(
         "--allow-nonconfirmatory",
         action="store_true",
         help="smoke-test only; output remains labelled by evidence class",
@@ -73,13 +78,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
+        evidence = {str(row.get("evidence_class", "")) for row in rows}
+        requires_frozen_grid = bool(evidence & {"pilot", "confirmatory"})
+        if requires_frozen_grid and not args.runlist_report:
+            raise ValueError(
+                "pilot/confirmatory analysis requires --runlist-report"
+            )
         pilot_config = load_pilot_gate(args.pilot_config) if args.pilot_blinded else None
         if pilot_config is not None:
             if args.adjusted_model:
                 raise ValueError("adjusted robustness output is not permitted while blinded")
             if protocol.protocol_version != pilot_config.protocol_version:
                 raise ValueError("pilot gate is bound to a different runtime protocol")
-            evidence = {str(row.get("evidence_class", "")) for row in rows}
             if evidence != {pilot_config.required_evidence_class}:
                 raise ValueError(
                     "pilot-blinded analysis requires only "
@@ -92,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap_samples=args.bootstrap_samples,
             seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory or args.pilot_blinded,
+            runlist_report=args.runlist_report,
         )
         if pilot_config is not None:
             summary = blind_summary(
