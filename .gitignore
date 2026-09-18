@@ -27,6 +27,7 @@ __pycache__/
 !/artifact/data/delay_pilot/README.md
 !/artifact/data/delay_pilot/workload_manifest.json
 /artifact/data/pilot_manifests_v*/manifests/**
+/artifact/data/pilot_manifests_v*_bundle.zip
 /artifact/data/exports/**
 
 # Candidate-v3 contains 9,261 generated JSON manifests (~8.45 GB). Distribute
