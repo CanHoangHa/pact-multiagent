@@ -4,9 +4,6 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
-
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "check_setup.py"
 spec = importlib.util.spec_from_file_location("check_setup_under_test", SCRIPT_PATH)
 assert spec is not None and spec.loader is not None
@@ -42,11 +39,18 @@ def _install_clean_setup(monkeypatch):
     monkeypatch.setattr(check_setup, "load_runtime_protocol", lambda path: protocol)
     monkeypatch.setattr(check_setup, "load_parameters", lambda path: parameters)
     monkeypatch.setattr(check_setup.EpisodeManifest, "from_path", lambda path: _PilotManifest())
-    monkeypatch.setattr(
-        check_setup,
-        "_solver_report",
-        lambda protocol: ({"cbc_available": True, "identity_status": "pass"}, []),
-    )
+    def solver_report(protocol, *, require_solver):
+        assert require_solver is False
+        return (
+            {
+                "cbc_available": False,
+                "solver_available": False,
+                "identity_status": "not_requested",
+            },
+            [],
+        )
+
+    monkeypatch.setattr(check_setup, "_solver_report", solver_report)
 
 
 def test_check_setup_rejects_pilot_without_explicit_opt_in(monkeypatch, tmp_path):
