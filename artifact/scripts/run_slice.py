@@ -458,15 +458,15 @@ def _run_missing_cell(
         child_connection.close()
         process.join()
         exit_code = process.exitcode
+        if exit_code != 0:
+            raise ValueError(
+                f"isolated ILP cell exited with code {exit_code}"
+            )
         payload = (
             parent_connection.recv()
             if parent_connection.poll(0.5)
             else None
         )
-        if exit_code != 0:
-            raise ValueError(
-                f"isolated ILP cell exited with code {exit_code}"
-            )
         if not isinstance(payload, dict) or payload.get("ok") is not True:
             error_name = (
                 payload.get("error", "MissingResult")

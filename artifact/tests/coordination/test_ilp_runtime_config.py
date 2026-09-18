@@ -642,6 +642,24 @@ def test_supervisor_terminates_a_child_that_exceeds_deadline():
     assert process.returncode == -9
 
 
+def test_highs_supervisor_uses_fork_when_available(monkeypatch):
+    monkeypatch.setattr(
+        ilp.multiprocessing,
+        "get_all_start_methods",
+        lambda: ["fork", "spawn"],
+    )
+    assert ilp._highs_process_start_method() == "fork"
+
+
+def test_highs_supervisor_falls_back_to_spawn(monkeypatch):
+    monkeypatch.setattr(
+        ilp.multiprocessing,
+        "get_all_start_methods",
+        lambda: ["spawn"],
+    )
+    assert ilp._highs_process_start_method() == "spawn"
+
+
 def test_posix_supervisor_does_not_treat_missing_post_wait_pgid_as_gone(monkeypatch):
     class FakeProcess:
         pid = 123

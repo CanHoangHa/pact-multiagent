@@ -947,10 +947,20 @@ def solve_highs_supervised(problem: Any, config: dict[str, Any]) -> CbcExecution
     return _solve_highs_supervised_in_child(problem, config, started)
 
 
+def _highs_process_start_method() -> str:
+    """Avoid serializing multi-gigabyte PuLP models in Linux containers."""
+
+    return (
+        "fork"
+        if "fork" in multiprocessing.get_all_start_methods()
+        else "spawn"
+    )
+
+
 def _solve_highs_supervised_in_child(
     problem: Any, config: dict[str, Any], started: float
 ) -> CbcExecution:
-    context = multiprocessing.get_context("spawn")
+    context = multiprocessing.get_context(_highs_process_start_method())
     parent_connection, child_connection = context.Pipe(duplex=False)
     process = context.Process(
         target=_highs_process_worker,
