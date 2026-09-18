@@ -421,7 +421,12 @@ def _run_missing_cell(
 ):
     """Execute a missing cell, isolating production ILP allocator state."""
 
-    if not _requires_cell_isolation(name, runtime_spec):
+    # RuntimeRunSpec deliberately contains immutable mapping proxies.  POSIX fork
+    # preserves those objects without serializing (and copy-on-write avoids a second
+    # N=32 episode in memory).  Windows has no fork, so native compatibility keeps the
+    # prior in-process path; the frozen distributed benchmark runs in Linux Docker.
+    can_fork = "fork" in multiprocessing.get_all_start_methods()
+    if not _requires_cell_isolation(name, runtime_spec) or not can_fork:
         runner = AllocationRunner(
             episode, run_id=run_id, runtime_spec=runtime_spec
         )
@@ -435,7 +440,7 @@ def _run_missing_cell(
         )
         return evaluate_trace(outcome.trace_path, episode)
 
-    context = multiprocessing.get_context("spawn")
+    context = multiprocessing.get_context("fork")
     parent_connection, child_connection = context.Pipe(duplex=False)
     process = context.Process(
         target=_isolated_ilp_worker,
