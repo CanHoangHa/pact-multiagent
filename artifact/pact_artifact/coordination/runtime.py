@@ -260,7 +260,7 @@ class RuntimeRunSpec:
             effective_solver_config = {
                 key: value
                 for key, value in protocol.ilp.items()
-                if key != "logical_solver_seed_policy"
+                if key not in {"logical_solver_seed_policy", "cell_policy"}
             }
             effective_solver_config["logical_solver_seed"] = protocol.seed_for(
                 episode_id,

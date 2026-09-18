@@ -22,7 +22,13 @@ from typing import Any, Mapping
 #: validation rule so a trace cannot carry an ad-hoc resource spelling.
 REPO_RESOURCE_RE = re.compile(r"^repo:.+@w\d+$")
 WORKER_RESOURCE_RE = re.compile(r"^validation_worker\[\d+\]$")
-_CONFIRMATORY_PROTOCOL_VERSION = "runtime-confirmatory-v1"
+_CONFIRMATORY_PROTOCOL_VERSIONS = frozenset(
+    {
+        "runtime-confirmatory-v1",
+        "runtime-confirmatory-v2",
+        "runtime-confirmatory-v3",
+    }
+)
 _CONFIRMATORY_SEED_SLOTS = frozenset(range(6))
 _CONFIRMATORY_REPETITIONS = frozenset(range(6))
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
@@ -152,7 +158,7 @@ class RunIdentity:
             or self.repetition_index < 0
         ):
             raise ValueError("repetition_index must be a non-negative integer")
-        if self.runtime_protocol_version == _CONFIRMATORY_PROTOCOL_VERSION:
+        if self.runtime_protocol_version in _CONFIRMATORY_PROTOCOL_VERSIONS:
             if not isinstance(self.seed_namespace, str) or not self.seed_namespace.strip():
                 raise ValueError("seed_namespace is required for runtime-confirmatory-v1")
             if self.seed_slot not in _CONFIRMATORY_SEED_SLOTS:

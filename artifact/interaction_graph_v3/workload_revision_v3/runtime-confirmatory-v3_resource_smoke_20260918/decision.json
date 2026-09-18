@@ -1,0 +1,20 @@
+{
+  "schema": "pact.runtime-confirmatory-v3/ilp-decision/v1",
+  "protocol_version": "runtime-confirmatory-v3",
+  "protocol_checksum": "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168",
+  "frozen_budget": {
+    "solver_time_limit_seconds": 1.0,
+    "process_time_limit_seconds": 2.0
+  },
+  "resource_smoke_artifact": "resource_smoke_report.json",
+  "rows": [
+    {"N": 4, "status": "optimal", "total_wall_seconds": 0.4509121, "model_build_seconds": 0.0013628, "solver_seconds": 0.4490204, "rss_delta_bytes": 22634496, "variable_count": 44, "constraint_count": 40},
+    {"N": 8, "status": "optimal", "total_wall_seconds": 0.5468255, "model_build_seconds": 0.0029848, "solver_seconds": 0.5426328, "rss_delta_bytes": 36864, "variable_count": 120, "constraint_count": 112},
+    {"N": 16, "status": "optimal", "total_wall_seconds": 1.2493622, "model_build_seconds": 0.0085156, "solver_seconds": 1.2363414, "rss_delta_bytes": 573440, "variable_count": 368, "constraint_count": 352},
+    {"N": 32, "status": "timed_out", "total_wall_seconds": 1.5770228, "model_build_seconds": 0.0320060, "solver_seconds": 1.5264973, "rss_delta_bytes": 2031616, "variable_count": 1248, "constraint_count": 1216, "best_bound": 1855.0}
+  ],
+  "decision": "retain_exact_ilp_for_N_le_16; N32_is_budgeted_timeout_lower_bound_only",
+  "n32_exact_optimum_claim": false,
+  "n32_fits_frozen_runtime": false,
+  "ram_observation": "RSS was available from psutil; all observed deltas were below 23 MB, but runtime budget failed at N32."
+}
