@@ -25,42 +25,50 @@ import scripts.unblind_pilot as unblind_pilot
 
 
 def _rows(
-    *, evidence: str = "confirmatory", protocol=None, repositories=None
+    *,
+    evidence: str = "confirmatory",
+    protocol=None,
+    repositories=None,
+    gammas=None,
 ) -> list[dict[str, str]]:
     protocol = protocol or load_runtime_protocol()
-    parameters = load_parameters(gamma=protocol.primary_gamma)
     registry = method_registry_checksum(protocol)
     methods = (*protocol.primary_methods, *protocol.ablation_methods)
     rows: list[dict[str, str]] = []
     repositories = repositories or ("repo-a", "repo-b")
+    gammas = gammas or (protocol.primary_gamma,)
     for index, repository in enumerate(repositories):
         episode = f"episode-{index}"
-        for method in methods:
-            row = {
-                "manifest_checksum": episode,
-                "episode_id": episode,
-                "repository": repository,
-                "method": method,
-                "gamma": str(protocol.primary_gamma),
-                "seed_slot": "0",
-                "repetition_index": "0",
-                "runtime_protocol_version": protocol.protocol_version,
-                "protocol_checksum": protocol.checksum,
-                "parameters_checksum": parameters.checksum,
-                "parameters_file_checksum": parameters.file_checksum,
-                "method_registry_checksum": registry,
-                "modeled_social_cost": "80.0" if method == "pact" else "100.0",
-                "termination": "completed",
-                "evidence_class": evidence,
-            }
-            if method == "ilp":
-                row.update(
-                    solver_status="optimal",
-                    solver_solution_verified="true",
-                    solver_optimality_proven="true",
-                    solver_allocation_is_reportable="true",
-                )
-            rows.append(row)
+        for gamma in gammas:
+            parameters = load_parameters(gamma=gamma)
+            for seed_slot in protocol.seed_slots:
+                for repetition_index in range(protocol.repetitions):
+                    for method in methods:
+                        row = {
+                            "manifest_checksum": episode,
+                            "episode_id": episode,
+                            "repository": repository,
+                            "method": method,
+                            "gamma": str(gamma),
+                            "seed_slot": str(seed_slot),
+                            "repetition_index": str(repetition_index),
+                            "runtime_protocol_version": protocol.protocol_version,
+                            "protocol_checksum": protocol.checksum,
+                            "parameters_checksum": parameters.checksum,
+                            "parameters_file_checksum": parameters.file_checksum,
+                            "method_registry_checksum": registry,
+                            "modeled_social_cost": "80.0" if method == "pact" else "100.0",
+                            "termination": "completed",
+                            "evidence_class": evidence,
+                        }
+                        if method == "ilp":
+                            row.update(
+                                solver_status="optimal",
+                                solver_solution_verified="true",
+                                solver_optimality_proven="true",
+                                solver_allocation_is_reportable="true",
+                            )
+                        rows.append(row)
     return rows
 
 
@@ -306,6 +314,35 @@ def test_gamma_outside_protocol_and_missing_method_cell_are_rejected():
         validate_analysis_inputs(rows, protocol)
 
 
+def test_missing_whole_repetition_cell_is_rejected():
+    protocol = load_runtime_protocol()
+    rows = [
+        row
+        for row in _rows(protocol=protocol)
+        if not (
+            row["manifest_checksum"] == "episode-0"
+            and row["seed_slot"] == "0"
+            and row["repetition_index"] == "5"
+        )
+    ]
+
+    with pytest.raises(ValueError, match="runtime cell coverage incomplete"):
+        validate_analysis_inputs(rows, protocol)
+
+
+def test_registered_gamma_sweep_uses_one_parameters_checksum_per_gamma():
+    protocol = load_runtime_protocol()
+    rows = _rows(protocol=protocol, gammas=(0.25, 1.0))
+
+    validate_analysis_inputs(rows, protocol)
+    result = analyze(rows, protocol=protocol, gamma=0.25)
+
+    assert result["gamma"] == 0.25
+    assert result["provenance"]["parameters_checksums"] == [
+        load_parameters(gamma=0.25).checksum
+    ]
+
+
 def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion():
     protocol = load_runtime_protocol()
     rows = _rows()
@@ -323,7 +360,13 @@ def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion
     ilp.pop("solver_is_exact")
     result = analyze(rows, protocol=protocol)
     assert result["exclusions"]["exact_reference"]["timeout_incumbent_not_exact"] == 1
-    assert all(item["episode_count"] == 1 for item in result["optimality_gaps"])
+    expected_exact_cells = (
+        len(protocol.seed_slots) * protocol.repetitions * 2 - 1
+    )
+    assert all(
+        item["episode_count"] == expected_exact_cells
+        for item in result["optimality_gaps"]
+    )
 
 
 def test_validator_does_not_mutate_input_rows():

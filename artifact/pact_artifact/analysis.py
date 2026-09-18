@@ -186,12 +186,9 @@ def validate_analysis_inputs(
     _primary_reference(protocol)
     expected_registry = method_registry_checksum(protocol)
     observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
-    observed_parameters = {str(row.get("parameters_checksum", "")) for row in rows}
     observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
     if len(observed_protocol) != 1 or next(iter(observed_protocol)) != protocol.checksum:
         raise ValueError(f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}")
-    if len(observed_parameters) > 1:
-        raise ValueError(f"mixed parameters checksums: {sorted(observed_parameters)}")
     if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
         raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
 
@@ -204,8 +201,11 @@ def validate_analysis_inputs(
             f"refusing inferential analysis for non-confirmatory evidence {sorted(evidence)}"
         )
 
-    cells: dict[tuple[str, str, int, int], set[str]] = defaultdict(set)
+    cells: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
     repositories: dict[str, str] = {}
+    observed_gammas: set[float] = set()
+    parameters_by_gamma: dict[float, set[str]] = defaultdict(set)
+    parameter_files: set[str] = set()
     for row in rows:
         missing = [key for key in _IDENTITY_COLUMNS if key not in row or row[key] == ""]
         if missing:
@@ -220,6 +220,7 @@ def validate_analysis_inputs(
         except (TypeError, ValueError) as error:
             raise ValueError("analysis row has invalid gamma/seed_slot/repetition_index") from error
         protocol.validate_gamma(gamma)
+        observed_gammas.add(gamma)
         if seed_slot not in protocol.seed_slots:
             raise ValueError(f"seed_slot is not registered: {seed_slot}")
         if not 0 <= repetition_index < protocol.repetitions:
@@ -227,7 +228,7 @@ def validate_analysis_inputs(
         manifest = str(row.get("manifest_checksum", ""))
         if not manifest:
             raise ValueError("analysis rows require manifest_checksum")
-        cell = (manifest, str(gamma), seed_slot, repetition_index)
+        cell = (manifest, gamma, seed_slot, repetition_index)
         if method in cells[cell]:
             raise ValueError(f"duplicate method row in analysis cell: {cell} / {method}")
         cells[cell].add(method)
@@ -246,11 +247,21 @@ def validate_analysis_inputs(
                     "exact-reference claim is invalid for non-optimal/unverified ILP row"
                 )
 
-        parameters = load_parameters(gamma=gamma)
-        if row.get("parameters_checksum") != parameters.checksum:
-            raise ValueError(f"parameters checksum does not match gamma={gamma}")
-        if row.get("parameters_file_checksum") != parameters.file_checksum:
-            raise ValueError("parameters file checksum does not match frozen parameters")
+        parameters_by_gamma[gamma].add(str(row.get("parameters_checksum", "")))
+        parameter_files.add(str(row.get("parameters_file_checksum", "")))
+
+    for gamma, checksums in parameters_by_gamma.items():
+        expected_parameters = load_parameters(gamma=gamma)
+        if checksums != {expected_parameters.checksum}:
+            raise ValueError(
+                f"mixed or mismatched parameters checksums for gamma={gamma}: "
+                f"{sorted(checksums)}"
+            )
+        if parameter_files != {expected_parameters.file_checksum}:
+            raise ValueError(
+                "mixed or mismatched parameters file checksums: "
+                f"{sorted(parameter_files)}"
+            )
 
     for cell, methods in cells.items():
         missing = sorted(expected_methods - methods)
@@ -259,6 +270,21 @@ def validate_analysis_inputs(
             raise ValueError(
                 f"paired method cells incomplete for {cell}: missing={missing}, extra={extra}"
             )
+
+    expected_cells = {
+        (manifest, gamma, seed_slot, repetition_index)
+        for manifest in repositories
+        for gamma in observed_gammas
+        for seed_slot in protocol.seed_slots
+        for repetition_index in range(protocol.repetitions)
+    }
+    missing_cells = sorted(expected_cells - set(cells))
+    if missing_cells:
+        sample = missing_cells[:5]
+        raise ValueError(
+            "analysis runtime cell coverage incomplete: "
+            f"missing {len(missing_cells)} cells; sample={sample}"
+        )
 
 
 def _percentile(values: Sequence[float], probability: float) -> float:
