@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from pact_artifact.coordination.protocol import RuntimeProtocol
+
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run_slice.py"
 spec = importlib.util.spec_from_file_location("run_slice_under_test", SCRIPT_PATH)
@@ -35,13 +37,38 @@ class _Manifest:
         return "a" * 64
 
 
-class _Protocol:
-    primary_gamma = 1.0
-    gamma_sweep = (1.0,)
-    seed_slots = (0,)
-    repetitions = 1
-    protocol_version = "runtime-confirmatory-v1"
-    checksum = "b" * 64
+class _Protocol(RuntimeProtocol):
+    def __init__(self):
+        super().__init__(
+            protocol_version="test-runtime",
+            seed_namespace="test/runtime",
+            seed_slots=(0,),
+            repetitions=1,
+            activation_order_policy="hash_shuffle_v1",
+            tie_breaking_policy="task_local_sha256_v1",
+            primary_gamma=1.0,
+            gamma_sweep=(1.0,),
+            primary_methods=tuple(run_slice.PRIMARY_METHODS),
+            ablation_methods=tuple(run_slice.ABLATION_METHODS),
+            ilp={
+                "backend": "highs",
+                "solver_time_limit_seconds": 1.0,
+                "process_time_limit_seconds": 2.0,
+                "threads": 1,
+                "relative_gap": 0.0,
+                "logical_solver_seed_policy": "sha256_episode_slot_v1",
+            },
+            analysis={
+                "bootstrap_samples": 100,
+                "bootstrap_seed": 1,
+                "confidence_level": 0.95,
+                "unit": "repository",
+                "primary_reference": "independent_choice",
+                "exact_reference_status": "optimal",
+                "exact_reference_requires_verified_proof": True,
+            },
+            _file_checksum="b" * 64,
+        )
 
 
 def _args(tmp_path, *extra):
@@ -91,6 +118,74 @@ def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_
         "seed_slot": 0,
         "repetition_index": 0,
     }]
+
+
+def test_v3_plan_runs_ilp_once_and_keeps_the_other_primary_grid(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(**kwargs),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(
+        [
+            "--manifest", str(tmp_path / "episode.json"),
+            "--protocol", "artifact/configs/runtime_protocol_v3.yaml",
+            "--methods", "primary",
+            "--runs-root", str(tmp_path / "runs"),
+            "--output", str(tmp_path / "rows.csv"),
+        ]
+    )
+    plan = run_slice.build_execution_plan(args)
+
+    ilp = [item for item in plan if item[2] == "ilp"]
+    other = [item for item in plan if item[2] != "ilp"]
+    assert len(ilp) == 1
+    assert len(other) == 5 * 6 * 6
+    assert ilp[0][4].gamma == 1.0
+    assert ilp[0][4].seed_slot == 0
+    assert ilp[0][4].repetition_index == 0
+
+
+def test_v3_nonprimary_gamma_does_not_repeat_ilp(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(**kwargs),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(
+        [
+            "--manifest", str(tmp_path / "episode.json"),
+            "--protocol", "artifact/configs/runtime_protocol_v3.yaml",
+            "--methods", "primary",
+            "--gamma", "0.25",
+            "--runs-root", str(tmp_path / "runs"),
+            "--output", str(tmp_path / "rows.csv"),
+        ]
+    )
+    plan = run_slice.build_execution_plan(args)
+
+    assert not [item for item in plan if item[2] == "ilp"]
+    assert len(plan) == 5 * 6 * 6
 
 
 def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):

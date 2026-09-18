@@ -46,7 +46,10 @@ from pact_artifact.coordination import (  # noqa: E402
     load_parameters,
     rows_to_csv,
 )
-from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    iter_protocol_cells,
+    load_runtime_protocol,
+)
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
 from pact_artifact.coordination.trace import read_trace  # noqa: E402
 from pact_artifact.coordination.workload import (  # noqa: E402
@@ -249,33 +252,40 @@ def iter_execution_plan(args: argparse.Namespace):
                 "pass --pilot-blinded for non-confirmatory pilot evidence"
             )
         task_ids = tuple(sorted(manifest.demands()))
-        for name in names:
-            validator = getattr(protocol, "validate_method", None)
-            if validator is not None:
-                validator(name)
-            for gamma in gamma_values:
-                for seed_slot in protocol.seed_slots:
-                    for repetition_index in range(protocol.repetitions):
-                        runtime_spec = RuntimeRunSpec.from_protocol(
-                            protocol,
-                            episode_id=manifest.episode_id,
-                            task_ids=task_ids,
-                            method_id=name,
-                            gamma=gamma,
-                            seed_slot=seed_slot,
-                            repetition_index=repetition_index,
-                        )
-                        episode = adapt(manifest, parameters, runtime_spec=runtime_spec)
-                        trace_path = trace_path_for(
-                            Path(args.runs_root),
-                            args.run_id,
-                            manifest.episode_id,
-                            f"{name}/gamma-{gamma:g}/slot-{seed_slot}/rep-{repetition_index}",
-                        )
-                        resolved_trace = trace_path.resolve()
-                        if runs_root not in resolved_trace.parents:
-                            raise ValueError("planned trace path escapes runs_root")
-                        yield (manifest, episode, name, trace_path, runtime_spec)
+        selected_names = set(names)
+        selected_gammas = set(gamma_values)
+        for cell in iter_protocol_cells(protocol, manifest.episode_id):
+            if cell.method_id not in selected_names or cell.gamma not in selected_gammas:
+                continue
+            runtime_spec = RuntimeRunSpec.from_protocol(
+                protocol,
+                episode_id=manifest.episode_id,
+                task_ids=task_ids,
+                method_id=cell.method_id,
+                gamma=cell.gamma,
+                seed_slot=cell.seed_slot,
+                repetition_index=cell.repetition_index,
+            )
+            episode = adapt(manifest, parameters, runtime_spec=runtime_spec)
+            trace_path = trace_path_for(
+                Path(args.runs_root),
+                args.run_id,
+                manifest.episode_id,
+                (
+                    f"{cell.method_id}/gamma-{cell.gamma:g}/"
+                    f"slot-{cell.seed_slot}/rep-{cell.repetition_index}"
+                ),
+            )
+            resolved_trace = trace_path.resolve()
+            if runs_root not in resolved_trace.parents:
+                raise ValueError("planned trace path escapes runs_root")
+            yield (
+                manifest,
+                episode,
+                cell.method_id,
+                trace_path,
+                runtime_spec,
+            )
 
 
 def build_execution_plan(args: argparse.Namespace):
