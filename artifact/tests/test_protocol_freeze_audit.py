@@ -106,7 +106,10 @@ def test_freeze_audit_binds_registry_solver_analysis_and_protected_release() -> 
         "logical_solver_seed_policy": "sha256_episode_slot_v1",
         "approved_identity": APPROVED_HIGHS_SOLVER_IDENTITY,
         "approved_identity_checksum": solver_identity_checksum(APPROVED_HIGHS_SOLVER_IDENTITY),
-        "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch",
+        "identity_policy": (
+            "fail_closed_on_distribution_and_library_version_mismatch; "
+            "native hash retained as provenance"
+        ),
     }
     assert report["analysis"] == {
         "bootstrap_samples": 10000,

@@ -327,6 +327,59 @@ def test_highs_supervisor_failure_maps_to_error_not_timeout():
     assert mapped.objective is None
 
 
+def test_highs_timeout_retains_a_valid_dual_bound_and_gap():
+    execution = CbcExecution(
+        lp_status="Not Solved",
+        raw_status="TimeLimit",
+        hard_timeout=False,
+        process_wall_clock_seconds=1.5,
+        process_gone=True,
+        backend="highs",
+        solution_verified=True,
+        optimality_proven=False,
+        solution_status=2,
+        best_bound=7.0,
+    )
+
+    mapped = ilp.map_highs_execution(execution, incumbent_objective=10.0)
+    assert mapped.status == "FEASIBLE_TIMEOUT"
+    assert mapped.best_bound == 7.0
+
+    diagnostics = SolverReport(
+        "timed_out",
+        10.0,
+        mapped.best_bound,
+        1.5,
+        "highs",
+        raw_status="TimeLimit",
+        solution_verified=True,
+        optimality_proven=False,
+        process_gone=True,
+        solution_status=2,
+    ).diagnostics()
+    assert diagnostics["solver_best_bound"] == 7.0
+    assert diagnostics["solver_gap"] == 0.3
+    assert diagnostics["solver_is_exact"] is False
+
+
+def test_highs_timeout_rejects_a_bound_above_the_incumbent():
+    execution = CbcExecution(
+        lp_status="Not Solved",
+        raw_status="TimeLimit",
+        hard_timeout=False,
+        process_wall_clock_seconds=1.5,
+        process_gone=True,
+        backend="highs",
+        solution_verified=True,
+        optimality_proven=False,
+        solution_status=2,
+        best_bound=11.0,
+    )
+
+    mapped = ilp.map_highs_execution(execution, incumbent_objective=10.0)
+    assert mapped.best_bound is None
+
+
 def test_unverified_timeout_discards_objective_bound_and_gap_claims():
     report = SolverReport(
         "timed_out", 10.0, 9.0, 1.0, "cbc", solution_verified=False

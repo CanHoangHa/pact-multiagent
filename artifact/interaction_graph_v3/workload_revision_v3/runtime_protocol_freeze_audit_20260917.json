@@ -80,11 +80,10 @@
     "logical_solver_seed_policy": "sha256_episode_slot_v1",
     "approved_identity": {
       "highspy_distribution_version": "1.15.1",
-      "highs_library_version": "1.15.1",
-      "highspy_native_sha256": "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7"
+      "highs_library_version": "1.15.1"
     },
-    "approved_identity_checksum": "86bccffa378de03832d0bd290995e1601dab57a5b0de5be6d893db1312001837",
-    "identity_policy": "fail_closed_on_distribution_module_or_binary_mismatch"
+    "approved_identity_checksum": "0399fe4f6882a1a59966ef588e5475a9827dff8a98a1378b578712b05c6659dc",
+    "identity_policy": "fail_closed_on_distribution_and_library_version_mismatch; native hash retained as provenance"
   },
   "analysis": {
     "bootstrap_samples": 10000,

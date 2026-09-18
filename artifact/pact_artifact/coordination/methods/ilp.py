@@ -677,11 +677,12 @@ def map_highs_execution(
         if execution.solution_verified and incumbent_objective is not None
         else None
     )
+    best_bound = _valid_minimization_bound(execution.best_bound, incumbent)
     if token in {"timelimit", "iterationlimit", "interrupt", "objectivetarget", "objectivebound"}:
         return SolverResult(
             "FEASIBLE_TIMEOUT" if incumbent is not None else "TIMEOUT_NO_SOLUTION",
             incumbent,
-            None,
+            best_bound,
             incumbent is not None,
             False,
             execution.solution_status,
@@ -690,7 +691,7 @@ def map_highs_execution(
         return SolverResult(
             "OPTIMAL",
             incumbent,
-            execution.best_bound if execution.best_bound is not None else incumbent,
+            best_bound if best_bound is not None else incumbent,
             True,
             True,
             execution.solution_status,
@@ -702,6 +703,26 @@ def map_highs_execution(
     if token == "unavailable":
         return SolverResult("UNAVAILABLE", None, None, False, False, execution.solution_status)
     return SolverResult("ERROR", None, None, False, False, execution.solution_status)
+
+
+def _valid_minimization_bound(
+    bound: float | None, incumbent: float | None
+) -> float | None:
+    """Return a finite dual bound that is consistent with a minimization incumbent."""
+
+    if bound is None:
+        return None
+    try:
+        value = float(bound)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    if incumbent is not None:
+        tolerance = 1e-9 * max(1.0, abs(float(incumbent)))
+        if value > float(incumbent) + tolerance:
+            return None
+    return value
 
 
 def pulp_solver_options(config: dict[str, Any]) -> dict[str, Any]:
@@ -905,7 +926,7 @@ def _solve_highs_in_worker(problem: Any, config: dict[str, Any]) -> dict[str, An
     }.get(status_name, "TimeLimit" if timeout else status_name)
     try:
         dual_bound = float(problem.solverModel.getInfo().mip_dual_bound)
-        bound = dual_bound if optimal and math.isfinite(dual_bound) else None
+        bound = dual_bound if math.isfinite(dual_bound) else None
     except (AttributeError, TypeError, ValueError):
         bound = None
     values = {
@@ -1099,7 +1120,6 @@ class SolverReport:
 
         if (
             not self.solution_verified
-            or not self.optimality_proven
             or self.objective is None
             or self.best_bound is None
         ):
@@ -1126,10 +1146,8 @@ class SolverReport:
                 solution_verified=self.solution_verified,
             )
             effective_objective = self.objective if self.solution_verified else None
-            effective_best_bound = (
-                self.best_bound
-                if self.solution_verified and self.optimality_proven
-                else None
+            effective_best_bound = _valid_minimization_bound(
+                self.best_bound, effective_objective
             )
             effective_solution_verified = self.solution_verified
             effective_optimality_proven = self.optimality_proven
@@ -1218,12 +1236,11 @@ class SolverReport:
                 })
         if effective_solution_verified and effective_objective is not None:
             payload["solver_objective"] = effective_objective
-        if effective_optimality_proven and effective_best_bound is not None:
+        if effective_best_bound is not None:
             payload["solver_best_bound"] = effective_best_bound
         gap = None
         if (
             effective_solution_verified
-            and effective_optimality_proven
             and effective_objective is not None
             and effective_best_bound is not None
         ):
