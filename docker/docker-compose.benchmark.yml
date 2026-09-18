@@ -18,6 +18,7 @@ services:
     command:
       - --protocol
       - artifact/configs/runtime_protocol.yaml
+      - --require-solver
       - --package-manifest
       - artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json
       - --manifest-list

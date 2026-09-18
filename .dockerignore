@@ -8,26 +8,22 @@ __pycache__
 .ruff_cache
 .mypy_cache
 
-# External immutable payloads are mounted read-only by Compose.
-artifact/data/manifests/main/episode_manifests_candidate_v3_20260916
-artifact/interaction_graph_v3/workload_revision_v3/episode_manifests_candidate_v3_20260916
-artifact/interaction_graph_v3.zip
-artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917
-
-# The complete package payload is supplied as an immutable read-only mount.
-artifact/data/manifests/main/benchmark_package_highs_v1_20260917/*
+# The benchmark image has a strict source allowlist. All other artifact
+# subtrees, including generated/legacy interaction-graph packages, physical
+# shards, pilot traces/reports, manifests and result payloads, stay outside
+# the build context. Runtime payloads are mounted read-only by Compose.
+artifact/*
+!artifact/pact_artifact/
+!artifact/pact_artifact/**
+!artifact/scripts/
+!artifact/scripts/**
+!artifact/configs/
+!artifact/configs/**
+!artifact/data/
+!artifact/data/manifests/
+!artifact/data/manifests/main/
 !artifact/data/manifests/main/benchmark_package_highs_v1_20260917/
 !artifact/data/manifests/main/benchmark_package_highs_v1_20260917/package_manifest.json
 !artifact/data/manifests/main/benchmark_package_highs_v1_20260917/checksums.sha256
 !artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/
 !artifact/data/manifests/main/benchmark_package_highs_v1_20260917/runlists/**
-
-# Local caches, runs, and derived result artifacts never belong in the image.
-artifact/data/raw
-artifact/data/normalized
-artifact/data/curated
-artifact/data/repos
-artifact/runs
-artifact/results
-artifact/mergebench_v2/cache
-artifact/mergebench_v2/logs
