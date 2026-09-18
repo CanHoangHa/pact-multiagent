@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -36,6 +37,7 @@ from pact_artifact.coordination.workload import (  # noqa: E402
 from pact_artifact.pilot_gate import (  # noqa: E402
     canonical_digest,
     load_pilot_gate,
+    validate_blinded_pilot,
     verify_bound_artifacts,
 )
 from pact_artifact.data.benchmark.concurrent_swe.package_release import (  # noqa: E402
@@ -134,9 +136,16 @@ def _solver_report(protocol: Any, *, require_solver: bool) -> tuple[dict[str, An
     return report, errors
 
 
-def _validate_confirmatory_gate(path: str | None, config_path: str, protocol: Any) -> None:
+def _validate_confirmatory_gate(
+    path: str | None,
+    config_path: str,
+    protocol: Any,
+    summary_path: str | None,
+) -> None:
     if not path:
         raise ValueError("confirmatory execution requires --pilot-gate-report")
+    if not summary_path:
+        raise ValueError("confirmatory execution requires --pilot-summary")
     config = load_pilot_gate(config_path)
     try:
         report = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -178,6 +187,26 @@ def _validate_confirmatory_gate(path: str | None, config_path: str, protocol: An
         raise ValueError("pilot gate clean reproduction uses a different method registry")
     if clean.get("blinded_summary_sha256") != summary_sha256:
         raise ValueError("pilot gate clean reproduction summary digest does not match gate binding")
+    try:
+        summary_bytes = Path(summary_path).read_bytes()
+        summary = json.loads(summary_bytes)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("cannot read blinded pilot summary artifact") from error
+    if not isinstance(summary, dict):
+        raise ValueError("blinded pilot summary artifact must be a JSON object")
+    actual_summary_sha256 = hashlib.sha256(summary_bytes).hexdigest()
+    if summary_sha256 != actual_summary_sha256:
+        raise ValueError(
+            "pilot gate summary digest does not match the supplied blinded summary artifact"
+        )
+    recomputed = validate_blinded_pilot(
+        summary,
+        config,
+        clean_reproduction=clean,
+        summary_sha256=actual_summary_sha256,
+    )
+    if recomputed != report:
+        raise ValueError("pilot gate report does not match shared blinded-pilot validation")
     metrics = report.get("design_metrics")
     if not isinstance(metrics, dict) or metrics.get("is_design_metric") is not True:
         raise ValueError("pilot gate design metrics are missing or invalid")
@@ -235,6 +264,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pilot-gate-report",
         help="frozen PASS report required for confirmatory execution",
+    )
+    parser.add_argument(
+        "--pilot-summary",
+        help="blinded pilot summary artifact bound by the frozen gate report",
     )
     parser.add_argument(
         "--pilot-config",
@@ -324,7 +357,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if protocol is None:
                 raise ValueError("pilot gate validation requires a valid runtime protocol")
-            _validate_confirmatory_gate(args.pilot_gate_report, args.pilot_config, protocol)
+            _validate_confirmatory_gate(
+                args.pilot_gate_report,
+                args.pilot_config,
+                protocol,
+                args.pilot_summary,
+            )
         except (OSError, TypeError, ValueError, KeyError) as error:
             errors.append(f"pilot gate: {_error_message(error)}")
 

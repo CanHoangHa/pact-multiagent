@@ -185,6 +185,23 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _valid_sha256(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def _has_symlink_component(root: Path, relative: str) -> bool:
+    current = root
+    for component in Path(relative).parts:
+        current /= component
+        if current.is_symlink():
+            return True
+    return False
+
+
 def _repo_relative_path(repo_root: Path, relative: str) -> Path:
     candidate = (repo_root / Path(relative)).resolve()
     try:
@@ -200,12 +217,11 @@ def validate_external_candidate_release(
     repo_root: str | Path,
     requested_manifests: Iterable[str | Path] = (),
 ) -> dict[str, Any]:
-    """Validate the external release contract without hashing every manifest.
+    """Validate the external release contract and every indexed manifest.
 
     The package carries the authoritative index and reports, while the manifest
-    JSON files stay outside Git.  The index checksum is therefore checked here;
-    individual manifest checksums remain bound by the index and are checked by
-    the runlist/release validators as each input is consumed.
+    JSON files stay outside Git.  The index checksum and every indexed manifest
+    checksum are checked here before any runlist input is consumed.
     """
 
     # Keep package closure/help/test imports independent from the optional data
@@ -245,7 +261,9 @@ def validate_external_candidate_release(
         )
 
     expected_count = candidate.get("manifest_count")
-    expected_index_sha = str(candidate.get("index_sha256", ""))
+    expected_index_sha = candidate.get("index_sha256")
+    if not _valid_sha256(expected_index_sha):
+        raise ValueError("candidate_release.index_sha256 must be a lowercase SHA-256 digest")
     if not isinstance(expected_count, int) or expected_count <= 0:
         raise ValueError("candidate_release.manifest_count must be a positive integer")
     index = release_root / "manifest_index.parquet"
@@ -266,13 +284,21 @@ def validate_external_candidate_release(
     missing: list[str] = []
     indexed_checksums: dict[str, str] = {}
     for row in rows:
-        indexed_path = canonical_candidate_path(str(row.get("path", "")))
+        raw_indexed_path = row.get("path")
+        try:
+            indexed_path = _safe_relative_path(
+                canonical_candidate_path(str(raw_indexed_path)),
+                source="manifest index",
+            )
+        except ValueError as error:
+            missing.append(f"invalid index path {raw_indexed_path!r}: {error}")
+            continue
         prefix = CURRENT_CANDIDATE_RELEASE_TARGET + "/"
         if not indexed_path.startswith(prefix):
             missing.append(f"outside canonical root: {indexed_path}")
             continue
         indexed_checksum = row.get("sha256")
-        if not isinstance(indexed_checksum, str) or len(indexed_checksum) != 64:
+        if not _valid_sha256(indexed_checksum):
             missing.append(f"invalid index checksum: {indexed_path}")
             continue
         if indexed_path in indexed_checksums:
@@ -280,8 +306,29 @@ def validate_external_candidate_release(
             continue
         indexed_checksums[indexed_path] = indexed_checksum
         relative = indexed_path[len(prefix):]
-        if not (release_root / Path(relative)).is_file():
+        candidate_path = release_root / Path(relative)
+        if _has_symlink_component(release_root, relative):
+            missing.append(f"indexed manifest is a symlink: {indexed_path}")
+            continue
+        try:
+            candidate_path.resolve().relative_to(release_root.resolve())
+        except ValueError:
+            missing.append(f"indexed manifest escapes release root: {indexed_path}")
+            continue
+        if not candidate_path.is_file():
             missing.append(indexed_path)
+            continue
+        actual_checksum = hashlib.sha256(
+            canonical_payload_bytes(candidate_path.read_bytes(), candidate_path.suffix)
+        ).hexdigest()
+        if actual_checksum != indexed_checksum:
+            missing.append(
+                f"indexed manifest checksum mismatch: {indexed_path} "
+                f"expected {indexed_checksum}, found {actual_checksum}"
+            )
+    for candidate_path in release_root.rglob("*"):
+        if candidate_path.is_symlink():
+            missing.append(f"release contains symlink: {candidate_path.relative_to(release_root).as_posix()}")
     if missing:
         raise FileNotFoundError(
             "external candidate manifests missing (first entries): "

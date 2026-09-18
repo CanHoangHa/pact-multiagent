@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -52,7 +54,19 @@ def test_setup_report_contains_protocol_parameters_and_solver_identity(
     assert report["solver"]["approved_identity_checksum"]
 
 
-def test_require_solver_fails_closed_when_unavailable(capsys: pytest.CaptureFixture[str]):
+def test_require_solver_fails_closed_when_unavailable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def import_without_pulp(name, *args, **kwargs):
+        if name == "pulp":
+            raise ModuleNotFoundError("No module named 'pulp'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_without_pulp)
     result = check_setup.main(["--protocol", PROTOCOL_PATH, "--require-solver"])
     assert result != 0
     report = _report(capsys)
@@ -221,6 +235,34 @@ def test_package_manifest_validates_external_candidate_release(
             requested_manifests=[release / "primary/missing.json"],
         )
 
+    def refresh_index(rows):
+        pq.write_table(pa.table({"path": [row[0] for row in rows], "sha256": [row[1] for row in rows]}), index)
+        payload = json.loads(package.read_text(encoding="utf-8"))
+        payload["candidate_release"]["index_sha256"] = hashlib.sha256(index.read_bytes()).hexdigest()
+        package.write_text(json.dumps(payload), encoding="utf-8")
+
+    release.joinpath("primary/b.json").write_text("tampered\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="checksum mismatch"):
+        validate_external_candidate_release(package, repo_root=tmp_path)
+    release.joinpath("primary/b.json").write_text("{}\n", encoding="utf-8")
+
+    refresh_index([
+        (paths[0], manifest_sha),
+        (f"{CURRENT_CANDIDATE_RELEASE_TARGET}/../escape.json", manifest_sha),
+    ])
+    with pytest.raises(FileNotFoundError, match="invalid index path"):
+        validate_external_candidate_release(package, repo_root=tmp_path)
+
+    refresh_index([(paths[0], manifest_sha), (paths[1], manifest_sha)])
+    linked = release / "primary/linked.json"
+    linked.symlink_to(release / "primary/a.json")
+    refresh_index([
+        (paths[0], manifest_sha),
+        (f"{CURRENT_CANDIDATE_RELEASE_TARGET}/primary/linked.json", manifest_sha),
+    ])
+    with pytest.raises(FileNotFoundError, match="symlink"):
+        validate_external_candidate_release(package, repo_root=tmp_path)
+
     from pact_artifact.coordination.methods.ilp import APPROVED_HIGHS_SOLVER_IDENTITY
 
     monkeypatch.setattr(
@@ -304,4 +346,43 @@ def test_minimal_pass_gate_cannot_unlock_confirmatory_manifest(
     ])
     assert result != 0
     report = _report(capsys)
-    assert any("pilot gate report schema" in error for error in report["errors"])
+    assert any("pilot-summary" in error for error in report["errors"])
+
+
+def test_confirmatory_gate_rejects_complete_fabricated_pass_and_accepts_shared_report(
+    tmp_path: Path,
+):
+    from pact_artifact.pilot_gate import validate_blinded_pilot
+    from tests.test_pilot_gate_contract import _clean, _summary
+
+    config = check_setup.load_pilot_gate()
+    summary = _summary()
+    summary_path = tmp_path / "blinded-summary.json"
+    summary_path.write_text(json.dumps(summary, sort_keys=True), encoding="utf-8")
+    clean = _clean(summary, tmp_path)
+    summary_sha256 = hashlib.sha256(summary_path.read_bytes()).hexdigest()
+    clean["blinded_summary_sha256"] = summary_sha256
+    protocol = check_setup.load_runtime_protocol(PROTOCOL_PATH)
+    report = validate_blinded_pilot(
+        summary,
+        config,
+        clean_reproduction=clean,
+        summary_sha256=summary_sha256,
+    )
+    gate_path = tmp_path / "pilot-gate.json"
+    gate_path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+
+    check_setup._validate_confirmatory_gate(
+        str(gate_path), "artifact/configs/pilot_gate.yaml", protocol, str(summary_path)
+    )
+
+    fabricated = copy.deepcopy(report)
+    fabricated["design_metrics"]["conservative_power"] = 0.999
+    fabricated["decision_id"] = check_setup.canonical_digest(
+        {"decision": fabricated["decision"], "binding": fabricated["binding"]}
+    )
+    gate_path.write_text(json.dumps(fabricated, sort_keys=True), encoding="utf-8")
+    with pytest.raises(ValueError, match="shared blinded-pilot validation"):
+        check_setup._validate_confirmatory_gate(
+            str(gate_path), "artifact/configs/pilot_gate.yaml", protocol, str(summary_path)
+        )
