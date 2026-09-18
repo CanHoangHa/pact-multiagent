@@ -1,0 +1,137 @@
+﻿{
+    "N_levels":  [
+                     4,
+                     8,
+                     16,
+                     32
+                 ],
+    "code_revision":  "be1021eab65b08d8508a69e0d2469739b8b871f0",
+    "collision_only_no_independent_g_evidence":  234,
+    "created_at":  "2026-09-17T08:09:03.289963+00:00",
+    "declared_no_independent_g_edge_controls":  252,
+    "delta_max":  1.0,
+    "delta_min":  0.0,
+    "episodes":  1080,
+    "evidence_class":  "pilot",
+    "gates":  {
+                  "capacity_from_parameters":  "PASS",
+                  "continuous_delta_primary":  "PASS",
+                  "demand_candidate_equivalence":  "PASS",
+                  "disjoint_shards":  "PASS",
+                  "full_repository_revision_identity":  "PASS",
+                  "future_leakage":  "PASS",
+                  "g_required_status_and_independent_of_h":  "PASS",
+                  "g_source_checksums":  "PASS",
+                  "h_recomputed_and_cross_checked":  "PASS",
+                  "n_conditioned_primary_grid":  "PASS",
+                  "parameter_binding":  "PASS",
+                  "pilot_evidence_class":  "PASS",
+                  "strict_task_eligibility":  "PASS"
+              },
+    "inputs":  {
+                   "episodes":  {
+                                    "path":  "A:/workspace/pact-multiagent/artifact/data/confirmatory_inputs_v5_candidate/episodes_pilot_candidate.parquet",
+                                    "sha256":  "e68887992a629123961e5202415f3deee2c9f03fa1696fdde2e5e55334a2c98d"
+                                },
+                   "h_edges":  {
+                                   "path":  "A:/workspace/pact-multiagent/artifact/interaction_graph_v1/benchmark_sampling/task_overlap_edges.parquet",
+                                   "sha256":  "c52c8a327cddc70acfac34b4397fdacbd1b0308b338adece78d8095a1bbdacee"
+                               },
+                   "interaction":  {
+                                       "path":  "A:/workspace/pact-multiagent/artifact/data/confirmatory_g_v5_candidate/interaction_weights_candidate.json",
+                                       "sha256":  "94820ae6bb9475cc32ec98f6d8c6a132b23b3bcbaa4494fa46b9589a4cd04f42"
+                                   },
+                   "parameters":  {
+                                      "path":  "A:/workspace/pact-multiagent/artifact/configs/parameters.yaml",
+                                      "sha256":  "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6"
+                                  },
+                   "protocol":  {
+                                    "path":  "A:/workspace/pact-multiagent/docs/DATA_FLOW_FINAL.md",
+                                    "sha256":  "eefd8085e389b9a01594f0af00b53340c465f52cdb86548e679ae09318b4eeda"
+                                },
+                   "tasks":  {
+                                 "path":  "A:/workspace/pact-multiagent/artifact/data/confirmatory_inputs_v5_candidate/selected_tasks.parquet",
+                                 "sha256":  "d3d5eaccc522203cdc041640aba7e37d80db813c78a0a251a30f26e7a9cee121"
+                             }
+               },
+    "interaction_source_artifacts":  [
+                                         {
+                                             "path":  "A:/workspace/pact-multiagent/artifact/data/confirmatory_g_v5_candidate/projected_cochange_edges.parquet",
+                                             "sha256":  "a907f3b40b88888f4aad3d619b1db56b5cb4e027d26e768af43aa8c6cedd70c9"
+                                         }
+                                     ],
+    "interaction_status":  "CANDIDATE",
+    "interaction_weight_policy":  {
+                                      "collision_policy":  "unit_same_file",
+                                      "independent_of_h":  true,
+                                      "large_commit_max_files":  100,
+                                      "lookback_days":  365,
+                                      "name":  "cochange_jaccard",
+                                      "normalization":  "joint_commits/(left_commits+right_commits-joint_commits)",
+                                      "rename_similarity_percent":  50,
+                                      "truncation":  "exclude_commits_over_100_files",
+                                      "version":  1,
+                                      "zero_independent_edge_policy":  "retain_as_declared_control"
+                                  },
+    "parameter_identity":  {
+                               "charged_classes":  [
+                                                       "repository_resource",
+                                                       "validation_worker"
+                                                   ],
+                               "checksum":  "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+                               "delay_classes":  {
+                                                     "repository_resource":  {
+                                                                                 "alpha":  1.0,
+                                                                                 "beta":  0.0
+                                                                             },
+                                                     "validation_worker":  {
+                                                                               "alpha":  2.0,
+                                                                               "beta":  1.0
+                                                                           }
+                                                 },
+                               "excluded_classes":  [
+                                                        "symbol",
+                                                        "test"
+                                                    ],
+                               "file_checksum":  "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+                               "gamma":  1.0,
+                               "gamma_sweep":  [
+                                                   0.25,
+                                                   1.0,
+                                                   4.0
+                                               ],
+                               "source_path":  "A:/workspace/pact-multiagent/artifact/configs/parameters.yaml",
+                               "version":  1
+                           },
+    "repositories":  5,
+    "required_partition":  "pilot",
+    "schema":  "pact.pilot-data-compile/v1",
+    "shards":  [
+                   {
+                       "manifests":  269,
+                       "path":  "shards/shard-01.txt",
+                       "task_memberships":  4052
+                   },
+                   {
+                       "manifests":  269,
+                       "path":  "shards/shard-02.txt",
+                       "task_memberships":  4052
+                   },
+                   {
+                       "manifests":  271,
+                       "path":  "shards/shard-03.txt",
+                       "task_memberships":  4048
+                   },
+                   {
+                       "manifests":  271,
+                       "path":  "shards/shard-04.txt",
+                       "task_memberships":  4048
+                   }
+               ],
+    "status":  "PASS",
+    "task_memberships":  16200,
+    "zero_interaction_controls":  18,
+    "runtime_protocol_version":  "runtime-confirmatory-v3",
+    "runtime_protocol_checksum":  "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168",
+    "ilp_cell_policy":  "one_per_episode"
+}

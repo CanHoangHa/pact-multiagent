@@ -1,0 +1,20 @@
+{
+  "schema": "pact.runtime-confirmatory-v3/handoff/v1",
+  "status": "COMPLETE",
+  "protocol": {
+    "path": "artifact/configs/runtime_protocol_v3.yaml",
+    "checksum": "10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168",
+    "cell_policy": "one_per_episode",
+    "frozen_v2_unchanged": true
+  },
+  "manifests": {
+    "path": "artifact/data/pilot_manifests_v8_bundle.zip",
+    "sha256_path": "artifact/data/pilot_manifests_v8_bundle.sha256",
+    "lock_sha256_path": "artifact/data/pilot_manifests_v8_lock.sha256",
+    "payload_derived_from": "pilot_manifests_v7",
+    "pilot_v7_unchanged": true
+  },
+  "resource_smoke": "resource_smoke_report.json",
+  "decision": "decision.json",
+  "interpretation": "N4/N8/N16 are OPTIMAL under the frozen 1s solver and 2s process budgets. N32 reaches FEASIBLE_TIMEOUT with a verified incumbent and lower bound; report no exact-optimum claim and retain exact ILP only through N16."
+}

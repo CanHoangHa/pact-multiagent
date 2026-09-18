@@ -1,0 +1,1 @@
+10861de3457f87e821d2894491b77336d8cc22b9ab802603082414550d3d9168  runtime_protocol_v3.yaml (canonical RuntimeProtocol checksum)
