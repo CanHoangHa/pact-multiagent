@@ -10,6 +10,9 @@ services:
     environment:
       PYTHONPATH: /workspace/artifact
       PYTHONUNBUFFERED: "1"
+      # For schema-v2 runs set this to the immutable image digest used on every
+      # machine. Preflight fails closed when it is empty or differs from the lock.
+      PACT_EXECUTION_IMAGE: ${PACT_EXECUTION_IMAGE:-}
     volumes:
       - ../:/workspace
     entrypoint: ["python"]

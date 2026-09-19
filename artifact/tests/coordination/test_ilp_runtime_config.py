@@ -197,7 +197,8 @@ def test_timeout_incumbent_is_verified_but_never_exact():
 def test_solver_status_mapping_keeps_mathematical_and_execution_failures_distinct():
     assert map_canonical_solver_status("Infeasible", has_incumbent=False) == "INFEASIBLE"
     assert map_canonical_solver_status(
-        "Optimal - objective value 10", has_incumbent=True, solution_verified=True
+        "Optimal - objective value 10", has_incumbent=True, solution_verified=True,
+        optimality_proven=True,
     ) == "OPTIMAL"
     assert map_canonical_solver_status(
         "Stopped on time - objective 10", has_incumbent=True,
@@ -207,6 +208,25 @@ def test_solver_status_mapping_keeps_mathematical_and_execution_failures_distinc
     assert map_canonical_solver_status("Unavailable", has_incumbent=False) == "UNAVAILABLE"
     assert map_canonical_solver_status("Undefined", has_incumbent=False) == "ERROR"
     assert map_canonical_solver_status("ProcessHardTimeout", has_incumbent=False) == "TIMEOUT_NO_SOLUTION"
+
+
+def test_highs_timeout_with_raw_optimal_token_is_never_canonical_optimal():
+    report = SolverReport(
+        "timed_out",
+        10.0,
+        None,
+        5.0,
+        "highs",
+        raw_status="Optimal",
+        solution_verified=True,
+        optimality_proven=False,
+        process_gone=True,
+    )
+
+    diagnostics = report.diagnostics()
+
+    assert diagnostics["solver_status_canonical"] == "FEASIBLE_TIMEOUT"
+    assert diagnostics["solver_is_exact"] is False
 
 
 def test_cbc_result_uses_raw_termination_and_verified_incumbent():
@@ -664,6 +684,21 @@ def test_solver_identity_failure_is_explicit_in_diagnostics(monkeypatch):
     assert diagnostics["solver_identity_status"] == "error"
     assert "probe failure" in diagnostics["solver_identity_error"]
     assert diagnostics["solver_identity_checksum"] == "ERROR"
+
+
+def test_solver_identity_failure_preserves_explicit_checksum(monkeypatch):
+    checksum = solver_identity_checksum(APPROVED_SOLVER_IDENTITY)
+    monkeypatch.setattr(
+        ilp, "cbc_identity", lambda: (_ for _ in ()).throw(RuntimeError("probe failure"))
+    )
+
+    diagnostics = SolverReport(
+        "error", None, None, 1.0, "cbc", solver_identity_checksum=checksum
+    ).diagnostics()
+
+    assert diagnostics["solver_identity_status"] == "error"
+    assert "probe failure" in diagnostics["solver_identity_error"]
+    assert diagnostics["solver_identity_checksum"] == checksum
 
 
 def test_solver_identity_checksum_is_canonical_but_sensitive_to_identity_changes():

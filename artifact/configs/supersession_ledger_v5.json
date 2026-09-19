@@ -1,0 +1,62 @@
+{
+  "schema": "pact.run-supersession-ledger/v1",
+  "source_execution_revision": "95fcd85cf4d8fc1d3ab7e636eee6983abca8aa5e",
+  "runs": [
+    {
+      "run_id": "pilot-v7-revalidation-20260918-shard-01",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-shard-02",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-shard-03",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-shard-04",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-chunked-shard-01",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-chunked-shard-02",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-chunked-shard-03",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "pilot-v7-revalidation-20260918-chunked-shard-04",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    }
+  ]
+}

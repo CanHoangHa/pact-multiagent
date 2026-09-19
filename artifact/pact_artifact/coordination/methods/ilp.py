@@ -568,21 +568,50 @@ def cbc_identity() -> dict[str, str]:
 
 
 def map_canonical_solver_status(
-    raw_status: str, *, has_incumbent: bool, solution_verified: bool | None = None
+    raw_status: str,
+    *,
+    has_incumbent: bool,
+    solution_verified: bool | None = None,
+    optimality_proven: bool = False,
+    timed_out: bool = False,
+    interrupted: bool = False,
+    process_gone: bool | None = None,
+    require_process_gone: bool = False,
 ) -> str:
-    """Map raw termination while refusing to treat an unverified value as a solution."""
+    """Map termination evidence without inventing an optimality claim.
+
+    A raw ``Optimal`` token is insufficient when another evidence channel says
+    that the run timed out, was interrupted, lacks a verified incumbent or proof,
+    or left a backend process alive.
+
+    The added keyword arguments have defaults for source compatibility. Missing
+    evidence deliberately fails closed: it can never establish ``OPTIMAL``.
+    """
 
     normalized = raw_status.strip().split(maxsplit=1)[0].lower() if raw_status.strip() else ""
-    incumbent = has_incumbent if solution_verified is None else (
-        has_incumbent and solution_verified
-    )
-    if normalized == "optimal":
-        return "OPTIMAL" if incumbent else "ERROR"
-    if normalized in {
+    verified_incumbent = has_incumbent and solution_verified is True
+    timeout_tokens = {
         "stopped", "timed_out", "processhardtimeout", "timelimit",
-        "iterationlimit", "interrupt", "objectivetarget", "objectivebound",
-    }:
-        return "FEASIBLE_TIMEOUT" if incumbent else "TIMEOUT_NO_SOLUTION"
+        "iterationlimit", "objectivetarget", "objectivebound",
+    }
+    interruption_tokens = {
+        "interrupt", "interrupted", "userinterrupt", "processinterrupted",
+        "cancelled", "canceled",
+    }
+    timed_out = timed_out or normalized in timeout_tokens
+    interrupted = interrupted or normalized in interruption_tokens
+
+    if process_gone is False:
+        return "ERROR"
+    if timed_out or interrupted:
+        return (
+            "FEASIBLE_TIMEOUT" if verified_incumbent else "TIMEOUT_NO_SOLUTION"
+        )
+    if normalized == "optimal":
+        process_terminated = not require_process_gone or process_gone is True
+        if verified_incumbent and optimality_proven is True and process_terminated:
+            return "OPTIMAL"
+        return "ERROR"
     if normalized == "infeasible":
         return "INFEASIBLE"
     if normalized == "unbounded":
@@ -1171,6 +1200,13 @@ class SolverReport:
                 self.raw_status or self.status,
                 has_incumbent=self.objective is not None,
                 solution_verified=self.solution_verified,
+                optimality_proven=self.optimality_proven,
+                timed_out=self.status == "timed_out",
+                interrupted=(
+                    "interrupt" in (self.raw_status or self.termination_source).lower()
+                ),
+                process_gone=self.process_gone,
+                require_process_gone=self.backend == "highs",
             )
             effective_objective = self.objective if self.solution_verified else None
             effective_best_bound = _valid_minimization_bound(
@@ -1252,7 +1288,7 @@ class SolverReport:
                     "solver_cbc_executable_sha256": "unknown",
                     "solver_identity_status": "error",
                     "solver_identity_error": f"{type(error).__name__}: {error}",
-                    "solver_identity_checksum": "ERROR",
+                    "solver_identity_checksum": self.solver_identity_checksum or "ERROR",
                 })
             payload["solver_backend_version"] = payload["solver_cbc_executable_version"]
         elif self.backend == "highs":

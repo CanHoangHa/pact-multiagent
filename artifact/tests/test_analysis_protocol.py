@@ -6,6 +6,8 @@ from dataclasses import replace
 import pytest
 
 from pact_artifact.analysis import (
+    _exact_reference_reason,
+    _analysis_protocol_checksum,
     analyze,
     validate_analysis_inputs,
 )
@@ -87,6 +89,49 @@ def test_protocol_settings_are_the_only_analysis_settings():
         "interval": protocol.analysis["confidence_level"],
     }
     assert result["reportable"] is True
+
+
+def test_analysis_checksum_serializes_nested_frozen_protocol_mappings():
+    checksum = _analysis_protocol_checksum(
+        load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    )
+
+    assert len(checksum) == 64
+
+
+def test_v5_cell_rejects_mixed_locked_provenance_identity():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _rows(protocol=protocol)
+    locked_identity = {
+        "cell_plan_id": "primary-v5",
+        "cell_plan_family": "primary_gamma",
+        "cell_plan_checksum": "a" * 64,
+        "bundle_checksum": "b" * 64,
+        "manifest_list_checksum": "c" * 64,
+        "bundle_generation_revision": "bundle-r1",
+        "execution_revision": "execution-r1",
+        "repo_tree_checksum": "d" * 64,
+        "analysis_revision": "analysis-r1",
+        "execution_image": "image-r1",
+        "package_lock_checksum": "e" * 64,
+        "package_set_checksum": "f" * 64,
+        "python_version": "3.14.4",
+        "solver_identity_checksum": "0" * 64,
+    }
+    for item in rows:
+        item.update(locked_identity)
+
+    first = rows[0]
+    same_cell = next(
+        item
+        for item in rows[1:]
+        if all(item[key] == first[key] for key in ("manifest_checksum", "gamma", "seed_slot", "repetition_index"))
+        and item["method"] != first["method"]
+    )
+    same_cell["execution_revision"] = "execution-r2"
+
+    with pytest.raises(ValueError, match="locked provenance identity"):
+        validate_analysis_inputs(rows, protocol)
 
 
 def test_analysis_uses_registered_primary_reference_from_protocol():
@@ -213,6 +258,83 @@ def test_v3_rejects_repeated_ilp_cell_and_missing_stochastic_cell():
     ]
     with pytest.raises(ValueError, match="paired method cells"):
         validate_analysis_inputs(missing, protocol)
+
+
+@pytest.mark.parametrize(
+    "protocol_path",
+    (
+        "artifact/configs/runtime_protocol_v3.yaml",
+        "artifact/configs/runtime_protocol_v4.yaml",
+    ),
+)
+def test_v3_v4_keep_historical_episode_weighting(protocol_path):
+    protocol = load_runtime_protocol(protocol_path)
+    rows = _rows(protocol=protocol, repositories=("repo-a", "repo-a", "repo-b"))
+    for row in rows:
+        if row["method"] != "pact" or row["manifest_checksum"] != "episode-0":
+            continue
+        if row["seed_slot"] == "0" and row["repetition_index"] == "0":
+            row["modeled_social_cost"] = "50.0"
+        else:
+            row["termination"] = "failed"
+
+    result = analyze(rows, protocol=protocol)
+    repo_a = (-0.5 - (0.2 * 36)) / 37
+    assert result["primary"]["episode_count"] == 73
+    assert result["primary"]["mean_relative_difference"] == pytest.approx(
+        (repo_a - 0.2) / 2
+    )
+
+
+@pytest.mark.parametrize(
+    "protocol_path",
+    (
+        "artifact/configs/runtime_protocol_v3.yaml",
+        "artifact/configs/runtime_protocol_v4.yaml",
+    ),
+)
+def test_v3_v4_timeout_incumbent_uses_historical_exclusion_key(protocol_path):
+    protocol = load_runtime_protocol(protocol_path)
+    rows = _rows(protocol=protocol)
+    ilp = next(row for row in rows if row["method"] == "ilp")
+    ilp.update(
+        solver_status="timed_out",
+        solver_solution_verified="true",
+        solver_optimality_proven="false",
+        solver_allocation_is_reportable="true",
+    )
+
+    result = analyze(rows, protocol=protocol)
+
+    assert result["exclusions"]["exact_reference"] == {
+        "timeout_incumbent_not_exact": 1
+    }
+
+
+def test_v5_timeout_is_not_reclassified_as_budgeted_exact_exclusion():
+    exact = {
+        "method": "ilp",
+        "runtime_protocol_version": "runtime-confirmatory-v5",
+        "protocol_checksum": "a" * 64,
+        "task_count": "16",
+        "solver_status": "optimal",
+        "solver_solution_verified": "true",
+        "solver_optimality_proven": "true",
+        "solver_allocation_is_reportable": "true",
+        "solver_process_gone": "true",
+    }
+    assert _exact_reference_reason(exact) is None
+    assert _exact_reference_reason({**exact, "task_count": "17"}) == (
+        "budgeted_n_gt_16_not_exact"
+    )
+    assert _exact_reference_reason(
+        {
+            **exact,
+            "task_count": "32",
+            "solver_status": "timed_out",
+            "solver_optimality_proven": "false",
+        }
+    ) == "timeout_incumbent_not_exact"
 
 
 def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion():

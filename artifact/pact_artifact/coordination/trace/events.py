@@ -20,11 +20,22 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from .schema import EVENT_CONTRACTS, RunIdentity, validate_payload
+from .schema import (
+    EVENT_CONTRACTS,
+    LEGACY_EVENT_SCHEMA_VERSION,
+    RunIdentity,
+    SUPPORTED_EVENT_SCHEMA_VERSIONS,
+    TRACE_SCHEMA_VERSION,
+    TRACE_ENVIRONMENT_FIELDS,
+    validate_payload,
+)
 
 #: Bumped whenever the event field set or semantics change.  1.1.0 adds the input
 #: checksums to run identity and makes per-event-type payloads mandatory.
-EVENT_SCHEMA_VERSION = "1.1.0"
+# Existing callers intentionally keep the v4 writer default. New release
+# protocols select TRACE_SCHEMA_VERSION through RunIdentity.
+EVENT_SCHEMA_VERSION = LEGACY_EVENT_SCHEMA_VERSION
+NEW_EVENT_SCHEMA_VERSION = TRACE_SCHEMA_VERSION
 
 #: Closed event vocabulary for the allocation experiment.  Adding a type is a protocol
 #: change: the evaluator dispatches on it.
@@ -81,12 +92,27 @@ class CanonicalEvent:
     repetition_index: int | None = None
     construction_seed: int | None = None
     construction_activation_order_checksum: str = ""
+    method_registry_checksum: str = ''
+    cell_plan_id: str = ''
+    cell_plan_family: str = ''
+    cell_plan_checksum: str = ''
+    bundle_checksum: str = ''
+    manifest_list_checksum: str = ''
+    bundle_generation_revision: str = ''
+    execution_revision: str = ''
+    repo_tree_checksum: str = ''
+    analysis_revision: str = ''
+    execution_image: str = ''
+    package_lock_checksum: str = ''
+    package_set_checksum: str = ''
+    python_version: str = ''
+    solver_identity_checksum: str = ''
 
     def __post_init__(self) -> None:
-        if self.schema_version != EVENT_SCHEMA_VERSION:
+        if self.schema_version not in SUPPORTED_EVENT_SCHEMA_VERSIONS:
             raise ValueError(
                 f"event schema {self.schema_version} is not the supported "
-                f"{EVENT_SCHEMA_VERSION}"
+                f"{sorted(SUPPORTED_EVENT_SCHEMA_VERSIONS)}"
             )
         for value, label in (
             (self.run_id, "run_id"),
@@ -143,6 +169,22 @@ class CanonicalEvent:
             repetition_index=self.repetition_index,
             construction_seed=self.construction_seed,
             construction_activation_order_checksum=self.construction_activation_order_checksum,
+            trace_schema_version=self.schema_version,
+            method_registry_checksum=self.method_registry_checksum,
+            cell_plan_id=self.cell_plan_id,
+            cell_plan_family=self.cell_plan_family,
+            cell_plan_checksum=self.cell_plan_checksum,
+            bundle_checksum=self.bundle_checksum,
+            manifest_list_checksum=self.manifest_list_checksum,
+            bundle_generation_revision=self.bundle_generation_revision,
+            execution_revision=self.execution_revision,
+            repo_tree_checksum=self.repo_tree_checksum,
+            analysis_revision=self.analysis_revision,
+            execution_image=self.execution_image,
+            package_lock_checksum=self.package_lock_checksum,
+            package_set_checksum=self.package_set_checksum,
+            python_version=self.python_version,
+            solver_identity_checksum=self.solver_identity_checksum,
         )
         validate_payload(
             self.event_type,
@@ -153,7 +195,7 @@ class CanonicalEvent:
         )
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema_version": self.schema_version,
             "run_id": self.run_id,
             "episode_id": self.episode_id,
@@ -179,6 +221,14 @@ class CanonicalEvent:
             "construction_seed": self.construction_seed,
             "construction_activation_order_checksum": self.construction_activation_order_checksum,
         }
+        if self.schema_version == TRACE_SCHEMA_VERSION:
+            payload.update(
+                {
+                    'method_registry_checksum': self.method_registry_checksum,
+                    **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
+                }
+            )
+        return payload
 
     @classmethod
     def from_json(cls, payload: Mapping[str, Any]) -> "CanonicalEvent":
@@ -209,6 +259,23 @@ class CanonicalEvent:
             construction_activation_order_checksum=payload.get(
                 "construction_activation_order_checksum", ""
             ),
+            method_registry_checksum=payload.get('method_registry_checksum', ''),
+            cell_plan_id=payload.get('cell_plan_id', ''),
+            cell_plan_family=payload.get('cell_plan_family', ''),
+            cell_plan_checksum=payload.get('cell_plan_checksum', ''),
+            bundle_checksum=payload.get('bundle_checksum', ''),
+            manifest_list_checksum=payload.get('manifest_list_checksum', ''),
+            bundle_generation_revision=payload.get(
+                'bundle_generation_revision', ''
+            ),
+            execution_revision=payload.get('execution_revision', ''),
+            repo_tree_checksum=payload.get('repo_tree_checksum', ''),
+            analysis_revision=payload.get('analysis_revision', ''),
+            execution_image=payload.get('execution_image', ''),
+            package_lock_checksum=payload.get('package_lock_checksum', ''),
+            package_set_checksum=payload.get('package_set_checksum', ''),
+            python_version=payload.get('python_version', ''),
+            solver_identity_checksum=payload.get('solver_identity_checksum', ''),
         )
 
     def serialize(self) -> str:

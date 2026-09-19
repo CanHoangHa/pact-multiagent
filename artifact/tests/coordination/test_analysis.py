@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from pact_artifact.analysis import analyze
+from pact_artifact.analysis import _exact_reference_reason, _repository_effects, analyze
 
 
 def row(manifest: str, repository: str, method: str, cost: float, **overrides):
@@ -141,3 +141,39 @@ def test_log_linear_fixed_budget_outcome_is_not_discarded_as_nonconverged():
     )
     assert log_linear["episode_count"] == 3
     assert log_linear["mean_relative_difference"] == pytest.approx(0.05)
+
+
+def test_protocol_bound_exact_reference_requires_n_le_16():
+    exact = row(
+        "small",
+        "repo-a",
+        "ilp",
+        10.0,
+        protocol_checksum="a" * 64,
+        task_count=16,
+        solver_status="optimal",
+        solver_solution_verified=True,
+        solver_optimality_proven=True,
+        solver_allocation_is_reportable=True,
+        solver_process_gone=True,
+    )
+    budgeted = dict(exact, manifest_checksum="large", task_count="32")
+    assert _exact_reference_reason(exact) is None
+    assert _exact_reference_reason(budgeted) == "budgeted_n_gt_16_not_exact"
+
+
+def test_effects_collapse_each_manifest_before_repository_aggregation():
+    rows = [
+        row("m1", "repo-a", "independent_choice", 100, seed_slot=0, repetition_index=0),
+        row("m1", "repo-a", "pact", 50, seed_slot=0, repetition_index=0),
+        row("m1", "repo-a", "independent_choice", 100, seed_slot=1, repetition_index=0),
+        row("m1", "repo-a", "pact", 100, seed_slot=1, repetition_index=0),
+        row("m2", "repo-a", "independent_choice", 100, seed_slot=0, repetition_index=0),
+        row("m2", "repo-a", "pact", 100, seed_slot=0, repetition_index=0),
+    ]
+    effects, episode_count, _ = _repository_effects(
+        rows, "independent_choice"
+    )
+    # m1 collapses to -25%; m2 to 0%; repository effect is their equal mean.
+    assert effects["repo-a"] == pytest.approx(-0.125)
+    assert episode_count == 3

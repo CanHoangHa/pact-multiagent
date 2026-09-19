@@ -12,6 +12,7 @@ from pact_artifact.coordination.evaluator import (
 )
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH
 from pact_artifact.coordination.trace import JsonlTraceWriter, RunIdentity
+from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION
 from pact_artifact.coordination.workload import (
     AbstractInteraction,
     CandidateGeneration,
@@ -129,6 +130,21 @@ def test_evaluator_schema_reserves_solver_and_protocol_provenance_columns():
         "repetition_index",
         "construction_seed",
         "construction_activation_order_checksum",
+        "method_registry_checksum",
+        "cell_plan_id",
+        "cell_plan_family",
+        "cell_plan_checksum",
+        "bundle_checksum",
+        "manifest_list_checksum",
+        "bundle_generation_revision",
+        "execution_revision",
+        "repo_tree_checksum",
+        "analysis_revision",
+        "execution_image",
+        "package_lock_checksum",
+        "package_set_checksum",
+        "python_version",
+        "solver_identity_checksum",
     } <= set(EPISODE_COLUMNS)
 
 
@@ -140,6 +156,21 @@ def test_timeout_incumbent_remains_reportable_but_is_not_exact():
     }
     assert is_exact_reference_eligible(row) is False
     assert exact_reference_exclusion_reason(row) == "timeout_incumbent_not_exact"
+
+
+def test_v5_verified_optimal_rows_above_exact_reference_limit_are_not_exact():
+    row = {
+        "runtime_protocol_version": "runtime-confirmatory-v5",
+        "task_count": 17,
+        "solver_status": "optimal",
+        "solver_solution_verified": True,
+        "solver_optimality_proven": True,
+        "solver_allocation_is_reportable": True,
+        "solver_process_gone": True,
+    }
+
+    assert exact_reference_exclusion_reason(row) == "budgeted_n_gt_16_not_exact"
+    assert is_exact_reference_eligible(row) is False
 
 
 def test_no_solution_and_unavailable_have_explicit_exclusion_reasons():
@@ -273,3 +304,109 @@ def test_evaluate_trace_carries_solver_metadata_into_episode_row_and_csv(tmp_pat
         csv_row = next(csv.DictReader(stream))
     for key, expected in solver_metadata.items():
         assert csv_row[key] == ("" if expected is None else str(expected))
+
+
+def test_evaluate_trace_applies_v5_exact_reference_limit_to_episode_row(tmp_path):
+    parameters = load_parameters(DEFAULT_PARAMETERS_PATH)
+    demands = tuple(
+        TaskDemand(
+            task_id=f"task-{index}",
+            granularity="file",
+            repo_resources=(f"pkg/mod_{index}.py",),
+            required_tests=(f"tests/test_mod_{index}.py::case",),
+        )
+        for index in range(17)
+    )
+    manifest = build_manifest(
+        episode_id="ep-evaluator-v5-limit",
+        repository="example/repo",
+        revision="0" * 40,
+        demands=demands,
+        generation=CandidateGeneration(
+            generator="uniform_workspace_worker_product",
+            generator_version=1,
+            topology=ReplicaTopology(workspace_replicas=2, validation_workers=2),
+        ),
+        interaction=AbstractInteraction(edges={}, collision={}, default_collision=1.0),
+        interaction_provenance="synthetic-test",
+        seed=17,
+        parameters_file_checksum=parameters.file_checksum,
+        notes={"evidence_class": "synthetic_test"},
+    )
+    episode = adapt_legacy(manifest, parameters)
+    identity = RunIdentity(
+        run_id="run-evaluator-v5-limit",
+        episode_id=manifest.episode_id,
+        method="ilp",
+        seed=17,
+        manifest_checksum=manifest.checksum(),
+        parameters_checksum=parameters.checksum,
+        seed_namespace="pact/runtime/confirmatory-v5",
+        seed_slot=0,
+        activation_order_checksum="a" * 64,
+        runtime_protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+        construction_seed=manifest.seed,
+        construction_activation_order_checksum="c" * 64,
+        trace_schema_version=TRACE_SCHEMA_VERSION,
+        method_registry_checksum="d" * 64,
+        cell_plan_id="primary-v5",
+        cell_plan_family="primary_gamma",
+        cell_plan_checksum="e" * 64,
+        bundle_checksum="f" * 64,
+        manifest_list_checksum="0" * 64,
+        bundle_generation_revision="bundle-r1",
+        execution_revision="execution-r1",
+        repo_tree_checksum="1" * 64,
+        analysis_revision="analysis-r1",
+        execution_image="image-r1",
+        package_lock_checksum="2" * 64,
+        package_set_checksum="3" * 64,
+        python_version="3.14.4",
+        solver_identity_checksum="4" * 64,
+    )
+    trace_path = tmp_path / "events-v5.jsonl"
+    with JsonlTraceWriter(trace_path, identity=identity) as sink:
+        sink.emit(
+            "episode_started",
+            metadata={
+                "task_count": 17,
+                "manifest_checksum": manifest.checksum(),
+                "parameters_checksum": parameters.checksum,
+            },
+        )
+        for index, task in enumerate(manifest.tasks):
+            placement = task.placements[0]
+            sink.emit(
+                "placement_committed",
+                task_id=task.demand.task_id,
+                action_id=action_id(placement),
+                resources=placement.resources(task.demand),
+                metadata={
+                    "decision_index": index,
+                    "workspace_id": placement.workspace_id,
+                    "worker_id": placement.worker_id,
+                    "final": True,
+                },
+            )
+        sink.emit(
+            "method_terminated",
+            metadata={
+                "decisions": 17,
+                "termination": "completed",
+                "solver_status": "optimal",
+                "solver_solution_verified": True,
+                "solver_optimality_proven": True,
+                "solver_allocation_is_reportable": True,
+                "solver_process_gone": True,
+            },
+        )
+        sink.emit(
+            "episode_finished",
+            metadata={"status": "completed", "committed_tasks": 17},
+        )
+
+    row = evaluate_trace(trace_path, episode)
+
+    assert row.exact_reference_exclusion_reason == "budgeted_n_gt_16_not_exact"

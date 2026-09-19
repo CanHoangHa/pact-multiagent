@@ -13,6 +13,7 @@ from pact_artifact.coordination.trace import (
     is_canonical_resource,
     read_trace,
 )
+from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION
 
 MANIFEST_SUM = "a" * 64
 PARAMS_SUM = "b" * 64
@@ -110,6 +111,19 @@ class TestRunIdentity:
         assert stamped.runtime_protocol_version == "runtime-confirmatory-v1"
         assert stamped.protocol_checksum == PROTOCOL_SUM
         assert stamped.repetition_index == 4
+
+    def test_v5_requires_complete_locked_runtime_identity(self):
+        with pytest.raises(ValueError, match="runtime-confirmatory-v5"):
+            identity(
+                runtime_protocol_version="runtime-confirmatory-v5",
+                protocol_checksum=PROTOCOL_SUM,
+                repetition_index=4,
+                seed_namespace="pact/runtime/confirmatory-v5",
+                seed_slot=2,
+                activation_order_checksum="d" * 64,
+                construction_seed=17,
+                construction_activation_order_checksum="e" * 64,
+            )
 
     @pytest.mark.parametrize(
         ("field", "value"),
@@ -276,6 +290,38 @@ class TestPayloadContract:
     def test_unsupported_schema_version_is_rejected(self):
         with pytest.raises(ValueError, match="is not the supported"):
             event(schema_version="1.0.0")
+
+    def test_schema_2_requires_registry_and_environment_identity(self):
+        with pytest.raises(ValueError, match="trace schema 2.0.0 requires"):
+            event(schema_version=TRACE_SCHEMA_VERSION)
+
+    def test_schema_2_round_trips_identity_and_legacy_fixture_still_passes(self):
+        subject = event(
+            schema_version=TRACE_SCHEMA_VERSION,
+            method_registry_checksum="f" * 64,
+            cell_plan_id="primary-v5",
+            cell_plan_family="primary_gamma",
+            cell_plan_checksum="d" * 64,
+            bundle_checksum="e" * 64,
+            manifest_list_checksum="1" * 64,
+            bundle_generation_revision="bundle-2026-09-19",
+            execution_revision="exec-abc",
+            repo_tree_checksum="2" * 64,
+            analysis_revision="analysis-xyz",
+            execution_image="registry/pact@sha256:abc",
+            package_lock_checksum="a" * 64,
+            package_set_checksum="b" * 64,
+            python_version="3.12.5",
+            solver_identity_checksum="c" * 64,
+        )
+        payload = json.loads(subject.serialize())
+        assert payload["method_registry_checksum"] == "f" * 64
+        assert CanonicalEvent.from_json(payload) == subject
+
+        legacy = event()
+        legacy_payload = json.loads(legacy.serialize())
+        assert "method_registry_checksum" not in legacy_payload
+        assert CanonicalEvent.from_json(legacy_payload) == legacy
 
     def test_non_serializable_metadata_is_rejected(self):
         with pytest.raises(TypeError, match="JSON-serializable"):

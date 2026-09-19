@@ -28,12 +28,47 @@ _CONFIRMATORY_PROTOCOL_VERSIONS = frozenset(
         "runtime-confirmatory-v2",
         "runtime-confirmatory-v3",
         "runtime-confirmatory-v4",
+        "runtime-confirmatory-v5",
     }
 )
 _CONFIRMATORY_SEED_SLOTS = frozenset(range(6))
 _CONFIRMATORY_REPETITIONS = frozenset(range(6))
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
+
+LEGACY_EVENT_SCHEMA_VERSION = '1.1.0'
+TRACE_SCHEMA_VERSION = '2.0.0'
+SUPPORTED_EVENT_SCHEMA_VERSIONS = frozenset(
+    {LEGACY_EVENT_SCHEMA_VERSION, TRACE_SCHEMA_VERSION}
+)
+
+_LEGACY_PROTOCOL_VERSIONS = frozenset(
+    {
+        'runtime-v1',
+        'legacy-compatibility-v1',
+        'runtime-confirmatory-v1',
+        'runtime-confirmatory-v2',
+        'runtime-confirmatory-v3',
+        'runtime-confirmatory-v4',
+    }
+)
+
+TRACE_ENVIRONMENT_FIELDS = (
+    'cell_plan_id',
+    'cell_plan_family',
+    'cell_plan_checksum',
+    'bundle_checksum',
+    'manifest_list_checksum',
+    'bundle_generation_revision',
+    'execution_revision',
+    'repo_tree_checksum',
+    'analysis_revision',
+    'execution_image',
+    'package_lock_checksum',
+    'package_set_checksum',
+    'python_version',
+    'solver_identity_checksum',
+)
 
 def is_canonical_resource(resource: str) -> bool:
     return bool(REPO_RESOURCE_RE.match(resource) or WORKER_RESOURCE_RE.match(resource))
@@ -115,8 +150,39 @@ class RunIdentity:
     repetition_index: int | None = None
     construction_seed: int | None = None
     construction_activation_order_checksum: str = ""
+    # Optional on legacy traces so v4 readers and historical fixtures remain
+    # valid. They become required when trace_schema_version is 2.0.0.
+    trace_schema_version: str = LEGACY_EVENT_SCHEMA_VERSION
+    method_registry_checksum: str = ''
+    cell_plan_id: str = ''
+    cell_plan_family: str = ''
+    cell_plan_checksum: str = ''
+    bundle_checksum: str = ''
+    manifest_list_checksum: str = ''
+    bundle_generation_revision: str = ''
+    execution_revision: str = ''
+    repo_tree_checksum: str = ''
+    analysis_revision: str = ''
+    execution_image: str = ''
+    package_lock_checksum: str = ''
+    package_set_checksum: str = ''
+    python_version: str = ''
+    solver_identity_checksum: str = ''
 
     def __post_init__(self) -> None:
+        if self.trace_schema_version not in SUPPORTED_EVENT_SCHEMA_VERSIONS:
+            raise ValueError(
+                'trace_schema_version must be one of '
+                f'{sorted(SUPPORTED_EVENT_SCHEMA_VERSIONS)}'
+            )
+        if (
+            self.runtime_protocol_version == "runtime-confirmatory-v5"
+            and self.trace_schema_version != TRACE_SCHEMA_VERSION
+        ):
+            raise ValueError(
+                "runtime-confirmatory-v5 requires the complete locked runtime "
+                "identity in trace schema 2.0.0"
+            )
         for value, label in (
             (self.run_id, "run_id"),
             (self.episode_id, "episode_id"),
@@ -190,8 +256,46 @@ class RunIdentity:
                     "repetition_index must be one of 0..5 for runtime-confirmatory-v1"
                 )
 
+        if self.method_registry_checksum and not _SHA256_RE.fullmatch(
+            self.method_registry_checksum
+        ):
+            raise ValueError('method_registry_checksum must be a sha256 hex digest')
+        for field_name in (
+            'cell_plan_checksum',
+            'bundle_checksum',
+            'manifest_list_checksum',
+            'repo_tree_checksum',
+            'package_lock_checksum',
+            'package_set_checksum',
+            'solver_identity_checksum',
+        ):
+            value = getattr(self, field_name)
+            if value and not _SHA256_RE.fullmatch(value):
+                raise ValueError(f'{field_name} must be a sha256 hex digest')
+        if self.trace_schema_version == TRACE_SCHEMA_VERSION:
+            required = ('method_registry_checksum', *TRACE_ENVIRONMENT_FIELDS)
+            missing = [
+                name
+                for name in required
+                if not isinstance(getattr(self, name), str)
+                or not getattr(self, name).strip()
+            ]
+            if missing:
+                raise ValueError(
+                    'trace schema 2.0.0 requires identity fields '
+                    f'{sorted(set(missing))}'
+                )
+            if self.cell_plan_family not in {
+                'primary_gamma',
+                'preregistered_sensitivity',
+            }:
+                raise ValueError(
+                    'cell_plan_family must be primary_gamma or '
+                    'preregistered_sensitivity'
+                )
+
     def to_json(self) -> dict[str, Any]:
-        return {
+        payload = {
             "run_id": self.run_id,
             "episode_id": self.episode_id,
             "method": self.method,
@@ -208,11 +312,33 @@ class RunIdentity:
             "construction_activation_order_checksum": self.construction_activation_order_checksum,
         }
 
+        if self.trace_schema_version == TRACE_SCHEMA_VERSION:
+            payload.update(
+                {
+                    'trace_schema_version': self.trace_schema_version,
+                    'method_registry_checksum': self.method_registry_checksum,
+                    **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
+                }
+            )
+        return payload
+
     @property
     def runtime_seed(self) -> int:
         """Explicit alias: ``seed`` is the effective runtime seed on new traces."""
 
         return self.seed
+
+
+def trace_schema_version_for_protocol(protocol_version: str) -> str:
+    '''Select the versioned trace contract without changing v4.'''
+
+    if not isinstance(protocol_version, str):
+        raise TypeError('protocol_version must be a string')
+    if protocol_version in _LEGACY_PROTOCOL_VERSIONS:
+        return LEGACY_EVENT_SCHEMA_VERSION
+    # Future release/confirmatory protocols must opt into the identity-complete
+    # trace. Unknown versions are intentionally treated as new, not legacy.
+    return TRACE_SCHEMA_VERSION
 
 
 def validate_payload(

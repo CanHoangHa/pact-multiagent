@@ -61,6 +61,19 @@ _ANALYSIS_KEYS = frozenset(
         "primary_reference",
         "exact_reference_status",
         "exact_reference_requires_verified_proof",
+        "evidence_class",
+        "estimand_lock_version",
+        "endpoint_metric",
+        "manifest_collapse_rule",
+        "repository_aggregation_rule",
+        "missing_data_rule",
+        "duplicate_cell_policy",
+        "exact_reference_max_tasks",
+        "primary_cell_plan_family",
+        "sensitivity_cell_plan_family",
+        "sensitivity_gammas",
+        "sample_size_adaptation",
+        "baseline_tie_breaking_policy",
     }
 )
 _CONFIRMATORY_SEED_SLOTS = (0, 1, 2, 3, 4, 5)
@@ -88,6 +101,9 @@ APPROVED_RUNTIME_PROTOCOL_CHECKSUMS = MappingProxyType(
         ),
         "runtime-confirmatory-v4": (
             "ab9598b52fd2244b6f01d281170fbcb6c6fb3aa0c98872dd1c16ff8a1dcdc4a9"
+        ),
+        "runtime-confirmatory-v5": (
+            "3880dd9444ea1d641f31d3ee240febe167530bfe05c46b86353226a1b88e13b3"
         ),
     }
 )
@@ -240,6 +256,14 @@ class RuntimeProtocol:
         _require_positive_int(self.repetitions, "repetitions")
         _require_string(self.activation_order_policy, "activation_order_policy")
         _require_string(self.tie_breaking_policy, "tie_breaking_policy")
+        if (
+            self.protocol_version == "runtime-confirmatory-v5"
+            and self.tie_breaking_policy != "method_registered_v1"
+        ):
+            raise ValueError(
+                "runtime-confirmatory-v5 requires the registered per-method "
+                "tie-breaking policy"
+            )
         _require_finite_number(self.primary_gamma, "primary_gamma")
         if not self.gamma_sweep:
             raise ValueError("gamma_sweep must not be empty")
@@ -261,6 +285,7 @@ class RuntimeProtocol:
             "runtime-confirmatory-v2",
             "runtime-confirmatory-v3",
             "runtime-confirmatory-v4",
+            "runtime-confirmatory-v5",
         }:
             if self.seed_slots != _CONFIRMATORY_SEED_SLOTS:
                 raise ValueError(
@@ -279,7 +304,12 @@ class RuntimeProtocol:
                     f"{self.protocol_version} requires ablation_methods to match the exact frozen value"
                 )
         self._validate_ilp(self.ilp)
-        self._validate_analysis(self.analysis)
+        self._validate_analysis(
+            self.analysis,
+            protocol_version=self.protocol_version,
+            primary_gamma=self.primary_gamma,
+            gamma_sweep=self.gamma_sweep,
+        )
         if not isinstance(self._file_checksum, str) or len(self._file_checksum) != 64:
             raise ValueError("_file_checksum must be a SHA-256 hex digest")
 
@@ -309,7 +339,13 @@ class RuntimeProtocol:
             raise ValueError("ilp.cell_policy must be 'full_grid' or 'one_per_episode'")
 
     @staticmethod
-    def _validate_analysis(analysis: Mapping[str, Any]) -> None:
+    def _validate_analysis(
+        analysis: Mapping[str, Any],
+        *,
+        protocol_version: str,
+        primary_gamma: float,
+        gamma_sweep: Sequence[float],
+    ) -> None:
         analysis = _require_mapping(analysis, "analysis")
         _reject_unknown_keys(analysis, _ANALYSIS_KEYS, "analysis")
         _require_positive_int(analysis.get("bootstrap_samples"), "analysis.bootstrap_samples")
@@ -328,6 +364,99 @@ class RuntimeProtocol:
         _require_string(analysis.get("exact_reference_status"), "analysis.exact_reference_status")
         if not isinstance(analysis.get("exact_reference_requires_verified_proof"), bool):
             raise ValueError("analysis.exact_reference_requires_verified_proof must be boolean")
+        if protocol_version == "runtime-confirmatory-v5":
+            required_v5 = {
+                "evidence_class": "confirmatory",
+                "estimand_lock_version": "v1",
+                "endpoint_metric": "modeled_social_cost",
+                "manifest_collapse_rule": "mean_within_manifest",
+                "repository_aggregation_rule": "mean_then_repository_bootstrap",
+                "missing_data_rule": "complete_registered_pairs",
+                "duplicate_cell_policy": "reject",
+                "exact_reference_max_tasks": 16,
+                "primary_cell_plan_family": "primary_gamma",
+                "sensitivity_cell_plan_family": "preregistered_sensitivity",
+            }
+            for key, expected in required_v5.items():
+                if analysis.get(key) != expected:
+                    raise ValueError(
+                        f"analysis.{key} must equal {expected!r} for "
+                        "runtime-confirmatory-v5"
+                    )
+            tie_breaking = analysis.get("baseline_tie_breaking_policy")
+            expected_tie_breaking = {
+                "independent_choice": "task_local_sha256_seeded_v1",
+                "fixed_order_greedy": "numeric_placement_order_v1",
+                "conflict_aware_greedy": "numeric_placement_order_v1",
+                "central_greedy": "numeric_placement_order_v1",
+                "ilp": "solver_deterministic_seeded_v1",
+            }
+            if dict(tie_breaking or {}) != expected_tie_breaking:
+                raise ValueError(
+                    "analysis.baseline_tie_breaking_policy must match the "
+                    "registered baseline implementations"
+                )
+            sensitivity = analysis.get("sensitivity_gammas")
+            if not isinstance(sensitivity, (list, tuple)):
+                raise ValueError("analysis.sensitivity_gammas must be a sequence")
+            expected_sensitivity = tuple(
+                gamma for gamma in gamma_sweep if gamma != primary_gamma
+            )
+            if tuple(float(gamma) for gamma in sensitivity) != expected_sensitivity:
+                raise ValueError(
+                    "analysis.sensitivity_gammas must contain the preregistered "
+                    "non-primary gamma values in protocol order"
+                )
+            sample_rule = analysis.get("sample_size_adaptation")
+            if not isinstance(sample_rule, Mapping):
+                raise ValueError("analysis.sample_size_adaptation must be a mapping")
+            expected_rule_keys = {
+                "blinded_variance_only",
+                "allowed_actions",
+                "k_min",
+                "k_max",
+                "block_size",
+                "minimum_effect",
+                "critical_value_alpha",
+                "critical_value_power",
+            }
+            if set(sample_rule) != expected_rule_keys:
+                raise ValueError(
+                    "analysis.sample_size_adaptation has missing or unknown keys"
+                )
+            if sample_rule["blinded_variance_only"] is not True:
+                raise ValueError(
+                    "sample-size adaptation must use blinded variance only"
+                )
+            if tuple(sample_rule["allowed_actions"]) != ("keep", "increase"):
+                raise ValueError(
+                    "sample-size adaptation may only keep or increase sample size"
+                )
+            k_min = _require_positive_int(
+                sample_rule["k_min"], "analysis.sample_size_adaptation.k_min"
+            )
+            k_max = _require_positive_int(
+                sample_rule["k_max"], "analysis.sample_size_adaptation.k_max"
+            )
+            if k_max < k_min:
+                raise ValueError("sample-size adaptation k_max must be >= k_min")
+            _require_positive_int(
+                sample_rule["block_size"],
+                "analysis.sample_size_adaptation.block_size",
+            )
+            for key in (
+                "minimum_effect",
+                "critical_value_alpha",
+                "critical_value_power",
+            ):
+                value = _require_finite_number(
+                    sample_rule[key],
+                    f"analysis.sample_size_adaptation.{key}",
+                )
+                if value <= 0:
+                    raise ValueError(
+                        f"analysis.sample_size_adaptation.{key} must be positive"
+                    )
 
     @property
     def file_checksum(self) -> str:

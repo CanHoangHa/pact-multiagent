@@ -16,7 +16,10 @@ from pact_artifact.coordination.runtime import (
     derive_runtime_seed,
     validate_activation_order,
 )
-from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.protocol import (
+    load_runtime_protocol,
+    require_approved_runtime_protocol,
+)
 from pact_artifact.coordination.confirmatory_guard import (
     ConfirmatoryExecutionBlocked,
     assert_execution_allowed,
@@ -28,6 +31,19 @@ from pact_artifact.coordination.workload.placement import (
     ReplicaTopology,
 )
 from pact_artifact.coordination.workload.routable import AbstractInteraction
+
+
+def test_runtime_protocol_v5_locks_estimand_and_separates_sensitivity():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    require_approved_runtime_protocol(protocol)
+    assert protocol.protocol_version == "runtime-confirmatory-v5"
+    assert protocol.analysis["evidence_class"] == "confirmatory"
+    assert protocol.analysis["exact_reference_max_tasks"] == 16
+    assert tuple(protocol.analysis["sensitivity_gammas"]) == (0.25, 4.0)
+    assert protocol.analysis["sample_size_adaptation"]["allowed_actions"] == (
+        "keep",
+        "increase",
+    )
 
 
 def make_manifest():

@@ -37,6 +37,20 @@ EPISODE_COLUMNS = (
     "revision",
     "manifest_checksum",
     "parameters_checksum",
+    "method_registry_checksum",
+    "cell_plan_id",
+    "cell_plan_family",
+    "cell_plan_checksum",
+    "bundle_checksum",
+    "manifest_list_checksum",
+    "bundle_generation_revision",
+    "execution_revision",
+    "repo_tree_checksum",
+    "analysis_revision",
+    "execution_image",
+    "package_lock_checksum",
+    "package_set_checksum",
+    "python_version",
     "parameters_file_checksum",
     "gamma",
     "task_count",
@@ -123,6 +137,20 @@ class EpisodeRow:
     revision: str
     manifest_checksum: str
     parameters_checksum: str
+    method_registry_checksum: str | None
+    cell_plan_id: str | None
+    cell_plan_family: str | None
+    cell_plan_checksum: str | None
+    bundle_checksum: str | None
+    manifest_list_checksum: str | None
+    bundle_generation_revision: str | None
+    execution_revision: str | None
+    repo_tree_checksum: str | None
+    analysis_revision: str | None
+    execution_image: str | None
+    package_lock_checksum: str | None
+    package_set_checksum: str | None
+    python_version: str | None
     parameters_file_checksum: str
     gamma: float
     task_count: int
@@ -300,6 +328,15 @@ def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
         return "timeout_incumbent_not_exact"
     if status != "optimal":
         return "solver_status_not_optimal"
+    if str(row.get("runtime_protocol_version", "")).strip() == "runtime-confirmatory-v5":
+        try:
+            task_count = int(str(row.get("task_count", "")))
+        except (TypeError, ValueError):
+            return "task_count_not_verified"
+        if task_count > 16:
+            return "budgeted_n_gt_16_not_exact"
+        if task_count < 1:
+            return "task_count_not_verified"
     if not _row_bool(row, "solver_solution_verified"):
         return "optimality_proof_not_verified"
     if not _row_bool(row, "solver_optimality_proven"):
@@ -487,6 +524,11 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         / episode.manifest.task_count
     )
     solver_fields = _solver_metadata_fields(termination_event.metadata)
+    if (
+        not solver_fields.get('solver_identity_checksum')
+        and getattr(first, 'solver_identity_checksum', '')
+    ):
+        solver_fields['solver_identity_checksum'] = first.solver_identity_checksum
 
     return EpisodeRow(
         run_id=first.run_id,
@@ -497,6 +539,22 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         revision=episode.manifest.revision,
         manifest_checksum=first.manifest_checksum,
         parameters_checksum=first.parameters_checksum,
+        method_registry_checksum=getattr(first, 'method_registry_checksum', None),
+        cell_plan_id=getattr(first, 'cell_plan_id', None),
+        cell_plan_family=getattr(first, 'cell_plan_family', None),
+        cell_plan_checksum=getattr(first, 'cell_plan_checksum', None),
+        bundle_checksum=getattr(first, 'bundle_checksum', None),
+        manifest_list_checksum=getattr(first, 'manifest_list_checksum', None),
+        bundle_generation_revision=getattr(
+            first, 'bundle_generation_revision', None
+        ),
+        execution_revision=getattr(first, 'execution_revision', None),
+        repo_tree_checksum=getattr(first, 'repo_tree_checksum', None),
+        analysis_revision=getattr(first, 'analysis_revision', None),
+        execution_image=getattr(first, 'execution_image', None),
+        package_lock_checksum=getattr(first, 'package_lock_checksum', None),
+        package_set_checksum=getattr(first, 'package_set_checksum', None),
+        python_version=getattr(first, 'python_version', None),
         parameters_file_checksum=episode.parameters.file_checksum,
         gamma=gamma,
         task_count=episode.manifest.task_count,
@@ -522,7 +580,13 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         status=status,
         **solver_fields,
         exact_reference_exclusion_reason=exact_reference_exclusion_reason(
-            solver_fields
+            {
+                **solver_fields,
+                "runtime_protocol_version": getattr(
+                    first, "runtime_protocol_version", None
+                ),
+                "task_count": episode.manifest.task_count,
+            }
         ),
         runtime_protocol_version=getattr(first, "runtime_protocol_version", None),
         protocol_checksum=getattr(first, "protocol_checksum", None),

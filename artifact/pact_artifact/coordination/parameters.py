@@ -184,6 +184,18 @@ def load_parameters(
         raise ValueError(
             f"charged classes {charged} do not match the frozen set {CHARGED_CLASSES}"
         )
+    capacity = payload.get("capacity")
+    if not isinstance(capacity, Mapping):
+        raise ValueError("capacity must be a mapping")
+    expected_capacity = {
+        "workspace_replicas_primary": 2,
+        "workspace_replicas_sensitivity": [1, 4],
+        "validation_worker_multipliers": [0.5, 1.0, 2.0],
+    }
+    if dict(capacity) != expected_capacity:
+        raise ValueError(
+            "capacity controls must match the frozen manifest-construction policy"
+        )
 
     return Parameters(
         version=version,

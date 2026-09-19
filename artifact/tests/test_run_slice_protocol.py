@@ -188,6 +188,70 @@ def test_v3_nonprimary_gamma_does_not_repeat_ilp(monkeypatch, tmp_path):
     assert len(plan) == 5 * 6 * 6
 
 
+def test_v5_plan_rejects_parameter_gamma_mismatch_under_cell_plan_lock(
+    monkeypatch, tmp_path
+):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    protocol = SimpleNamespace(
+        protocol_version="runtime-confirmatory-v5", checksum="b" * 64
+    )
+    lock = {
+        "cell_plan_family": "primary_gamma",
+        "gamma_values": [1.0],
+        "protocol_checksum": protocol.checksum,
+        "method_registry_checksum": "r" * 64,
+        "parameters_file_checksum": "f" * 64,
+        "parameters_checksum": "p" * 64,
+    }
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: protocol)
+    monkeypatch.setattr(run_slice, "_load_cell_plan_lock", lambda args: lock)
+    monkeypatch.setattr(
+        run_slice, "method_registry_checksum", lambda value: "r" * 64
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(
+            file_checksum="f" * 64, checksum="p" * 64, gamma=0.25
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "iter_protocol_cells",
+        lambda value, episode_id: iter(
+            [
+                SimpleNamespace(
+                    method_id="independent_choice",
+                    gamma=1.0,
+                    seed_slot=0,
+                    repetition_index=0,
+                )
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda value, **kwargs: SimpleNamespace(**kwargs),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    args = run_slice.parse_args(
+        _args(
+            tmp_path,
+            "--cell-plan-lock",
+            str(tmp_path / "primary.lock.json"),
+            "--provenance-ledger",
+            str(tmp_path / "provenance.json"),
+        )
+    )
+
+    with pytest.raises(ValueError, match="gamma"):
+        run_slice.build_execution_plan(args)
+
+
 def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)

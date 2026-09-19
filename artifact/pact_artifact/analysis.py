@@ -16,6 +16,7 @@ from typing import Iterable, Mapping, Sequence
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
     RuntimeProtocol,
+    _canonical_json,
     iter_protocol_cells,
     load_runtime_protocol,
     method_registry_checksum,
@@ -51,6 +52,22 @@ _IDENTITY_COLUMNS = (
     "method_registry_checksum",
     "seed_slot",
     "repetition_index",
+)
+_V5_IDENTITY_COLUMNS = (
+    "cell_plan_id",
+    "cell_plan_family",
+    "cell_plan_checksum",
+    "bundle_checksum",
+    "manifest_list_checksum",
+    "bundle_generation_revision",
+    "execution_revision",
+    "repo_tree_checksum",
+    "analysis_revision",
+    "execution_image",
+    "package_lock_checksum",
+    "package_set_checksum",
+    "python_version",
+    "solver_identity_checksum",
 )
 
 
@@ -103,6 +120,7 @@ def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
     """Return a stable exclusion reason for one ILP reference row."""
 
     status = str(row.get("solver_status", "")).strip().lower()
+    protocol_version = str(row.get("runtime_protocol_version", "")).strip()
     # Historical analysis rows predate the protocol identity fields.  Preserve their
     # old status-only behavior for the unbound Python smoke API; protocol-bound rows
     # always take the proof-aware path below.
@@ -120,6 +138,17 @@ def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
         if status in {"error", "failed"}:
             return "solver_error"
         return "solver_status_not_optimal"
+    if protocol_version == "runtime-confirmatory-v5" or (
+        "protocol_checksum" in row and not protocol_version
+    ):
+        try:
+            task_count = int(str(row.get("task_count", "")))
+        except (TypeError, ValueError):
+            return "task_count_not_verified"
+        if task_count > 16:
+            return "budgeted_n_gt_16_not_exact"
+        if task_count < 1:
+            return "task_count_not_verified"
     if not _as_bool(row.get("solver_solution_verified")):
         return "optimality_proof_not_verified"
     if not _as_bool(row.get("solver_optimality_proven")):
@@ -160,9 +189,7 @@ def _analysis_protocol_checksum(protocol: RuntimeProtocol) -> str:
         "primary_methods": protocol.primary_methods,
         "ablation_methods": protocol.ablation_methods,
     }
-    return hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(_canonical_json(payload)).hexdigest()
 
 
 def validate_analysis_inputs(
@@ -207,10 +234,21 @@ def validate_analysis_inputs(
     observed_gammas: set[float] = set()
     parameters_by_gamma: dict[float, set[str]] = defaultdict(set)
     parameter_files: set[str] = set()
+    v5_identity_by_cell: dict[tuple[str, float, int, int], tuple[object, ...]] = {}
     for row in rows:
         missing = [key for key in _IDENTITY_COLUMNS if key not in row or row[key] == ""]
         if missing:
             raise ValueError(f"analysis rows are missing protocol identity fields {missing}")
+        if protocol.protocol_version == "runtime-confirmatory-v5":
+            missing_v5 = [
+                key
+                for key in _V5_IDENTITY_COLUMNS
+                if key not in row or row[key] == ""
+            ]
+            if missing_v5:
+                raise ValueError(
+                    f"analysis rows are missing v5 identity fields {missing_v5}"
+                )
         method = str(row.get("method", ""))
         if method not in expected_methods:
             raise ValueError(f"method is not registered in protocol: {method}")
@@ -230,6 +268,21 @@ def validate_analysis_inputs(
         if not manifest:
             raise ValueError("analysis rows require manifest_checksum")
         cell = (manifest, gamma, seed_slot, repetition_index)
+        if protocol.protocol_version == "runtime-confirmatory-v5":
+            identity = tuple(row[key] for key in _V5_IDENTITY_COLUMNS)
+            previous_identity = v5_identity_by_cell.setdefault(cell, identity)
+            if previous_identity != identity:
+                differing = [
+                    key
+                    for key, previous, current in zip(
+                        _V5_IDENTITY_COLUMNS, previous_identity, identity
+                    )
+                    if previous != current
+                ]
+                raise ValueError(
+                    "v5 rows have mixed locked provenance identity in cell "
+                    f"{cell}: {differing}"
+                )
         if method in cells[cell]:
             raise ValueError(f"duplicate method row in analysis cell: {cell} / {method}")
         cells[cell].add(method)
@@ -322,6 +375,14 @@ def _repository_effects(
     allow_target_budget_exhausted: bool = False,
     episode_level_reference: bool = False,
 ) -> tuple[dict[str, float], int, int]:
+    observed_versions = {
+        str(row.get("runtime_protocol_version", "")).strip()
+        for row in rows
+        if row.get("runtime_protocol_version")
+    }
+    collapse_manifests = not observed_versions or observed_versions == {
+        "runtime-confirmatory-v5"
+    }
     by_episode: dict[object, dict[str, Mapping[str, str]]] = defaultdict(dict)
     episode_references: dict[str, Mapping[str, str]] = {}
     for row in rows:
@@ -350,6 +411,8 @@ def _repository_effects(
         by_episode[key][method] = row
 
     effects: dict[str, list[float]] = defaultdict(list)
+    manifest_effects: dict[str, list[float]] = defaultdict(list)
+    manifest_repositories: dict[str, str] = {}
     zero_reference = 0
     episode_count = 0
     for key, methods in by_episode.items():
@@ -380,11 +443,32 @@ def _repository_effects(
             continue
         if treatment["repository"] != baseline["repository"]:
             raise ValueError("paired rows disagree on repository")
-        effects[treatment["repository"]].append(
-            (float(treatment["modeled_social_cost"]) - baseline_cost) / baseline_cost
-        )
+        repository = treatment["repository"]
+        effect = (float(treatment["modeled_social_cost"]) - baseline_cost) / baseline_cost
+        if collapse_manifests:
+            manifest = key[0] if isinstance(key, tuple) else str(key)
+            previous_repository = manifest_repositories.setdefault(manifest, repository)
+            if previous_repository != repository:
+                raise ValueError(
+                    f"runtime cells disagree on repository for manifest {manifest}"
+                )
+            manifest_effects[manifest].append(effect)
+        else:
+            effects[repository].append(effect)
         episode_count += 1
-    return ({repo: fmean(values) for repo, values in effects.items()}, episode_count, zero_reference)
+    if not collapse_manifests:
+        return ({repo: fmean(values) for repo, values in effects.items()}, episode_count, zero_reference)
+    repository_effects: dict[str, list[float]] = defaultdict(list)
+    for manifest, values in manifest_effects.items():
+        repository_effects[manifest_repositories[manifest]].append(fmean(values))
+    return (
+        {
+            repository: fmean(values)
+            for repository, values in repository_effects.items()
+        },
+        episode_count,
+        zero_reference,
+    )
 
 
 def contrast(
@@ -466,12 +550,51 @@ def analyze(
     bootstrap_samples: int | None = None,
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
+    cell_plan_family: str = "primary_gamma",
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
     settings = protocol.analysis
+    if cell_plan_family not in {
+        "primary_gamma",
+        "preregistered_sensitivity",
+    }:
+        raise ValueError("unknown cell_plan_family")
+    if cell_plan_family == "preregistered_sensitivity" and gamma is None:
+        raise ValueError("sensitivity analysis requires an explicit gamma")
     selected_gamma = protocol.primary_gamma if gamma is None else float(gamma)
     protocol.validate_gamma(selected_gamma)
+    if protocol.protocol_version == "runtime-confirmatory-v5":
+        observed_gammas = {float(row["gamma"]) for row in rows}
+        observed_families = {
+            str(row.get("cell_plan_family", "")) for row in rows
+        }
+        if observed_families != {cell_plan_family}:
+            raise ValueError(
+                "analysis input cell-plan family does not match the requested "
+                "analysis family"
+            )
+        if cell_plan_family == "primary_gamma":
+            if selected_gamma != protocol.primary_gamma:
+                raise ValueError("primary analysis must use the primary gamma")
+            if observed_gammas != {protocol.primary_gamma}:
+                raise ValueError(
+                    "primary analysis input must contain only the primary-gamma "
+                    "cell plan"
+                )
+        else:
+            sensitivity_gammas = {
+                float(value) for value in settings["sensitivity_gammas"]
+            }
+            if selected_gamma not in sensitivity_gammas:
+                raise ValueError(
+                    "sensitivity analysis gamma is not preregistered"
+                )
+            if observed_gammas != sensitivity_gammas:
+                raise ValueError(
+                    "sensitivity analysis input must contain exactly the "
+                    "preregistered sensitivity cell plan"
+                )
     protocol_bootstrap_samples = int(settings["bootstrap_samples"])
     protocol_seed = int(settings["bootstrap_seed"])
     confidence_level = float(settings["confidence_level"])
@@ -594,6 +717,7 @@ def analyze(
         "reportable": reportable,
         "analysis_protocol_checksum": analysis_checksum,
         "gamma": selected_gamma,
+        "cell_plan_family": cell_plan_family,
         "bootstrap": {
             "unit": settings["unit"],
             "samples": bootstrap_samples,

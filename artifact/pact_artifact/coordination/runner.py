@@ -22,9 +22,10 @@ wall time; its clock is injectable.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 from ..game import system_cost
 from .adapter import AdaptedEpisode, action_id, bundle_key
@@ -36,6 +37,11 @@ from .contracts import (
     validate_coordination_result,
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
+from .trace.schema import (
+    TRACE_ENVIRONMENT_FIELDS,
+    TRACE_SCHEMA_VERSION,
+    trace_schema_version_for_protocol,
+)
 from .runtime import RuntimeRunSpec, activation_order_checksum
 from .methods.ilp import cbc_seed_pair
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
@@ -91,6 +97,8 @@ class AllocationRunner:
         allow_confirmatory: bool = False,
         confirmatory_index: str | Path = DEFAULT_CONFIRMATORY_INDEX,
         clock_factory: ClockFactory = counting_clock,
+        trace_schema_version: str | None = None,
+        environment_identity: Mapping[str, str] | None = None,
     ) -> None:
         if not callable(clock_factory):
             raise TypeError(
@@ -133,6 +141,17 @@ class AllocationRunner:
         self.allow_confirmatory = allow_confirmatory
         self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
+        self.trace_schema_version = (
+            trace_schema_version
+            or trace_schema_version_for_protocol(self.runtime_spec.protocol_version)
+        )
+        supplied_environment = dict(environment_identity or {})
+        unknown_environment = set(supplied_environment) - set(TRACE_ENVIRONMENT_FIELDS)
+        if unknown_environment:
+            raise ValueError(
+                f'unknown trace environment fields: {sorted(unknown_environment)}'
+            )
+        self.environment_identity = supplied_environment
 
     def _validate_protocol_boundary(self) -> None:
         """Reject production specs not created from a loaded protocol artifact."""
@@ -176,6 +195,25 @@ class AllocationRunner:
                 f"runtime spec method {self.runtime_spec.method_id!r} does not "
                 f"match method {method_name!r}"
             )
+        registry_checksum = ''
+        loaded_protocol = self.runtime_spec.loaded_protocol
+        if loaded_protocol is not None:
+            from .protocol import method_registry_checksum
+
+            registry_checksum = method_registry_checksum(loaded_protocol)
+
+        environment = {
+            field_name: self.environment_identity.get(
+                field_name,
+                os.environ.get('PACT_' + field_name.upper(), ''),
+            )
+            for field_name in TRACE_ENVIRONMENT_FIELDS
+        }
+        if self.trace_schema_version != TRACE_SCHEMA_VERSION:
+            environment = {
+                field_name: '' for field_name in TRACE_ENVIRONMENT_FIELDS
+            }
+
         return RunIdentity(
             run_id=self.run_id,
             episode_id=self.episode.manifest.episode_id,
@@ -193,6 +231,9 @@ class AllocationRunner:
             construction_activation_order_checksum=activation_order_checksum(
                 self.episode.manifest.activation_order
             ),
+            trace_schema_version=self.trace_schema_version,
+            method_registry_checksum=registry_checksum,
+            **environment,
         )
 
     def run(
@@ -336,6 +377,16 @@ class AllocationRunner:
         self, sink: JsonlTraceWriter, identity: RunIdentity
     ) -> None:
         manifest = self.episode.manifest
+        identity_metadata = {}
+        if identity.trace_schema_version == TRACE_SCHEMA_VERSION:
+            identity_metadata = {
+                'trace_schema_version': identity.trace_schema_version,
+                'method_registry_checksum': identity.method_registry_checksum,
+                **{
+                    field_name: getattr(identity, field_name)
+                    for field_name in TRACE_ENVIRONMENT_FIELDS
+                },
+            }
         sink.emit(
             "episode_started",
             metadata={
@@ -364,6 +415,7 @@ class AllocationRunner:
                 "revision": manifest.revision,
                 "routable_conflict_share": manifest.routable.share,
                 "x_max": manifest.routable.x_max,
+                **identity_metadata,
             },
         )
 

@@ -49,6 +49,12 @@ from pact_artifact.coordination import (  # noqa: E402
 from pact_artifact.coordination.protocol import (  # noqa: E402
     iter_protocol_cells,
     load_runtime_protocol,
+    method_registry_checksum,
+)
+from pact_artifact.coordination.provenance import (  # noqa: E402
+    CellKey,
+    CellPlanLock,
+    canonical_json_sha256,
 )
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
 from pact_artifact.coordination.trace import read_trace  # noqa: E402
@@ -133,6 +139,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--pilot-gate-report",
         help="frozen PASS report required for confirmatory manifests",
     )
+    parser.add_argument(
+        "--cell-plan-lock",
+        help="versioned primary or sensitivity cell-plan lock",
+    )
+    parser.add_argument(
+        "--cell-plan-family",
+        choices=("primary_gamma", "preregistered_sensitivity"),
+        help="must match the supplied cell-plan lock",
+    )
+    parser.add_argument(
+        "--provenance-ledger",
+        help="sidecar lifecycle ledger used to reject superseded runs",
+    )
     args = parser.parse_args(argv)
     args.pilot_blinded = args.pilot_blinded or args.allow_pilot
     for list_path in args.manifest_list:
@@ -146,6 +165,310 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
     return args
+
+
+def _required_lock_value(lock: dict, *names: str):
+    for name in names:
+        if name in lock:
+            return lock[name]
+    raise ValueError(
+        "cell-plan lock is missing required field " + "/".join(names)
+    )
+
+
+def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
+    """Load the new lock format; no lock means unchanged legacy v4 behavior."""
+
+    path = getattr(args, "cell_plan_lock", None)
+    if not path:
+        return None
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read cell-plan lock at {path}") from error
+    if not isinstance(payload, dict):
+        raise ValueError("cell-plan lock must be a JSON object")
+    if payload.get("schema") == "pact.cell-plan-lock/v1":
+        if payload.get("lock_version") != 1:
+            raise ValueError("cell-plan lock lock_version must be 1")
+        normalized = {
+            "schema_version": payload["schema"],
+            "evidence_class": payload.get("evidence_class", "pilot"),
+        }
+        for section_name in ("cell_plan", "bundle", "execution", "environment"):
+            section = payload.get(section_name, {})
+            if not isinstance(section, dict):
+                raise ValueError(
+                    f"cell-plan lock {section_name} must be an object"
+                )
+            for key, value in section.items():
+                if key in normalized and normalized[key] != value:
+                    raise ValueError(
+                        f"conflicting cell-plan lock value for {key}"
+                    )
+                normalized[key] = value
+        payload = normalized
+    elif payload.get("schema_version") not in {
+        "cell-plan-lock-1",
+        "pact.cell-plan-lock/v1",
+    }:
+        raise ValueError("unsupported cell-plan lock schema")
+    version = payload.get("schema_version", payload.get("lock_version"))
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("cell-plan lock requires a non-empty schema_version")
+    family = _required_lock_value(payload, "cell_plan_family", "family")
+    if family not in {"primary_gamma", "preregistered_sensitivity"}:
+        raise ValueError(
+            "cell_plan_family must be primary_gamma or preregistered_sensitivity"
+        )
+    checksum = _required_lock_value(payload, "cell_plan_checksum")
+    if (
+        not isinstance(checksum, str)
+        or len(checksum) != 64
+        or checksum.lower() != checksum
+        or any(char not in "0123456789abcdef" for char in checksum)
+    ):
+        raise ValueError("cell_plan_checksum must be a lowercase SHA-256 digest")
+    for field in (
+        "cell_plan_id",
+        "run_id",
+        "execution_revision",
+        "trace_schema_version",
+    ):
+        value = _required_lock_value(payload, field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"cell-plan lock field {field} must be non-empty")
+    _required_lock_value(payload, "output", "output_path")
+    _required_lock_value(payload, "journal", "journal_path")
+    gammas = _required_lock_value(payload, "gamma_values", "gammas")
+    if not isinstance(gammas, list) or not gammas:
+        raise ValueError("cell-plan lock gamma_values must be a non-empty list")
+    try:
+        normalized_gammas = tuple(sorted({float(value) for value in gammas}))
+    except (TypeError, ValueError) as error:
+        raise ValueError("cell-plan lock gamma_values must be numeric") from error
+    if any(not (value == value and abs(value) != float("inf")) for value in normalized_gammas):
+        raise ValueError("cell-plan lock gamma_values must be finite")
+    if family == "primary_gamma" and len(normalized_gammas) != 1:
+        raise ValueError("primary_gamma lock must contain exactly one gamma")
+    methods = _required_lock_value(payload, "method_ids", "methods")
+    manifests = _required_lock_value(payload, "manifest_ids", "manifests")
+    if (
+        not isinstance(methods, list)
+        or not methods
+        or any(not isinstance(value, str) for value in methods)
+    ):
+        raise ValueError("cell-plan lock method_ids must be a non-empty list of strings")
+    if (
+        not isinstance(manifests, list)
+        or not manifests
+        or any(not isinstance(value, str) for value in manifests)
+    ):
+        raise ValueError("cell-plan lock manifest_ids must be a non-empty list of strings")
+    if len(set(methods)) != len(methods) or len(set(manifests)) != len(manifests):
+        raise ValueError("cell-plan lock methods and manifests must be unique")
+    payload["schema_version"] = version
+    payload["cell_plan_family"] = family
+    payload["gamma_values"] = list(normalized_gammas)
+    payload["method_ids"] = list(methods)
+    payload["manifest_ids"] = list(manifests)
+    aliases = {
+        "package_lock_sha256": "package_lock_checksum",
+        "package_set_sha256": "package_set_checksum",
+        "image_digest": "execution_image",
+    }
+    for source, destination in aliases.items():
+        if source in payload and destination not in payload:
+            payload[destination] = payload[source]
+    return payload
+
+
+def _resolve_lock_path(value: str | Path) -> str:
+    return str(Path(value).expanduser().resolve())
+
+
+def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
+    """Return the immutable run binding recorded in a new journal."""
+
+    output = _resolve_lock_path(args.output)
+    journal = _resolve_lock_path(_journal_path(args))
+    expected_output = _resolve_lock_path(
+        _required_lock_value(lock, "output", "output_path")
+    )
+    expected_journal = _resolve_lock_path(
+        _required_lock_value(lock, "journal", "journal_path")
+    )
+    if output != expected_output:
+        raise ValueError(f"output does not match cell-plan lock: {args.output}")
+    if journal != expected_journal:
+        raise ValueError(f"journal does not match cell-plan lock: {journal}")
+    if args.run_id != lock["run_id"]:
+        raise ValueError(f"run-id does not match cell-plan lock: {args.run_id!r}")
+    if args.cell_plan_family is not None and args.cell_plan_family != lock["cell_plan_family"]:
+        raise ValueError("cell-plan family does not match cell-plan lock")
+    return {
+        "lock_schema_version": lock["schema_version"],
+        "cell_plan_id": lock["cell_plan_id"],
+        "cell_plan_family": lock["cell_plan_family"],
+        "cell_plan_checksum": lock["cell_plan_checksum"],
+        "execution_revision": lock["execution_revision"],
+        "trace_schema_version": lock["trace_schema_version"],
+        "run_id": lock["run_id"],
+        "output": output,
+        "journal": journal,
+        **{
+            field: lock[field]
+            for field in (
+                "bundle_checksum",
+                "bundle_generation_revision",
+                "manifest_list_checksum",
+                "protocol_checksum",
+                "parameters_checksum",
+                "parameters_checksums",
+                "parameters_file_checksum",
+                "method_registry_checksum",
+                "analysis_revision",
+                "execution_image",
+                "repo_tree_checksum",
+                "package_lock_checksum",
+                "package_set_checksum",
+                "python_version",
+                "solver_identity_checksum",
+            )
+            if field in lock
+        },
+    }
+
+
+def _ledger_records(path: str | Path):
+    """Read a JSON object/list or JSONL provenance sidecar."""
+
+    source = Path(path)
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"cannot read provenance ledger at {source}") from error
+    if source.suffix.lower() == ".jsonl":
+        records = []
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"invalid provenance ledger line {line_number}") from error
+            records.append(value)
+    else:
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"invalid provenance ledger at {source}") from error
+        records = value.get("runs", value) if isinstance(value, dict) else value
+        if isinstance(records, dict):
+            records = [dict(record, run_id=run_id) for run_id, record in records.items()]
+    if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
+        raise ValueError("provenance ledger must contain a list of run records")
+    return records
+
+
+def _reject_ledger_run(args: argparse.Namespace) -> None:
+    ledger = getattr(args, "provenance_ledger", None)
+    if not ledger:
+        return
+    for record in _ledger_records(ledger):
+        if record.get("run_id") != args.run_id:
+            continue
+        blocked = (
+            record.get("artifact_status") == "superseded"
+            or record.get("analysis_eligibility") == "audit_only"
+            or record.get("resume_eligible") is False
+            or record.get("resumable") is False
+        )
+        if blocked:
+            raise ValueError(
+                f"run-id {args.run_id!r} is blocked by provenance ledger "
+                "(superseded/audit-only/non-resumable)"
+            )
+
+
+def _validate_locked_cells(args: argparse.Namespace, lock: dict, observed: dict) -> None:
+    if observed["methods"] != set(lock["method_ids"]):
+        raise ValueError("methods do not match cell-plan lock")
+    if observed["manifests"] != set(lock["manifest_ids"]):
+        raise ValueError("manifest list does not match cell-plan lock")
+    if observed["gammas"] != set(lock["gamma_values"]):
+        raise ValueError("gamma values do not match cell-plan lock")
+    if "cell_count" in lock and observed["cell_count"] != lock["cell_count"]:
+        raise ValueError("cell count does not match cell-plan lock")
+    if "cell_keys" in lock:
+        expected_keys = set()
+        for key in lock["cell_keys"]:
+            if isinstance(key, dict):
+                expected_keys.add(
+                    (
+                        key["manifest_id"],
+                        key["method_id"],
+                        float(key["gamma"]),
+                        int(key["seed_slot"]),
+                        int(key["repetition_index"]),
+                    )
+                )
+            elif isinstance(key, list):
+                expected_keys.add(tuple(key))
+            else:
+                raise ValueError("invalid cell key in cell-plan lock")
+        if expected_keys != observed["cell_keys"]:
+            raise ValueError("execution cells do not match cell-plan lock")
+    actual_keys = tuple(
+        CellKey(
+            manifest_id=key[0],
+            method_id=key[1],
+            gamma=float(key[2]),
+            seed_slot=key[3],
+            repetition_index=int(key[4]),
+        )
+        for key in observed["cell_keys"]
+    )
+    if CellPlanLock.checksum_for(actual_keys) != lock["cell_plan_checksum"]:
+        raise ValueError(
+            "cell-plan checksum does not match observed execution plan"
+        )
+
+
+def _validate_trace_lock_identity(first, lock: dict) -> None:
+    """A new locked schema cannot resume a trace missing its new identity."""
+
+    expected = {
+        "schema_version": lock["trace_schema_version"],
+        "execution_revision": lock["execution_revision"],
+    }
+    for field in (
+        "method_registry_checksum",
+        "cell_plan_id",
+        "cell_plan_family",
+        "cell_plan_checksum",
+        "bundle_checksum",
+        "manifest_list_checksum",
+        "bundle_generation_revision",
+        "repo_tree_checksum",
+        "analysis_revision",
+        "execution_image",
+        "package_lock_checksum",
+        "package_set_checksum",
+        "python_version",
+        "solver_identity_checksum",
+    ):
+        if field in lock:
+            expected[field] = lock[field]
+    for field, value in expected.items():
+        observed = getattr(first, field, None)
+        if observed is None:
+            metadata = getattr(first, "metadata", {}) or {}
+            observed = metadata.get(field)
+        if observed != value:
+            raise ValueError(
+                f"resume identity mismatch for {field}: {observed!r} != {value!r}"
+            )
 
 
 def _validate_frozen_gate_for_confirmatory(args: argparse.Namespace) -> None:
@@ -171,11 +494,86 @@ def _validate_frozen_gate_for_confirmatory(args: argparse.Namespace) -> None:
         raise ValueError("pilot gate report lacks complete immutable input bindings")
 
 
+def _parameters_for_cell(parameters, protocol, parameters_path, cell_gamma):
+    """Bind parameters to a protocol cell without breaking legacy test doubles."""
+
+    parameter_gamma = getattr(parameters, "gamma", None)
+    if parameter_gamma is None:
+        if protocol.protocol_version == "runtime-confirmatory-v5":
+            raise ValueError(
+                "runtime-confirmatory-v5 requires parameters.gamma for each cell"
+            )
+        return parameters
+    if parameter_gamma == cell_gamma:
+        return parameters
+
+    cell_parameters = load_parameters(parameters_path, gamma=cell_gamma)
+    if (
+        protocol.protocol_version == "runtime-confirmatory-v5"
+        and getattr(cell_parameters, "gamma", None) != cell_gamma
+    ):
+        raise ValueError(
+            "runtime-confirmatory-v5 parameters.gamma does not match protocol cell gamma"
+        )
+    return cell_parameters
+
+
 def iter_execution_plan(args: argparse.Namespace):
     """Yield one bound runtime cell at a time without retaining the shard plan."""
 
     protocol = load_runtime_protocol(args.protocol)
     parameters = load_parameters(args.parameters, gamma=args.gamma)
+    cell_plan_lock = _load_cell_plan_lock(args)
+    if protocol.protocol_version == "runtime-confirmatory-v5":
+        if cell_plan_lock is None:
+            raise ValueError(
+                "runtime-confirmatory-v5 requires --cell-plan-lock"
+            )
+        if not getattr(args, "provenance_ledger", None):
+            raise ValueError(
+                "runtime-confirmatory-v5 requires --provenance-ledger"
+            )
+    if cell_plan_lock is not None:
+        expected_protocol = cell_plan_lock.get("protocol_checksum")
+        if expected_protocol != protocol.checksum:
+            raise ValueError("protocol checksum does not match cell-plan lock")
+        expected_registry = cell_plan_lock.get("method_registry_checksum")
+        if expected_registry != method_registry_checksum(protocol):
+            raise ValueError(
+                "method registry checksum does not match cell-plan lock"
+            )
+        expected_parameter_file = cell_plan_lock.get(
+            "parameters_file_checksum"
+        )
+        if (
+            expected_parameter_file is not None
+            and expected_parameter_file != parameters.file_checksum
+        ):
+            raise ValueError(
+                "parameters file checksum does not match cell-plan lock"
+            )
+        if cell_plan_lock["cell_plan_family"] == "primary_gamma":
+            expected_parameters = cell_plan_lock.get("parameters_checksum")
+            if expected_parameters != parameters.checksum:
+                raise ValueError(
+                    "parameters checksum does not match primary cell-plan lock"
+                )
+        else:
+            expected_parameters = cell_plan_lock.get("parameters_checksums")
+            if not isinstance(expected_parameters, dict):
+                raise ValueError(
+                    "sensitivity cell-plan lock requires parameters_checksums"
+                )
+            measured_parameters = {
+                f"{float(gamma):g}": load_parameters(
+                    args.parameters, gamma=float(gamma)
+                ).checksum
+                for gamma in cell_plan_lock["gamma_values"]
+            }
+            if measured_parameters != expected_parameters:
+                raise ValueError(
+                    "sensitivity parameters checksums do not match gamma cells"
+                )
     if args.compatibility:
         for path in args.manifest:
             manifest = EpisodeManifest.from_path(path)
@@ -219,9 +617,18 @@ def iter_execution_plan(args: argparse.Namespace):
         return
 
     if args.gamma is None:
-        gamma_values = (protocol.primary_gamma,)
+        gamma_values = (
+            tuple(cell_plan_lock["gamma_values"])
+            if cell_plan_lock is not None
+            else (protocol.primary_gamma,)
+        )
     else:
         protocol.validate_gamma(args.gamma)
+        if (
+            cell_plan_lock is not None
+            and args.gamma not in set(cell_plan_lock["gamma_values"])
+        ):
+            raise ValueError("gamma does not match cell-plan lock")
         gamma_values = (args.gamma,)
     names = (
         list(PRIMARY_METHODS)
@@ -269,7 +676,12 @@ def iter_execution_plan(args: argparse.Namespace):
                 seed_slot=cell.seed_slot,
                 repetition_index=cell.repetition_index,
             )
-            episode = adapt(manifest, parameters, runtime_spec=runtime_spec)
+            cell_parameters = _parameters_for_cell(
+                parameters, protocol, args.parameters, cell.gamma
+            )
+            episode = adapt(
+                manifest, cell_parameters, runtime_spec=runtime_spec
+            )
             trace_path = trace_path_for(
                 Path(args.runs_root),
                 args.run_id,
@@ -308,6 +720,7 @@ def validate_existing_trace(
     runtime_spec,
     *,
     run_id: str,
+    cell_plan_lock: dict | None = None,
 ):
     """Validate a resumable trace's identity and terminal structure."""
 
@@ -341,6 +754,8 @@ def validate_existing_trace(
                 f"resume identity mismatch for {field}: "
                 f"{getattr(first, field, None)!r} != {value!r}"
             )
+    if cell_plan_lock is not None:
+        _validate_trace_lock_identity(first, cell_plan_lock)
     if first.event_type != "episode_started" or last.event_type != "episode_finished":
         raise ValueError(
             f"cannot resume incomplete trace: {trace_path} "
@@ -375,11 +790,47 @@ def _method_for_cell(name: str, runtime_spec, *, episode_id: str):
     return factory()
 
 
+def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str, str]]:
+    if cell_plan_lock is None:
+        return None, {}
+    environment_fields = (
+        "cell_plan_id",
+        "cell_plan_family",
+        "cell_plan_checksum",
+        "bundle_checksum",
+        "manifest_list_checksum",
+        "bundle_generation_revision",
+        "execution_revision",
+        "repo_tree_checksum",
+        "analysis_revision",
+        "execution_image",
+        "package_lock_checksum",
+        "package_set_checksum",
+        "python_version",
+        "solver_identity_checksum",
+    )
+    missing = [
+        field
+        for field in environment_fields
+        if not isinstance(cell_plan_lock.get(field), str)
+        or not cell_plan_lock[field].strip()
+    ]
+    if missing:
+        raise ValueError(
+            f"cell-plan lock lacks trace environment identity {missing}"
+        )
+    return (
+        str(cell_plan_lock["trace_schema_version"]),
+        {field: str(cell_plan_lock[field]) for field in environment_fields},
+    )
+
+
 def _isolated_ilp_worker(
     episode,
     trace_path: str,
     runtime_spec,
     run_id: str,
+    cell_plan_lock: dict | None,
     connection,
 ) -> None:
     """Run one production ILP cell in a disposable process.
@@ -391,8 +842,15 @@ def _isolated_ilp_worker(
     """
 
     try:
+        trace_schema_version, environment_identity = _runner_identity(
+            cell_plan_lock
+        )
         runner = AllocationRunner(
-            episode, run_id=run_id, runtime_spec=runtime_spec
+            episode,
+            run_id=run_id,
+            runtime_spec=runtime_spec,
+            trace_schema_version=trace_schema_version,
+            environment_identity=environment_identity,
         )
         runner.run(
             _method_for_cell(
@@ -446,6 +904,7 @@ def _run_missing_cell(
     runtime_spec,
     *,
     run_id: str,
+    cell_plan_lock: dict | None = None,
 ):
     """Execute a missing cell, isolating production ILP allocator state."""
 
@@ -455,8 +914,15 @@ def _run_missing_cell(
     # prior in-process path; the frozen distributed benchmark runs in Linux Docker.
     can_fork = "fork" in multiprocessing.get_all_start_methods()
     if not _requires_cell_isolation(name, runtime_spec) or not can_fork:
+        trace_schema_version, environment_identity = _runner_identity(
+            cell_plan_lock
+        )
         runner = AllocationRunner(
-            episode, run_id=run_id, runtime_spec=runtime_spec
+            episode,
+            run_id=run_id,
+            runtime_spec=runtime_spec,
+            trace_schema_version=trace_schema_version,
+            environment_identity=environment_identity,
         )
         outcome = runner.run(
             _method_for_cell(
@@ -477,6 +943,7 @@ def _run_missing_cell(
             str(trace_path),
             runtime_spec,
             run_id,
+            cell_plan_lock,
             child_connection,
         ),
         name="pact-ilp-cell-worker",
@@ -539,9 +1006,17 @@ def _journal_path(args: argparse.Namespace) -> Path:
     return Path(args.journal) if args.journal else Path(f"{args.output}.journal.jsonl")
 
 
-def _append_journal_record(path: Path, key: tuple, row: dict) -> None:
+def _append_journal_record(
+    path: Path,
+    key: tuple,
+    row: dict,
+    *,
+    run_binding: dict | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"cell_key": list(key), "row": row}
+    if run_binding is not None:
+        payload["run_binding"] = dict(run_binding)
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(payload, ensure_ascii=True, sort_keys=True) + "\n")
         stream.flush()
@@ -566,27 +1041,78 @@ def _journal_records(path: Path):
             yield key, row
 
 
-def _rebuild_csv_from_journal(journal: Path, output: Path) -> None:
+def _locked_journal_records(path: Path, expected_binding: dict):
+    """Read only journals carrying the complete new run binding."""
+
+    if not path.exists():
+        return
+    with path.open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, start=1):
+            if not line.strip():
+                raise ValueError(f"journal line {line_number} is blank")
+            try:
+                record = json.loads(line)
+                key = tuple(record["cell_key"])
+                row = record["row"]
+                binding = record["run_binding"]
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError) as error:
+                raise ValueError(
+                    "locked resume requires a journal run_binding on every record "
+                    f"(line {line_number})"
+                ) from error
+            if not isinstance(row, dict) or not isinstance(binding, dict):
+                raise ValueError(f"invalid locked journal record at line {line_number}")
+            if binding != expected_binding:
+                raise ValueError(
+                    f"resume journal binding mismatch at line {line_number}"
+                )
+            yield key, row
+
+
+def _rebuild_csv_from_journal(
+    journal: Path,
+    output: Path,
+    *,
+    expected_binding: dict | None = None,
+) -> None:
     if not journal.exists():
         return
     temporary = output.with_name(output.name + ".rebuild.tmp")
-    rows_to_csv((row for _key, row in _journal_records(journal)), temporary)
+    records = (
+        _locked_journal_records(journal, expected_binding)
+        if expected_binding is not None
+        else _journal_records(journal)
+    )
+    rows_to_csv((row for _key, row in records), temporary)
     os.replace(temporary, output)
 
 
 def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[Path]]:
     """Validate a plan without retaining its manifests, episodes, or specs."""
 
+    lock = _load_cell_plan_lock(args)
+    if lock is not None:
+        _lock_binding(args, lock)
+    _reject_ledger_run(args)
     seen: set[tuple] = set()
     occupied_count = 0
     occupied_sample: list[Path] = []
     planned_count = 0
+    observed_methods: set[str] = set()
+    observed_manifests: set[str] = set()
+    observed_gammas: set[float] = set()
+    observed_manifest_checksums: dict[str, str] = {}
     for manifest, _episode, method, trace_path, runtime_spec in iter_execution_plan(args):
         key = _cell_key(manifest, method, runtime_spec)
         if key in seen:
             raise ValueError(f"duplicate execution cell: {key!r}")
         seen.add(key)
         planned_count += 1
+        observed_methods.add(method)
+        observed_manifests.add(manifest.episode_id)
+        observed_manifest_checksums[manifest.episode_id] = manifest.checksum()
+        if runtime_spec is not None:
+            observed_gammas.add(float(runtime_spec.gamma))
 
         paths = [trace_path]
         legacy_path = (
@@ -599,10 +1125,32 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
                 occupied_count += 1
                 if len(occupied_sample) < 5:
                     occupied_sample.append(path)
+    if lock is not None:
+        observed = {
+            "methods": observed_methods,
+            "manifests": observed_manifests,
+            "gammas": observed_gammas,
+            "cell_count": planned_count,
+            "cell_keys": seen,
+            "cell_plan_payload": {
+                "cell_plan_family": lock["cell_plan_family"],
+                "gamma_values": sorted(observed_gammas),
+                "method_ids": sorted(observed_methods),
+                "manifest_ids": sorted(observed_manifests),
+                "cell_keys": [list(key) for key in sorted(seen, key=repr)],
+            },
+        }
+        expected_manifest_checksums = lock.get("manifest_checksums")
+        if expected_manifest_checksums is not None and expected_manifest_checksums != observed_manifest_checksums:
+            raise ValueError("manifest checksums do not match cell-plan lock")
+        _validate_locked_cells(args, lock, observed)
     return planned_count, occupied_count, occupied_sample
 
 
 def _run_resumable(args: argparse.Namespace) -> int:
+    lock = _load_cell_plan_lock(args)
+    run_binding = _lock_binding(args, lock) if lock is not None else None
+    _reject_ledger_run(args)
     journal = _journal_path(args)
     output = Path(args.output)
     if not journal.exists() and output.exists() and output.stat().st_size:
@@ -612,8 +1160,13 @@ def _run_resumable(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    _rebuild_csv_from_journal(journal, output)
-    records = iter(_journal_records(journal) or ())
+    _rebuild_csv_from_journal(
+        journal, output, expected_binding=run_binding
+    )
+    records = iter(
+        (_locked_journal_records(journal, run_binding) if lock is not None else _journal_records(journal))
+        or ()
+    )
     expected_record = next(records, None)
     cells = 0
     evidence_classes = set()
@@ -633,6 +1186,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     name,
                     runtime_spec,
                     run_id=args.run_id,
+                    cell_plan_lock=lock,
                 )
                 if row.as_dict() != recorded_row:
                     raise ValueError(
@@ -654,6 +1208,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         name,
                         runtime_spec,
                         run_id=args.run_id,
+                        cell_plan_lock=lock,
                     )
                 else:
                     row = _run_missing_cell(
@@ -662,9 +1217,15 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         trace_path,
                         runtime_spec,
                         run_id=args.run_id,
+                        cell_plan_lock=lock,
                     )
                 row_dict = row.as_dict()
-                _append_journal_record(journal, key, row_dict)
+                _append_journal_record(
+                    journal,
+                    key,
+                    row_dict,
+                    run_binding=run_binding,
+                )
                 append_episode_row(row_dict, output)
             evidence_classes.add(manifest.evidence_class)
             cells += 1
@@ -696,6 +1257,11 @@ def trace_path_for(runs_root: Path, run_id: str, episode_id: str, method: str) -
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.resume:
+        try:
+            _preflight_streaming_plan(args)
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            print(f"preflight failed: {error}", file=sys.stderr)
+            return 2
         return _run_resumable(args)
     try:
         planned_count, occupied_count, occupied_sample = _preflight_streaming_plan(args)

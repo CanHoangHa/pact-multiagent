@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping
 
-from .events import EVENT_SCHEMA_VERSION, CanonicalEvent
+from .events import CanonicalEvent
 from .schema import RunIdentity
 
 
@@ -86,7 +86,7 @@ class JsonlTraceWriter:
         """Validate, stamp and append one event."""
 
         event = CanonicalEvent(
-            schema_version=EVENT_SCHEMA_VERSION,
+            schema_version=self.identity.trace_schema_version,
             run_id=self.identity.run_id,
             episode_id=self.identity.episode_id,
             method=self.identity.method,
@@ -101,6 +101,21 @@ class JsonlTraceWriter:
             repetition_index=self.identity.repetition_index,
             construction_seed=self.identity.construction_seed,
             construction_activation_order_checksum=self.identity.construction_activation_order_checksum,
+            method_registry_checksum=self.identity.method_registry_checksum,
+            cell_plan_id=self.identity.cell_plan_id,
+            cell_plan_family=self.identity.cell_plan_family,
+            cell_plan_checksum=self.identity.cell_plan_checksum,
+            bundle_checksum=self.identity.bundle_checksum,
+            manifest_list_checksum=self.identity.manifest_list_checksum,
+            bundle_generation_revision=self.identity.bundle_generation_revision,
+            execution_revision=self.identity.execution_revision,
+            repo_tree_checksum=self.identity.repo_tree_checksum,
+            analysis_revision=self.identity.analysis_revision,
+            execution_image=self.identity.execution_image,
+            package_lock_checksum=self.identity.package_lock_checksum,
+            package_set_checksum=self.identity.package_set_checksum,
+            python_version=self.identity.python_version,
+            solver_identity_checksum=self.identity.solver_identity_checksum,
             sequence=self._sequence,
             timestamp=self._clock(),
             event_type=event_type,
@@ -135,6 +150,7 @@ def read_trace(path: str | Path) -> Iterator[CanonicalEvent]:
                     f"monotonic order, expected {expected}"
                 )
             stamp = (
+                event.schema_version,
                 event.run_id,
                 event.episode_id,
                 event.method,
@@ -149,6 +165,21 @@ def read_trace(path: str | Path) -> Iterator[CanonicalEvent]:
                 str(event.repetition_index),
                 str(event.construction_seed),
                 event.construction_activation_order_checksum,
+                event.method_registry_checksum,
+                event.cell_plan_id,
+                event.cell_plan_family,
+                event.cell_plan_checksum,
+                event.bundle_checksum,
+                event.manifest_list_checksum,
+                event.bundle_generation_revision,
+                event.execution_revision,
+                event.repo_tree_checksum,
+                event.analysis_revision,
+                event.execution_image,
+                event.package_lock_checksum,
+                event.package_set_checksum,
+                event.python_version,
+                event.solver_identity_checksum,
             )
             if identity is None:
                 identity = stamp
