@@ -133,3 +133,11 @@ def test_preflight_rejects_checksum_and_duplicate_manifest(
             parameters=parameters,
             manifest_records=records + records,
         )
+
+
+def test_v2_lock_loader_uses_canonical_validator(tmp_path, monkeypatch):
+    path = tmp_path / "v2.json"
+    path.write_text('{"schema":"pact.cell-plan-lock/v2"}', encoding="utf-8")
+    expected = {"schema": "pact.cell-plan-lock/v2", "validated": True}
+    monkeypatch.setattr(check_setup, "validate_cell_plan_lock_v2", lambda payload: expected)
+    assert check_setup._load_cell_plan_lock(str(path)) == expected

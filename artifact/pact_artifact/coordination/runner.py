@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from ..game import system_cost
-from .adapter import AdaptedEpisode, action_id, bundle_key
+from .adapter import AdaptedEpisode, action_id, adapt, bundle_key
 from .contracts import (
     CoordinationMethod,
     CoordinationResult,
@@ -45,6 +45,8 @@ from .trace.schema import (
 from .runtime import RuntimeRunSpec, activation_order_checksum
 from .methods.ilp import cbc_seed_pair
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
+from .execution_context import VerifiedExecutionContext, verify_execution_boundary
+from .provenance import CellKey
 from .workload.placement import Placement
 
 #: A factory, not a clock: every run needs its own clock state, and sharing one counter
@@ -96,6 +98,7 @@ class AllocationRunner:
         runtime_spec: RuntimeRunSpec | None = None,
         allow_confirmatory: bool = False,
         confirmatory_index: str | Path = DEFAULT_CONFIRMATORY_INDEX,
+        execution_context: VerifiedExecutionContext | None = None,
         clock_factory: ClockFactory = counting_clock,
         trace_schema_version: str | None = None,
         environment_identity: Mapping[str, str] | None = None,
@@ -138,6 +141,14 @@ class AllocationRunner:
                 "legacy compatibility path"
             )
         self._validate_protocol_boundary()
+        if (
+            self.runtime_spec.protocol_version == "runtime-confirmatory-v5"
+            and not isinstance(execution_context, VerifiedExecutionContext)
+        ):
+            raise ValueError(
+                "runtime-confirmatory-v5 execution requires a verified execution context"
+            )
+        self.execution_context = execution_context
         self.allow_confirmatory = allow_confirmatory
         self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
@@ -243,12 +254,37 @@ class AllocationRunner:
         *,
         max_decisions: int | None = None,
     ) -> RunOutcome:
-        assert_execution_allowed(
-            self.episode.manifest.episode_id,
-            self.episode.manifest.checksum(),
-            index_path=self.confirmatory_index,
-            allow_confirmatory=self.allow_confirmatory,
-        )
+        if self.execution_context is not None:
+            expected_cell = CellKey(
+                self.episode.manifest.episode_id,
+                self.runtime_spec.method_id,
+                self.runtime_spec.gamma,
+                self.runtime_spec.seed_slot,
+                self.runtime_spec.repetition_index,
+            )
+            snapshot = verify_execution_boundary(
+                self.execution_context,
+                expected_cell=expected_cell,
+                expected_manifest=self.episode.manifest,
+                runtime_spec=self.runtime_spec,
+            )
+            canonical_manifest = next(
+                manifest
+                for manifest in snapshot.manifests
+                if manifest.episode_id == expected_cell.manifest_id
+            )
+            self.episode = adapt(
+                canonical_manifest,
+                self.episode.parameters,
+                runtime_spec=self.runtime_spec,
+            )
+        else:
+            assert_execution_allowed(
+                self.episode.manifest.episode_id,
+                self.episode.manifest.checksum(),
+                index_path=self.confirmatory_index,
+                allow_confirmatory=self.allow_confirmatory,
+            )
         destination = self.check_destination(trace_path)
 
         instance = self.episode.instance

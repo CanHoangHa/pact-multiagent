@@ -48,6 +48,14 @@ from .runner import (
     TraceAlreadyExists,
     TranscriptInconsistency,
 )
+from .execution_context import (
+    ActiveReleaseBinding,
+    VerifiedExecutionContext,
+    create_verified_execution_context,
+    load_active_release,
+    revalidate_execution_plan,
+    verify_execution_boundary,
+)
 from .runtime import (
     RuntimeRunSpec,
     SolverConfig,
@@ -90,6 +98,12 @@ __all__ = [
     "RunOutcome",
     "TraceAlreadyExists",
     "TranscriptInconsistency",
+    "ActiveReleaseBinding",
+    "VerifiedExecutionContext",
+    "create_verified_execution_context",
+    "load_active_release",
+    "revalidate_execution_plan",
+    "verify_execution_boundary",
     "RunBudget",
     "TerminationReason",
     "action_id",

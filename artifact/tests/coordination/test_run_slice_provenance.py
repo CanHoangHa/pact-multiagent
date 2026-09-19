@@ -4,6 +4,7 @@ import importlib.util
 import json
 from argparse import Namespace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -197,3 +198,393 @@ def test_schema_2_runner_identity_requires_complete_environment():
                 "execution_revision": "exec",
             }
         )
+
+
+def test_fresh_runner_boundary_receives_verified_execution_context(monkeypatch, tmp_path):
+    captured = {}
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            captured["context"] = kwargs["execution_context"]
+
+        def run(self, method, path):
+            return type("Outcome", (), {"trace_path": path})()
+
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    monkeypatch.setattr(
+        run_slice,
+        "_method_for_cell",
+        lambda *args, **kwargs: object(),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "evaluate_trace",
+        lambda path, episode: "row",
+    )
+    episode = type("Episode", (), {})()
+    episode.manifest = type("Manifest", (), {"episode_id": "m1"})()
+    context = object()
+    result = run_slice._run_missing_cell(
+        episode,
+        "independent_choice",
+        tmp_path / "events.jsonl",
+        type("Spec", (), {})(),
+        run_id="run-1",
+        execution_context=context,
+    )
+    assert result == "row"
+    assert captured["context"] is context
+
+
+def test_worker_rejects_forged_serialized_evidence_before_runner(monkeypatch):
+    called = False
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            nonlocal called
+            called = True
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, payload):
+            self.payloads.append(payload)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    connection = Connection()
+    run_slice._isolated_ilp_worker(
+        type("Episode", (), {"manifest": type("Manifest", (), {"episode_id": "m1"})()})(),
+        "events.jsonl",
+        type("Spec", (), {"gamma": 1.0, "seed_slot": 0, "repetition_index": 0})(),
+        "run-1",
+        None,
+        {"schema": "pact.execution-evidence/v1"},
+        connection,
+    )
+    assert called is False
+    assert connection.payloads == [{"ok": False, "error": "ValueError"}]
+
+
+def _valid_worker_case(tmp_path):
+    cell = {
+        "manifest_id": "m1",
+        "method_id": "ilp",
+        "gamma": 1.0,
+        "seed_slot": 0,
+        "repetition_index": 0,
+    }
+    manifest_checksum = "f" * 64
+    plan_provenance = {
+        "bundle_checksum": "1" * 64,
+        "manifest_list_checksum": "2" * 64,
+        "bundle_generation_revision": "bundle-revision",
+        "execution_revision": "execution-revision",
+        "repo_tree_sha256": "3" * 64,
+        "analysis_revision": "analysis-revision",
+        "trace_schema_version": "2.0.0",
+        "package_lock_checksum": "4" * 64,
+        "package_set_checksum": "5" * 64,
+        "python_version": "3.14.0",
+        "solver_identity_checksum": "6" * 64,
+    }
+    lock_plan = {
+        "cell_plan_id": "plan-1",
+        "cell_plan_family": "primary_gamma",
+        "cell_plan_checksum": "c" * 64,
+        "provenance": plan_provenance,
+    }
+    release_payload = {
+        "release_id": "release-1",
+        "release_namespace": "namespace-1",
+        "release_checksum": "d" * 64,
+        "manifest_index": {
+            "path": "manifest_index.jsonl",
+            "sha256": "a" * 64,
+        },
+    }
+    lock_payload = {
+        "schema": "pact.cell-plan-lock/v2",
+        "lock_version": 2,
+        "lock_checksum": "e" * 64,
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "cell_plan": lock_plan,
+        "runtime_image": {
+            "status": "recorded_build_identity",
+            "identity": "synthetic-image",
+        },
+    }
+    binding = SimpleNamespace(
+        release=SimpleNamespace(payload=release_payload),
+        lock=SimpleNamespace(payload=lock_payload),
+        protocol=SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="b" * 64
+        ),
+    )
+    snapshot = SimpleNamespace(binding=binding)
+    lock_identity = run_slice.canonical_worker_lock_identity(snapshot)
+    payload = {
+        "schema": "pact.execution-evidence/v1",
+        "sources": {
+            "release_path": str(tmp_path / "release.json"),
+            "repo_root": str(tmp_path),
+            "manifest_paths": [str(tmp_path / "m1.json")],
+            "parameters_path": None,
+        },
+        "release": {
+            "id": "release-1",
+            "namespace": "namespace-1",
+            "sha256": "d" * 64,
+        },
+        "lock": {"sha256": "e" * 64},
+        "protocol": {
+            "version": "runtime-confirmatory-v5",
+            "sha256": "b" * 64,
+        },
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "cell_plan": {
+            "id": "plan-1",
+            "sha256": "c" * 64,
+            "cells": [cell],
+        },
+        "manifests": [
+            {"manifest_id": "m1", "path": "m1.json", "sha256": manifest_checksum}
+        ],
+        "result_schema_version": "pact.result/v5",
+    }
+    payload["plan_checksum"] = run_slice.canonical_json_sha256(payload)
+    return payload, snapshot, lock_identity
+
+
+def test_valid_worker_payload_reaches_runner_after_canonical_revalidation(
+    monkeypatch, tmp_path
+):
+    payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    captured = []
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            captured.append(kwargs["execution_context"])
+
+        def run(self, method, path):
+            pass
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, value):
+            self.payloads.append(value)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run_slice, "verify_execution_boundary", lambda *a, **k: snapshot)
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    monkeypatch.setattr(run_slice, "_method_for_cell", lambda *a, **k: object())
+    connection = Connection()
+    run_slice._isolated_ilp_worker(
+        SimpleNamespace(manifest=SimpleNamespace(episode_id="m1")),
+        "events.jsonl",
+        SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0),
+        "run-1",
+        lock_identity,
+        payload,
+        connection,
+    )
+
+    assert connection.payloads == [{"ok": True}]
+    assert len(captured) == 1
+    assert isinstance(captured[0], run_slice.VerifiedExecutionContext)
+
+
+def test_active_v2_worker_without_evidence_fails_before_runner(monkeypatch, tmp_path):
+    _payload, _snapshot, lock_identity = _valid_worker_case(tmp_path)
+    called = []
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            called.append(True)
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, value):
+            self.payloads.append(value)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    connection = Connection()
+    run_slice._isolated_ilp_worker(
+        SimpleNamespace(manifest=SimpleNamespace(episode_id="m1")),
+        "events.jsonl",
+        SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0),
+        "run-1",
+        lock_identity,
+        None,
+        connection,
+    )
+
+    assert called == []
+    assert connection.payloads == [{"ok": False, "error": "ValueError"}]
+
+
+def test_worker_rejects_protocol_cell_mismatch_before_runner(monkeypatch, tmp_path):
+    payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    forged_payload = dict(payload)
+    forged_payload["cell_plan"] = dict(payload["cell_plan"])
+    forged_payload["cell_plan"]["cells"] = [
+        dict(payload["cell_plan"]["cells"][0], method_id="independent_choice")
+    ]
+    forged_payload["plan_checksum"] = run_slice.canonical_json_sha256(
+        {key: value for key, value in forged_payload.items() if key != "plan_checksum"}
+    )
+    called = []
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            called.append(True)
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, value):
+            self.payloads.append(value)
+
+        def close(self):
+            pass
+
+    def reject_forged_cell(evidence, **_kwargs):
+        if evidence.authorized_cells[0].method_id != "ilp":
+            raise ValueError("protocol cell identity mismatch")
+        return snapshot
+
+    monkeypatch.setattr(run_slice, "verify_execution_boundary", reject_forged_cell)
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    connection = Connection()
+    run_slice._isolated_ilp_worker(
+        SimpleNamespace(manifest=SimpleNamespace(episode_id="m1")),
+        "events.jsonl",
+        SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0),
+        "run-1",
+        lock_identity,
+        forged_payload,
+        connection,
+    )
+
+    assert called == []
+    assert connection.payloads == [{"ok": False, "error": "ValueError"}]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("lock_checksum", "0" * 64),
+        ("lock_version", 1),
+        ("release_id", "other-release"),
+        ("release_namespace", "other-namespace"),
+        ("protocol_checksum", "0" * 64),
+        ("manifest_index_sha256", "0" * 64),
+        ("partition", "confirmatory"),
+        ("evidence_class", "confirmatory"),
+        ("cell_plan_checksum", "0" * 64),
+        ("cell_plan_id", "other-plan"),
+    ],
+)
+def test_worker_rejects_lock_identity_mismatch_before_runner(
+    monkeypatch, tmp_path, field, value
+):
+    payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    forged_lock = dict(lock_identity)
+    forged_lock[field] = value
+    called = []
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            called.append(True)
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, value):
+            self.payloads.append(value)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run_slice, "verify_execution_boundary", lambda *a, **k: snapshot)
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    connection = Connection()
+    run_slice._isolated_ilp_worker(
+        SimpleNamespace(manifest=SimpleNamespace(episode_id="m1")),
+        "events.jsonl",
+        SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0),
+        "run-1",
+        forged_lock,
+        payload,
+        connection,
+    )
+
+    assert called == []
+    assert connection.payloads == [{"ok": False, "error": "ValueError"}]
+
+
+def test_active_v5_resume_requires_persisted_release_bound_journal(tmp_path):
+    args = _args(tmp_path)
+    args.resume = True
+    args.release = str(tmp_path / "release.json")
+    with pytest.raises(ValueError, match="release-bound journal"):
+        run_slice._require_active_v5_resume_journal(
+            args,
+            object(),
+        )
+
+
+def test_active_v5_resume_rejects_empty_release_bound_journal(tmp_path):
+    args = _args(tmp_path)
+    args.resume = True
+    journal = Path(args.journal)
+    journal.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="non-empty release-bound journal"):
+        run_slice._require_active_v5_resume_journal(
+            args,
+            object(),
+            expected_binding={},
+        )
+
+
+def test_resume_journal_binds_release_and_lock_identity(tmp_path):
+    expected = {
+        "release_id": "release-a",
+        "release_namespace": "namespace-a",
+        "release_checksum": "a" * 64,
+        "lock_checksum": "b" * 64,
+    }
+    journal = tmp_path / "resume.journal.jsonl"
+    journal.write_text(
+        json.dumps(
+            {
+                "cell_key": ["m1", "independent_choice", 1.0, 0, 0],
+                "row": {},
+                "run_binding": expected,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    assert list(run_slice._locked_journal_records(journal, expected))
+    for field in expected:
+        mismatch = dict(expected)
+        mismatch[field] = "different"
+        with pytest.raises(ValueError, match="binding mismatch"):
+            list(run_slice._locked_journal_records(journal, mismatch))

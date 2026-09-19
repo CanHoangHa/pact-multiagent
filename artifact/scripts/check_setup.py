@@ -41,6 +41,14 @@ from pact_artifact.coordination.provenance import (  # noqa: E402
     canonical_json_sha256,
     reject_duplicate_cell_keys,
 )
+from pact_artifact.coordination.execution_context import (  # noqa: E402
+    create_verified_execution_context,
+    load_active_release,
+)
+from pact_artifact.coordination.release_contract import (  # noqa: E402
+    CELL_PLAN_LOCK_V2_SCHEMA,
+    validate_cell_plan_lock_v2,
+)
 from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
@@ -201,6 +209,8 @@ def _load_cell_plan_lock(path: str) -> dict[str, Any]:
         raise ValueError(f"cannot read cell-plan lock at {path}") from error
     if not isinstance(payload, dict):
         raise ValueError("cell-plan lock must be a JSON object")
+    if payload.get("schema") == CELL_PLAN_LOCK_V2_SCHEMA:
+        return validate_cell_plan_lock_v2(payload)
     if payload.get("schema") != CELL_PLAN_LOCK_SCHEMA:
         raise ValueError(f"cell-plan lock schema must be {CELL_PLAN_LOCK_SCHEMA!r}")
     if payload.get("lock_version") != 1:
@@ -507,8 +517,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--protocol",
-        required=True,
-        help="explicit RuntimeProtocol YAML used for this production preflight",
+        help="explicit historical or compatibility RuntimeProtocol YAML",
+    )
+    parser.add_argument(
+        "--release",
+        help="explicit active-v5 release descriptor; binds protocol, index, and lock",
     )
     parser.add_argument("--manifest", action="append", default=[])
     parser.add_argument(
@@ -547,8 +560,23 @@ def main(argv: list[str] | None = None) -> int:
         help="require a versioned cell-plan lock for the new release schema",
     )
     args = parser.parse_args(argv)
+    if not args.protocol and not args.release:
+        parser.error("active preflight requires --release; historical paths require --protocol")
 
     errors: list[str] = []
+    active_binding = None
+    if args.release:
+        try:
+            active_binding = load_active_release(args.release, repo_root=REPO_ROOT)
+            if args.protocol:
+                supplied_protocol = load_runtime_protocol(args.protocol)
+                if supplied_protocol.checksum != active_binding.protocol.checksum:
+                    raise ValueError("--protocol does not match the active release")
+            if args.cell_plan_lock and Path(args.cell_plan_lock).resolve() != active_binding.lock_path:
+                raise ValueError("--cell-plan-lock does not match the active release")
+            args.cell_plan_lock = str(active_binding.lock_path)
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            errors.append(f"active release: {_error_message(error)}")
     for list_path in args.manifest_list:
         try:
             source = Path(list_path).resolve()
@@ -588,14 +616,25 @@ def main(argv: list[str] | None = None) -> int:
             errors.append(f"external candidate release: {_error_message(error)}")
     protocol = None
     parameters = None
-    try:
-        protocol = load_runtime_protocol(args.protocol)
-    except (OSError, TypeError, ValueError) as error:
-        errors.append(f"protocol: {_error_message(error)}")
+    if active_binding is not None:
+        protocol = active_binding.protocol
+    else:
+        try:
+            protocol = load_runtime_protocol(args.protocol)
+        except (OSError, TypeError, ValueError) as error:
+            errors.append(f"protocol: {_error_message(error)}")
+    if protocol is not None and protocol.protocol_version == "runtime-confirmatory-v5" and active_binding is None:
+        errors.append(
+            "runtime-confirmatory-v5 requires an explicit active release descriptor"
+        )
 
     if protocol is not None:
         protocol_report = {
-            "path": str(Path(args.protocol)),
+            "path": str(
+                active_binding.protocol_path
+                if active_binding is not None
+                else Path(args.protocol)
+            ),
             "version": protocol.protocol_version,
             "file_checksum": protocol.file_checksum,
             "checksum": protocol.checksum,
@@ -616,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     else:
         protocol_report = {
-            "path": str(Path(args.protocol)),
+            "path": str(Path(args.protocol)) if args.protocol else None,
             "version": None,
             "file_checksum": None,
             "checksum": None,
@@ -686,7 +725,29 @@ def main(argv: list[str] | None = None) -> int:
 
     cell_plan = None
     loaded_cell_plan_lock = None
-    if args.cell_plan_lock:
+    if active_binding is not None:
+        loaded_cell_plan_lock = active_binding.lock.payload
+        if not manifest_records:
+            errors.append("active release requires at least one manifest")
+        else:
+            try:
+                context = create_verified_execution_context(
+                    active_binding,
+                    [record["resolved_path"] for record in manifest_records],
+                )
+                cell_plan = {
+                    "status": "PASS",
+                    "schema": CELL_PLAN_LOCK_V2_SCHEMA,
+                    "release_id": context.release_id,
+                    "release_namespace": context.release_namespace,
+                    "manifest_count": len(context.authorized_manifest_ids),
+                    "cell_count": len(context.authorized_cells),
+                    "cell_plan_id": context.cell_plan_id,
+                    "cell_plan_checksum": context.cell_plan_checksum,
+                }
+            except (OSError, TypeError, ValueError, KeyError) as error:
+                errors.append(f"active release preflight: {_error_message(error)}")
+    elif args.cell_plan_lock:
         try:
             lock = _load_cell_plan_lock(args.cell_plan_lock)
             loaded_cell_plan_lock = lock
@@ -705,9 +766,9 @@ def main(argv: list[str] | None = None) -> int:
     if (
         protocol is not None
         and protocol.protocol_version == "runtime-confirmatory-v5"
-        and not args.cell_plan_lock
+        and active_binding is None
     ):
-        errors.append("runtime-confirmatory-v5 requires --cell-plan-lock")
+        errors.append("runtime-confirmatory-v5 requires an active release descriptor")
 
     if any(item.get("evidence_class") == "confirmatory" for item in manifests):
         if not args.pilot_gate_report:

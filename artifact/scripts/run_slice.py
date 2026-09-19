@@ -56,6 +56,20 @@ from pact_artifact.coordination.provenance import (  # noqa: E402
     CellPlanLock,
     canonical_json_sha256,
 )
+from pact_artifact.coordination.execution_context import (  # noqa: E402
+    ActiveReleaseBinding,
+    VerifiedExecutionContext,
+    canonical_worker_lock_identity,
+    create_verified_execution_context,
+    canonical_worker_runner_identity,
+    validate_worker_lock_identity,
+    load_active_release,
+    revalidate_execution_plan,
+    verify_execution_boundary,
+)
+from pact_artifact.coordination.release_contract import (  # noqa: E402
+    validate_cell_plan_lock_v2,
+)
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
 from pact_artifact.coordination.trace import read_trace  # noqa: E402
 from pact_artifact.coordination.workload import (  # noqa: E402
@@ -97,8 +111,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--protocol",
-        required=True,
-        help="explicit RuntimeProtocol YAML for production execution",
+        help="explicit historical or compatibility RuntimeProtocol YAML",
+    )
+    parser.add_argument(
+        "--release",
+        help="explicit active-v5 release descriptor; binds protocol, index, and lock",
     )
     parser.add_argument(
         "--compatibility",
@@ -164,7 +181,136 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                 )
     if not args.manifest:
         parser.error("at least one --manifest or --manifest-list is required")
+    if not args.protocol and not args.release:
+        parser.error("active execution requires --release; historical paths require --protocol")
+    if args.release and args.compatibility:
+        parser.error("active release execution cannot use legacy compatibility mode")
     return args
+
+
+def _active_release_binding(args: argparse.Namespace) -> ActiveReleaseBinding | None:
+    cached = getattr(args, "_active_release_binding", None)
+    if cached is not None:
+        return cached
+    release_path = getattr(args, "release", None)
+    if not release_path:
+        return None
+    binding = load_active_release(release_path, repo_root=REPO_ROOT)
+    if args.protocol:
+        supplied = load_runtime_protocol(args.protocol)
+        if supplied.checksum != binding.protocol.checksum:
+            raise ValueError("--protocol does not match the active release")
+    supplied_lock = getattr(args, "cell_plan_lock", None)
+    if supplied_lock and Path(supplied_lock).resolve() != binding.lock_path:
+        raise ValueError("--cell-plan-lock does not match the active release")
+    args._active_release_binding = binding
+    return binding
+
+
+def _lock_projection(lock: dict) -> dict:
+    """Expose only compatibility aliases needed by the existing planner."""
+
+    result = dict(lock)
+    if result.get("schema") == "pact.cell-plan-lock/v2":
+        result.setdefault("schema_version", result["schema"])
+    release = lock.get("release")
+    protocol = lock.get("protocol")
+    index = lock.get("manifest_index")
+    if isinstance(release, dict):
+        result.setdefault("release_id", release.get("id"))
+        result.setdefault("release_namespace", release.get("namespace"))
+        result.setdefault("partition", release.get("manifest_partition"))
+        result.setdefault("evidence_class", release.get("evidence_class"))
+    if isinstance(protocol, dict):
+        result.setdefault("protocol_version", protocol.get("version"))
+        result.setdefault("protocol_checksum", protocol.get("sha256"))
+    if isinstance(index, dict):
+        result.setdefault("manifest_index_path", index.get("path"))
+        result.setdefault("manifest_index_sha256", index.get("sha256"))
+    plan = lock.get("cell_plan", {})
+    provenance = plan.get("provenance", {}) if isinstance(plan, dict) else {}
+    if isinstance(plan, dict):
+        for source, target in (
+            ("cell_plan_id", "cell_plan_id"),
+            ("cell_plan_family", "cell_plan_family"),
+            ("cell_plan_checksum", "cell_plan_checksum"),
+            ("cell_keys", "cell_keys"),
+            ("cell_count", "cell_count"),
+        ):
+            if target not in result and source in plan:
+                result[target] = plan[source]
+        if "gamma_values" not in result:
+            result["gamma_values"] = sorted(
+                {float(item["gamma"]) for item in plan.get("cell_keys", [])}
+            )
+        if "method_ids" not in result:
+            result["method_ids"] = sorted(
+                {item["method_id"] for item in plan.get("cell_keys", [])}
+            )
+        if "manifest_ids" not in result:
+            result["manifest_ids"] = sorted(
+                {item["manifest_id"] for item in plan.get("cell_keys", [])}
+            )
+    if isinstance(provenance, dict):
+        for field in (
+            "bundle_checksum",
+            "manifest_list_checksum",
+            "bundle_generation_revision",
+            "protocol_checksum",
+            "parameters_checksum",
+            "parameters_file_checksum",
+            "method_registry_checksum",
+            "execution_revision",
+            "repo_tree_sha256",
+            "analysis_revision",
+            "trace_schema_version",
+            "package_lock_checksum",
+            "package_set_checksum",
+            "python_version",
+            "solver_identity_checksum",
+        ):
+            if field not in result and field in provenance:
+                result[field] = provenance[field]
+        if "repo_tree_checksum" not in result and "repo_tree_sha256" in result:
+            result["repo_tree_checksum"] = result["repo_tree_sha256"]
+    runtime_image = lock.get("runtime_image")
+    if (
+        isinstance(runtime_image, dict)
+        and "execution_image" not in result
+        and isinstance(runtime_image.get("identity"), str)
+    ):
+        result["execution_image"] = runtime_image["identity"]
+    return result
+
+
+def _require_active_v5_resume_journal(
+    args: argparse.Namespace,
+    binding: ActiveReleaseBinding | None,
+    expected_binding: dict | None = None,
+) -> None:
+    """Require persisted release identity before active-v5 resume adoption."""
+
+    if binding is None or not getattr(args, "resume", False):
+        return
+    journal = _journal_path(args)
+    if not journal.is_file():
+        raise ValueError(
+            "active v5 resume requires a release-bound journal; "
+            "journal-less traces cannot be adopted"
+        )
+    if expected_binding is not None:
+        records = _locked_journal_records(journal, expected_binding)
+        if next(records, None) is None:
+            raise ValueError(
+                "active v5 resume requires a non-empty release-bound journal"
+            )
+
+
+def _active_lock_projection(binding: ActiveReleaseBinding) -> dict:
+    projected = _lock_projection(binding.lock.payload)
+    projected["release_checksum"] = binding.release.payload["release_checksum"]
+    projected["lock_checksum"] = binding.lock.payload["lock_checksum"]
+    return projected
 
 
 def _required_lock_value(lock: dict, *names: str):
@@ -177,7 +323,7 @@ def _required_lock_value(lock: dict, *names: str):
 
 
 def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
-    """Load the new lock format; no lock means unchanged legacy v4 behavior."""
+    """Load v2 locks for active releases and v1 only for historical paths."""
 
     path = getattr(args, "cell_plan_lock", None)
     if not path:
@@ -188,6 +334,8 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
         raise ValueError(f"cannot read cell-plan lock at {path}") from error
     if not isinstance(payload, dict):
         raise ValueError("cell-plan lock must be a JSON object")
+    if payload.get("schema") == "pact.cell-plan-lock/v2":
+        return validate_cell_plan_lock_v2(payload)
     if payload.get("schema") == "pact.cell-plan-lock/v1":
         if payload.get("lock_version") != 1:
             raise ValueError("cell-plan lock lock_version must be 1")
@@ -322,10 +470,19 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "bundle_checksum",
                 "bundle_generation_revision",
                 "manifest_list_checksum",
+                "release_id",
+                "release_namespace",
+                "manifest_index_path",
+                "manifest_index_sha256",
+                "partition",
+                "evidence_class",
+                "protocol_version",
                 "protocol_checksum",
                 "parameters_checksum",
                 "parameters_checksums",
                 "parameters_file_checksum",
+                "release_checksum",
+                "lock_checksum",
                 "method_registry_checksum",
                 "analysis_revision",
                 "execution_image",
@@ -521,14 +678,23 @@ def _parameters_for_cell(parameters, protocol, parameters_path, cell_gamma):
 def iter_execution_plan(args: argparse.Namespace):
     """Yield one bound runtime cell at a time without retaining the shard plan."""
 
-    protocol = load_runtime_protocol(args.protocol)
-    parameters = load_parameters(args.parameters, gamma=args.gamma)
-    cell_plan_lock = _load_cell_plan_lock(args)
-    if protocol.protocol_version == "runtime-confirmatory-v5":
-        if cell_plan_lock is None:
+    binding = _active_release_binding(args)
+    if binding is not None:
+        protocol = binding.protocol
+        cell_plan_lock = _active_lock_projection(binding)
+    else:
+        if not args.protocol:
+            raise ValueError("active execution requires an explicit release descriptor")
+        protocol = load_runtime_protocol(args.protocol)
+        if protocol.protocol_version == "runtime-confirmatory-v5":
             raise ValueError(
-                "runtime-confirmatory-v5 requires --cell-plan-lock"
+                "runtime-confirmatory-v5 execution requires an explicit release descriptor"
             )
+        cell_plan_lock = _load_cell_plan_lock(args)
+    parameters = load_parameters(args.parameters, gamma=args.gamma)
+    if binding is not None and cell_plan_lock is None:
+        raise ValueError("active release does not contain a validated v2 cell-plan lock")
+    if protocol.protocol_version == "runtime-confirmatory-v5" and binding is None:
         if not getattr(args, "provenance_ledger", None):
             raise ValueError(
                 "runtime-confirmatory-v5 requires --provenance-ledger"
@@ -721,6 +887,7 @@ def validate_existing_trace(
     *,
     run_id: str,
     cell_plan_lock: dict | None = None,
+    execution_context: VerifiedExecutionContext | None = None,
 ):
     """Validate a resumable trace's identity and terminal structure."""
 
@@ -748,6 +915,19 @@ def validate_existing_trace(
                 "repetition_index": selected_spec.repetition_index,
             }
         )
+        if execution_context is not None:
+            verify_execution_boundary(
+                execution_context,
+                expected_cell=CellKey(
+                    episode.manifest.episode_id,
+                    method,
+                    selected_spec.gamma,
+                    selected_spec.seed_slot,
+                    selected_spec.repetition_index,
+                ),
+                expected_manifest=episode.manifest,
+                runtime_spec=selected_spec,
+            )
     for field, value in expected.items():
         if getattr(first, field, None) != value:
             raise ValueError(
@@ -831,6 +1011,7 @@ def _isolated_ilp_worker(
     runtime_spec,
     run_id: str,
     cell_plan_lock: dict | None,
+    execution_evidence: dict | None,
     connection,
 ) -> None:
     """Run one production ILP cell in a disposable process.
@@ -842,15 +1023,47 @@ def _isolated_ilp_worker(
     """
 
     try:
-        trace_schema_version, environment_identity = _runner_identity(
-            cell_plan_lock
+        execution_context = (
+            None
+            if execution_evidence is None
+            else VerifiedExecutionContext.from_payload(execution_evidence)
         )
+        if execution_context is None and isinstance(cell_plan_lock, dict):
+            if any(
+                cell_plan_lock.get(field) == "pact.cell-plan-lock/v2"
+                for field in ("schema", "schema_version", "lock_schema_version")
+            ):
+                raise ValueError(
+                    "active v5 worker requires serialized execution evidence"
+                )
+        if execution_context is not None:
+            snapshot = verify_execution_boundary(
+                execution_context,
+                expected_cell=CellKey(
+                    episode.manifest.episode_id,
+                    "ilp",
+                    runtime_spec.gamma,
+                    runtime_spec.seed_slot,
+                    runtime_spec.repetition_index,
+                ),
+                expected_manifest=episode.manifest,
+                runtime_spec=runtime_spec,
+            )
+            validate_worker_lock_identity(snapshot, cell_plan_lock)
+            trace_schema_version, environment_identity = (
+                canonical_worker_runner_identity(snapshot)
+            )
+        else:
+            trace_schema_version, environment_identity = _runner_identity(
+                cell_plan_lock
+            )
         runner = AllocationRunner(
             episode,
             run_id=run_id,
             runtime_spec=runtime_spec,
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
+            execution_context=execution_context,
         )
         runner.run(
             _method_for_cell(
@@ -905,6 +1118,7 @@ def _run_missing_cell(
     *,
     run_id: str,
     cell_plan_lock: dict | None = None,
+    execution_context: VerifiedExecutionContext | None = None,
 ):
     """Execute a missing cell, isolating production ILP allocator state."""
 
@@ -923,6 +1137,7 @@ def _run_missing_cell(
             runtime_spec=runtime_spec,
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
+            execution_context=execution_context,
         )
         outcome = runner.run(
             _method_for_cell(
@@ -944,6 +1159,7 @@ def _run_missing_cell(
             runtime_spec,
             run_id,
             cell_plan_lock,
+            None if execution_context is None else execution_context.to_payload(),
             child_connection,
         ),
         name="pact-ilp-cell-worker",
@@ -1090,7 +1306,12 @@ def _rebuild_csv_from_journal(
 def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[Path]]:
     """Validate a plan without retaining its manifests, episodes, or specs."""
 
-    lock = _load_cell_plan_lock(args)
+    binding = _active_release_binding(args)
+    lock = (
+        _active_lock_projection(binding)
+        if binding is not None
+        else _load_cell_plan_lock(args)
+    )
     if lock is not None:
         _lock_binding(args, lock)
     _reject_ledger_run(args)
@@ -1144,12 +1365,42 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
         if expected_manifest_checksums is not None and expected_manifest_checksums != observed_manifest_checksums:
             raise ValueError("manifest checksums do not match cell-plan lock")
         _validate_locked_cells(args, lock, observed)
+    if binding is not None:
+        requested_cells = tuple(
+            CellKey(
+                manifest_id=key[0],
+                method_id=key[1],
+                gamma=key[2],
+                seed_slot=key[3],
+                repetition_index=key[4],
+            )
+            for key in seen
+        )
+        args._verified_execution_context = create_verified_execution_context(
+            binding,
+            args.manifest,
+            requested_cells,
+            parameters_path=args.parameters,
+        )
     return planned_count, occupied_count, occupied_sample
 
 
 def _run_resumable(args: argparse.Namespace) -> int:
-    lock = _load_cell_plan_lock(args)
+    binding = _active_release_binding(args)
+    lock = (
+        _active_lock_projection(binding)
+        if binding is not None
+        else _load_cell_plan_lock(args)
+    )
+    execution_context = getattr(args, "_verified_execution_context", None)
+    if binding is not None and not isinstance(
+        execution_context, VerifiedExecutionContext
+    ):
+        raise ValueError("active execution requires a verified execution context")
     run_binding = _lock_binding(args, lock) if lock is not None else None
+    _require_active_v5_resume_journal(args, binding, run_binding)
+    if binding is not None:
+        revalidate_execution_plan(execution_context)
     _reject_ledger_run(args)
     journal = _journal_path(args)
     output = Path(args.output)
@@ -1187,6 +1438,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     runtime_spec,
                     run_id=args.run_id,
                     cell_plan_lock=lock,
+                    execution_context=execution_context,
                 )
                 if row.as_dict() != recorded_row:
                     raise ValueError(
@@ -1209,6 +1461,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         runtime_spec,
                         run_id=args.run_id,
                         cell_plan_lock=lock,
+                        execution_context=execution_context,
                     )
                 else:
                     row = _run_missing_cell(
@@ -1218,6 +1471,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         runtime_spec,
                         run_id=args.run_id,
                         cell_plan_lock=lock,
+                        execution_context=execution_context,
                     )
                 row_dict = row.as_dict()
                 _append_journal_record(

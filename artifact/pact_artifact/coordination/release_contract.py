@@ -209,9 +209,13 @@ def contract_json_bytes(payload: Mapping[str, Any]) -> bytes:
     ).encode("utf-8") + b"\n"
 
 
-def _parse_cell_keys(value: Any) -> tuple[CellKey, ...]:
+def parse_cell_keys(value: Any) -> tuple[CellKey, ...]:
+    """Parse the canonical serialized representation of cell identities."""
+
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise ValueError("cell_keys must be an array")
+    if not value:
+        raise ValueError("cell identity is required")
     keys = tuple(
         CellKey(
             manifest_id=item.get("manifest_id"),
@@ -501,7 +505,7 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
         raise ValueError("cell_plan must be an object")
     cell_plan_id = _text(cell_plan.get("cell_plan_id"), "cell_plan.cell_plan_id")
     family = _validate_cell_family(cell_plan.get("cell_plan_family"))
-    keys = _parse_cell_keys(cell_plan.get("cell_keys"))
+    keys = parse_cell_keys(cell_plan.get("cell_keys"))
     expected_plan_checksum = CellPlanLock.checksum_for(keys)
     plan_checksum = _sha256(
         cell_plan.get("cell_plan_checksum"), "cell_plan.cell_plan_checksum"

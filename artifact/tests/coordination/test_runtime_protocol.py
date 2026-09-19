@@ -46,6 +46,30 @@ def test_runtime_protocol_v5_locks_estimand_and_separates_sensitivity():
     )
 
 
+def test_v5_runner_requires_verified_execution_context():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    manifest = make_manifest()
+    spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(manifest.demands()),
+        method_id="independent_choice",
+        gamma=protocol.primary_gamma,
+        seed_slot=protocol.seed_slots[0],
+        repetition_index=0,
+    )
+    episode = adapt(manifest, load_parameters(), runtime_spec=spec)
+    with pytest.raises(ValueError, match="execution context"):
+        AllocationRunner(episode, run_id="v5-context-required", runtime_spec=spec)
+    with pytest.raises(ValueError, match="execution context"):
+        AllocationRunner(
+            episode,
+            run_id="v5-boolean-bypass-rejected",
+            runtime_spec=spec,
+            allow_confirmatory=True,
+        )
+
+
 def make_manifest():
     tasks = tuple(
         TaskDemand(

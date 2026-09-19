@@ -88,6 +88,47 @@ def test_run_slice_requires_protocol_argument():
     assert error.value.code == 2
 
 
+def test_active_v5_plan_requires_explicit_release_descriptor(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(
+        run_slice,
+        "load_runtime_protocol",
+        lambda path: SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="b" * 64
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    with pytest.raises(ValueError, match="release"):
+        run_slice.build_execution_plan(
+            run_slice.parse_args(_args(tmp_path, "--cell-plan-lock", "v2.lock"))
+        )
+
+
+def test_active_release_rejects_independently_supplied_protocol_identity(
+    monkeypatch, tmp_path
+):
+    binding = SimpleNamespace(
+        protocol=SimpleNamespace(checksum="a" * 64),
+        lock_path=tmp_path / "locked-v2.json",
+    )
+    monkeypatch.setattr(run_slice, "load_active_release", lambda path, repo_root: binding)
+    monkeypatch.setattr(
+        run_slice,
+        "load_runtime_protocol",
+        lambda path: SimpleNamespace(checksum="b" * 64),
+    )
+    args = run_slice.parse_args(
+        _args(tmp_path, "--release", str(tmp_path / "release.json"))
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        run_slice.build_execution_plan(args)
+
+
 def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_path):
     calls = []
     manifest = _Manifest("episode")
@@ -248,7 +289,7 @@ def test_v5_plan_rejects_parameter_gamma_mismatch_under_cell_plan_lock(
         )
     )
 
-    with pytest.raises(ValueError, match="gamma"):
+    with pytest.raises(ValueError, match="release"):
         run_slice.build_execution_plan(args)
 
 
@@ -280,6 +321,68 @@ def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
 
     assert result == 3
     assert runner_called == []
+
+
+def test_preflight_rejects_invalid_last_cell_before_any_runner_call(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    spec = SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0)
+    planned = [
+        (manifest, episode, "independent_choice", tmp_path / "one.jsonl", spec),
+    ]
+    def broken_plan(args):
+        del args
+        yield planned[0]
+        raise ValueError("invalid last manifest")
+
+    monkeypatch.setattr(run_slice, "iter_execution_plan", broken_plan)
+    runner_called = []
+    monkeypatch.setattr(
+        run_slice,
+        "AllocationRunner",
+        lambda *args, **kwargs: runner_called.append(True),
+    )
+    assert run_slice.main(_args(tmp_path)) == 2
+    assert runner_called == []
+    assert not list((tmp_path / "runs").rglob("events.jsonl"))
+
+
+@pytest.mark.parametrize("invalid_position", [0, 1, 2])
+def test_preflight_rejects_invalid_cell_at_any_batch_position(
+    monkeypatch, tmp_path, invalid_position
+):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    spec = SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0)
+    planned = [
+        (
+            manifest,
+            episode,
+            "independent_choice",
+            tmp_path / f"cell-{index}.jsonl",
+            spec,
+        )
+        for index in range(3)
+    ]
+
+    def broken_plan(args):
+        del args
+        for index, item in enumerate(planned):
+            if index == invalid_position:
+                raise ValueError("invalid batch member")
+            yield item
+
+    monkeypatch.setattr(run_slice, "iter_execution_plan", broken_plan)
+    runner_called = []
+    monkeypatch.setattr(
+        run_slice,
+        "AllocationRunner",
+        lambda *args, **kwargs: runner_called.append(True),
+    )
+
+    assert run_slice.main(_args(tmp_path)) == 2
+    assert runner_called == []
+    assert not list((tmp_path / "runs").rglob("events.jsonl"))
 
 
 def test_legacy_compatibility_is_only_for_smoke(monkeypatch, tmp_path):
