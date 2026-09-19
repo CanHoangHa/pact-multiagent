@@ -123,6 +123,7 @@ def test_runtime_confirmatory_v3_uses_one_ilp_cell_and_full_other_grid():
     cells = list(iter_protocol_cells(protocol, episode_id="synthetic-episode"))
     ilp_cells = [cell for cell in cells if cell.method_id == "ilp"]
     other_cells = [cell for cell in cells if cell.method_id != "ilp"]
+    assert len(cells) == 973
     assert len(ilp_cells) == 1
     assert ilp_cells[0].gamma == protocol.primary_gamma
     assert len(other_cells) == 9 * len(protocol.gamma_sweep) * 6 * 6
@@ -133,6 +134,7 @@ def test_runtime_confirmatory_v4_keeps_one_ilp_cell_and_full_other_grid():
     cells = list(iter_protocol_cells(protocol, episode_id="synthetic-episode"))
     ilp_cells = [cell for cell in cells if cell.method_id == "ilp"]
     other_cells = [cell for cell in cells if cell.method_id != "ilp"]
+    assert len(cells) == 973
     assert len(ilp_cells) == 1
     assert ilp_cells[0].gamma == protocol.primary_gamma
     assert len(other_cells) == 9 * len(protocol.gamma_sweep) * 6 * 6

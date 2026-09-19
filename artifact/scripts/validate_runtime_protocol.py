@@ -15,6 +15,7 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 
 from pact_artifact.coordination import load_parameters  # noqa: E402
 from pact_artifact.coordination.protocol import (  # noqa: E402
+    iter_protocol_cells,
     load_runtime_protocol,
     method_registry_checksum,
 )
@@ -145,36 +146,34 @@ def build_validation_report(args: argparse.Namespace) -> dict[str, Any]:
     if args.runlist:
         runlist = {"path": str(runlist_path), "sha256": _sha256(runlist_path)}
 
-    gamma_values = (protocol.primary_gamma,)
     if args.gamma is not None:
         protocol.validate_gamma(args.gamma)
-        gamma_values = (args.gamma,)
-    cell_count = (
-        len(rows)
-        * (len(protocol.primary_methods) + len(protocol.ablation_methods))
-        * len(gamma_values)
-        * len(protocol.seed_slots)
-        * protocol.repetitions
-    )
+    cells = [
+        cell
+        for row in rows
+        for cell in iter_protocol_cells(protocol, row["episode_id"])
+        if args.gamma is None or cell.gamma == args.gamma
+    ]
     runs_root = Path(args.runs_root).resolve()
     collisions = []
-    for row in rows:
-        for method in (*protocol.primary_methods, *protocol.ablation_methods):
-            for gamma in gamma_values:
-                for slot in protocol.seed_slots:
-                    for repetition in range(protocol.repetitions):
-                        path = (
-                            runs_root / str(args.run_id) / row["episode_id"] / method
-                            / f"gamma-{gamma:g}" / f"slot-{slot}" / f"rep-{repetition}"
-                            / "events.jsonl"
-                        )
-                        if path.exists():
-                            collisions.append(str(path))
+    for cell in cells:
+        path = (
+            runs_root
+            / str(args.run_id)
+            / cell.episode_id
+            / cell.method_id
+            / f"gamma-{cell.gamma:g}"
+            / f"slot-{cell.seed_slot}"
+            / f"rep-{cell.repetition_index}"
+            / "events.jsonl"
+        )
+        if path.exists():
+            collisions.append(str(path))
     return {
         "schema": "pact.runtime-protocol-preflight/v1",
         "status": "PASS" if not collisions else "FAIL",
-        "trace_count": cell_count,
-        "planned_cell_count": cell_count,
+        "trace_count": len(cells),
+        "planned_cell_count": len(cells),
         "existing_trace_collisions": collisions,
         "protocol": {
             "path": str(protocol_path),

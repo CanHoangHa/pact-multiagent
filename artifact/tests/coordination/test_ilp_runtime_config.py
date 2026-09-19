@@ -20,7 +20,11 @@ from pact_artifact.coordination.methods.ilp import (
     supervise_process,
 )
 from pact_artifact.coordination.methods.ilp import SolverReport
-from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.protocol import (
+    approved_solver_profile,
+    iter_protocol_cells,
+    load_runtime_protocol,
+)
 from pact_artifact.game import (
     AgentId,
     Allocation,
@@ -459,6 +463,25 @@ def test_primary_runtime_protocol_selects_highs_backend():
     assert protocol.ilp["backend"] == "highs"
 
 
+@__import__("pytest").mark.parametrize(
+    "path,expected_total,expected_ilp",
+    [
+        ("artifact/configs/runtime_protocol.yaml", 1080, 108),
+        ("artifact/configs/runtime_protocol_v3.yaml", 973, 1),
+        ("artifact/configs/runtime_protocol_v4.yaml", 973, 1),
+        ("artifact/configs/runtime_protocol_v5.yaml", 973, 1),
+    ],
+)
+def test_approved_solver_profile_and_registered_cells_share_protocol_controls(
+    path, expected_total, expected_ilp
+):
+    protocol = load_runtime_protocol(path)
+    assert dict(approved_solver_profile(protocol)) == dict(protocol.ilp)
+    cells = tuple(iter_protocol_cells(protocol, "episode"))
+    assert len(cells) == expected_total
+    assert sum(cell.method_id == "ilp" for cell in cells) == expected_ilp
+
+
 def test_highs_identity_is_explicit_and_measured():
     identity = getattr(ilp, "highs_identity", None)
     assert identity is not None, "HiGHS identity probe is not available"
@@ -547,7 +570,7 @@ def test_solver_protocol_rejects_controls_or_version_drift_but_records_native_ha
 
     bad_protocol = protocol.ilp.copy()
     bad_protocol["threads"] = 2
-    with __import__("pytest").raises(ValueError, match="threads"):
+    with __import__("pytest").raises(ValueError, match="approved checked-in protocol"):
         validate_solver_protocol(
             __import__("dataclasses").replace(protocol, ilp=bad_protocol),
             APPROVED_HIGHS_SOLVER_IDENTITY,
@@ -726,7 +749,7 @@ def test_supervisor_terminates_a_child_that_exceeds_deadline():
     process = FakeProcess()
     result = supervise_process(lambda: process, deadline_seconds=0.01)
     assert result.hard_timeout is True
-    assert result.process_gone is True
+    assert result.process_gone is False
     assert process.returncode == -9
 
 
@@ -776,7 +799,7 @@ def test_posix_supervisor_does_not_treat_missing_post_wait_pgid_as_gone(monkeypa
     result = supervise_process(lambda: process, deadline_seconds=1.0)
 
     assert result.process_gone is False
-    assert ("killpg", 456, 0) in calls
+    assert ("killpg", 456, 0) not in calls
 
 
 def test_posix_supervisor_uses_captured_process_identity(monkeypatch):
@@ -847,16 +870,42 @@ def test_seed_validation_rejects_tampered_protocol_derived_streams():
             "logical_solver_seed_policy": "sha256_episode_slot_v1",
         },
     )
-    config = solver_config_from_protocol(
-        cbc_protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
-    )
-    config.update({"clp_seed": 17, "cbc_seed": 23})
-    with __import__("pytest").raises(ValueError, match="protocol-derived"):
-        ilp._validate_cbc_runtime_config(
-            config,
-            solver_identity=APPROVED_SOLVER_IDENTITY,
-            protocol=cbc_protocol,
-            episode_id="episode-a",
-            seed_slot=2,
-            repetition_index=4,
+    with __import__("pytest").raises(ValueError, match="approved checked-in protocol"):
+        solver_config_from_protocol(
+            cbc_protocol, episode_id="episode-a", seed_slot=2, repetition_index=4
         )
+
+
+def test_v5_profile_validates_controls_and_rejects_drift():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    ilp._validate_protocol_solver_controls(protocol)
+    bad_ilp = dict(protocol.ilp)
+    bad_ilp["threads"] = 2
+    bad_protocol = __import__("dataclasses").replace(protocol, ilp=bad_ilp)
+    with __import__("pytest").raises(ValueError, match="approved checked-in protocol|threads"):
+        ilp._validate_protocol_solver_controls(bad_protocol)
+
+
+def test_posix_identity_and_group_probe_are_injectable(monkeypatch):
+    class FakeProcess:
+        pid = 4321
+        returncode = 0
+
+        def poll(self):
+            return self.returncode
+
+    monkeypatch.setattr(ilp.os, "name", "posix")
+    process = FakeProcess()
+    identity = ilp._capture_posix_process_identity(
+        process, identity_probe=lambda pid: (pid, 7001, 8001)
+    )
+    assert identity == (4321, 7001, 8001)
+    assert ilp._process_tree_gone(
+        process,
+        process_identity=identity,
+        parent_reaped=True,
+        group_probe=lambda pgid: (_ for _ in ()).throw(ProcessLookupError(pgid)),
+    ) is True
+    assert ilp._process_tree_gone(
+        process, process_identity=None, parent_reaped=True,
+    ) is False

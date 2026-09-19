@@ -93,6 +93,7 @@ def test_runtime_protocol_v3_is_an_explicitly_approved_preflight(
     assert result == 0
     report = _report(capsys)
     assert report["errors"] == []
+    assert report["solver"]["identity_status"] == "pass"
     assert report["protocol"]["version"] == "runtime-confirmatory-v3"
     assert report["protocol"]["checksum"] == (
         check_setup.EXPECTED_PROTOCOL_CHECKSUMS["runtime-confirmatory-v3"]
@@ -118,6 +119,7 @@ def test_runtime_protocol_v4_is_an_explicitly_approved_preflight(
     assert result == 0
     report = _report(capsys)
     assert report["errors"] == []
+    assert report["solver"]["identity_status"] == "pass"
     assert report["protocol"]["version"] == "runtime-confirmatory-v4"
     assert report["protocol"]["checksum"] == (
         check_setup.EXPECTED_PROTOCOL_CHECKSUMS["runtime-confirmatory-v4"]

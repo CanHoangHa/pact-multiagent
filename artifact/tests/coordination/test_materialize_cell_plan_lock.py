@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+import pytest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = REPO_ROOT / "artifact" / "scripts" / "materialize_cell_plan_lock.py"
+SPEC = importlib.util.spec_from_file_location("materialize_cell_plan_lock", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+materializer = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(materializer)
+
+
+def _manifest(episode_id: str) -> bytes:
+    return json.dumps({"episode_id": episode_id}, sort_keys=True).encode("utf-8")
+
+
+def _fixture(tmp_path: Path, *, order: tuple[str, ...] = ("m1", "m2")) -> dict:
+    root = tmp_path / "bundle"
+    manifests = root / "manifests"
+    shard_dir = root / "shards"
+    manifests.mkdir(parents=True, exist_ok=True)
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    for episode_id in ("m1", "m2"):
+        (manifests / f"{episode_id}.json").write_bytes(_manifest(episode_id))
+    shard = shard_dir / "shard-02.txt"
+    shard.write_text(
+        "".join(f"../manifests/{episode_id}.json\n" for episode_id in order),
+        encoding="utf-8",
+    )
+    archive = tmp_path / "bundle.zip"
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as output:
+        for episode_id in ("m1", "m2"):
+            info = ZipInfo(f"manifests/{episode_id}.json")
+            info.date_time = (2020, 1, 1, 0, 0, 0)
+            info.compress_type = ZIP_DEFLATED
+            output.writestr(info, _manifest(episode_id))
+    run_id = "run-primary-nam-shard-02-rerun-01"
+    kwargs = dict(
+        shard_path=shard,
+        bundle_root=root,
+        archive_path=archive,
+        protocol_path=REPO_ROOT / "artifact/configs/runtime_protocol_v5.yaml",
+        parameters_path=REPO_ROOT / "artifact/configs/parameters.yaml",
+        cell_plan_family="primary_gamma",
+        cell_plan_id="primary-nam-shard-02",
+        run_id=run_id,
+        machine="nam",
+        shard="shard-02",
+        output_path=tmp_path / "primary" / f"{run_id}.jsonl",
+        journal_path=tmp_path / "primary" / f"{run_id}.journal.jsonl",
+        image_digest="sha256:" + "a" * 64,
+        bundle_generation_revision="bundle-v9",
+        analysis_revision="analysis-v5",
+        package_lock_path=REPO_ROOT / "uv.lock",
+        solver_identity=dict(materializer.approved_solver_identity("highs")),
+        repo_root=REPO_ROOT,
+    )
+    return kwargs
+
+
+def test_materializer_is_byte_deterministic_and_sorts_manifest_input(tmp_path: Path):
+    first = materializer.build_lock(**_fixture(tmp_path))
+    second = materializer.build_lock(
+        **_fixture(tmp_path, order=("m2", "m1")),
+    )
+    assert materializer.lock_json_bytes(first) == materializer.lock_json_bytes(second)
+    assert first["bundle"]["manifest_paths"] == [
+        "manifests/m1.json",
+        "manifests/m2.json",
+    ]
+    assert first["cell_plan"]["cell_count"] == len(first["cell_plan"]["cell_keys"])
+    assert first["cell_plan"]["gamma_values"] == [1.0]
+
+
+def test_manifest_content_changes_bundle_and_cell_plan_inputs(tmp_path: Path):
+    kwargs = _fixture(tmp_path)
+    original = materializer.build_lock(**kwargs)
+    manifest = Path(kwargs["bundle_root"]) / "manifests/m1.json"
+    manifest.write_bytes(_manifest("m1-edited"))
+    # The archive is an independent source of truth, so update it with the
+    # edited bytes as a release builder would.
+    with ZipFile(kwargs["archive_path"], "w", compression=ZIP_DEFLATED) as output:
+        for episode_id in ("m1", "m2"):
+            info = ZipInfo(f"manifests/{episode_id}.json")
+            info.date_time = (2020, 1, 1, 0, 0, 0)
+            info.compress_type = ZIP_DEFLATED
+            output.writestr(info, _manifest("m1-edited") if episode_id == "m1" else _manifest("m2"))
+    # The shard still names m1, so the new episode identity is intentional and
+    # the canonical bundle/cell checksums must change.
+    changed = materializer.build_lock(**kwargs)
+    assert changed["bundle"]["archive_sha256"] != original["bundle"]["archive_sha256"]
+    assert changed["bundle"]["bundle_checksum"] != original["bundle"]["bundle_checksum"]
+    assert changed["cell_plan"]["cell_plan_checksum"] != original["cell_plan"]["cell_plan_checksum"]
+
+
+def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Path):
+    primary = materializer.build_lock(**_fixture(tmp_path))
+    sensitivity_kwargs = _fixture(tmp_path)
+    sensitivity_kwargs.update(
+        {
+            "cell_plan_family": "preregistered_sensitivity",
+            "cell_plan_id": "sensitivity-nam-shard-02",
+            "run_id": "run-sensitivity-nam-shard-02-rerun-01",
+            "output_path": tmp_path / "sensitivity" / "run-sensitivity-nam-shard-02-rerun-01.jsonl",
+            "journal_path": tmp_path / "sensitivity" / "run-sensitivity-nam-shard-02-rerun-01.journal.jsonl",
+        }
+    )
+    sensitivity = materializer.build_lock(**sensitivity_kwargs)
+    assert primary["cell_plan"]["gamma_values"] == [1.0]
+    assert sensitivity["cell_plan"]["gamma_values"] == [0.25, 4.0]
+    assert 1.0 not in sensitivity["cell_plan"]["gamma_values"]
+    assert set(sensitivity["cell_plan"]["parameters_checksums"]) == {"0.25", "4"}
+    assert primary["run_id"] != sensitivity["run_id"]
+    assert primary["output"] != sensitivity["output"]
+    assert primary["journal"] != sensitivity["journal"]
+
+
+@pytest.mark.parametrize(
+    "field,value,match",
+    [
+        ("run_id", "run-primary-ha-shard-03-rerun-01", "run_id.*nam"),
+        ("run_id", "run-primary-nam-shard-03-rerun-01", "run_id.*shard-02"),
+    ],
+)
+def test_machine_and_shard_bindings_cannot_be_mismatched(
+    tmp_path: Path, field: str, value: str, match: str
+):
+    kwargs = _fixture(tmp_path)
+    kwargs[field] = value
+    with pytest.raises(ValueError, match=match):
+        materializer.build_lock(**kwargs)
+
+
+def test_duplicate_manifest_or_cell_inputs_are_rejected(tmp_path: Path):
+    kwargs = _fixture(tmp_path, order=("m1", "m1"))
+    with pytest.raises(ValueError, match="duplicate manifest"):
+        materializer.build_lock(**kwargs)
+
+
+def test_cli_has_no_expected_count_or_checksum_override():
+    parser = materializer._parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--expected-count", "2"])

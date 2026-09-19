@@ -78,29 +78,6 @@ APPROVED_SOLVER_IDENTITIES = {
     "highs": APPROVED_HIGHS_SOLVER_IDENTITY,
 }
 _SOLVER_IDENTITY_KEYS = frozenset(APPROVED_SOLVER_IDENTITY)
-_CBC_PROTOCOL_SOLVER_CONTROLS = {
-    "backend": "cbc",
-    "solver_time_limit_seconds": 1.0,
-    "process_time_limit_seconds": 2.0,
-    "threads": 1,
-    "relative_gap": 0.0,
-    "logical_solver_seed_policy": "sha256_episode_slot_v1",
-}
-_HIGHS_PROTOCOL_SOLVER_CONTROLS = {
-    "backend": "highs",
-    "solver_time_limit_seconds": 1.0,
-    "process_time_limit_seconds": 2.0,
-    "threads": 1,
-    "relative_gap": 0.0,
-    "logical_solver_seed_policy": "sha256_episode_slot_v1",
-}
-_HIGHS_PROTOCOL_SOLVER_CONTROLS_V4 = {
-    **_HIGHS_PROTOCOL_SOLVER_CONTROLS,
-    "solver_time_limit_seconds": 5.0,
-    "process_time_limit_seconds": 6.0,
-}
-
-
 def solver_identity_checksum(identity: Mapping[str, Any]) -> str:
     """Hash the complete measured solver identity canonically."""
 
@@ -159,29 +136,17 @@ def measured_solver_identity(backend: str) -> Mapping[str, Any]:
 
 
 def _validate_protocol_solver_controls(protocol: Any) -> None:
-    from ..protocol import RuntimeProtocol
+    from ..protocol import RuntimeProtocol, approved_solver_profile, require_approved_runtime_protocol
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
-    controls = (
-        _HIGHS_PROTOCOL_SOLVER_CONTROLS_V4
-        if protocol.protocol_version == "runtime-confirmatory-v4"
-        else {
-            "cbc": _CBC_PROTOCOL_SOLVER_CONTROLS,
-            "highs": _HIGHS_PROTOCOL_SOLVER_CONTROLS,
-        }.get(protocol.ilp.get("backend"))
-    )
-    if controls is None:
-        raise ValueError(f"unsupported ILP backend: {protocol.ilp.get('backend')!r}")
-    if protocol.protocol_version not in {
-        "runtime-confirmatory-v1",
-        "runtime-confirmatory-v2",
-        "runtime-confirmatory-v3",
-        "runtime-confirmatory-v4",
-    }:
-        raise ValueError("ILP solver binding requires a supported confirmatory runtime protocol")
+    require_approved_runtime_protocol(protocol)
+    controls = approved_solver_profile(protocol)
     for key, expected in controls.items():
-        actual = protocol.ilp.get(key)
+        actual = protocol.ilp.get(
+            key,
+            "full_grid" if key == "cell_policy" else None,
+        )
         if actual != expected:
             raise ValueError(
                 f"protocol ILP control {key!r} is {actual!r}; expected {expected!r}"
@@ -318,14 +283,20 @@ def supervise_process(
     *,
     deadline_seconds: float,
     terminate_process: Any | None = None,
+    identity_probe: Any | None = None,
+    group_probe: Any | None = None,
 ) -> ProcessResult:
     """Wait for a child and terminate it when the project deadline fires."""
 
     started = time.perf_counter()
     process = start_process()
-    process_identity = _capture_posix_process_identity(process)
+    process_identity = _capture_posix_process_identity(
+        process, identity_probe=identity_probe
+    )
+    parent_reaped = False
     try:
         process.wait(timeout=deadline_seconds)
+        parent_reaped = True
     except (TimeoutError, subprocess.TimeoutExpired):
         try:
             if terminate_process is not None:
@@ -347,6 +318,7 @@ def supervise_process(
                 pass
         try:
             process.wait(timeout=0.5)
+            parent_reaped = True
         except (TimeoutError, subprocess.TimeoutExpired):
             try:
                 if terminate_process is not None:
@@ -368,13 +340,45 @@ def supervise_process(
                 pass
             try:
                 process.wait(timeout=1.0)
+                parent_reaped = True
             except (TimeoutError, subprocess.TimeoutExpired):
                 pass
-        gone = _process_tree_gone(process, process_identity=process_identity)
+        if (
+            os.name != "nt"
+            and process_identity is not None
+            and not _process_group_gone(process_identity, group_probe=group_probe)
+        ):
+            try:
+                _force_terminate_process_tree(
+                    process, process_identity=process_identity
+                )
+            except Exception:
+                pass
+            if not parent_reaped:
+                try:
+                    process.wait(timeout=1.0)
+                    parent_reaped = True
+                except (TimeoutError, subprocess.TimeoutExpired):
+                    pass
+        if os.name != "nt" and process_identity is not None:
+            _wait_for_process_group_gone(
+                process_identity, 1.0, group_probe=group_probe
+            )
+        gone = _process_tree_gone(
+            process,
+            process_identity=process_identity,
+            parent_reaped=parent_reaped,
+            group_probe=group_probe,
+        )
         return ProcessResult(True, gone, process.poll(), time.perf_counter() - started)
     return ProcessResult(
         False,
-        _process_tree_gone(process, process_identity=process_identity),
+        _process_tree_gone(
+            process,
+            process_identity=process_identity,
+            parent_reaped=parent_reaped,
+            group_probe=group_probe,
+        ),
         process.returncode,
         time.perf_counter() - started,
     )
@@ -383,7 +387,7 @@ def supervise_process(
 def _terminate_process_tree(
     process: Any,
     *,
-    process_identity: tuple[int, int | None] | None = None,
+    process_identity: tuple[int, int, int] | None = None,
 ) -> None:
     if os.name == "nt":
         try:
@@ -399,8 +403,10 @@ def _terminate_process_tree(
         except (OSError, subprocess.SubprocessError):
             process.kill()
     else:
+        if process_identity is None:
+            raise RuntimeError("cannot terminate POSIX process tree without captured identity")
         try:
-            pgid = process_identity[0] if process_identity is not None else os.getpgid(process.pid)
+            pgid = process_identity[1]
             os.killpg(pgid, signal.SIGTERM)
         except ProcessLookupError:
             return
@@ -411,7 +417,7 @@ def _terminate_process_tree(
 def _force_terminate_process_tree(
     process: Any,
     *,
-    process_identity: tuple[int, int | None] | None = None,
+    process_identity: tuple[int, int, int] | None = None,
 ) -> None:
     if os.name == "nt":
         try:
@@ -426,7 +432,9 @@ def _force_terminate_process_tree(
             process.kill()
         return
     try:
-        pgid = process_identity[0] if process_identity is not None else os.getpgid(process.pid)
+        if process_identity is None:
+            raise RuntimeError("cannot force-terminate POSIX process tree without captured identity")
+        pgid = process_identity[1]
         os.killpg(pgid, signal.SIGKILL)
     except ProcessLookupError:
         return
@@ -434,26 +442,90 @@ def _force_terminate_process_tree(
         process.kill()
 
 
-def _capture_posix_process_identity(process: Any) -> tuple[int, int | None] | None:
-    """Capture the process group/session before the parent can exit."""
+def _capture_posix_process_identity(
+    process: Any,
+    *,
+    identity_probe: Any | None = None,
+) -> tuple[int, int, int] | None:
+    """Capture PID, process group and session before the parent can exit."""
 
     if os.name == "nt":
         return None
+    pid = int(process.pid)
     try:
-        process_group_id = os.getpgid(process.pid)
-        get_session_id = getattr(os, "getsid", None)
-        session_id = get_session_id(process.pid) if get_session_id else None
-    except (ProcessLookupError, OSError, AttributeError):
+        if identity_probe is not None:
+            probed = identity_probe(pid)
+            if len(probed) == 2:
+                process_group_id, session_id = probed
+            elif len(probed) == 3:
+                probed_pid, process_group_id, session_id = probed
+                if int(probed_pid) != pid:
+                    return None
+            else:
+                return None
+        else:
+            process_group_id = os.getpgid(pid)
+            get_session_id = getattr(os, "getsid", None)
+            if get_session_id is None:
+                return None
+            session_id = get_session_id(pid)
+    except (ProcessLookupError, OSError, AttributeError, TypeError, ValueError):
         return None
-    return int(process_group_id), None if session_id is None else int(session_id)
+    if int(process_group_id) <= 0 or int(session_id) <= 0:
+        return None
+    return pid, int(process_group_id), int(session_id)
+
+
+def _process_group_gone(
+    process_identity: tuple[int, int, int] | None,
+    *,
+    group_probe: Any | None = None,
+) -> bool:
+    """Return true only when a captured POSIX process group is absent."""
+
+    if process_identity is None:
+        return False
+    _pid, pgid, _session_id = process_identity
+    probe = group_probe or (lambda group_id: os.killpg(group_id, 0))
+    try:
+        probe(pgid)
+    except ProcessLookupError:
+        return True
+    except (PermissionError, OSError):
+        return False
+    return False
+
+
+def _wait_for_process_group_gone(
+    process_identity: tuple[int, int, int] | None,
+    timeout_seconds: float,
+    *,
+    group_probe: Any | None = None,
+) -> bool:
+    """Poll a captured group until ESRCH or a bounded fail-closed deadline."""
+
+    if process_identity is None:
+        return False
+    deadline = time.monotonic() + max(0.0, float(timeout_seconds))
+    while True:
+        if _process_group_gone(process_identity, group_probe=group_probe):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(0.01, remaining))
 
 
 def _process_tree_gone(
     process: Any,
     *,
-    process_identity: tuple[int, int | None] | None = None,
+    process_identity: tuple[int, int, int] | None = None,
+    parent_reaped: bool | None = None,
+    group_probe: Any | None = None,
 ) -> bool:
-    if process.poll() is None:
+    if parent_reaped is None:
+        parent_reaped = process.poll() is not None
+    if not parent_reaped or process.poll() is None:
         return False
     if os.name == "nt":
         return _windows_process_tree_gone(process)
@@ -461,12 +533,15 @@ def _process_tree_gone(
         # A post-wait getpgid(ProcessLookupError) is not evidence that the full
         # process group disappeared.  Without a pre-wait identity, fail closed.
         return False
-    pgid, _session_id = process_identity
+    probe = group_probe or (lambda group_id: os.killpg(group_id, 0))
+    _pid, pgid, _session_id = process_identity
     try:
-        os.killpg(pgid, 0)
+        probe(pgid)
     except ProcessLookupError:
         return True
     except PermissionError:
+        return False
+    except OSError:
         return False
     return False
 
@@ -1000,7 +1075,15 @@ def _solve_highs_in_worker(problem: Any, config: dict[str, Any]) -> dict[str, An
 
 
 def _highs_process_worker(problem: Any, config: dict[str, Any], connection: Any) -> None:
+    if os.name != "nt":
+        try:
+            os.setsid()
+        except OSError:
+            connection.send({"ok": False, "error": "ProcessSessionSetupError"})
+            connection.close()
+            return
     try:
+        connection.send({"ready": True})
         connection.send({"ok": True, "result": _solve_highs_in_worker(problem, config)})
     except Exception as error:
         try:
@@ -1038,23 +1121,53 @@ def _solve_highs_supervised_in_child(
         args=(problem, dict(config), child_connection),
         name="pact-highs-worker",
     )
+    process_identity = None
+    pending_payload = None
     try:
         process.start()
         child_connection.close()
+        ready_wait = 0.5
+        if os.name != "nt" and parent_connection.poll(ready_wait):
+            pending_payload = parent_connection.recv()
+            if pending_payload.get("ready"):
+                process_identity = _capture_posix_process_identity(process)
+        elif os.name == "nt":
+            process_identity = _capture_posix_process_identity(process)
+        if os.name != "nt" and process_identity is not None:
+            try:
+                if process_identity[2] == os.getsid(os.getpid()):
+                    process_identity = None
+            except OSError:
+                process_identity = None
         process.join(timeout=float(config["process_time_limit_seconds"]))
         if process.is_alive():
             try:
-                process.terminate()
+                if os.name != "nt" and process_identity is not None:
+                    _terminate_process_tree(process, process_identity=process_identity)
+                else:
+                    process.terminate()
             except (OSError, AttributeError):
                 pass
             process.join(timeout=0.5)
-            if process.is_alive():
+            group_remaining = (
+                os.name != "nt"
+                and process_identity is not None
+                and not _process_group_gone(process_identity)
+            )
+            if process.is_alive() or group_remaining:
                 try:
-                    process.kill()
+                    if os.name != "nt" and process_identity is not None:
+                        _force_terminate_process_tree(process, process_identity=process_identity)
+                    else:
+                        process.kill()
                 except (OSError, AttributeError):
                     pass
                 process.join(timeout=1.0)
-            process_gone = not process.is_alive()
+            group_gone = (
+                os.name == "nt"
+                or _wait_for_process_group_gone(process_identity, 1.0)
+            )
+            process_gone = not process.is_alive() and group_gone
             return CbcExecution(
                 lp_status="Not Solved",
                 raw_status=("ProcessHardTimeout" if process_gone else "ProcessSupervisorError"),
@@ -1063,8 +1176,11 @@ def _solve_highs_supervised_in_child(
                 process_gone=process_gone,
                 backend="highs",
             )
-        process_gone = not process.is_alive()
-        if not process_gone or not parent_connection.poll(0.5):
+        process_gone = (
+            not process.is_alive()
+            and (os.name == "nt" or _process_group_gone(process_identity))
+        )
+        if pending_payload is None and not parent_connection.poll(0.5):
             return CbcExecution(
                 lp_status="Undefined",
                 raw_status="ProcessSupervisorError" if not process_gone else "MissingResult",
@@ -1073,7 +1189,18 @@ def _solve_highs_supervised_in_child(
                 process_gone=process_gone,
                 backend="highs",
             )
-        payload = parent_connection.recv()
+        payload = pending_payload if pending_payload is not None else parent_connection.recv()
+        if payload.get("ready"):
+            if not parent_connection.poll(0.5):
+                return CbcExecution(
+                    lp_status="Undefined",
+                    raw_status="MissingResult",
+                    hard_timeout=False,
+                    process_wall_clock_seconds=time.perf_counter() - started,
+                    process_gone=process_gone,
+                    backend="highs",
+                )
+            payload = parent_connection.recv()
         if not payload.get("ok"):
             return CbcExecution(
                 lp_status="Undefined",
@@ -1104,7 +1231,10 @@ def _solve_highs_supervised_in_child(
             raw_status="ExecutionError",
             hard_timeout=False,
             process_wall_clock_seconds=time.perf_counter() - started,
-            process_gone=not process.is_alive(),
+            process_gone=(
+                not process.is_alive()
+                and (os.name == "nt" or _process_group_gone(process_identity))
+            ),
             backend="highs",
         )
     finally:

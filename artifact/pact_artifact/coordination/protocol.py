@@ -578,6 +578,13 @@ def require_approved_runtime_protocol(protocol: RuntimeProtocol) -> None:
         )
 
 
+def approved_solver_profile(protocol: RuntimeProtocol) -> Mapping[str, Any]:
+    """Return immutable solver controls from an approved protocol artifact."""
+
+    require_approved_runtime_protocol(protocol)
+    return protocol.ilp
+
+
 def method_registry_checksum(protocol: RuntimeProtocol) -> str:
     """Hash the protocol registry together with the runnable implementation registry."""
 
