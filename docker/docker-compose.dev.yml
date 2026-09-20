@@ -3,8 +3,9 @@ services:
     extends:
       file: docker-compose.benchmark.yml
       service: benchmark
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.benchmark
+      target: test
+    image: pact-multiagent:benchmark-highs-v2-test
     read_only: false
-    volumes:
-      - ../:/workspace:rw
-      - ${PACT_INPUT_ROOT:-./artifact/configs/golden_active_v5}:/inputs:ro
-      - ${PACT_OUTPUT_ROOT:-./artifact/results/docker-dev}:/outputs:rw

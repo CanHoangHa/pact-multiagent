@@ -253,3 +253,24 @@ def test_cli_has_no_expected_count_or_checksum_override():
     parser = materializer._parser()
     with pytest.raises(SystemExit):
         parser.parse_args(["--expected-count", "2"])
+
+
+def test_baked_image_source_identity_avoids_git_dependency(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.undo()
+    revision = "a" * 40
+    tree = "b" * 64
+    monkeypatch.setenv("PACT_BUILD_REVISION", revision)
+    monkeypatch.setenv("PACT_BUILD_TREE_SHA256", tree)
+    assert materializer.execution_revision(REPO_ROOT) == revision
+    assert materializer.tracked_tree_sha256(REPO_ROOT) == tree
+
+
+def test_zip_member_resolution_accepts_a_canonical_mount_prefix():
+    names = (
+        "pilot_manifests_v9/manifests/episode-a.json.gz",
+        "pilot_manifests_v9/manifests/episode-b.json.gz",
+    )
+    assert materializer._zip_member_for(
+        "artifact/data/runtime-inputs/pilot_manifests_v9/manifests/episode-a.json.gz",
+        names,
+    ) == names[0]

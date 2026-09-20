@@ -7,9 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import resource
 import time
 from typing import Any, Mapping
+
+try:
+    import resource as _resource
+except ModuleNotFoundError:  # Windows has no POSIX resource module.
+    _resource = None
 
 from .resource_contract import TELEMETRY_CONTRACT_VERSION
 
@@ -105,7 +109,7 @@ def _proc_tree_major_page_faults(pids: tuple[int, ...]) -> int | None:
         if len(fields) <= 11:
             continue
         try:
-            total += int(fields[11])
+            total += int(fields[9])
             seen = True
         except ValueError:
             continue
@@ -161,11 +165,15 @@ class ResourceSnapshot:
 def capture_resource_snapshot() -> ResourceSnapshot:
     """Capture cumulative boundaries without treating them as cell results."""
 
-    children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    children = (
+        None
+        if _resource is None
+        else _resource.getrusage(_resource.RUSAGE_CHILDREN)
+    )
     return ResourceSnapshot(
-        child_user_seconds=children.ru_utime,
-        child_system_seconds=children.ru_stime,
-        child_major_page_faults=children.ru_majflt,
+        child_user_seconds=None if children is None else children.ru_utime,
+        child_system_seconds=None if children is None else children.ru_stime,
+        child_major_page_faults=None if children is None else children.ru_majflt,
         oom_events=_cgroup_counter("memory.events", "oom"),
         oom_kill_events=_cgroup_counter("memory.events", "oom_kill"),
         resource_limit_events=_cgroup_counter("memory.events", "max"),

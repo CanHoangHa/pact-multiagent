@@ -62,6 +62,10 @@ from pact_artifact.data.benchmark.concurrent_swe.release_paths import (  # noqa:
     canonical_candidate_path,
     CURRENT_CANDIDATE_RELEASE_TARGET,
 )
+from pact_artifact.coordination.source_identity import (  # noqa: E402
+    execution_revision as _source_execution_revision,
+    tracked_tree_sha256 as _source_tracked_tree_sha256,
+)
 
 
 # This is the canonical checksum of the checked-in runtime protocol.  A YAML
@@ -72,36 +76,11 @@ CELL_PLAN_LOCK_SCHEMA = "pact.cell-plan-lock/v1"
 
 
 def _tracked_tree_sha256() -> str:
-    completed = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        check=True,
-    )
-    paths = sorted(
-        path
-        for path in completed.stdout.decode("utf-8").split("\0")
-        if path
-    )
-    digest = hashlib.sha256()
-    for relative in paths:
-        path = REPO_ROOT / relative
-        digest.update(relative.replace("\\", "/").encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
+    return _source_tracked_tree_sha256(REPO_ROOT)
 
 
 def _execution_revision() -> str:
-    completed = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return completed.stdout.strip()
+    return _source_execution_revision(REPO_ROOT)
 
 
 def _installed_package_set_checksum() -> str:

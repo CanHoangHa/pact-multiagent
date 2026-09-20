@@ -14,6 +14,9 @@ artifact/*
 !artifact/scripts/**
 !artifact/configs/
 !artifact/configs/**
+!artifact/tests/
+!artifact/tests/**
+!artifact/requirements-data.txt
 
 # Local reports and unrelated workspace outputs.
 target*_*.json

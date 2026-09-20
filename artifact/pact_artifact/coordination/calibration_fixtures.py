@@ -309,6 +309,7 @@ def _run_ilp(output_root: Path) -> dict[str, Any]:
         "solver_time_limit_seconds": diagnostics.get("solver_time_limit_seconds"),
         "process_time_limit_seconds": diagnostics.get("solver_process_time_limit_seconds"),
         "solver_status_canonical": status,
+        "solver_config": dict(runtime_spec.solver_config),
     }
 
 

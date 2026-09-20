@@ -20,6 +20,14 @@
       "reason": "Historical Pilot-v9 rehearsal under runtime protocol v4; retained for runtime, timeout, operational-feasibility, and audit evidence only. It cannot be resumed, relabelled as active-v5, mixed with active-v5 output, or used for official v5 scientific analysis."
     },
     {
+      "run_id": "pilot-v9-ha-shard-03",
+      "protocol_version": "runtime-confirmatory-v4",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Incomplete historical Pilot-v9 rehearsal under runtime protocol v4; retained for runtime, operational-feasibility, and audit evidence only. It cannot be resumed, relabelled as active-v5, mixed with active-v5 output, or used for official v5 scientific analysis."
+    },
+    {
       "run_id": "pilot-v7-revalidation-20260918-shard-01",
       "artifact_status": "superseded",
       "analysis_eligibility": "audit_only",

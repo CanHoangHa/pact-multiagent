@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -72,7 +73,7 @@ class ReplayRuntimeTests(unittest.TestCase):
                 timeout_seconds=10,
             )
             self.assertEqual(runtime.repository_uid, repository_uid("Acme/Widget", "https://github.com/acme/widget.git"))
-            self.assertEqual(runtime.path, root / "git" / runtime.repository_uid)
+            self.assertTrue(os.path.samefile(runtime.path, root / "git" / runtime.repository_uid))
             self.assertNotEqual(runtime.path, source.resolve())
             self.assertEqual(git(runtime.path, "rev-parse", "HEAD"), git(source, "rev-parse", "HEAD"))
             self.assertFalse(any(path.name.startswith(runtime.path.name + ".partial") for path in (root / "git").iterdir()))

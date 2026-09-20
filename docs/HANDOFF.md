@@ -1,5 +1,9 @@
 # Gate 0 handoff: locked contracts and parallel workstreams
 
+> The active Pilot-v9/runtime-v5 execution path is now documented in
+> `docs/ACTIVE_V5_PILOT_RUNBOOK.md`. Sections below retain historical and
+> compatibility context; they are not dispatch commands for the active-v5 run.
+
 
 ## 0. Quick handoff for a four-person run team
 
@@ -128,7 +132,6 @@ python artifact/scripts/reproduce_results.py `
   --input "artifact/results/smoke/$SmokeId-ablations.csv" `
   --analysis-scope ALL `
   --allow-nonconfirmatory `
-  --bootstrap-samples 100 `
   --summary "artifact/results/smoke/$SmokeId-summary.json" `
   --table "artifact/results/smoke/$SmokeId-results.tex" `
   --figures "artifact/results/smoke/$SmokeId-figures"

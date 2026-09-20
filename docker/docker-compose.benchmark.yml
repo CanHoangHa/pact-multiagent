@@ -4,6 +4,10 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.benchmark
+      target: runtime
+      args:
+        PACT_BUILD_REVISION: ${PACT_BUILD_REVISION:-}
+        PACT_BUILD_TREE_SHA256: ${PACT_BUILD_TREE_SHA256:-}
     image: pact-multiagent:benchmark-highs-v2
     init: true
     working_dir: /workspace
@@ -19,3 +23,5 @@ services:
     volumes:
       - ${PACT_INPUT_ROOT:-../artifact/configs/golden_active_v5}:/inputs:ro
       - ${PACT_OUTPUT_ROOT:-../artifact/results/docker}:/outputs:rw
+      - ${PACT_INPUT_ROOT:-../artifact/configs/golden_active_v5}:/workspace/artifact/data/runtime-inputs:ro
+      - ${PACT_OUTPUT_ROOT:-../artifact/results/docker}:/workspace/artifact/data/runtime-outputs:rw

@@ -3,15 +3,12 @@
 This is the source of truth for release lock construction.  It deliberately
 does not accept caller-supplied counts or checksums: all content claims are
 derived from the selected shard, the manifest bytes, the checked-in protocol,
-and the execution environment.  Release operators should run it inside the
-immutable execution image at the image-freeze commit (Phase 4); this module
-does not create any release locks by itself.
+and the execution environment. Release operators should run it inside the
+immutable execution image at the image-freeze commit (Phase 4).
 
-The emitted document uses ``pact.cell-plan-lock/v2``.  The v2 binding is a
-foundational contract only: the current v1 readers in ``check_setup.py`` and
-``run_slice.py`` are intentionally not wired to consume it in this task.
-JSON is sorted and newline-terminated so two invocations over the same bytes
-produce byte-identical locks.
+The emitted document uses ``pact.cell-plan-lock/v2`` and is consumed by both
+``check_setup.py`` and ``run_slice.py``. JSON is sorted and newline-terminated
+so two invocations over the same bytes produce byte-identical locks.
 """
 
 from __future__ import annotations
@@ -23,7 +20,6 @@ from importlib import metadata as package_metadata
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 from typing import Any, Mapping, Sequence
 from zipfile import ZipFile
@@ -66,6 +62,10 @@ from pact_artifact.coordination.release_index import (  # noqa: E402
     load_active_manifest_index,
     validate_active_v5_source_metadata,
     validate_selected_manifest_records,
+)
+from pact_artifact.coordination.source_identity import (  # noqa: E402
+    execution_revision,
+    tracked_tree_sha256,
 )
 from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa: E402
 
@@ -161,43 +161,6 @@ def _contract_reference_path(
     return normalize_contract_path(value, field)
 
 
-def tracked_tree_sha256(repo_root: str | Path = REPO_ROOT) -> str:
-    """Hash the tracked tree, including path names and file bytes.
-
-    The lock file must be materialized at the execution commit before it is
-    added to the tree.  ``git ls-files`` therefore intentionally defines the
-    tree rather than walking ignored/generated data.
-    """
-
-    root = Path(repo_root).resolve()
-    result = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
-    paths = sorted(path for path in result.stdout.decode("utf-8").split("\0") if path)
-    digest = hashlib.sha256()
-    for relative in paths:
-        path = root / relative
-        digest.update(relative.replace("\\", "/").encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-def execution_revision(repo_root: str | Path = REPO_ROOT) -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=Path(repo_root).resolve(),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return _nonempty(result.stdout.strip(), "execution_revision")
-
-
 def installed_package_set_checksum() -> str:
     packages = sorted(
         {
@@ -270,16 +233,21 @@ def _relative_to_root(path: Path, root: Path) -> str:
 
 def _zip_member_for(relative: str, names: Sequence[str]) -> str:
     normalized = relative.replace("\\", "/").lstrip("./")
-    candidates = [name for name in names if name.rstrip("/") == normalized]
-    if not candidates:
-        suffix = "/" + normalized
-        candidates = [name for name in names if name.endswith(suffix)]
-    if len(candidates) != 1:
-        raise ValueError(
-            f"manifest {relative!r} must resolve to exactly one archive member; "
-            f"found {len(candidates)}"
-        )
-    return candidates[0]
+    parts = normalized.split("/")
+    for offset in range(len(parts)):
+        suffix = "/".join(parts[offset:])
+        candidates = [
+            name
+            for name in names
+            if name.rstrip("/") == suffix or name.rstrip("/").endswith("/" + suffix)
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
+        if len(candidates) > 1:
+            raise ValueError(
+                f"manifest {relative!r} resolves ambiguously inside the archive"
+            )
+    raise ValueError(f"manifest {relative!r} is missing from the archive")
 
 
 def collect_manifest_records(
@@ -310,11 +278,16 @@ def collect_manifest_records(
                     # root rather than to the list's directory.
                     resolved = (root / candidate).resolve()
                     relative = _relative_to_root(resolved, root)
+            member = _zip_member_for(relative, names)
+            archived = zip_file.read(member)
             if resolved.is_file():
                 raw = resolved.read_bytes()
+                if raw != archived:
+                    raise ValueError(
+                        f"manifest {relative!r} differs between extracted bundle and archive"
+                    )
             else:
-                member = _zip_member_for(relative, names)
-                raw = zip_file.read(member)
+                raw = archived
             manifest_id = _manifest_id(raw, relative)
             records.append(
                 {
