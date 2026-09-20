@@ -44,6 +44,7 @@ ABLATION_VARIANTS = (
 )
 
 ALL_ANALYSIS_METHODS = (*SECONDARY_REFERENCES, "independent_choice", "pact", "ilp", *ABLATION_VARIANTS)
+ANALYSIS_SCOPES = ("PRIMARY", "ABLATION", "ALL")
 _IDENTITY_COLUMNS = (
     "runtime_protocol_version",
     "protocol_checksum",
@@ -67,7 +68,6 @@ _V5_IDENTITY_COLUMNS = (
     "package_lock_checksum",
     "package_set_checksum",
     "python_version",
-    "solver_identity_checksum",
 )
 
 
@@ -177,7 +177,31 @@ def _primary_reference(protocol: RuntimeProtocol) -> str:
     return reference
 
 
-def _analysis_protocol_checksum(protocol: RuntimeProtocol) -> str:
+def _normalize_analysis_scope(value: str) -> str:
+    scope = str(value).strip().upper()
+    if scope not in ANALYSIS_SCOPES:
+        raise ValueError(
+            f"analysis_scope must be one of {list(ANALYSIS_SCOPES)}, got {value!r}"
+        )
+    return scope
+
+
+def expected_analysis_methods(
+    protocol: RuntimeProtocol, analysis_scope: str = "ALL"
+) -> tuple[str, ...]:
+    """Return the method registry required by one explicit analysis scope."""
+
+    scope = _normalize_analysis_scope(analysis_scope)
+    if scope == "PRIMARY":
+        return tuple(protocol.primary_methods)
+    if scope == "ABLATION":
+        return tuple(protocol.ablation_methods)
+    return (*protocol.primary_methods, *protocol.ablation_methods)
+
+
+def _analysis_protocol_checksum(
+    protocol: RuntimeProtocol, *, analysis_scope: str = "ALL"
+) -> str:
     """Hash the complete analysis contract and its executable method registry."""
 
     payload = {
@@ -188,6 +212,7 @@ def _analysis_protocol_checksum(protocol: RuntimeProtocol) -> str:
         "gamma_sweep": protocol.gamma_sweep,
         "primary_methods": protocol.primary_methods,
         "ablation_methods": protocol.ablation_methods,
+        "analysis_scope": _normalize_analysis_scope(analysis_scope),
     }
     return hashlib.sha256(_canonical_json(payload)).hexdigest()
 
@@ -197,6 +222,7 @@ def validate_analysis_inputs(
     protocol: RuntimeProtocol,
     *,
     allow_nonconfirmatory: bool = False,
+    analysis_scope: str = "ALL",
 ) -> None:
     """Validate the immutable identity and pairing contract before statistics.
 
@@ -210,8 +236,10 @@ def validate_analysis_inputs(
     if not rows:
         raise ValueError("analysis input contains no episode rows")
 
-    expected_methods = set(protocol.primary_methods + protocol.ablation_methods)
-    _primary_reference(protocol)
+    scope = _normalize_analysis_scope(analysis_scope)
+    expected_methods = set(expected_analysis_methods(protocol, scope))
+    if scope != "ABLATION":
+        _primary_reference(protocol)
     expected_registry = method_registry_checksum(protocol)
     observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
     observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
@@ -235,6 +263,7 @@ def validate_analysis_inputs(
     parameters_by_gamma: dict[float, set[str]] = defaultdict(set)
     parameter_files: set[str] = set()
     v5_identity_by_cell: dict[tuple[str, float, int, int], tuple[object, ...]] = {}
+    solver_identity_by_method: dict[str, str] = {}
     for row in rows:
         missing = [key for key in _IDENTITY_COLUMNS if key not in row or row[key] == ""]
         if missing:
@@ -251,7 +280,28 @@ def validate_analysis_inputs(
                 )
         method = str(row.get("method", ""))
         if method not in expected_methods:
-            raise ValueError(f"method is not registered in protocol: {method}")
+            registered = set(protocol.primary_methods + protocol.ablation_methods)
+            if method not in registered:
+                raise ValueError(f"method is not registered in protocol: {method}")
+            raise ValueError(
+                f"method {method!r} is outside analysis scope {scope}; "
+                f"expected {sorted(expected_methods)}"
+            )
+        if protocol.protocol_version == "runtime-confirmatory-v5":
+            solver_identity = str(row.get("solver_identity_checksum", ""))
+            if not solver_identity:
+                raise ValueError(
+                    "analysis rows are missing v5 method identity field "
+                    "solver_identity_checksum"
+                )
+            previous_solver_identity = solver_identity_by_method.setdefault(
+                method, solver_identity
+            )
+            if previous_solver_identity != solver_identity:
+                raise ValueError(
+                    "v5 rows have mixed solver identity for method "
+                    f"{method!r}"
+                )
         try:
             gamma = float(row["gamma"])
             seed_slot = int(row["seed_slot"])
@@ -321,6 +371,8 @@ def validate_analysis_inputs(
     for manifest in repositories:
         for protocol_cell in iter_protocol_cells(protocol, manifest):
             if protocol_cell.gamma not in observed_gammas:
+                continue
+            if protocol_cell.method_id not in expected_methods:
                 continue
             expected_by_cell[
                 (
@@ -551,10 +603,12 @@ def analyze(
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
     cell_plan_family: str = "primary_gamma",
+    analysis_scope: str = "ALL",
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
     settings = protocol.analysis
+    analysis_scope = _normalize_analysis_scope(analysis_scope)
     if cell_plan_family not in {
         "primary_gamma",
         "preregistered_sensitivity",
@@ -617,7 +671,10 @@ def analyze(
         raise ValueError("analysis rows have a partial protocol identity")
     if protocol_bound or identity_bound:
         validate_analysis_inputs(
-            rows, protocol, allow_nonconfirmatory=allow_nonconfirmatory
+            rows,
+            protocol,
+            allow_nonconfirmatory=allow_nonconfirmatory,
+            analysis_scope=analysis_scope,
         )
 
     selected = [row for row in rows if float(row["gamma"]) == selected_gamma]
@@ -630,72 +687,109 @@ def analyze(
             "non-confirmatory input is permitted only for pipeline smoke tests"
         )
 
-    primary_reference = _primary_reference(protocol)
-    primary = contrast(
-        selected,
-        primary_reference,
-        bootstrap_samples=bootstrap_samples,
-        seed=seed,
-        confidence_level=confidence_level,
+    primary_reference = (
+        _primary_reference(protocol) if analysis_scope != "ABLATION" else None
     )
-    secondary = _holm(
-        [
-            contrast(
-                selected,
-                reference,
-                bootstrap_samples=bootstrap_samples,
-                seed=seed + index + 1,
-                confidence_level=confidence_level,
-            )
-            for index, reference in enumerate(SECONDARY_REFERENCES)
+    primary = None
+    secondary: list[Contrast] = []
+    optimality_gaps: list[dict[str, object]] = []
+    ablations: list[dict[str, object]] = []
+    if analysis_scope in {"PRIMARY", "ALL"}:
+        primary = contrast(
+            selected,
+            primary_reference,
+            bootstrap_samples=bootstrap_samples,
+            seed=seed,
+            confidence_level=confidence_level,
+        )
+        secondary = _holm(
+            [
+                contrast(
+                    selected,
+                    reference,
+                    bootstrap_samples=bootstrap_samples,
+                    seed=seed + index + 1,
+                    confidence_level=confidence_level,
+                )
+                for index, reference in enumerate(SECONDARY_REFERENCES)
+            ]
+        )
+        optimality_gaps = [
+            {
+                "method": method,
+                **contrast(
+                    selected,
+                    "ilp",
+                    target=method,
+                    require_reference_optimal=True,
+                    episode_level_reference=(
+                        protocol.ilp.get("cell_policy") == "one_per_episode"
+                    ),
+                    bootstrap_samples=bootstrap_samples,
+                    seed=seed + 100 + index,
+                    confidence_level=confidence_level,
+                ).to_json(),
+            }
+            for index, method in enumerate(OPTIMALITY_METHODS)
         ]
-    )
-    optimality_gaps = [
-        {
-            "method": method,
-            **contrast(
-                selected,
-                "ilp",
-                target=method,
-                require_reference_optimal=True,
-                episode_level_reference=(
-                    protocol.ilp.get("cell_policy") == "one_per_episode"
-                ),
-                bootstrap_samples=bootstrap_samples,
-                seed=seed + 100 + index,
-                confidence_level=confidence_level,
-            ).to_json(),
-        }
-        for index, method in enumerate(OPTIMALITY_METHODS)
-    ]
-    ablations = [
-        {
-            "method": method,
-            **contrast(
-                selected,
-                "pact",
-                target=method,
-                allow_target_budget_exhausted=method == "pact_log_linear",
-                bootstrap_samples=bootstrap_samples,
-                seed=seed + 200 + index,
-                confidence_level=confidence_level,
-            ).to_json(),
-        }
-        for index, method in enumerate(ABLATION_VARIANTS)
-    ]
+    if analysis_scope in {"ABLATION", "ALL"}:
+        if analysis_scope == "ALL":
+            ablations = [
+                {
+                    "method": method,
+                    **contrast(
+                        selected,
+                        "pact",
+                        target=method,
+                        allow_target_budget_exhausted=method == "pact_log_linear",
+                        bootstrap_samples=bootstrap_samples,
+                        seed=seed + 200 + index,
+                        confidence_level=confidence_level,
+                    ).to_json(),
+                }
+                for index, method in enumerate(ABLATION_VARIANTS)
+            ]
+        else:
+            # An ablation-only input intentionally has no primary PACT reference.
+            # Preserve the output family while reporting coverage, never inventing
+            # a comparison or silently borrowing a primary row.
+            expected_ablations = expected_analysis_methods(protocol, analysis_scope)
+            ablations = [
+                {
+                    "method": method,
+                    "reference": None,
+                    "analysis_scope": analysis_scope,
+                    "status": "coverage_only_no_primary_reference",
+                    "row_count": sum(
+                        row.get("method") == method for row in selected
+                    ),
+                }
+                for method in expected_ablations
+            ]
     statuses = Counter(
         (row["method"], row["termination"], row.get("solver_status", ""))
         for row in selected
     )
-    confirmatory_ready = evidence == ["confirmatory"] and primary.repository_count >= 20
+    confirmatory_ready = (
+        evidence == ["confirmatory"]
+        and primary is not None
+        and primary.repository_count >= 20
+    )
     exact_exclusions = Counter()
     for row in selected:
         if row.get("method") == "ilp":
             reason = _exact_reference_reason(row)
             if reason is not None:
                 exact_exclusions[reason] += 1
-    analysis_checksum = _analysis_protocol_checksum(protocol)
+    analysis_checksum = _analysis_protocol_checksum(
+        protocol, analysis_scope=analysis_scope
+    )
     method_registry = method_registry_checksum(protocol)
+    expected_methods = list(expected_analysis_methods(protocol, analysis_scope))
+    observed_methods = sorted({str(row.get("method", "")) for row in selected})
+    manifest_checksums = sorted(
+        {str(row["manifest_checksum"]) for row in selected if row.get("manifest_checksum")}
+    )
     parameters_checksums = sorted(
         {
             str(row["parameters_checksum"])
@@ -716,6 +810,7 @@ def analyze(
         "evidence_classes": evidence,
         "reportable": reportable,
         "analysis_protocol_checksum": analysis_checksum,
+        "analysis_scope": analysis_scope,
         "gamma": selected_gamma,
         "cell_plan_family": cell_plan_family,
         "bootstrap": {
@@ -732,13 +827,20 @@ def analyze(
             "parameters_checksums": parameters_checksums,
             "parameters_file_checksums": parameters_file_checksums,
             "primary_reference": primary_reference,
+            "analysis_scope": analysis_scope,
+            "expected_methods": expected_methods,
+            "observed_methods": observed_methods,
+            "manifest_checksums": manifest_checksums,
             "unit": settings["unit"],
             "identity_bound": identity_bound,
         },
         "primary": {
-            **primary.to_json(),
+            **({} if primary is None else primary.to_json()),
             "smallest_effect_of_interest": -0.10,
             "decision_status": (
+                "not_applicable_analysis_scope"
+                if analysis_scope == "ABLATION"
+                else
                 "evaluated"
                 if confirmatory_ready
                 else "not_evaluated_nonconfirmatory"
@@ -746,7 +848,9 @@ def analyze(
                 else "not_evaluated_insufficient_repositories"
             ),
             "claim_supported": (
-                primary.ci_high is not None and primary.ci_high < -0.10
+                primary is not None
+                and primary.ci_high is not None
+                and primary.ci_high < -0.10
                 if confirmatory_ready
                 else None
             ),

@@ -11,7 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from typing import Any
+from typing import Any, Sequence
 
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
@@ -68,6 +68,10 @@ def create_golden_release(
     output_root: str | Path,
     *,
     repo_root: str | Path | None = None,
+    _methods: Sequence[str] = ("independent_choice",),
+    _task_count: int = 2,
+    _release_id: str = "golden-active-v5",
+    _cell_plan_id: str = "golden-primary-v5",
 ) -> dict[str, str]:
     """Write the golden release and return its frozen identities."""
 
@@ -84,6 +88,14 @@ def create_golden_release(
     parameters_path = repository / "artifact" / "configs" / "parameters.yaml"
     protocol = load_runtime_protocol(protocol_path)
     parameters = load_parameters(parameters_path)
+    methods = tuple(_methods)
+    registered_methods = set(protocol.primary_methods + protocol.ablation_methods)
+    if not methods or len(set(methods)) != len(methods):
+        raise ValueError("golden release methods must be a non-empty unique sequence")
+    if any(method not in registered_methods for method in methods):
+        raise ValueError("golden release contains an unregistered method")
+    if isinstance(_task_count, bool) or not isinstance(_task_count, int) or _task_count < 1:
+        raise ValueError("golden release task_count must be a positive integer")
     lock_file_checksum = _sha256_bytes((repository / "uv.lock").read_bytes())
     source_checksum = _source_checksum(
         (protocol_path, parameters_path, repository / "pyproject.toml", repository / "uv.lock")
@@ -96,9 +108,14 @@ def create_golden_release(
         episode_id="golden-active-v5-0001",
         repository="synthetic/golden",
         revision="0" * 40,
-        demands=(
-            TaskDemand("task-0", "file", ("pkg/a.py",), ("tests/test_a.py::case",)),
-            TaskDemand("task-1", "file", ("pkg/b.py",), ("tests/test_b.py::case",)),
+        demands=tuple(
+            TaskDemand(
+                f"task-{index}",
+                "file",
+                (f"pkg/{chr(ord('a') + index)}.py",),
+                (f"tests/test_{chr(ord('a') + index)}.py::case",),
+            )
+            for index in range(_task_count)
         ),
         generation=CandidateGeneration(
             generator="uniform_workspace_worker_product",
@@ -109,7 +126,17 @@ def create_golden_release(
         interaction_provenance="synthetic-golden-v1",
         seed=7,
         parameters_file_checksum=parameters.file_checksum,
-        notes={"evidence_class": "pilot", "golden": True, "confirmatory": False},
+        notes={
+            "evidence_class": "pilot",
+            "golden": True,
+            "confirmatory": False,
+            **(
+                {}
+                if (_task_count, methods, _release_id)
+                == (2, ("independent_choice",), "golden-active-v5")
+                else {"golden_mode": "vertical_slice"}
+            ),
+        },
     )
     manifest_path = root / "manifests" / "golden-active-v5-0001.json"
     manifest.to_path(manifest_path)
@@ -129,26 +156,36 @@ def create_golden_release(
     index_path.write_bytes(index_bytes)
     index_checksum = _sha256_bytes(index_bytes)
 
-    registered_cell = next(
-        cell for cell in iter_protocol_cells(protocol, manifest.episode_id)
-        if cell.method_id == "independent_choice" and cell.gamma == protocol.primary_gamma
+    registered = tuple(
+        CellKey(
+            manifest_id=cell.episode_id,
+            method_id=cell.method_id,
+            gamma=cell.gamma,
+            seed_slot=cell.seed_slot,
+            repetition_index=cell.repetition_index,
+        )
+        for cell in iter_protocol_cells(protocol, manifest.episode_id)
+        if cell.method_id in methods and cell.gamma == protocol.primary_gamma
     )
-    registered = CellKey(
-        manifest_id=registered_cell.episode_id,
-        method_id=registered_cell.method_id,
-        gamma=registered_cell.gamma,
-        seed_slot=registered_cell.seed_slot,
-        repetition_index=registered_cell.repetition_index,
-    )
+    # Preserve the checked-in wiring smoke contract.  The vertical slice opts
+    # into the complete primary cell plan explicitly below.
+    if (_task_count, methods, _release_id) == (
+        2,
+        ("independent_choice",),
+        "golden-active-v5",
+    ):
+        registered = registered[:1]
+    if not registered:
+        raise ValueError("golden release did not select any canonical protocol cells")
     cell_plan_provenance = {
         "bundle_checksum": canonical_json_sha256({"manifest": manifest.checksum()}),
         "manifest_list_checksum": canonical_json_sha256([manifest.episode_id]),
         "parameters_checksum": parameters.checksum,
         "parameters_file_checksum": parameters.file_checksum,
         "method_registry_checksum": method_registry_checksum(protocol),
-        "execution_revision": "golden-active-v5",
+        "execution_revision": _release_id,
         "repo_tree_sha256": source_checksum,
-        "bundle_generation_revision": "golden-active-v5",
+        "bundle_generation_revision": _release_id,
         "analysis_revision": "golden-readiness-v1",
         "trace_schema_version": "2.0.0",
         "package_lock_checksum": lock_file_checksum,
@@ -158,8 +195,8 @@ def create_golden_release(
         "solver_identity_checksum": protocol.checksum,
     }
     lock = build_cell_plan_lock_v2(
-        release_id="golden-active-v5",
-        release_namespace="golden-active-v5",
+        release_id=_release_id,
+        release_namespace=_release_id,
         protocol_identity={
             "path": "artifact/configs/runtime_protocol_v5.yaml",
             "version": protocol.protocol_version,
@@ -168,9 +205,9 @@ def create_golden_release(
         manifest_index_identity={"path": manifest_index_reference, "sha256": index_checksum},
         partition="pilot",
         evidence_class="pilot",
-        cell_plan_id="golden-primary-v5",
+        cell_plan_id=_cell_plan_id,
         cell_plan_family="primary_gamma",
-        cell_keys=(registered,),
+        cell_keys=registered,
         cell_plan_provenance=cell_plan_provenance,
         source_metadata=_source_metadata(protocol),
         runtime_image_identity={"status": "recorded_build_identity", "identity": "golden-build"},
@@ -179,28 +216,29 @@ def create_golden_release(
     # journal/resume boundary. It is not a second scientific plan.
     lock["cell_plan"].update(
         {
-            "gamma_values": [registered.gamma],
-            "method_ids": [registered.method_id],
-            "manifest_ids": [registered.manifest_id],
+            "gamma_values": sorted({cell.gamma for cell in registered}),
+            "method_ids": sorted({cell.method_id for cell in registered}),
+            "manifest_ids": sorted({cell.manifest_id for cell in registered}),
             "parameters_effective_checksum": parameters.checksum,
         }
     )
     lock.update(
         {
-            "gamma_values": [registered.gamma],
-            "method_ids": [registered.method_id],
-            "manifest_ids": [registered.manifest_id],
-            "cell_count": 1,
+            "gamma_values": sorted({cell.gamma for cell in registered}),
+            "method_ids": sorted({cell.method_id for cell in registered}),
+            "manifest_ids": sorted({cell.manifest_id for cell in registered}),
+            "cell_count": len(registered),
             "cell_keys": [
                 {
-                    "manifest_id": registered.manifest_id,
-                    "method_id": registered.method_id,
-                    "gamma": registered.gamma,
-                    "seed_slot": registered.seed_slot,
-                    "repetition_index": registered.repetition_index,
+                    "manifest_id": cell.manifest_id,
+                    "method_id": cell.method_id,
+                    "gamma": cell.gamma,
+                    "seed_slot": cell.seed_slot,
+                    "repetition_index": cell.repetition_index,
                 }
+                for cell in registered
             ],
-            "execution_revision": "golden-active-v5",
+            "execution_revision": _release_id,
             "repo_tree_checksum": source_checksum,
             "package_lock_checksum": lock_file_checksum,
             "package_set_checksum": package_set_checksum,
@@ -210,13 +248,13 @@ def create_golden_release(
             "trace_schema_version": "2.0.0",
             "method_registry_checksum": method_registry_checksum(protocol),
             "analysis_revision": "golden-readiness-v1",
-            "bundle_generation_revision": "golden-active-v5",
+            "bundle_generation_revision": _release_id,
             "manifest_list_checksum": cell_plan_provenance["manifest_list_checksum"],
             "bundle_checksum": cell_plan_provenance["bundle_checksum"],
             "parameters_checksum": parameters.checksum,
             "parameters_file_checksum": parameters.file_checksum,
-            "release_id": "golden-active-v5",
-            "release_namespace": "golden-active-v5",
+            "release_id": _release_id,
+            "release_namespace": _release_id,
             "manifest_index_path": manifest_index_reference,
             "manifest_index_sha256": index_checksum,
             "partition": "pilot",
@@ -224,7 +262,7 @@ def create_golden_release(
             "protocol_version": protocol.protocol_version,
             "protocol_checksum": protocol.checksum,
             "release_checksum": "",
-            "cell_plan_id": "golden-primary-v5",
+            "cell_plan_id": _cell_plan_id,
             "cell_plan_family": "primary_gamma",
             "cell_plan_checksum": lock["cell_plan"]["cell_plan_checksum"],
         }
@@ -235,8 +273,8 @@ def create_golden_release(
     lock_path = root / "cell_plan_lock.json"
     lock_path.write_bytes(contract_json_bytes(lock))
     release = build_release_descriptor(
-        release_id="golden-active-v5",
-        release_namespace="golden-active-v5",
+        release_id=_release_id,
+        release_namespace=_release_id,
         lifecycle="development_rehearsal",
         protocol_identity={
             "path": "artifact/configs/runtime_protocol_v5.yaml",
@@ -274,4 +312,25 @@ def create_golden_release(
     }
 
 
-__all__ = ["create_golden_release"]
+def create_golden_vertical_slice(
+    output_root: str | Path,
+    *,
+    repo_root: str | Path | None = None,
+) -> dict[str, str]:
+    """Materialize one deterministic N=4 active-v5 PRIMARY vertical slice."""
+
+    repository = Path(repo_root or Path(__file__).resolve().parents[2]).resolve()
+    protocol = load_runtime_protocol(
+        repository / "artifact" / "configs" / "runtime_protocol_v5.yaml"
+    )
+    return create_golden_release(
+        output_root,
+        repo_root=repository,
+        _methods=protocol.primary_methods,
+        _task_count=4,
+        _release_id="golden-vertical-active-v5",
+        _cell_plan_id="golden-vertical-primary-v5",
+    )
+
+
+__all__ = ["create_golden_release", "create_golden_vertical_slice"]

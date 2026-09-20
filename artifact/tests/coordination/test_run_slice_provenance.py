@@ -105,6 +105,33 @@ def test_ledger_blocks_superseded_run_even_before_resume(tmp_path):
         )
 
 
+def test_checked_in_pilot_v9_ledger_quarantines_historical_v4_runs(tmp_path):
+    ledger = REPO_ROOT / "artifact" / "configs" / "supersession_ledger_v5.json"
+    records = {
+        record["run_id"]: record
+        for record in run_slice._ledger_records(ledger)
+    }
+    for run_id in ("pilot-v9-khang-shard-01-fresh2", "pilot-v9-nam-shard-02"):
+        historical = records[run_id]
+        assert historical["protocol_version"] == "runtime-confirmatory-v4"
+        assert historical["artifact_status"] == "superseded"
+        assert historical["analysis_eligibility"] == "audit_only"
+        assert historical["resume_eligible"] is False
+        with pytest.raises(ValueError, match="blocked by provenance ledger"):
+            run_slice._reject_ledger_run(
+                _args(
+                    tmp_path,
+                    run_id=run_id,
+                    provenance_ledger=str(ledger),
+                )
+            )
+
+    # A run not present in the ledger, including an active-v5 run, is unaffected.
+    run_slice._reject_ledger_run(
+        _args(tmp_path, run_id="golden-vertical-active-v5", provenance_ledger=str(ledger))
+    )
+
+
 def test_duplicate_cell_fails_before_any_runner_call(monkeypatch, tmp_path):
     manifest = type("Manifest", (), {"episode_id": "m-1", "checksum": lambda self: CHECKSUM})()
     episode = object()
