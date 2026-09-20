@@ -31,6 +31,8 @@ def _fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         primary_gamma=1.0,
         gamma_sweep=(0.25, 1.0, 4.0),
         checksum="b" * 64,
+        primary_methods=("independent_choice",),
+        ablation_methods=("pact_no_prices",),
     )
     parameters = SimpleNamespace(checksum="c" * 64)
     registry_checksum = "d" * 64
@@ -41,8 +43,17 @@ def _fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         seed_slot=0,
         repetition_index=0,
     )
+    ablation_cell = SimpleNamespace(
+        episode_id="m1",
+        method_id="pact_no_prices",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
     monkeypatch.setattr(
-        check_setup, "iter_protocol_cells", lambda _protocol, _episode: (cell,)
+        check_setup,
+        "iter_protocol_cells",
+        lambda _protocol, _episode: (cell, ablation_cell),
     )
     monkeypatch.setattr(
         check_setup,

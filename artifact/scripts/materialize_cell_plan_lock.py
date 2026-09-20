@@ -449,6 +449,7 @@ def build_lock(
 
     if cell_plan_family == PRIMARY_FAMILY:
         gamma_values = (float(protocol.primary_gamma),)
+        method_ids = frozenset(protocol.primary_methods)
     else:
         gamma_values = tuple(
             float(gamma)
@@ -457,7 +458,9 @@ def build_lock(
         )
         if not gamma_values:
             raise ValueError("sensitivity cell-plan has no registered non-primary gamma")
+        method_ids = frozenset((*protocol.primary_methods, *protocol.ablation_methods))
 
+    gamma_set = frozenset(gamma_values)
     keys = tuple(
         CellKey(
             manifest_id=cell.episode_id,
@@ -468,7 +471,7 @@ def build_lock(
         )
         for record in records
         for cell in iter_protocol_cells(protocol, record["manifest_id"])
-        if float(cell.gamma) in set(gamma_values)
+        if float(cell.gamma) in gamma_set and cell.method_id in method_ids
     )
     reject_duplicate_cell_keys(keys)
     canonical_keys = canonical_cell_key_payloads(keys)

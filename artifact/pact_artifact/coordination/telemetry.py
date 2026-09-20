@@ -139,6 +139,24 @@ def _cgroup_counter(filename: str, key: str) -> int | None:
     return None
 
 
+def _cgroup_swap_bytes() -> int | None:
+    current = _cgroup_value("memory.swap.current")
+    if current is not None:
+        return current
+
+    # cgroup v1's memsw gauge is memory + swap, not swap alone.  memory.stat
+    # exposes the actual hierarchical swap total without racing two gauges.
+    for key in ("total_swap", "swap"):
+        if (value := _cgroup_counter("memory.stat", key)) is not None:
+            return value
+
+    memsw = _cgroup_value("memory.memsw.usage_in_bytes")
+    memory = _cgroup_value("memory.usage_in_bytes")
+    if memsw is None or memory is None:
+        return None
+    return max(memsw - memory, 0)
+
+
 @dataclass(frozen=True, slots=True)
 class ResourceSnapshot:
     """Boundary snapshot for cumulative process/cgroup accounting.
@@ -187,7 +205,7 @@ def capture_resource_snapshot() -> ResourceSnapshot:
         container_memory_peak_bytes=_cgroup_value(
             "memory.peak", "memory.max_usage_in_bytes"
         ),
-        swap_bytes=_cgroup_value("memory.swap.current", "memory.memsw.usage_in_bytes"),
+        swap_bytes=_cgroup_swap_bytes(),
     )
 
 
@@ -412,7 +430,7 @@ def collect_telemetry(
         ):
             reasons[name] = "cgroup filesystem unavailable"
     memory_peak = _cgroup_value("memory.peak", "memory.max_usage_in_bytes")
-    swap = _cgroup_value("memory.swap.current", "memory.memsw.usage_in_bytes")
+    swap = _cgroup_swap_bytes()
     oom = _cgroup_counter("memory.events", "oom")
     oom_kill = _cgroup_counter("memory.events", "oom_kill")
     resource_limit = _cgroup_counter("memory.events", "max")

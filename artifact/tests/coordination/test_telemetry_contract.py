@@ -42,3 +42,39 @@ def test_resource_snapshot_is_available_without_posix_resource(monkeypatch):
     assert snapshot.child_user_seconds is None
     assert snapshot.child_system_seconds is None
     assert snapshot.child_major_page_faults is None
+
+
+def test_cgroup_v1_swap_uses_memory_stat_not_combined_memsw(monkeypatch):
+    monkeypatch.setattr(
+        telemetry,
+        "_cgroup_value",
+        lambda *names: {
+            ("memory.swap.current",): None,
+            ("memory.memsw.usage_in_bytes",): 65_000_000,
+            ("memory.usage_in_bytes",): 50_000_000,
+        }.get(names),
+    )
+    monkeypatch.setattr(
+        telemetry,
+        "_cgroup_counter",
+        lambda filename, key: 0
+        if (filename, key) == ("memory.stat", "total_swap")
+        else None,
+    )
+
+    assert telemetry._cgroup_swap_bytes() == 0
+
+
+def test_cgroup_v1_swap_fallback_subtracts_memory_from_memsw(monkeypatch):
+    monkeypatch.setattr(
+        telemetry,
+        "_cgroup_value",
+        lambda *names: {
+            ("memory.swap.current",): None,
+            ("memory.memsw.usage_in_bytes",): 65_000_000,
+            ("memory.usage_in_bytes",): 50_000_000,
+        }.get(names),
+    )
+    monkeypatch.setattr(telemetry, "_cgroup_counter", lambda *_args: None)
+
+    assert telemetry._cgroup_swap_bytes() == 15_000_000

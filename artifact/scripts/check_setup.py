@@ -331,6 +331,11 @@ def _validate_cell_plan_lock(
         raise ValueError("cell-plan method registry checksum mismatch")
 
     allowed_gammas = {float(value) for value in gamma_values}
+    allowed_methods = (
+        frozenset(protocol.primary_methods)
+        if family == "primary_gamma"
+        else frozenset((*protocol.primary_methods, *protocol.ablation_methods))
+    )
     actual_keys = tuple(
         CellKey(
             manifest_id=cell.episode_id,
@@ -341,7 +346,7 @@ def _validate_cell_plan_lock(
         )
         for record in manifest_records
         for cell in iter_protocol_cells(protocol, str(record["episode_id"]))
-        if float(cell.gamma) in allowed_gammas
+        if float(cell.gamma) in allowed_gammas and cell.method_id in allowed_methods
     )
     reject_duplicate_cell_keys(actual_keys)
     try:

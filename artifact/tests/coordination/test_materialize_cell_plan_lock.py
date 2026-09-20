@@ -190,8 +190,16 @@ def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Pat
         }
     )
     sensitivity = materializer.build_lock(**sensitivity_kwargs)
+    protocol = materializer.load_runtime_protocol(
+        REPO_ROOT / "artifact/configs/runtime_protocol_v5.yaml"
+    )
     assert primary["cell_plan"]["gamma_values"] == [1.0]
+    assert primary["cell_plan"]["method_ids"] == sorted(protocol.primary_methods)
+    assert primary["cell_plan"]["cell_count"] == 2 * 181
     assert sensitivity["cell_plan"]["gamma_values"] == [0.25, 4.0]
+    assert sensitivity["cell_plan"]["method_ids"] == sorted(
+        set((*protocol.primary_methods, *protocol.ablation_methods)) - {"ilp"}
+    )
     assert 1.0 not in sensitivity["cell_plan"]["gamma_values"]
     assert set(sensitivity["cell_plan"]["parameters_checksums"]) == {"0.25", "4"}
     assert primary["run_id"] != sensitivity["run_id"]

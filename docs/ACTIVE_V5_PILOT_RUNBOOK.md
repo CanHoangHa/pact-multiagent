@@ -4,6 +4,10 @@ This is the only active path for the next Pilot-v9 execution. Historical v4
 runs remain `audit_only`; do not resume them with these releases and do not mix
 their CSV or JSONL files with active-v5 output.
 
+The release built from commit `361da326dfbe503033341611cdd511bffa82f860`
+(ZIP SHA-256 `653b6aac4f13f433abd15912c5fff9bce8c3a6595225688b7a9fe045a1245beb`)
+is withdrawn. Its primary locks incorrectly included ablation cells.
+
 ## 1. Freeze source and build one image
 
 Run from the repository root after the final code commit. Tracked files must be
@@ -31,7 +35,10 @@ results use a new output root, so no v4 artifact is overwritten.
 
 ```powershell
 $env:PACT_INPUT_ROOT = (Resolve-Path artifact/data).Path
-$OutputRoot = New-Item -ItemType Directory -Force artifact/results/active_v5_pilot
+$ReleaseSuffix = $Source.execution_revision.Substring(0, 8)
+$OutputRootPath = "artifact/results/active_v5_pilot_$ReleaseSuffix"
+if (Test-Path $OutputRootPath) { throw "release output must be a clean directory" }
+$OutputRoot = New-Item -ItemType Directory $OutputRootPath
 $env:PACT_OUTPUT_ROOT = $OutputRoot.FullName
 
 docker compose -f docker/docker-compose.benchmark.yml run --rm -T benchmark `
@@ -48,9 +55,10 @@ docker compose -f docker/docker-compose.benchmark.yml run --rm -T benchmark `
 ```
 
 Acceptance: `release_set.json` reports four releases, 1,080 disjoint manifests,
-and the same image/commit/tree identity used above. Each shard directory must
-contain exactly `release.json`, `cell_plan_lock.json`, and
-`manifest_index.jsonl`.
+and the same image/commit/tree identity used above. The four cell counts must be
+48,689, 48,689, 49,051, and 49,051; every lock must contain exactly the six
+`primary_methods` registered by the protocol. Each shard directory must contain
+exactly `release.json`, `cell_plan_lock.json`, and `manifest_index.jsonl`.
 
 ## 3. Preflight every shard
 

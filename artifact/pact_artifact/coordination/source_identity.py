@@ -35,17 +35,29 @@ def tracked_tree_sha256(repo_root: str | Path) -> str:
         return _hex(baked, 64, "PACT_BUILD_TREE_SHA256")
     root = Path(repo_root).resolve()
     completed = subprocess.run(
-        ["git", "ls-files", "-z"],
+        ["git", "ls-files", "--stage", "-z"],
         cwd=root,
         capture_output=True,
         check=True,
     )
-    paths = sorted(path for path in completed.stdout.decode("utf-8").split("\0") if path)
+    entries: list[tuple[bytes, bytes, bytes]] = []
+    for record in completed.stdout.split(b"\0"):
+        if not record:
+            continue
+        metadata, path = record.split(b"\t", 1)
+        mode, object_id, stage = metadata.split(b" ", 2)
+        if stage != b"0":
+            raise ValueError("tracked tree contains unresolved index stages")
+        entries.append((path, mode, object_id))
+
     digest = hashlib.sha256()
-    for relative in paths:
-        digest.update(relative.replace("\\", "/").encode("utf-8"))
+    for path, mode, object_id in sorted(entries):
+        # Index blob identities are independent of checkout CRLF conversion.
+        digest.update(mode)
         digest.update(b"\0")
-        digest.update((root / relative).read_bytes())
+        digest.update(object_id)
+        digest.update(b"\0")
+        digest.update(path)
         digest.update(b"\0")
     return digest.hexdigest()
 
