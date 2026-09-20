@@ -441,6 +441,7 @@ _WORKER_ENVIRONMENT_FIELDS = (
     "execution_image",
     "package_lock_checksum",
     "package_set_checksum",
+    "python_implementation",
     "python_version",
     "solver_identity_checksum",
 )
@@ -487,6 +488,7 @@ def canonical_worker_lock_identity(snapshot: ExecutionPlanSnapshot) -> dict[str,
         "trace_schema_version",
         "package_lock_checksum",
         "package_set_checksum",
+        "python_implementation",
         "python_version",
         "solver_identity_checksum",
     ):

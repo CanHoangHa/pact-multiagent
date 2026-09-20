@@ -1,0 +1,558 @@
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import pickle
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from pact_artifact.coordination.adapter import adapt
+from pact_artifact.coordination.execution_context import (
+    ActiveReleaseBinding,
+    VerifiedExecutionContext,
+    canonical_worker_lock_identity,
+    canonical_worker_runner_identity,
+    create_verified_execution_context,
+    revalidate_execution_plan,
+    validate_worker_lock_identity,
+    verify_execution_boundary,
+)
+from pact_artifact.coordination.parameters import load_parameters
+from pact_artifact.coordination.provenance import CellKey
+from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.release_contract import (
+    CELL_PLAN_LOCK_V2_SCHEMA,
+    build_cell_plan_lock_v2,
+    build_release_descriptor,
+    contract_json_bytes,
+    derive_protocol_controls,
+)
+from pact_artifact.coordination.release_index import (
+    ActiveManifestIndex,
+    ManifestIndexRecord,
+)
+from pact_artifact.coordination.runner import AllocationRunner
+from pact_artifact.coordination.runtime import RuntimeRunSpec
+from pact_artifact.coordination.workload import (
+    AbstractInteraction,
+    CandidateGeneration,
+    ReplicaTopology,
+    TaskDemand,
+    build_manifest,
+)
+
+
+def _binding(tmp_path: Path) -> SimpleNamespace:
+    manifest = tmp_path / "m1.json"
+    manifest.write_bytes(b"manifest")
+    checksum = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    index = ActiveManifestIndex(
+        path=(tmp_path / "manifest_index.jsonl").as_posix(),
+        sha256="a" * 64,
+        records=(
+            ManifestIndexRecord(
+                manifest_id="m1",
+                path="m1.json",
+                sha256=checksum,
+                partition="pilot",
+                evidence_class="pilot",
+            ),
+        ),
+    )
+    key = CellKey("m1", "independent_choice", 1.0, 0, 0)
+    lock_payload = {
+        "schema": "pact.cell-plan-lock/v2",
+        "lock_version": 2,
+        "lock_checksum": "e" * 64,
+        "release": {"id": "release-1", "namespace": "namespace-1"},
+        "protocol": {"version": "runtime-confirmatory-v5", "sha256": "b" * 64},
+        "manifest_index": {"path": "manifest_index.jsonl", "sha256": "a" * 64},
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "cell_plan": {
+            "cell_plan_id": "plan-1",
+            "cell_plan_family": "primary_gamma",
+            "cell_keys": [
+                {
+                    "manifest_id": key.manifest_id,
+                    "method_id": key.method_id,
+                    "gamma": key.gamma,
+                    "seed_slot": key.seed_slot,
+                    "repetition_index": key.repetition_index,
+                }
+            ],
+            "cell_plan_checksum": "c" * 64,
+            "provenance": {
+                "bundle_checksum": "1" * 64,
+                "manifest_list_checksum": "2" * 64,
+                "bundle_generation_revision": "bundle-revision",
+                "execution_revision": "execution-revision",
+                "repo_tree_sha256": "3" * 64,
+                "analysis_revision": "analysis-revision",
+                "trace_schema_version": "2.0.0",
+                "package_lock_checksum": "4" * 64,
+                "package_set_checksum": "5" * 64,
+                "python_implementation": "cpython",
+                "python_version": "3.14.0",
+                "solver_identity_checksum": "6" * 64,
+            },
+        },
+        "runtime_image": {
+            "status": "recorded_build_identity",
+            "identity": "synthetic-image",
+        },
+    }
+    release_payload = {
+        "release_id": "release-1",
+        "release_namespace": "namespace-1",
+        "release_checksum": "d" * 64,
+        "protocol": {"version": "runtime-confirmatory-v5", "sha256": "b" * 64},
+        "manifest_index": {"path": "manifest_index.jsonl", "sha256": "a" * 64},
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "cell_plan_id": "plan-1",
+        "cell_plan_checksum": "c" * 64,
+        "result_schema_version": "pact.result/v5",
+    }
+    return ActiveReleaseBinding._from_loaded(
+        index=index,
+        lock=SimpleNamespace(payload=lock_payload),
+        release=SimpleNamespace(payload=release_payload),
+        protocol=SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="b" * 64
+        ),
+        protocol_path=tmp_path / "protocol.yaml",
+        lock_path=tmp_path / "lock.json",
+        repo_root=tmp_path,
+        release_path=tmp_path / "release.json",
+    )
+
+
+def _validated_test_context(monkeypatch, tmp_path):
+    binding = _binding(tmp_path)
+    key = CellKey("m1", "independent_choice", 1.0, 0, 0)
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.EpisodeManifest.from_path",
+        lambda path: SimpleNamespace(episode_id="m1", checksum=lambda: "f" * 64),
+    )
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.load_active_release",
+        lambda release_path, repo_root: binding,
+    )
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.iter_protocol_cells",
+        lambda protocol, episode_id: (
+            SimpleNamespace(
+                episode_id=episode_id,
+                method_id="independent_choice",
+                gamma=1.0,
+                seed_slot=0,
+                repetition_index=0,
+            ),
+        ),
+    )
+    context = create_verified_execution_context(
+        binding,
+        [tmp_path / "m1.json"],
+        [key],
+    )
+    return context, key
+
+
+def test_forged_context_via_object_new_is_rejected(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    forged = object.__new__(VerifiedExecutionContext)
+    for field in context.__dataclass_fields__:
+        object.__setattr__(forged, field, getattr(context, field))
+    object.__setattr__(forged, "release_id", "forged-release")
+    with pytest.raises(ValueError, match="release|evidence|authoritative"):
+        revalidate_execution_plan(forged)
+
+
+def test_forged_context_surviving_pickle_is_rejected(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    forged = object.__new__(VerifiedExecutionContext)
+    for field in context.__dataclass_fields__:
+        object.__setattr__(forged, field, getattr(context, field))
+    object.__setattr__(forged, "lock_checksum", "0" * 64)
+    restored = pickle.loads(pickle.dumps(forged))
+    with pytest.raises(ValueError, match="lock|evidence|authoritative"):
+        revalidate_execution_plan(restored)
+
+
+@pytest.mark.parametrize(
+    "field,value,match",
+    [
+        ("release_id", "other-release", "release"),
+        ("release_namespace", "other-namespace", "release"),
+        ("release_checksum", "0" * 64, "release"),
+        ("lock_checksum", "0" * 64, "lock"),
+        ("partition", "confirmatory", "partition"),
+        ("evidence_class", "confirmatory", "evidence"),
+        ("cell_plan_id", "other-plan", "cell"),
+        ("cell_plan_checksum", "0" * 64, "cell"),
+        ("authorized_manifest_ids", ("other-manifest",), "manifest"),
+        (
+            "authorized_cells",
+            (CellKey("m1", "independent_choice", 0.25, 0, 0),),
+            "cell",
+        ),
+    ],
+)
+def test_context_identity_mismatch_fails_revalidation(
+    monkeypatch, tmp_path, field, value, match
+):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    forged = dataclasses.replace(context, **{field: value})
+    with pytest.raises(ValueError, match=f"{match}|self-consistent|authoritative"):
+        revalidate_execution_plan(forged)
+
+
+def test_valid_serialized_context_requires_authoritative_revalidation(monkeypatch, tmp_path):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    restored = pickle.loads(pickle.dumps(context))
+    snapshot = revalidate_execution_plan(restored)
+    assert snapshot.context.plan_checksum == context.plan_checksum
+    assert verify_execution_boundary(
+        restored,
+        expected_cell=key,
+        expected_manifest=snapshot.manifests[0],
+    ).context.plan_checksum == context.plan_checksum
+
+
+def test_valid_evidence_payload_round_trips_canonical_cells(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    payload = context.to_payload()
+    restored = VerifiedExecutionContext.from_payload(payload)
+
+    assert restored.authorized_cells == context.authorized_cells
+    assert restored.to_payload() == payload
+
+
+@pytest.mark.parametrize(
+    "mutate,match",
+    [
+        (lambda payload: payload["cell_plan"].update({"cells": []}), "cell identity"),
+        (
+            lambda payload: payload["cell_plan"].update(
+                {"cells": [{"method_id": "independent_choice", "gamma": 1.0}]}
+            ),
+            "manifest_id",
+        ),
+        (
+            lambda payload: payload["cell_plan"].update(
+                {
+                    "cells": payload["cell_plan"]["cells"]
+                    + payload["cell_plan"]["cells"]
+                }
+            ),
+            "duplicate",
+        ),
+    ],
+)
+def test_malformed_serialized_cell_identity_fails_closed(
+    monkeypatch, tmp_path, mutate, match
+):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    payload = context.to_payload()
+    mutate(payload)
+
+    with pytest.raises(ValueError, match=match):
+        VerifiedExecutionContext.from_payload(payload)
+
+
+def test_authoritative_manifest_mutation_after_preflight_fails_at_execution_boundary(
+    monkeypatch, tmp_path
+):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    revalidate_execution_plan(context)
+    Path(context.manifest_paths[0]).write_bytes(b"mutated-manifest")
+
+    with pytest.raises(ValueError, match="checksum|authoritative|manifest"):
+        verify_execution_boundary(
+            context,
+            expected_cell=key,
+            expected_manifest=SimpleNamespace(
+                episode_id="m1", checksum=lambda: "f" * 64
+            ),
+        )
+
+
+def test_worker_lock_identity_is_canonical_and_all_mismatches_fail(
+    monkeypatch, tmp_path
+):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    supplied = canonical_worker_lock_identity(snapshot)
+    assert canonical_worker_runner_identity(snapshot)[0] == "2.0.0"
+
+    mutations = {
+        "lock_checksum": "0" * 64,
+        "lock_version": 1,
+        "release_id": "other-release",
+        "release_namespace": "other-namespace",
+        "protocol_checksum": "0" * 64,
+        "manifest_index_sha256": "0" * 64,
+        "partition": "confirmatory",
+        "evidence_class": "confirmatory",
+        "cell_plan_checksum": "0" * 64,
+        "cell_plan_id": "other-plan",
+    }
+    for field, value in mutations.items():
+        forged = dict(supplied)
+        forged[field] = value
+        with pytest.raises(ValueError, match="worker lock identity|schema"):
+            validate_worker_lock_identity(snapshot, forged)
+
+    contradictory_schema = dict(supplied)
+    contradictory_schema["schema_version"] = "pact.cell-plan-lock/v1"
+    with pytest.raises(ValueError, match="schema"):
+        validate_worker_lock_identity(snapshot, contradictory_schema)
+
+
+def test_direct_active_release_binding_fabrication_is_rejected():
+    with pytest.raises(TypeError, match="release path"):
+        ActiveReleaseBinding(
+            release=object(),
+            lock=object(),
+            protocol=object(),
+            protocol_path=Path("protocol.yaml"),
+            lock_path=Path("lock.json"),
+            index=object(),
+            repo_root=Path("."),
+        )
+
+
+def test_context_is_created_only_from_validated_binding(monkeypatch, tmp_path):
+    binding = _binding(tmp_path)
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.EpisodeManifest.from_path",
+        lambda path: SimpleNamespace(episode_id="m1"),
+    )
+    context = create_verified_execution_context(
+        binding,
+        [tmp_path / "m1.json"],
+        [CellKey("m1", "independent_choice", 1.0, 0, 0)],
+    )
+    assert context.release_id == "release-1"
+    assert context.authorized_manifest_ids == ("m1",)
+
+
+def test_context_rejects_unauthorized_manifest(monkeypatch, tmp_path):
+    binding = _binding(tmp_path)
+    manifest = tmp_path / "m2.json"
+    manifest.write_bytes(b"manifest-2")
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.EpisodeManifest.from_path",
+        lambda path: SimpleNamespace(episode_id="m2"),
+    )
+    with pytest.raises(ValueError, match="not found|authorized|authoritative"):
+        create_verified_execution_context(
+            binding,
+            [manifest],
+            [CellKey("m1", "independent_choice", 1.0, 0, 0)],
+        )
+
+
+def test_context_rejects_requested_cell_plan_mismatch(monkeypatch, tmp_path):
+    binding = _binding(tmp_path)
+    monkeypatch.setattr(
+        "pact_artifact.coordination.execution_context.EpisodeManifest.from_path",
+        lambda path: SimpleNamespace(episode_id="m1"),
+    )
+    with pytest.raises(ValueError, match="cells"):
+        create_verified_execution_context(
+            binding,
+            [tmp_path / "m1.json"],
+            [CellKey("m1", "independent_choice", 0.25, 0, 0)],
+        )
+
+
+def test_active_release_load_to_verified_context_integration(tmp_path: Path):
+    """The active v5 boundary resolves a real synthetic release and lock."""
+
+    protocol_source = Path("artifact/configs/runtime_protocol_v5.yaml").resolve()
+    protocol_path = tmp_path / "runtime_protocol_v5.yaml"
+    protocol_path.write_bytes(protocol_source.read_bytes())
+    protocol = load_runtime_protocol(protocol_path)
+
+    manifest = build_manifest(
+        episode_id="m1",
+        repository="example/repo",
+        revision="0" * 40,
+        demands=(
+            TaskDemand(
+                task_id="task-1",
+                granularity="file",
+                repo_resources=("pkg/mod.py",),
+                required_tests=("tests/test_mod.py::case",),
+            ),
+        ),
+        generation=CandidateGeneration(
+            generator="uniform_workspace_worker_product",
+            generator_version=1,
+            topology=ReplicaTopology(workspace_replicas=1, validation_workers=1),
+        ),
+            interaction=AbstractInteraction(edges={}, collision={}, default_collision=1.0),
+            interaction_provenance="synthetic-test",
+            seed=17,
+            parameters_file_checksum=load_parameters().file_checksum,
+            notes={"evidence_class": "pilot"},
+    )
+    manifest_path = tmp_path / "manifests" / "m1.json"
+    manifest.to_path(manifest_path)
+    index_path = tmp_path / "manifest_index.jsonl"
+    index_path.write_text(
+        json.dumps(
+            {
+                "manifest_id": "m1",
+                "path": "manifests/m1.json",
+                "sha256": manifest.checksum(),
+                "partition": "pilot",
+                "evidence_class": "pilot",
+            },
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    index_checksum = hashlib.sha256(index_path.read_bytes()).hexdigest()
+    source_metadata = {
+        "schema": "pact.active-v5-source/v1",
+        "manifest_index_schema": "pact.active-v5-manifest-index/v1",
+        "protocol_version": protocol.protocol_version,
+        "protocol_checksum": protocol.checksum,
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "lifecycle": "development_rehearsal",
+        "eligibility": "active_v5",
+    }
+    key = CellKey("m1", "independent_choice", protocol.primary_gamma, 0, 0)
+    lock = build_cell_plan_lock_v2(
+        release_id="v5-synthetic-integration",
+        release_namespace="pact-v5/synthetic-integration",
+        protocol_identity={
+            "path": "runtime_protocol_v5.yaml",
+            "version": protocol.protocol_version,
+            "sha256": protocol.checksum,
+        },
+        manifest_index_identity={
+            "path": "manifest_index.jsonl",
+            "sha256": index_checksum,
+        },
+        partition="pilot",
+        evidence_class="pilot",
+        cell_plan_id="primary-synthetic-integration",
+        cell_plan_family="primary_gamma",
+        cell_keys=(key,),
+        cell_plan_provenance={
+            "bundle_checksum": "1" * 64,
+            "manifest_list_checksum": "2" * 64,
+            "parameters_checksum": "3" * 64,
+            "parameters_file_checksum": "4" * 64,
+            "method_registry_checksum": "5" * 64,
+            "execution_revision": "synthetic-revision",
+            "repo_tree_sha256": "6" * 64,
+            "bundle_generation_revision": "synthetic-bundle",
+            "analysis_revision": "synthetic-analysis",
+            "trace_schema_version": "2.0.0",
+        },
+        source_metadata=source_metadata,
+        runtime_image_identity={"status": "not_available"},
+    )
+    lock_path = tmp_path / "cell_plan_lock.json"
+    lock_path.write_bytes(contract_json_bytes(lock))
+    release = build_release_descriptor(
+        release_id="v5-synthetic-integration",
+        release_namespace="pact-v5/synthetic-integration",
+        lifecycle="development_rehearsal",
+        protocol_identity={
+            "path": "runtime_protocol_v5.yaml",
+            "version": protocol.protocol_version,
+            "sha256": protocol.checksum,
+        },
+        manifest_index_identity={
+            "path": "manifest_index.jsonl",
+            "sha256": index_checksum,
+        },
+        partition="pilot",
+        evidence_class="pilot",
+        cell_plan_lock_reference={
+            "path": "cell_plan_lock.json",
+            "schema": CELL_PLAN_LOCK_V2_SCHEMA,
+            "sha256": lock["lock_checksum"],
+        },
+        cell_plan_id="primary-synthetic-integration",
+        cell_plan_family="primary_gamma",
+        cell_plan_checksum=lock["cell_plan"]["cell_plan_checksum"],
+        result_schema_version="pact.result/v5",
+        protocol_source=protocol_path,
+        source_metadata=source_metadata,
+        deterministic_controls=derive_protocol_controls(protocol),
+        runtime_image_identity={"status": "not_available"},
+    )
+    release_path = tmp_path / "release.json"
+    release_path.write_bytes(contract_json_bytes(release))
+
+    binding = ActiveReleaseBinding.load(release_path, repo_root=tmp_path)
+    context = create_verified_execution_context(
+        binding, [manifest_path], [key]
+    )
+    assert context.release_id == "v5-synthetic-integration"
+    assert context.lock_checksum == lock["lock_checksum"]
+    assert context.authorized_manifest_ids == ("m1",)
+    worker_context = pickle.loads(pickle.dumps(context))
+    snapshot = revalidate_execution_plan(worker_context)
+    assert snapshot.context.plan_checksum == context.plan_checksum
+    with pytest.raises(ValueError, match="protocol (checksum )?mismatch"):
+        verify_execution_boundary(
+            worker_context,
+            expected_cell=CellKey(
+                "m1", "independent_choice", protocol.primary_gamma, 0, 0
+            ),
+            expected_manifest=snapshot.manifests[0],
+            runtime_spec=SimpleNamespace(
+                protocol_version=protocol.protocol_version,
+                protocol_checksum="0" * 64,
+                method_id="independent_choice",
+                gamma=protocol.primary_gamma,
+                seed_slot=0,
+                repetition_index=0,
+            ),
+        )
+
+    spec = RuntimeRunSpec.from_protocol(
+        protocol,
+        episode_id=manifest.episode_id,
+        task_ids=tuple(manifest.demands()),
+        method_id="independent_choice",
+        gamma=protocol.primary_gamma,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    episode = adapt(manifest, load_parameters(), runtime_spec=spec)
+    forged = dataclasses.replace(context, release_id="forged-release")
+
+    class Method:
+        name = "independent_choice"
+
+        def __init__(self):
+            self.called = False
+
+        def run(self, instance, budget):
+            self.called = True
+            raise AssertionError("scientific execution must not begin")
+
+    method = Method()
+    runner = AllocationRunner(
+        episode,
+        run_id="forged-context",
+        runtime_spec=spec,
+        execution_context=forged,
+    )
+    with pytest.raises(ValueError, match="self-consistent|authoritative|release"):
+        runner.run(method, tmp_path / "forged-events.jsonl")
+    assert method.called is False

@@ -363,6 +363,7 @@ def test_evaluate_trace_applies_v5_exact_reference_limit_to_episode_row(tmp_path
         execution_image="image-r1",
         package_lock_checksum="2" * 64,
         package_set_checksum="3" * 64,
+        python_implementation="cpython",
         python_version="3.14.4",
         solver_identity_checksum="4" * 64,
     )

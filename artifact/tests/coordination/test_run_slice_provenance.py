@@ -288,6 +288,7 @@ def _valid_worker_case(tmp_path):
         "trace_schema_version": "2.0.0",
         "package_lock_checksum": "4" * 64,
         "package_set_checksum": "5" * 64,
+        "python_implementation": "cpython",
         "python_version": "3.14.0",
         "solver_identity_checksum": "6" * 64,
     }

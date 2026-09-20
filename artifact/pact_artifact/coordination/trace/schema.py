@@ -69,6 +69,7 @@ TRACE_ENVIRONMENT_FIELDS = (
     'python_version',
     'solver_identity_checksum',
 )
+ACTIVE_RUNTIME_ENVIRONMENT_FIELDS = (*TRACE_ENVIRONMENT_FIELDS, 'python_implementation')
 
 def is_canonical_resource(resource: str) -> bool:
     return bool(REPO_RESOURCE_RE.match(resource) or WORKER_RESOURCE_RE.match(resource))
@@ -166,8 +167,11 @@ class RunIdentity:
     execution_image: str = ''
     package_lock_checksum: str = ''
     package_set_checksum: str = ''
+    python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    # Optional on existing schema-2 traces; active Batch-B runs bind it.
+    resource_contract_identity: str = ''
 
     def __post_init__(self) -> None:
         if self.trace_schema_version not in SUPPORTED_EVENT_SCHEMA_VERSIONS:
@@ -268,12 +272,18 @@ class RunIdentity:
             'package_lock_checksum',
             'package_set_checksum',
             'solver_identity_checksum',
+            'resource_contract_identity',
         ):
             value = getattr(self, field_name)
             if value and not _SHA256_RE.fullmatch(value):
                 raise ValueError(f'{field_name} must be a sha256 hex digest')
         if self.trace_schema_version == TRACE_SCHEMA_VERSION:
-            required = ('method_registry_checksum', *TRACE_ENVIRONMENT_FIELDS)
+            required_fields = (
+                ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
+                if self.runtime_protocol_version == 'runtime-confirmatory-v5'
+                else TRACE_ENVIRONMENT_FIELDS
+            )
+            required = ('method_registry_checksum', *required_fields)
             missing = [
                 name
                 for name in required
@@ -318,6 +328,8 @@ class RunIdentity:
                     'trace_schema_version': self.trace_schema_version,
                     'method_registry_checksum': self.method_registry_checksum,
                     **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
+                    'python_implementation': self.python_implementation,
+                    'resource_contract_identity': self.resource_contract_identity,
                 }
             )
         return payload

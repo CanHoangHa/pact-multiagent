@@ -38,16 +38,19 @@ from .contracts import (
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
 from .trace.schema import (
+    ACTIVE_RUNTIME_ENVIRONMENT_FIELDS,
     TRACE_ENVIRONMENT_FIELDS,
     TRACE_SCHEMA_VERSION,
     trace_schema_version_for_protocol,
 )
 from .runtime import RuntimeRunSpec, activation_order_checksum
+from .resource_contract import ResourceContract
 from .methods.ilp import cbc_seed_pair
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
 from .execution_context import VerifiedExecutionContext, verify_execution_boundary
 from .provenance import CellKey
 from .workload.placement import Placement
+from ..runtime_environment import assert_runtime_python_identity
 
 #: A factory, not a clock: every run needs its own clock state, and sharing one counter
 #: across runs would make the second run's timestamps depend on the first.
@@ -102,6 +105,7 @@ class AllocationRunner:
         clock_factory: ClockFactory = counting_clock,
         trace_schema_version: str | None = None,
         environment_identity: Mapping[str, str] | None = None,
+        resource_contract: ResourceContract | None = None,
     ) -> None:
         if not callable(clock_factory):
             raise TypeError(
@@ -157,12 +161,31 @@ class AllocationRunner:
             or trace_schema_version_for_protocol(self.runtime_spec.protocol_version)
         )
         supplied_environment = dict(environment_identity or {})
-        unknown_environment = set(supplied_environment) - set(TRACE_ENVIRONMENT_FIELDS)
+        unknown_environment = set(supplied_environment) - set(
+            ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
+        ) - {"resource_contract_identity"}
         if unknown_environment:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'
             )
         self.environment_identity = supplied_environment
+        if "python_version" in self.environment_identity or "python_implementation" in self.environment_identity:
+            # The lock is authoritative about the required environment, but the
+            # interpreter observation at this boundary is authoritative about what
+            # actually runs.  Caller-supplied metadata cannot override it.
+            assert_runtime_python_identity(
+                {
+                    "implementation": self.environment_identity.get(
+                        "python_implementation"
+                    ),
+                    "version": self.environment_identity.get("python_version"),
+                }
+            )
+        if resource_contract is not None and not isinstance(resource_contract, ResourceContract):
+            raise TypeError("resource_contract must be a ResourceContract")
+        if resource_contract is not None:
+            resource_contract.validate_for_execution()
+        self.resource_contract = resource_contract
 
     def _validate_protocol_boundary(self) -> None:
         """Reject production specs not created from a loaded protocol artifact."""
@@ -213,12 +236,17 @@ class AllocationRunner:
 
             registry_checksum = method_registry_checksum(loaded_protocol)
 
+        environment_fields = (
+            ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
+            if self.trace_schema_version == TRACE_SCHEMA_VERSION
+            else TRACE_ENVIRONMENT_FIELDS
+        )
         environment = {
             field_name: self.environment_identity.get(
                 field_name,
                 os.environ.get('PACT_' + field_name.upper(), ''),
             )
-            for field_name in TRACE_ENVIRONMENT_FIELDS
+            for field_name in environment_fields
         }
         if self.trace_schema_version != TRACE_SCHEMA_VERSION:
             environment = {
@@ -244,6 +272,9 @@ class AllocationRunner:
             ),
             trace_schema_version=self.trace_schema_version,
             method_registry_checksum=registry_checksum,
+            resource_contract_identity=(
+                '' if self.resource_contract is None else self.resource_contract.identity
+            ),
             **environment,
         )
 
@@ -418,6 +449,7 @@ class AllocationRunner:
             identity_metadata = {
                 'trace_schema_version': identity.trace_schema_version,
                 'method_registry_checksum': identity.method_registry_checksum,
+                'resource_contract_identity': identity.resource_contract_identity,
                 **{
                     field_name: getattr(identity, field_name)
                     for field_name in TRACE_ENVIRONMENT_FIELDS

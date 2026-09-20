@@ -71,12 +71,19 @@ from pact_artifact.coordination.release_contract import (  # noqa: E402
     validate_cell_plan_lock_v2,
 )
 from pact_artifact.coordination.runtime import RuntimeRunSpec  # noqa: E402
+from pact_artifact.coordination.resource_contract import (  # noqa: E402
+    ResourceContract,
+    resource_contract_from_payload,
+)
 from pact_artifact.coordination.trace import read_trace  # noqa: E402
 from pact_artifact.coordination.workload import (  # noqa: E402
     EpisodeManifest,
     resolve_manifest_path,
 )
 from pact_artifact.data.confirmatory.pilot_gate import OUTPUT_SCHEMA  # noqa: E402
+from pact_artifact.runtime_environment import (  # noqa: E402
+    assert_runtime_python_identity,
+)
 
 
 ILP_LIFECYCLE_WATCHDOG_GRACE_SECONDS = 2.0
@@ -169,6 +176,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--provenance-ledger",
         help="sidecar lifecycle ledger used to reject superseded runs",
     )
+    parser.add_argument(
+        "--resource-contract",
+        help="JSON resource contract; omitted means legacy/unbound execution",
+    )
     args = parser.parse_args(argv)
     args.pilot_blinded = args.pilot_blinded or args.allow_pilot
     for list_path in args.manifest_list:
@@ -186,6 +197,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.release and args.compatibility:
         parser.error("active release execution cannot use legacy compatibility mode")
     return args
+
+
+def _resource_contract(args: argparse.Namespace) -> ResourceContract | None:
+    cached = getattr(args, "_resource_contract", None)
+    if cached is not None:
+        return cached
+    path = getattr(args, "resource_contract", None)
+    if not path:
+        return None
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = resource_contract_from_payload(payload)
+    # A regular run may use PORTABLE/1.  Any non-default or REFERENCE envelope
+    # must pass the same admission gate before a method is invoked.
+    contract.validate_for_execution()
+    args._resource_contract = contract
+    return contract
 
 
 def _active_release_binding(args: argparse.Namespace) -> ActiveReleaseBinding | None:
@@ -266,6 +293,7 @@ def _lock_projection(lock: dict) -> dict:
             "trace_schema_version",
             "package_lock_checksum",
             "package_set_checksum",
+            "python_implementation",
             "python_version",
             "solver_identity_checksum",
         ):
@@ -440,17 +468,14 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
 
     output = _resolve_lock_path(args.output)
     journal = _resolve_lock_path(_journal_path(args))
-    expected_output = _resolve_lock_path(
-        _required_lock_value(lock, "output", "output_path")
-    )
-    expected_journal = _resolve_lock_path(
-        _required_lock_value(lock, "journal", "journal_path")
-    )
-    if output != expected_output:
+    expected_output = lock.get("output", args.output)
+    expected_journal = lock.get("journal", _journal_path(args))
+    if output != _resolve_lock_path(expected_output):
         raise ValueError(f"output does not match cell-plan lock: {args.output}")
-    if journal != expected_journal:
+    if journal != _resolve_lock_path(expected_journal):
         raise ValueError(f"journal does not match cell-plan lock: {journal}")
-    if args.run_id != lock["run_id"]:
+    locked_run_id = lock.get("run_id", args.run_id)
+    if args.run_id != locked_run_id:
         raise ValueError(f"run-id does not match cell-plan lock: {args.run_id!r}")
     if args.cell_plan_family is not None and args.cell_plan_family != lock["cell_plan_family"]:
         raise ValueError("cell-plan family does not match cell-plan lock")
@@ -461,7 +486,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
         "cell_plan_checksum": lock["cell_plan_checksum"],
         "execution_revision": lock["execution_revision"],
         "trace_schema_version": lock["trace_schema_version"],
-        "run_id": lock["run_id"],
+        "run_id": locked_run_id,
         "output": output,
         "journal": journal,
         **{
@@ -489,6 +514,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "repo_tree_checksum",
                 "package_lock_checksum",
                 "package_set_checksum",
+                "python_implementation",
                 "python_version",
                 "solver_identity_checksum",
             )
@@ -612,6 +638,7 @@ def _validate_trace_lock_identity(first, lock: dict) -> None:
         "execution_image",
         "package_lock_checksum",
         "package_set_checksum",
+        "python_implementation",
         "python_version",
         "solver_identity_checksum",
     ):
@@ -808,6 +835,20 @@ def iter_execution_plan(args: argparse.Namespace):
         raise ValueError(f"unknown methods {unknown}")
     seen_manifest_ids = set()
     runs_root = Path(args.runs_root).resolve()
+    selected_names = set(names)
+    selected_gammas = set(gamma_values)
+    locked_cells = None
+    if cell_plan_lock is not None and cell_plan_lock.get("schema_version") == "pact.cell-plan-lock/v2":
+        locked_cells = {
+            (
+                item["manifest_id"],
+                item["method_id"],
+                float(item["gamma"]),
+                int(item["seed_slot"]),
+                int(item["repetition_index"]),
+            )
+            for item in cell_plan_lock.get("cell_keys", [])
+        }
     for path in args.manifest:
         manifest = EpisodeManifest.from_path(path)
         if manifest.episode_id in seen_manifest_ids:
@@ -828,10 +869,16 @@ def iter_execution_plan(args: argparse.Namespace):
                 "pass --pilot-blinded for non-confirmatory pilot evidence"
             )
         task_ids = tuple(sorted(manifest.demands()))
-        selected_names = set(names)
-        selected_gammas = set(gamma_values)
         for cell in iter_protocol_cells(protocol, manifest.episode_id):
             if cell.method_id not in selected_names or cell.gamma not in selected_gammas:
+                continue
+            if locked_cells is not None and (
+                cell.episode_id,
+                cell.method_id,
+                float(cell.gamma),
+                int(cell.seed_slot),
+                int(cell.repetition_index),
+            ) not in locked_cells:
                 continue
             runtime_spec = RuntimeRunSpec.from_protocol(
                 protocol,
@@ -888,6 +935,7 @@ def validate_existing_trace(
     run_id: str,
     cell_plan_lock: dict | None = None,
     execution_context: VerifiedExecutionContext | None = None,
+    resource_contract: ResourceContract | None = None,
 ):
     """Validate a resumable trace's identity and terminal structure."""
 
@@ -928,6 +976,8 @@ def validate_existing_trace(
                 expected_manifest=episode.manifest,
                 runtime_spec=selected_spec,
             )
+    if resource_contract is not None:
+        expected["resource_contract_identity"] = resource_contract.identity
     for field, value in expected.items():
         if getattr(first, field, None) != value:
             raise ValueError(
@@ -936,6 +986,12 @@ def validate_existing_trace(
             )
     if cell_plan_lock is not None:
         _validate_trace_lock_identity(first, cell_plan_lock)
+        assert_runtime_python_identity(
+            {
+                "implementation": cell_plan_lock.get("python_implementation"),
+                "version": cell_plan_lock.get("python_version"),
+            }
+        )
     if first.event_type != "episode_started" or last.event_type != "episode_finished":
         raise ValueError(
             f"cannot resume incomplete trace: {trace_path} "
@@ -986,6 +1042,7 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
         "execution_image",
         "package_lock_checksum",
         "package_set_checksum",
+        "python_implementation",
         "python_version",
         "solver_identity_checksum",
     )
@@ -999,6 +1056,12 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
         raise ValueError(
             f"cell-plan lock lacks trace environment identity {missing}"
         )
+    assert_runtime_python_identity(
+        {
+            "implementation": cell_plan_lock["python_implementation"],
+            "version": cell_plan_lock["python_version"],
+        }
+    )
     return (
         str(cell_plan_lock["trace_schema_version"]),
         {field: str(cell_plan_lock[field]) for field in environment_fields},
@@ -1013,6 +1076,7 @@ def _isolated_ilp_worker(
     cell_plan_lock: dict | None,
     execution_evidence: dict | None,
     connection,
+    resource_contract_payload: dict | None = None,
 ) -> None:
     """Run one production ILP cell in a disposable process.
 
@@ -1064,6 +1128,11 @@ def _isolated_ilp_worker(
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
             execution_context=execution_context,
+            resource_contract=(
+                None
+                if resource_contract_payload is None
+                else resource_contract_from_payload(resource_contract_payload)
+            ),
         )
         runner.run(
             _method_for_cell(
@@ -1119,6 +1188,7 @@ def _run_missing_cell(
     run_id: str,
     cell_plan_lock: dict | None = None,
     execution_context: VerifiedExecutionContext | None = None,
+    resource_contract: ResourceContract | None = None,
 ):
     """Execute a missing cell, isolating production ILP allocator state."""
 
@@ -1138,6 +1208,7 @@ def _run_missing_cell(
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
             execution_context=execution_context,
+            resource_contract=resource_contract,
         )
         outcome = runner.run(
             _method_for_cell(
@@ -1161,6 +1232,7 @@ def _run_missing_cell(
             cell_plan_lock,
             None if execution_context is None else execution_context.to_payload(),
             child_connection,
+            None if resource_contract is None else resource_contract.to_payload(),
         ),
         name="pact-ilp-cell-worker",
     )
@@ -1386,6 +1458,7 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
 
 
 def _run_resumable(args: argparse.Namespace) -> int:
+    resource_contract = _resource_contract(args)
     binding = _active_release_binding(args)
     lock = (
         _active_lock_projection(binding)
@@ -1439,6 +1512,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     run_id=args.run_id,
                     cell_plan_lock=lock,
                     execution_context=execution_context,
+                    resource_contract=resource_contract,
                 )
                 if row.as_dict() != recorded_row:
                     raise ValueError(
@@ -1462,6 +1536,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         run_id=args.run_id,
                         cell_plan_lock=lock,
                         execution_context=execution_context,
+                        resource_contract=resource_contract,
                     )
                 else:
                     row = _run_missing_cell(
@@ -1472,6 +1547,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         run_id=args.run_id,
                         cell_plan_lock=lock,
                         execution_context=execution_context,
+                        resource_contract=resource_contract,
                     )
                 row_dict = row.as_dict()
                 _append_journal_record(

@@ -114,8 +114,10 @@ class JsonlTraceWriter:
             execution_image=self.identity.execution_image,
             package_lock_checksum=self.identity.package_lock_checksum,
             package_set_checksum=self.identity.package_set_checksum,
+            python_implementation=self.identity.python_implementation,
             python_version=self.identity.python_version,
             solver_identity_checksum=self.identity.solver_identity_checksum,
+            resource_contract_identity=self.identity.resource_contract_identity,
             sequence=self._sequence,
             timestamp=self._clock(),
             event_type=event_type,
@@ -178,8 +180,10 @@ def read_trace(path: str | Path) -> Iterator[CanonicalEvent]:
                 event.execution_image,
                 event.package_lock_checksum,
                 event.package_set_checksum,
+                event.python_implementation,
                 event.python_version,
                 event.solver_identity_checksum,
+                event.resource_contract_identity,
             )
             if identity is None:
                 identity = stamp

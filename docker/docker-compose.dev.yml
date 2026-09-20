@@ -1,0 +1,10 @@
+services:
+  benchmark-dev:
+    extends:
+      file: docker-compose.benchmark.yml
+      service: benchmark
+    read_only: false
+    volumes:
+      - ../:/workspace:rw
+      - ${PACT_INPUT_ROOT:-./artifact/configs/golden_active_v5}:/inputs:ro
+      - ${PACT_OUTPUT_ROOT:-./artifact/results/docker-dev}:/outputs:rw
