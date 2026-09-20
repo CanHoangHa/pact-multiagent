@@ -66,6 +66,7 @@ from .runtime import (
 from .confirmatory_guard import ConfirmatoryExecutionBlocked
 from .calibration import (
     CALIBRATION_WORKER_COUNTS,
+    CALIBRATION_FIXTURE_VERSION,
     MAX_CALIBRATION_BLOCKS,
     CalibrationCell,
     CalibrationObservation,
@@ -76,6 +77,7 @@ from .calibration import (
     build_calibration_plan,
     classify_calibration_outcome,
     run_calibration_command,
+    run_calibration_fixtures,
     validate_calibration_admission,
 )
 from .resource_contract import (

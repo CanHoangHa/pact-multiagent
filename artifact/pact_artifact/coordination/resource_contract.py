@@ -8,7 +8,7 @@ converted into production defaults.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import hashlib
 import json
@@ -301,6 +301,21 @@ class ResourceContract:
         result["resource_profile"] = self.profile.value
         result["resource_calibration_state"] = self.calibration_state.value
         return result
+
+    def for_outer_workers(self, outer_workers: int) -> "ResourceContract":
+        """Return the same contract bound to one calibration pool width.
+
+        This is intentionally a calibration-only projection.  A REFERENCE contract
+        remains immutable at one worker, while a PORTABLE contract records the
+        effective pool width in its identity instead of leaving the requested width
+        as telemetry-only metadata.
+        """
+
+        if outer_workers not in (1, 2, 4):
+            raise ValueError("calibration outer_workers must be 1, 2, or 4")
+        if self.profile is ResourceProfile.REFERENCE and outer_workers != 1:
+            raise ValueError("REFERENCE requires outer_workers=1")
+        return replace(self, outer_workers=outer_workers)
 
 
 def resource_contract_from_payload(payload: Mapping[str, Any]) -> ResourceContract:

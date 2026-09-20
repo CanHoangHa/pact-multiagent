@@ -7,7 +7,11 @@ import json
 from pathlib import Path
 import sys
 
-from .coordination.calibration import build_calibration_plan, run_calibration_command
+from .coordination.calibration import (
+    build_calibration_plan,
+    run_calibration_command,
+    run_calibration_fixtures,
+)
 from .coordination.resource_contract import (
     ResourceContract,
     resource_contract_from_payload,
@@ -100,7 +104,17 @@ def _calibrate(args: argparse.Namespace) -> int:
         mode=args.mode,
         profile=args.profile,
     )
-    if args.execute:
+    if args.execute_fixtures:
+        payload = {
+            "status": "EXECUTED_FIXTURE_SCREEN",
+            **run_calibration_fixtures(
+                plan,
+                output_root=args.fixture_root,
+                resource_contract=_load_contract(args.resource_contract),
+                timeout_seconds=args.timeout_seconds,
+            ),
+        }
+    elif args.execute:
         if not args.command:
             raise ValueError("--execute requires --command followed by an argv")
         payload = {
@@ -150,7 +164,13 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--mode", choices=("screen", "bounded"), default="screen")
     command.add_argument("--output")
     command.add_argument("--resource-contract")
-    command.add_argument("--execute", action="store_true")
+    execution = command.add_mutually_exclusive_group()
+    execution.add_argument("--execute", action="store_true")
+    execution.add_argument("--execute-fixtures", action="store_true")
+    command.add_argument(
+        "--fixture-root", default="artifact/results/resource_calibration"
+    )
+    command.add_argument("--timeout-seconds", type=float, default=120.0)
     command.add_argument("--command", nargs=argparse.REMAINDER)
     command.set_defaults(function=_calibrate)
     command = sub.add_parser("golden")

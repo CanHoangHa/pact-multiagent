@@ -22,6 +22,12 @@ from pact_artifact.coordination.calibration import (
     run_calibration_command,
     validate_calibration_admission,
 )
+from pact_artifact.coordination.calibration_fixtures import (
+    FIXTURE_VERSION,
+    execute_calibration_fixture,
+    fixture_identity,
+    fixture_metadata,
+)
 from pact_artifact.coordination.telemetry import (
     ResourceSnapshot,
     TelemetrySample,
@@ -48,7 +54,90 @@ def test_screen_plan_is_deterministic_and_bounded():
     assert first.to_payload() == second.to_payload()
     assert len(first.cells) == 12
     assert {cell.outer_workers for cell in first.cells} == {1, 2, 4}
+    assert [cell.outer_workers for cell in first.cells[:4]] == [1, 1, 1, 1]
+    assert [cell.outer_workers for cell in first.cells[4:8]] == [2, 2, 2, 2]
+    assert [cell.outer_workers for cell in first.cells[8:]] == [4, 4, 4, 4]
+    assert first.cells[0].scientific_identity == first.cells[4].scientific_identity
+    assert first.cells[0].scientific_identity == first.cells[8].scientific_identity
+    assert first.cells[0].attempt_identity != first.cells[4].attempt_identity
     assert first.max_blocks <= 30
+
+
+def test_all_versioned_fixture_regimes_materialize_and_execute(tmp_path):
+    plan = build_calibration_plan(outer_workers=(1,))
+    assert FIXTURE_VERSION
+    for cell in plan.cells:
+        metadata = fixture_metadata(cell.fixture)
+        assert metadata["fixture_identity"] == fixture_identity(cell.fixture)
+        result = execute_calibration_fixture(cell, tmp_path / cell.fixture)
+        assert result["output_valid"] is True
+        assert result["scientific_cell_identity"] == cell.scientific_identity
+        assert result["fixture_identity"] == metadata["fixture_identity"]
+        if cell.fixture == "calibration_ilp":
+            assert result["solver_config"]["backend"] == "highs"
+            assert result["solver_config"]["threads"] == 1
+            assert result["solver_status_canonical"] in {
+                "OPTIMAL",
+                "FEASIBLE_TIMEOUT",
+                "TIMEOUT_NO_SOLUTION",
+            }
+
+
+def _sleeping_calibration_command():
+    return (
+        sys.executable,
+        "-c",
+        "import json,time; time.sleep(.20); print(json.dumps({'solver_status':'optimal','output_valid':True}))",
+    )
+
+
+@pytest.mark.parametrize("workers", [2, 4])
+def test_parallel_calibration_uses_real_overlapping_workers(tmp_path, workers):
+    plan = build_calibration_plan(outer_workers=(workers,))
+    payload = run_calibration_command(
+        plan,
+        _sleeping_calibration_command(),
+        parallel=True,
+        output_root=tmp_path / f"workers-{workers}",
+    )
+    assert payload["stopped_on_failure"] is False
+    assert all(row["status"] == "completed" for row in payload["cells"])
+    assert all(row["telemetry"]["effective_worker_count"] == workers for row in payload["cells"])
+    cell_dirs = list((tmp_path / f"workers-{workers}" / f"workers-{workers}").glob("cell-*"))
+    assert len(cell_dirs) == 4
+    assert all((path / "workspace").is_dir() and (path / "tmp").is_dir() for path in cell_dirs)
+    assert all(
+        row["telemetry_scope"] == "cell_process_plus_condition_container"
+        and row["telemetry"]["container_memory_peak_bytes"] is None
+        and "container_memory_peak_bytes_unavailable_reason" in row["telemetry"]
+        for row in payload["cells"]
+    )
+    assert payload["conditions"][0]["telemetry_scope"] == "condition_container"
+
+
+def test_reference_and_non_calibration_parallel_admission_are_closed():
+    with pytest.raises(ValueError, match="REFERENCE"):
+        build_calibration_plan(outer_workers=(2,), profile=ResourceProfile.REFERENCE)
+    with pytest.raises(ValueError, match="REFERENCE"):
+        ResourceContract.reference_unfrozen().for_outer_workers(2)
+    validate_calibration_admission(ResourceContract.portable(), explicit_calibration_mode=True)
+    with pytest.raises(ValueError, match="requires explicit calibration mode"):
+        validate_calibration_admission(
+            ResourceContract.portable(outer_workers=2), explicit_calibration_mode=False
+        )
+
+
+def test_parallel_abnormal_worker_fails_closed(tmp_path):
+    plan = build_calibration_plan(outer_workers=(2,))
+    payload = run_calibration_command(
+        plan,
+        (sys.executable, "-c", "import os,signal; os.kill(os.getpid(), signal.SIGTERM)"),
+        parallel=True,
+        output_root=tmp_path / "abnormal",
+    )
+    assert payload["stopped_on_failure"] is True
+    assert payload["completed_cells"] == 4
+    assert all(row["admission_failures"] for row in payload["cells"])
 
 
 def test_reference_never_selects_parallel_workers():
@@ -91,6 +180,7 @@ def test_executed_cell_emits_telemetry_and_bound_identities():
     assert row["solver_status"] == "optimal"
     assert row["configuration_identity"]
     assert row["attempt_identity"]
+    assert row["attempt_identity"] == plan.cells[0].attempt_identity
     assert row["resource_contract_identity"]
     assert row["telemetry_identity"]
     assert row["observation_identity"]
