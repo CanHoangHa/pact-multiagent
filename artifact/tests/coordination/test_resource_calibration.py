@@ -105,7 +105,11 @@ def test_parallel_calibration_uses_real_overlapping_workers(tmp_path, workers):
     assert all(row["telemetry"]["effective_worker_count"] == workers for row in payload["cells"])
     cell_dirs = list((tmp_path / f"workers-{workers}" / f"workers-{workers}").glob("cell-*"))
     assert len(cell_dirs) == 4
-    assert all((path / "workspace").is_dir() and (path / "tmp").is_dir() for path in cell_dirs)
+    assert all(
+        (path.parent / f"{path.name}-workspace").is_dir()
+        and (path.parent / f"{path.name}-tmp").is_dir()
+        for path in cell_dirs
+    )
     assert all(
         row["telemetry_scope"] == "cell_process_plus_condition_container"
         and row["telemetry"]["container_memory_peak_bytes"] is None

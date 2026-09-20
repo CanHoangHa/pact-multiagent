@@ -584,8 +584,10 @@ def _parallel_cell(
     active_count: callable,
 ) -> dict[str, Any]:
     cell_root.mkdir(parents=True, exist_ok=False)
-    workspace = cell_root / "workspace"
-    tmp_root = cell_root / "tmp"
+    # Fixture output roots must start empty.  Keep the worker's writable
+    # workspace and temp directory isolated beside (not inside) that root.
+    workspace = cell_root.parent / f"{cell_root.name}-workspace"
+    tmp_root = cell_root.parent / f"{cell_root.name}-tmp"
     workspace.mkdir()
     tmp_root.mkdir()
     cell_contract = contract.for_outer_workers(cell.outer_workers)
