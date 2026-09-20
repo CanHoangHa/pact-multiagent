@@ -23,6 +23,8 @@ cannot lose the distinction.
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import hashlib
 import json
 import multiprocessing
 import os
@@ -853,6 +855,7 @@ def iter_execution_plan(args: argparse.Namespace):
         }
     for path in args.manifest:
         manifest = EpisodeManifest.from_path(path)
+        manifest_file_checksum = hashlib.sha256(Path(path).read_bytes()).hexdigest()
         if manifest.episode_id in seen_manifest_ids:
             raise ValueError(f"duplicate planned episode: {manifest.episode_id}")
         seen_manifest_ids.add(manifest.episode_id)
@@ -897,6 +900,12 @@ def iter_execution_plan(args: argparse.Namespace):
             episode = adapt(
                 manifest, cell_parameters, runtime_spec=runtime_spec
             )
+            if dataclasses.is_dataclass(episode) and hasattr(
+                episode, "manifest_file_checksum"
+            ):
+                episode = dataclasses.replace(
+                    episode, manifest_file_checksum=manifest_file_checksum
+                )
             trace_path = trace_path_for(
                 Path(args.runs_root),
                 args.run_id,
@@ -978,6 +987,10 @@ def validate_existing_trace(
                 ),
                 expected_manifest=episode.manifest,
                 runtime_spec=selected_spec,
+                parameters=getattr(episode, "parameters", None),
+                expected_manifest_file_checksum=getattr(
+                    episode, "manifest_file_checksum", None
+                ),
             )
         elif execution_context is not None:
             verify_execution_boundary(
@@ -991,6 +1004,10 @@ def validate_existing_trace(
                 ),
                 expected_manifest=episode.manifest,
                 runtime_spec=selected_spec,
+                parameters=getattr(episode, "parameters", None),
+                expected_manifest_file_checksum=getattr(
+                    episode, "manifest_file_checksum", None
+                ),
             )
     if resource_contract is not None:
         expected["resource_contract_identity"] = resource_contract.identity
@@ -1124,6 +1141,10 @@ def _isolated_ilp_worker(
                 ),
                 expected_manifest=episode.manifest,
                 runtime_spec=runtime_spec,
+                parameters=getattr(episode, "parameters", None),
+                expected_manifest_file_checksum=getattr(
+                    episode, "manifest_file_checksum", None
+                ),
             )
         if execution_snapshot is None and isinstance(cell_plan_lock, dict):
             if any(
@@ -1146,6 +1167,10 @@ def _isolated_ilp_worker(
                     ),
                     expected_manifest=episode.manifest,
                     runtime_spec=runtime_spec,
+                    parameters=getattr(episode, "parameters", None),
+                    expected_manifest_file_checksum=getattr(
+                        episode, "manifest_file_checksum", None
+                    ),
                 )
             validate_worker_lock_identity(execution_snapshot, cell_plan_lock)
             trace_schema_version, environment_identity = (
@@ -1234,9 +1259,14 @@ def _run_missing_cell(
     # prior in-process path; the frozen distributed benchmark runs in Linux Docker.
     can_fork = "fork" in multiprocessing.get_all_start_methods()
     if not _requires_cell_isolation(name, runtime_spec) or not can_fork:
-        trace_schema_version, environment_identity = _runner_identity(
-            cell_plan_lock
-        )
+        if execution_snapshot is not None:
+            trace_schema_version, environment_identity = canonical_worker_runner_identity(
+                execution_snapshot
+            )
+        else:
+            trace_schema_version, environment_identity = _runner_identity(
+                cell_plan_lock
+            )
         runner = AllocationRunner(
             episode,
             run_id=run_id,

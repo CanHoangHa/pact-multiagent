@@ -17,6 +17,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Mapping
 
 import yaml
@@ -85,6 +86,20 @@ class Parameters:
     excluded_classes: tuple[str, ...]
     file_checksum: str
     source_path: str
+
+    def __post_init__(self) -> None:
+        """Freeze every value consumed by the adapter and solver.
+
+        ``frozen=True`` only protects the dataclass slots.  The delay-class
+        mapping is part of the effective parameter identity, so retaining the
+        loader's mutable dict here would allow the effective checksum and the
+        values consumed by ``delay_provider`` to diverge after verification.
+        """
+
+        object.__setattr__(self, "delay_classes", MappingProxyType(dict(self.delay_classes)))
+        object.__setattr__(self, "gamma_sweep", tuple(self.gamma_sweep))
+        object.__setattr__(self, "charged_classes", tuple(self.charged_classes))
+        object.__setattr__(self, "excluded_classes", tuple(self.excluded_classes))
 
     @property
     def checksum(self) -> str:

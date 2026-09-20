@@ -5,6 +5,7 @@ import hashlib
 import json
 import pickle
 from pathlib import Path
+from types import MappingProxyType
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +17,9 @@ from pact_artifact.coordination.execution_context import (
     canonical_worker_lock_identity,
     canonical_worker_runner_identity,
     create_verified_execution_context,
+    ParameterAuthorization,
     revalidate_execution_plan,
+    validate_runner_identity,
     validate_worker_lock_identity,
     verify_execution_cell,
     verify_execution_boundary,
@@ -36,6 +39,7 @@ from pact_artifact.coordination.release_index import (
     ManifestIndexRecord,
 )
 from pact_artifact.coordination.runner import AllocationRunner
+from pact_artifact.coordination.methods import IndependentChoice
 from pact_artifact.coordination.runtime import RuntimeRunSpec
 from pact_artifact.coordination.workload import (
     AbstractInteraction,
@@ -259,6 +263,107 @@ def test_verified_snapshot_rejects_manifest_checksum_mutation(
         )
 
 
+def test_verified_snapshot_rejects_filesystem_manifest_mutation_without_revalidation(
+    monkeypatch, tmp_path
+):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    manifest_path = Path(context.manifest_paths[0])
+    manifest_path.write_bytes(b"mutated-after-preflight")
+    mutated_file_checksum = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+    with pytest.raises(ValueError, match="file checksum"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=key,
+            expected_manifest=snapshot.manifest_by_id[key.manifest_id],
+            expected_manifest_file_checksum=mutated_file_checksum,
+        )
+
+
+def test_verified_snapshot_authorization_state_is_immutable(monkeypatch, tmp_path):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+
+    with pytest.raises(TypeError):
+        snapshot.manifest_by_id[key.manifest_id] = object()
+    with pytest.raises(TypeError):
+        snapshot.manifest_checksums[key.manifest_id] = "0" * 64
+    with pytest.raises(TypeError):
+        snapshot.context.authorized_manifest_records[0]["sha256"] = "0" * 64
+    with pytest.raises(TypeError):
+        snapshot.binding.release.payload["release_id"] = "other-release"
+    with pytest.raises(TypeError):
+        snapshot.binding.lock.payload["cell_plan"]["cell_plan_id"] = "other-plan"
+
+
+def test_verified_snapshot_detects_mutated_canonical_manifest(monkeypatch, tmp_path):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    canonical = snapshot.manifests[0]
+    canonical.checksum = lambda: "0" * 64
+
+    with pytest.raises(ValueError, match="checksum|manifest"):
+        verify_execution_cell(snapshot, expected_cell=key, expected_manifest=canonical)
+
+
+def test_verified_snapshot_binds_effective_parameters_and_freezes_nested_state(
+    monkeypatch, tmp_path
+):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    parameters = load_parameters()
+    authorization = ParameterAuthorization(
+        file_checksum=parameters.file_checksum,
+        effective_checksum=parameters.checksum,
+    )
+    object.__setattr__(
+        snapshot,
+        "parameter_authorizations",
+        MappingProxyType({key.gamma: authorization}),
+    )
+    manifest = snapshot.manifest_by_id[key.manifest_id]
+
+    verify_execution_cell(
+        snapshot, expected_cell=key, expected_manifest=manifest, parameters=parameters
+    )
+    altered_classes = dict(parameters.delay_classes)
+    altered_classes["repository_resource"] = dataclasses.replace(
+        altered_classes["repository_resource"],
+        alpha=altered_classes["repository_resource"].alpha + 1.0,
+    )
+    altered_effective = dataclasses.replace(parameters, delay_classes=altered_classes)
+    with pytest.raises(ValueError, match="effective parameter checksum"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=key,
+            expected_manifest=manifest,
+            parameters=altered_effective,
+        )
+    altered_file = dataclasses.replace(parameters, file_checksum="0" * 64)
+    with pytest.raises(ValueError, match="parameter file checksum"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=key,
+            expected_manifest=manifest,
+            parameters=altered_file,
+        )
+    with pytest.raises(TypeError):
+        parameters.delay_classes["repository_resource"] = object()
+
+
+def test_runner_identity_mismatch_is_rejected_from_snapshot(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    schema, environment = canonical_worker_runner_identity(snapshot)
+    forged = dict(environment)
+    forged["cell_plan_id"] = "other-plan"
+
+    validate_runner_identity(snapshot, schema, environment)
+    with pytest.raises(ValueError, match="runner identity mismatch"):
+        validate_runner_identity(snapshot, schema, forged)
+
+
 def test_valid_evidence_payload_round_trips_canonical_cells(monkeypatch, tmp_path):
     context, _key = _validated_test_context(monkeypatch, tmp_path)
     payload = context.to_payload()
@@ -407,7 +512,9 @@ def test_context_rejects_requested_cell_plan_mismatch(monkeypatch, tmp_path):
         )
 
 
-def test_active_release_load_to_verified_context_integration(tmp_path: Path):
+def test_active_release_load_to_verified_context_integration(
+    monkeypatch, tmp_path: Path
+):
     """The active v5 boundary resolves a real synthetic release and lock."""
 
     protocol_source = Path("artifact/configs/runtime_protocol_v5.yaml").resolve()
@@ -487,17 +594,25 @@ def test_active_release_load_to_verified_context_integration(tmp_path: Path):
         cell_plan_provenance={
             "bundle_checksum": "1" * 64,
             "manifest_list_checksum": "2" * 64,
-            "parameters_checksum": "3" * 64,
-            "parameters_file_checksum": "4" * 64,
+                "parameters_checksum": load_parameters().checksum,
+                "parameters_file_checksum": load_parameters().file_checksum,
             "method_registry_checksum": "5" * 64,
             "execution_revision": "synthetic-revision",
             "repo_tree_sha256": "6" * 64,
             "bundle_generation_revision": "synthetic-bundle",
-            "analysis_revision": "synthetic-analysis",
-            "trace_schema_version": "2.0.0",
-        },
-        source_metadata=source_metadata,
-        runtime_image_identity={"status": "not_available"},
+                "analysis_revision": "synthetic-analysis",
+                "trace_schema_version": "2.0.0",
+                "package_lock_checksum": "7" * 64,
+                "package_set_checksum": "8" * 64,
+                "python_implementation": "cpython",
+                "python_version": "3.14.0",
+                "solver_identity_checksum": "9" * 64,
+            },
+            source_metadata=source_metadata,
+            runtime_image_identity={
+                "status": "recorded_build_identity",
+                "identity": "synthetic-image",
+            },
     )
     lock_path = tmp_path / "cell_plan_lock.json"
     lock_path.write_bytes(contract_json_bytes(lock))
@@ -528,7 +643,10 @@ def test_active_release_load_to_verified_context_integration(tmp_path: Path):
         protocol_source=protocol_path,
         source_metadata=source_metadata,
         deterministic_controls=derive_protocol_controls(protocol),
-        runtime_image_identity={"status": "not_available"},
+        runtime_image_identity={
+            "status": "recorded_build_identity",
+            "identity": "synthetic-image",
+        },
     )
     release_path = tmp_path / "release.json"
     release_path.write_bytes(contract_json_bytes(release))
@@ -592,3 +710,27 @@ def test_active_release_load_to_verified_context_integration(tmp_path: Path):
     with pytest.raises(ValueError, match="self-consistent|authoritative|release"):
         runner.run(method, tmp_path / "forged-events.jsonl")
     assert method.called is False
+
+    schema, environment = canonical_worker_runner_identity(snapshot)
+    monkeypatch.setattr(
+        "pact_artifact.coordination.runner.verify_execution_boundary",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("verified runner fell back to full revalidation")
+        ),
+    )
+    monkeypatch.setattr(
+        "pact_artifact.coordination.runner.assert_runtime_python_identity",
+        lambda identity: None,
+    )
+    verified_runner = AllocationRunner(
+        episode,
+        run_id="verified-snapshot",
+        runtime_spec=spec,
+        trace_schema_version=schema,
+        environment_identity=environment,
+        execution_snapshot=snapshot,
+    )
+    outcome = verified_runner.run(
+        IndependentChoice(), tmp_path / "verified-events.jsonl"
+    )
+    assert outcome.trace_path.exists()

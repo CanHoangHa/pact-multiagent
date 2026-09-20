@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from .protocol import RuntimeProtocol, iter_protocol_cells, load_runtime_protocol
+from .parameters import Parameters
 from .provenance import CellKey
 from .provenance import canonical_json_sha256
 from .release_contract import (
@@ -40,6 +42,75 @@ from .workload import EpisodeManifest
 
 
 _CONTEXT_TOKEN = object()
+
+
+class _FrozenMapping(Mapping):
+    """Small pickleable read-only mapping for verified authorization data."""
+
+    __slots__ = ("_values",)
+
+    def __init__(self, values: Mapping[Any, Any] | None = None) -> None:
+        object.__setattr__(self, "_values", MappingProxyType(dict(values or {})))
+
+    def __getitem__(self, key: Any) -> Any:
+        return self._values[key]
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    def __reduce__(self):
+        return (type(self), (dict(self._values),))
+
+
+def _deep_freeze(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return _FrozenMapping({key: _deep_freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_deep_freeze(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_deep_freeze(item) for item in value)
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class _SnapshotPayload:
+    payload: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class _SnapshotProtocol:
+    protocol_version: str
+    checksum: str
+
+
+@dataclass(frozen=True, slots=True)
+class _SnapshotBinding:
+    release: _SnapshotPayload
+    lock: _SnapshotPayload
+    protocol: _SnapshotProtocol
+
+
+@dataclass(frozen=True, slots=True)
+class ManifestAuthorization:
+    """Immutable per-manifest evidence retained by a verified snapshot."""
+
+    manifest_id: str
+    path: str
+    file_checksum: str
+    content_checksum: str
+    manifest: EpisodeManifest
+    serialized: bytes | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ParameterAuthorization:
+    """Immutable parameter identity consumed by one protocol gamma."""
+
+    file_checksum: str
+    effective_checksum: str
 
 
 def _read_json(path: Path, field: str) -> dict[str, Any]:
@@ -262,6 +333,15 @@ class VerifiedExecutionContext:
     parameters_path: Path | None = None
     plan_checksum: str = ""
 
+    def __post_init__(self) -> None:
+        # A frozen tuple of mutable dicts is still mutable through the dicts.
+        # Freeze the records because they are part of the evidence checksum and
+        # are carried into standalone/worker revalidation paths.
+        frozen_records = tuple(
+            _FrozenMapping(record) for record in self.authorized_manifest_records
+        )
+        object.__setattr__(self, "authorized_manifest_records", frozen_records)
+
     def evidence_payload(self) -> dict[str, Any]:
         """Return the primitive evidence payload carried across boundaries."""
 
@@ -426,23 +506,98 @@ class ExecutionPlanSnapshot:
     manifests: tuple[EpisodeManifest, ...]
     cells: tuple[CellKey, ...]
     cell_set: frozenset[CellKey] = field(init=False, repr=False)
-    manifest_by_id: dict[str, EpisodeManifest] = field(init=False, repr=False)
-    manifest_checksums: dict[str, str] = field(init=False, repr=False)
+    manifest_by_id: Mapping[str, EpisodeManifest] = field(init=False, repr=False)
+    manifest_checksums: Mapping[str, str] = field(init=False, repr=False)
+    manifest_authorizations: Mapping[str, ManifestAuthorization] = field(
+        init=False, repr=False
+    )
+    cell_authorizations: Mapping[CellKey, str] = field(init=False, repr=False)
+    parameter_authorizations: Mapping[float, ParameterAuthorization] = field(
+        init=False, repr=False
+    )
+    worker_lock_identity: Mapping[str, Any] = field(init=False, repr=False)
+    protocol_version: str = field(init=False, repr=False)
+    protocol_checksum: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cell_set", frozenset(self.cells))
+        source_binding = self.binding
+        manifest_records = {
+            record["manifest_id"]: record
+            for record in self.context.authorized_manifest_records
+        }
+        authorizations = {}
+        for manifest in self.manifests:
+            record = manifest_records.get(manifest.episode_id)
+            if record is None:
+                raise ValueError(
+                    f"verified snapshot lacks manifest authorization for {manifest.episode_id!r}"
+                )
+            serialized = None
+            serializer = getattr(manifest, "serialize", None)
+            if callable(serializer):
+                serialized = serializer().encode("utf-8")
+            authorizations[manifest.episode_id] = ManifestAuthorization(
+                manifest_id=manifest.episode_id,
+                path=str(record["path"]),
+                file_checksum=str(record["sha256"]),
+                content_checksum=manifest.checksum(),
+                manifest=manifest,
+                serialized=serialized,
+            )
+        if set(self.cells) - {
+            cell for cell in self.cells if cell.manifest_id in authorizations
+        }:
+            raise ValueError("verified snapshot contains a cell without a manifest")
         object.__setattr__(
             self,
             "manifest_by_id",
-            {manifest.episode_id: manifest for manifest in self.manifests},
+            _FrozenMapping(
+                {
+                    manifest_id: authorization.manifest
+                    for manifest_id, authorization in authorizations.items()
+                }
+            ),
         )
         object.__setattr__(
             self,
             "manifest_checksums",
-            {
-                record["manifest_id"]: record["sha256"]
-                for record in self.context.authorized_manifest_records
-            },
+            _FrozenMapping(
+                {
+                    manifest_id: authorization.file_checksum
+                    for manifest_id, authorization in authorizations.items()
+                }
+            ),
+        )
+        object.__setattr__(self, "manifest_authorizations", _FrozenMapping(authorizations))
+        object.__setattr__(
+            self,
+            "cell_authorizations",
+            _FrozenMapping({cell: cell.manifest_id for cell in self.cells}),
+        )
+        object.__setattr__(
+            self,
+            "parameter_authorizations",
+            _FrozenMapping(_parameter_authorizations(source_binding, self.cells)),
+        )
+        object.__setattr__(
+            self,
+            "worker_lock_identity",
+            _FrozenMapping(_canonical_worker_lock_identity_from_binding(source_binding)),
+        )
+        object.__setattr__(self, "protocol_version", source_binding.protocol.protocol_version)
+        object.__setattr__(self, "protocol_checksum", source_binding.protocol.checksum)
+        object.__setattr__(
+            self,
+            "binding",
+            _SnapshotBinding(
+                release=_SnapshotPayload(_deep_freeze(source_binding.release.payload)),
+                lock=_SnapshotPayload(_deep_freeze(source_binding.lock.payload)),
+                protocol=_SnapshotProtocol(
+                    source_binding.protocol.protocol_version,
+                    source_binding.protocol.checksum,
+                ),
+            ),
         )
 
 
@@ -465,15 +620,11 @@ _WORKER_ENVIRONMENT_FIELDS = (
 )
 
 
-def canonical_worker_lock_identity(snapshot: ExecutionPlanSnapshot) -> dict[str, Any]:
-    """Project the already-validated v2 lock into worker comparison data.
+def _canonical_worker_lock_identity_from_binding(
+    binding: ActiveReleaseBinding,
+) -> dict[str, Any]:
+    """Capture worker identity as primitive values at snapshot creation time."""
 
-    This reads only the canonical objects returned by authoritative
-    revalidation.  It does not parse or reconstruct lock semantics from the
-    worker's separately supplied mapping.
-    """
-
-    binding = snapshot.binding
     release = binding.release.payload
     lock = binding.lock.payload
     protocol = binding.protocol
@@ -484,18 +635,18 @@ def canonical_worker_lock_identity(snapshot: ExecutionPlanSnapshot) -> dict[str,
         "schema": lock["schema"],
         "lock_version": lock["lock_version"],
         "lock_checksum": lock["lock_checksum"],
-        "release_id": release["release_id"],
-        "release_namespace": release["release_namespace"],
-        "release_checksum": release["release_checksum"],
-        "protocol_version": protocol.protocol_version,
-        "protocol_checksum": protocol.checksum,
-        "manifest_index_path": index["path"],
-        "manifest_index_sha256": index["sha256"],
-        "partition": lock["partition"],
-        "evidence_class": lock["evidence_class"],
-        "cell_plan_id": plan["cell_plan_id"],
-        "cell_plan_family": plan["cell_plan_family"],
-        "cell_plan_checksum": plan["cell_plan_checksum"],
+        "release_id": str(release["release_id"]),
+        "release_namespace": str(release["release_namespace"]),
+        "release_checksum": str(release["release_checksum"]),
+        "protocol_version": str(protocol.protocol_version),
+        "protocol_checksum": str(protocol.checksum),
+        "manifest_index_path": str(index["path"]),
+        "manifest_index_sha256": str(index["sha256"]),
+        "partition": str(lock["partition"]),
+        "evidence_class": str(lock["evidence_class"]),
+        "cell_plan_id": str(plan["cell_plan_id"]),
+        "cell_plan_family": str(plan["cell_plan_family"]),
+        "cell_plan_checksum": str(plan["cell_plan_checksum"]),
     }
     for field in (
         "bundle_checksum",
@@ -511,15 +662,62 @@ def canonical_worker_lock_identity(snapshot: ExecutionPlanSnapshot) -> dict[str,
         "solver_identity_checksum",
     ):
         if field in provenance:
-            result[field] = _text(provenance[field], f"cell_plan.provenance.{field}")
+            result[field] = str(provenance[field])
     if "repo_tree_sha256" in provenance:
-        result["repo_tree_checksum"] = _sha256(
-            provenance["repo_tree_sha256"], "cell_plan.provenance.repo_tree_sha256"
-        )
+        result["repo_tree_checksum"] = str(provenance["repo_tree_sha256"])
     runtime_image = lock.get("runtime_image")
     if isinstance(runtime_image, Mapping) and isinstance(runtime_image.get("identity"), str):
         result["execution_image"] = runtime_image["identity"]
     return result
+
+
+def _parameter_authorizations(
+    binding: ActiveReleaseBinding,
+    cells: Sequence[CellKey],
+) -> dict[float, ParameterAuthorization]:
+    """Extract immutable parameter identities from the validated v2 lock."""
+
+    provenance = binding.lock.payload["cell_plan"]["provenance"]
+    file_checksum = provenance.get("parameters_file_checksum")
+    effective = provenance.get("parameters_checksums")
+    if effective is None:
+        effective = provenance.get("parameters_checksum")
+    if not isinstance(file_checksum, str) or not isinstance(effective, (str, Mapping)):
+        # Compatibility fixtures and non-production callers may not carry the
+        # v2 parameter provenance.  Production active-v5 locks do, and those
+        # snapshots therefore always receive per-cell parameter authority.
+        return {}
+    result: dict[float, ParameterAuthorization] = {}
+    for gamma in {float(cell.gamma) for cell in cells}:
+        if isinstance(effective, Mapping):
+            checksum = effective.get(f"{gamma:g}", effective.get(gamma))
+        else:
+            checksum = effective
+        if not isinstance(checksum, str):
+            raise ValueError(f"cell-plan lock lacks parameters checksum for gamma {gamma:g}")
+        result[gamma] = ParameterAuthorization(file_checksum, checksum)
+    return result
+
+
+def canonical_worker_lock_identity(snapshot: ExecutionPlanSnapshot) -> dict[str, Any]:
+    """Project the already-validated v2 lock into worker comparison data.
+
+    This reads only the canonical objects returned by authoritative
+    revalidation.  It does not parse or reconstruct lock semantics from the
+    worker's separately supplied mapping.
+    """
+
+    if isinstance(snapshot, ExecutionPlanSnapshot):
+        return dict(snapshot.worker_lock_identity)
+    # Keep the canonical projection useful to the existing direct-worker
+    # compatibility tests; production snapshot consumers use the immutable
+    # projection above.
+    binding = getattr(snapshot, "binding", None)
+    if binding is not None and all(
+        hasattr(binding, field) for field in ("release", "lock", "protocol")
+    ):
+        return _canonical_worker_lock_identity_from_binding(binding)
+    raise TypeError("worker identity requires a verified execution snapshot")
 
 
 def validate_worker_lock_identity(
@@ -565,6 +763,23 @@ def canonical_worker_runner_identity(
         expected["trace_schema_version"],
         {field: expected[field] for field in _WORKER_ENVIRONMENT_FIELDS},
     )
+
+
+def validate_runner_identity(
+    snapshot: ExecutionPlanSnapshot,
+    trace_schema_version: str | None,
+    supplied_environment: Mapping[str, str] | None,
+) -> tuple[str, dict[str, str]]:
+    """Validate the runner's trace identity against the verified snapshot."""
+
+    expected_schema, expected_environment = canonical_worker_runner_identity(snapshot)
+    if trace_schema_version != expected_schema:
+        raise ValueError("runner trace schema does not match verified snapshot")
+    supplied = dict(supplied_environment or {})
+    for field, expected in expected_environment.items():
+        if supplied.get(field) != expected:
+            raise ValueError(f"runner identity mismatch for {field}")
+    return expected_schema, expected_environment
 
 
 def create_verified_execution_context(
@@ -714,6 +929,8 @@ def verify_execution_cell(
     expected_cell: CellKey,
     expected_manifest: EpisodeManifest,
     runtime_spec: Any | None = None,
+    parameters: Any | None = None,
+    expected_manifest_file_checksum: str | None = None,
 ) -> EpisodeManifest:
     """Authorize one cell against an already verified execution snapshot.
 
@@ -724,19 +941,33 @@ def verify_execution_cell(
 
     if not isinstance(snapshot, ExecutionPlanSnapshot):
         raise TypeError("execution cell authorization requires a verified snapshot")
-    if expected_cell not in snapshot.cell_set:
+    authorized_manifest_id = snapshot.cell_authorizations.get(expected_cell)
+    if authorized_manifest_id is None:
         raise ValueError("execution cell is not authorized by verified plan snapshot")
-    authorized_manifest = snapshot.manifest_by_id.get(expected_cell.manifest_id)
-    if authorized_manifest is None:
+    if authorized_manifest_id != expected_cell.manifest_id:
         raise ValueError("execution manifest is not authorized by verified plan snapshot")
+    authorization = snapshot.manifest_authorizations.get(authorized_manifest_id)
+    if authorization is None:
+        raise ValueError("execution manifest authorization is incomplete")
     if expected_manifest.episode_id != expected_cell.manifest_id:
         raise ValueError("execution manifest identity mismatch")
-    if expected_manifest.checksum() != authorized_manifest.checksum():
+    if expected_manifest.checksum() != authorization.content_checksum:
         raise ValueError("execution manifest checksum changed after preflight")
+    if expected_manifest_file_checksum is not None:
+        if expected_manifest_file_checksum != authorization.file_checksum:
+            raise ValueError("execution manifest file checksum changed after preflight")
+    if authorization.serialized is None:
+        if authorization.manifest.checksum() != authorization.content_checksum:
+            raise ValueError("verified canonical manifest was mutated after preflight")
+        canonical_manifest = authorization.manifest
+    else:
+        canonical_manifest = EpisodeManifest.from_json(
+            json.loads(authorization.serialized.decode("utf-8"))
+        )
     if runtime_spec is not None:
-        if runtime_spec.protocol_version != snapshot.binding.protocol.protocol_version:
+        if runtime_spec.protocol_version != snapshot.protocol_version:
             raise ValueError("execution protocol version mismatch")
-        if runtime_spec.protocol_checksum != snapshot.binding.protocol.checksum:
+        if runtime_spec.protocol_checksum != snapshot.protocol_checksum:
             raise ValueError("execution protocol checksum mismatch")
         actual_cell = CellKey(
             expected_cell.manifest_id,
@@ -747,7 +978,17 @@ def verify_execution_cell(
         )
         if actual_cell != expected_cell:
             raise ValueError("execution ProtocolCell identity mismatch")
-    return authorized_manifest
+    parameter_authorization = snapshot.parameter_authorizations.get(
+        float(expected_cell.gamma)
+    )
+    if parameter_authorization is not None:
+        if not isinstance(parameters, Parameters):
+            raise ValueError("verified execution requires bound parameters")
+        if parameters.file_checksum != parameter_authorization.file_checksum:
+            raise ValueError("execution parameter file checksum mismatch")
+        if parameters.checksum != parameter_authorization.effective_checksum:
+            raise ValueError("execution effective parameter checksum mismatch")
+    return canonical_manifest
 
 
 def verify_execution_boundary(
@@ -756,6 +997,8 @@ def verify_execution_boundary(
     expected_cell: CellKey,
     expected_manifest: EpisodeManifest,
     runtime_spec: Any | None = None,
+    parameters: Any | None = None,
+    expected_manifest_file_checksum: str | None = None,
 ) -> ExecutionPlanSnapshot:
     """Return canonical snapshots only after boundary identity verification."""
 
@@ -765,5 +1008,7 @@ def verify_execution_boundary(
         expected_cell=expected_cell,
         expected_manifest=expected_manifest,
         runtime_spec=runtime_spec,
+        parameters=parameters,
+        expected_manifest_file_checksum=expected_manifest_file_checksum,
     )
     return snapshot

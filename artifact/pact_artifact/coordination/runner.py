@@ -50,6 +50,7 @@ from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_all
 from .execution_context import (
     ExecutionPlanSnapshot,
     VerifiedExecutionContext,
+    validate_runner_identity,
     verify_execution_boundary,
     verify_execution_cell,
 )
@@ -181,6 +182,22 @@ class AllocationRunner:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'
             )
+        if execution_snapshot is not None:
+            expected_schema, expected_environment = validate_runner_identity(
+                execution_snapshot,
+                trace_schema_version
+                or trace_schema_version_for_protocol(self.runtime_spec.protocol_version),
+                supplied_environment,
+            )
+            self.trace_schema_version = expected_schema
+            supplied_environment = {
+                **expected_environment,
+                **(
+                    {"resource_contract_identity": supplied_environment["resource_contract_identity"]}
+                    if "resource_contract_identity" in supplied_environment
+                    else {}
+                ),
+            }
         self.environment_identity = supplied_environment
         if "python_version" in self.environment_identity or "python_implementation" in self.environment_identity:
             # The lock is authoritative about the required environment, but the
@@ -311,6 +328,8 @@ class AllocationRunner:
                 expected_cell=expected_cell,
                 expected_manifest=self.episode.manifest,
                 runtime_spec=self.runtime_spec,
+                parameters=self.episode.parameters,
+                expected_manifest_file_checksum=self.episode.manifest_file_checksum,
             )
             self.episode = adapt(
                 canonical_manifest,
@@ -330,6 +349,8 @@ class AllocationRunner:
                 expected_cell=expected_cell,
                 expected_manifest=self.episode.manifest,
                 runtime_spec=self.runtime_spec,
+                parameters=self.episode.parameters,
+                expected_manifest_file_checksum=self.episode.manifest_file_checksum,
             )
             canonical_manifest = next(
                 manifest

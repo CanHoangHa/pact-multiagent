@@ -55,6 +55,7 @@ from .execution_context import (
     create_verified_execution_context,
     load_active_release,
     revalidate_execution_plan,
+    validate_runner_identity,
     verify_execution_cell,
     verify_execution_boundary,
 )
@@ -137,6 +138,7 @@ __all__ = [
     "create_verified_execution_context",
     "load_active_release",
     "revalidate_execution_plan",
+    "validate_runner_identity",
     "verify_execution_cell",
     "verify_execution_boundary",
     "RunBudget",

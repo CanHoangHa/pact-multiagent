@@ -93,6 +93,7 @@ class AdaptedEpisode:
     parameters: Parameters
     placement_of: Mapping[tuple[str, str], Placement]
     runtime_spec: RuntimeRunSpec | None = None
+    manifest_file_checksum: str | None = None
 
     @property
     def task_ids(self) -> tuple[str, ...]:
