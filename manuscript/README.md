@@ -10,6 +10,9 @@ Planned structure:
 manuscript/
 ├── main.tex
 ├── references.bib
+├── AI_USE_LOG.md
+├── reference-audit.md
+├── plans/              # manuscript/runtime/submission implementation plans
 ├── sections/
 ├── generated/          # tables and macros generated from evaluator output
 └── figures/
@@ -24,5 +27,10 @@ Rules:
 - Keep projected and placeholder values out of submission text.
 - Verify every reference before submission.
 - Keep trace-driven scheduling claims separate from any exploratory real-agent run.
+- Keep every new manuscript-facing plan under `manuscript/plans/`; historical repository implementation plans remain under `docs/`.
+- Follow the current FSE 2027 Research Track requirements recorded in
+  `plans/2026-09-19-runtime-v5-manuscript.md` (detailed English plan) or
+  `plans/2026-09-19-runtime-v5-manuscript.vi.md` (readable Vietnamese plan), and
+  recheck the official CFP before submission.
 
 See `docs/PLAN.md` for the active FSE 2027 scope and claim gates.
