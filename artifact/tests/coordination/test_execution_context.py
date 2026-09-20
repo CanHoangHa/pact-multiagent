@@ -737,6 +737,14 @@ def test_active_release_load_to_verified_context_integration(
         IndependentChoice(), tmp_path / "verified-events.jsonl"
     )
     assert outcome.trace_path.exists()
+    from pact_artifact.coordination.trace import read_trace
+
+    first_event = next(iter(read_trace(outcome.trace_path)))
+    worker_identity = canonical_worker_lock_identity(snapshot)
+    assert first_event.release_id == worker_identity["release_id"]
+    assert first_event.release_checksum == worker_identity["release_checksum"]
+    assert first_event.lock_checksum == worker_identity["lock_checksum"]
+    assert first_event.lock_version == worker_identity["lock_version"]
 
 
 def test_real_sensitivity_snapshot_binds_each_gamma_parameters_checksum(tmp_path: Path):

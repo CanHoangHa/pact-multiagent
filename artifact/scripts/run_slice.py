@@ -518,7 +518,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
         raise ValueError(f"run-id does not match cell-plan lock: {args.run_id!r}")
     if args.cell_plan_family is not None and args.cell_plan_family != lock["cell_plan_family"]:
         raise ValueError("cell-plan family does not match cell-plan lock")
-    return {
+    return _json_safe_projection({
         "lock_schema_version": lock["schema_version"],
         "cell_plan_id": lock["cell_plan_id"],
         "cell_plan_family": lock["cell_plan_family"],
@@ -547,6 +547,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "parameters_file_checksum",
                 "release_checksum",
                 "lock_checksum",
+                "lock_version",
                 "method_registry_checksum",
                 "analysis_revision",
                 "execution_image",
@@ -559,7 +560,27 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
             )
             if field in lock
         },
-    }
+    })
+
+
+def _json_safe_projection(value):
+    """Project immutable snapshot authority into deterministic JSON values."""
+
+    if isinstance(value, Mapping):
+        projected = {}
+        keys = tuple(value)
+        if any(not isinstance(key, str) for key in keys):
+            raise TypeError("journal identity mapping keys must be strings")
+        for key in sorted(keys):
+            projected[key] = _json_safe_projection(value[key])
+        return projected
+    if isinstance(value, tuple):
+        return [_json_safe_projection(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    raise TypeError(
+        f"journal identity contains non-JSON value {type(value).__name__}"
+    )
 
 
 def _ledger_records(path: str | Path):
@@ -665,6 +686,10 @@ def _validate_trace_lock_identity(first, lock: dict) -> None:
         "execution_revision": lock["execution_revision"],
     }
     for field in (
+        "release_id",
+        "release_checksum",
+        "lock_checksum",
+        "lock_version",
         "method_registry_checksum",
         "cell_plan_id",
         "cell_plan_family",

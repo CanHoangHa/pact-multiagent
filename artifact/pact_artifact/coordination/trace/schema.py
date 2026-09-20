@@ -170,6 +170,12 @@ class RunIdentity:
     python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    # Snapshot-backed active-v5 traces carry release/lock provenance so an
+    # orphan trace can be safely adopted after a crash before journal append.
+    release_id: str = ''
+    release_checksum: str = ''
+    lock_checksum: str = ''
+    lock_version: int | None = None
     # Optional on existing schema-2 traces; active Batch-B runs bind it.
     resource_contract_identity: str = ''
 
@@ -277,6 +283,18 @@ class RunIdentity:
             value = getattr(self, field_name)
             if value and not _SHA256_RE.fullmatch(value):
                 raise ValueError(f'{field_name} must be a sha256 hex digest')
+        if self.release_checksum and not _SHA256_RE.fullmatch(self.release_checksum):
+            raise ValueError('release_checksum must be a sha256 hex digest')
+        if self.lock_checksum and not _SHA256_RE.fullmatch(self.lock_checksum):
+            raise ValueError('lock_checksum must be a sha256 hex digest')
+        if self.release_id and not isinstance(self.release_id, str):
+            raise TypeError('release_id must be a string')
+        if self.lock_version is not None and (
+            not isinstance(self.lock_version, int)
+            or isinstance(self.lock_version, bool)
+            or self.lock_version <= 0
+        ):
+            raise ValueError('lock_version must be a positive integer')
         if self.trace_schema_version == TRACE_SCHEMA_VERSION:
             required_fields = (
                 ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
@@ -332,6 +350,15 @@ class RunIdentity:
                     'resource_contract_identity': self.resource_contract_identity,
                 }
             )
+            if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:
+                payload.update(
+                    {
+                        'release_id': self.release_id,
+                        'release_checksum': self.release_checksum,
+                        'lock_checksum': self.lock_checksum,
+                        'lock_version': self.lock_version,
+                    }
+                )
         return payload
 
     @property

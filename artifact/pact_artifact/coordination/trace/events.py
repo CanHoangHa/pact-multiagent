@@ -108,6 +108,10 @@ class CanonicalEvent:
     python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    release_id: str = ''
+    release_checksum: str = ''
+    lock_checksum: str = ''
+    lock_version: int | None = None
     resource_contract_identity: str = ''
 
     def __post_init__(self) -> None:
@@ -188,6 +192,10 @@ class CanonicalEvent:
             python_implementation=self.python_implementation,
             python_version=self.python_version,
             solver_identity_checksum=self.solver_identity_checksum,
+            release_id=self.release_id,
+            release_checksum=self.release_checksum,
+            lock_checksum=self.lock_checksum,
+            lock_version=self.lock_version,
             resource_contract_identity=self.resource_contract_identity,
         )
         validate_payload(
@@ -234,6 +242,15 @@ class CanonicalEvent:
                     'resource_contract_identity': self.resource_contract_identity,
                 }
             )
+            if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:
+                payload.update(
+                    {
+                        'release_id': self.release_id,
+                        'release_checksum': self.release_checksum,
+                        'lock_checksum': self.lock_checksum,
+                        'lock_version': self.lock_version,
+                    }
+                )
         return payload
 
     @classmethod
@@ -283,6 +300,10 @@ class CanonicalEvent:
             python_implementation=payload.get('python_implementation', ''),
             python_version=payload.get('python_version', ''),
             solver_identity_checksum=payload.get('solver_identity_checksum', ''),
+            release_id=payload.get('release_id', ''),
+            release_checksum=payload.get('release_checksum', ''),
+            lock_checksum=payload.get('lock_checksum', ''),
+            lock_version=payload.get('lock_version'),
             resource_contract_identity=payload.get('resource_contract_identity', ''),
         )
 

@@ -50,6 +50,7 @@ from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_all
 from .execution_context import (
     ExecutionPlanSnapshot,
     VerifiedExecutionContext,
+    canonical_worker_lock_identity,
     validate_runner_identity,
     verify_execution_boundary,
     verify_execution_cell,
@@ -283,6 +284,10 @@ class AllocationRunner:
                 field_name: '' for field_name in TRACE_ENVIRONMENT_FIELDS
             }
 
+        snapshot_identity = {}
+        if self.execution_snapshot is not None:
+            snapshot_identity = canonical_worker_lock_identity(self.execution_snapshot)
+
         return RunIdentity(
             run_id=self.run_id,
             episode_id=self.episode.manifest.episode_id,
@@ -305,6 +310,10 @@ class AllocationRunner:
             resource_contract_identity=(
                 '' if self.resource_contract is None else self.resource_contract.identity
             ),
+            release_id=str(snapshot_identity.get('release_id', '')),
+            release_checksum=str(snapshot_identity.get('release_checksum', '')),
+            lock_checksum=str(snapshot_identity.get('lock_checksum', '')),
+            lock_version=snapshot_identity.get('lock_version'),
             **environment,
         )
 
@@ -352,6 +361,10 @@ class AllocationRunner:
                 parameters=self.episode.parameters,
                 expected_manifest_file_checksum=self.episode.manifest_file_checksum,
             )
+            # The standalone evidence API is allowed to revalidate once. From
+            # this point onward the runner uses the same snapshot-derived
+            # provenance as the normal active-v5 path.
+            self.execution_snapshot = snapshot
             canonical_manifest = next(
                 manifest
                 for manifest in snapshot.manifests

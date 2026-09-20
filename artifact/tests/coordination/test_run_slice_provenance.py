@@ -8,6 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from pact_artifact.coordination.execution_context import _FrozenMapping
+from pact_artifact.coordination.trace import JsonlTraceWriter, RunIdentity, read_trace
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -23,6 +26,16 @@ def _load_run_slice():
 
 run_slice = _load_run_slice()
 CHECKSUM = "a" * 64
+
+
+def _load_materializer_test_module():
+    spec = importlib.util.spec_from_file_location(
+        "materialize_cell_plan_lock_provenance_test",
+        REPO_ROOT / "artifact" / "tests" / "coordination" / "test_materialize_cell_plan_lock.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _args(tmp_path: Path, **overrides):
@@ -426,6 +439,224 @@ def test_snapshot_resume_rejects_mismatched_lock_before_trace_acceptance(
     assert canonical["release_id"] == lock_identity["release_id"]
     assert canonical["release_checksum"] == lock_identity["release_checksum"]
     assert canonical["lock_checksum"] == lock_identity["lock_checksum"]
+
+
+def test_snapshot_sensitivity_binding_is_json_safe_for_journal(tmp_path):
+    _payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    materializer_tests = _load_materializer_test_module()
+    sensitivity_kwargs = materializer_tests._fixture(tmp_path / "materialized")
+    sensitivity_kwargs.update(
+        {
+            "cell_plan_family": "preregistered_sensitivity",
+            "cell_plan_id": "sensitivity-nam-shard-02",
+            "run_id": "run-sensitivity-nam-shard-02-rerun-01",
+            "output_path": tmp_path / "materialized" / "sensitivity" / "run-sensitivity-nam-shard-02-rerun-01.jsonl",
+            "journal_path": tmp_path / "materialized" / "sensitivity" / "run-sensitivity-nam-shard-02-rerun-01.journal.jsonl",
+        }
+    )
+    materialized = materializer_tests.materializer.build_lock(**sensitivity_kwargs)
+    actual_checksums = materialized["cell_plan"]["parameters_checksums"]
+    assert set(actual_checksums) == {"0.25", "4"}
+    snapshot.binding.lock.payload["parameters_checksums"] = _FrozenMapping(
+        actual_checksums
+    )
+    projected = run_slice._snapshot_lock_projection(snapshot)
+    projected.update(
+        {
+            "schema_version": "pact.cell-plan-lock/v2",
+            "execution_revision": "execution-revision",
+            "trace_schema_version": "2.0.0",
+            "cell_plan_family": "preregistered_sensitivity",
+        }
+    )
+    args = _args(tmp_path, run_id="run-1")
+    binding = run_slice._lock_binding(args, projected)
+    encoded = json.dumps(binding, sort_keys=True)
+    assert "parameters_checksums" in encoded
+
+    journal = tmp_path / "primary.journal.jsonl"
+    run_slice._append_journal_record(
+        journal,
+        ("m1", "ilp", 0.25, 0, 0),
+        {},
+        run_binding=binding,
+    )
+    records = list(run_slice._locked_journal_records(journal, binding))
+    assert records[0][0] == ("m1", "ilp", 0.25, 0, 0)
+    assert records[0][1] == {}
+
+
+def _trace_identity(lock_identity, *, release_id="release-1", release_checksum="d" * 64,
+                    lock_checksum="e" * 64, include_provenance=True):
+    values = dict(
+        run_id="run-1",
+        episode_id="m1",
+        method="ilp",
+        seed=11,
+        manifest_checksum="f" * 64,
+        parameters_checksum="a" * 64,
+        seed_namespace="runtime-confirmatory-v5",
+        seed_slot=0,
+        activation_order_checksum="1" * 64,
+        runtime_protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+        construction_seed=11,
+        construction_activation_order_checksum="2" * 64,
+        trace_schema_version="2.0.0",
+        method_registry_checksum="3" * 64,
+        cell_plan_id="plan-1",
+        cell_plan_family="primary_gamma",
+        cell_plan_checksum="c" * 64,
+        bundle_checksum="1" * 64,
+        manifest_list_checksum="2" * 64,
+        bundle_generation_revision="bundle-revision",
+        execution_revision="execution-revision",
+        repo_tree_checksum="3" * 64,
+        analysis_revision="analysis-revision",
+        execution_image="synthetic-image",
+        package_lock_checksum="4" * 64,
+        package_set_checksum="5" * 64,
+        python_implementation="cpython",
+        python_version="3.14.0",
+        solver_identity_checksum="6" * 64,
+    )
+    if include_provenance:
+        values.update(
+            release_id=release_id,
+            release_checksum=release_checksum,
+            lock_checksum=lock_checksum,
+            lock_version=2,
+        )
+    return RunIdentity(**values)
+
+
+def test_active_v5_orphan_trace_proves_release_and_lock_identity(tmp_path):
+    _payload, _snapshot, lock_identity = _valid_worker_case(tmp_path)
+    trace = tmp_path / "events.jsonl"
+    identity = _trace_identity(lock_identity)
+    with JsonlTraceWriter(trace, identity=identity, clock=lambda: 1.0) as writer:
+        writer.emit(
+            "episode_started",
+            metadata={
+                "task_count": 0,
+                "manifest_checksum": identity.manifest_checksum,
+                "parameters_checksum": identity.parameters_checksum,
+            },
+        )
+    first = next(iter(read_trace(trace)))
+    expected = {
+        "trace_schema_version": "2.0.0",
+        "execution_revision": "execution-revision",
+        "release_id": "release-1",
+        "release_checksum": "d" * 64,
+        "lock_checksum": "e" * 64,
+        "lock_version": 2,
+    }
+    run_slice._validate_trace_lock_identity(first, expected)
+
+    for field, value in (
+        ("release_checksum", "0" * 64),
+        ("lock_checksum", "1" * 64),
+    ):
+        forged = dict(expected)
+        forged[field] = value
+        with pytest.raises(ValueError, match="resume identity mismatch"):
+            run_slice._validate_trace_lock_identity(first, forged)
+
+    payload = json.loads(trace.read_text(encoding="utf-8").splitlines()[0])
+    payload.pop("release_id")
+    trace.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    missing_event = next(iter(read_trace(trace)))
+    with pytest.raises(ValueError, match="resume identity mismatch"):
+        run_slice._validate_trace_lock_identity(missing_event, expected)
+
+
+def test_snapshot_resume_accepts_matching_orphan_and_rejects_other_release(
+    monkeypatch, tmp_path
+):
+    _payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    manifest = SimpleNamespace(
+        episode_id="m1",
+        checksum=lambda: "f" * 64,
+        evidence_class="pilot",
+    )
+    episode = SimpleNamespace(
+        manifest=manifest,
+        parameters=SimpleNamespace(checksum="a" * 64),
+        manifest_file_checksum=None,
+    )
+    spec = SimpleNamespace(
+        effective_seed=11,
+        seed_namespace="runtime-confirmatory-v5",
+        seed_slot=0,
+        order_checksum="1" * 64,
+        protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+        gamma=1.0,
+    )
+    monkeypatch.setattr(run_slice, "verify_execution_cell", lambda *args, **kwargs: manifest)
+    monkeypatch.setattr(run_slice, "assert_runtime_python_identity", lambda value: None)
+    monkeypatch.setattr(run_slice, "evaluate_trace", lambda path, value: "row")
+
+    def write_orphan(path, **identity_overrides):
+        identity = _trace_identity(lock_identity, **identity_overrides)
+        with JsonlTraceWriter(path, identity=identity, clock=lambda: 1.0) as writer:
+            writer.emit(
+                "episode_started",
+                metadata={
+                    "task_count": 0,
+                    "manifest_checksum": identity.manifest_checksum,
+                    "parameters_checksum": identity.parameters_checksum,
+                },
+            )
+            writer.emit(
+                "episode_finished",
+                metadata={"status": "completed", "committed_tasks": 0},
+            )
+
+    matching = tmp_path / "matching-events.jsonl"
+    write_orphan(matching)
+    assert run_slice.validate_existing_trace(
+        matching,
+        episode,
+        "ilp",
+        spec,
+        run_id="run-1",
+        cell_plan_lock=lock_identity,
+        execution_snapshot=snapshot,
+    ) == "row"
+
+    for name, overrides in (
+        ("release-events.jsonl", {"release_id": "release-b", "release_checksum": "0" * 64}),
+        ("lock-events.jsonl", {"lock_checksum": "1" * 64}),
+    ):
+        forged = tmp_path / name
+        write_orphan(forged, **overrides)
+        with pytest.raises(ValueError, match="resume identity mismatch"):
+            run_slice.validate_existing_trace(
+                forged,
+                episode,
+                "ilp",
+                spec,
+                run_id="run-1",
+                cell_plan_lock=lock_identity,
+                execution_snapshot=snapshot,
+            )
+
+    missing = tmp_path / "missing-events.jsonl"
+    write_orphan(missing, include_provenance=False)
+    with pytest.raises(ValueError, match="resume identity mismatch"):
+        run_slice.validate_existing_trace(
+            missing,
+            episode,
+            "ilp",
+            spec,
+            run_id="run-1",
+            cell_plan_lock=lock_identity,
+            execution_snapshot=snapshot,
+        )
 
 
 def test_active_ilp_cell_path_revalidates_only_at_startup(monkeypatch, tmp_path):
