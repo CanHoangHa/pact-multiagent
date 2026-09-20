@@ -50,10 +50,12 @@ from .runner import (
 )
 from .execution_context import (
     ActiveReleaseBinding,
+    ExecutionPlanSnapshot,
     VerifiedExecutionContext,
     create_verified_execution_context,
     load_active_release,
     revalidate_execution_plan,
+    verify_execution_cell,
     verify_execution_boundary,
 )
 from .runtime import (
@@ -106,6 +108,7 @@ __all__ = [
     "ABLATION_METHODS",
     "AdaptedEpisode",
     "AllocationRunner",
+    "ExecutionPlanSnapshot",
     "CoordinationInstance",
     "DecisionKind",
     "DecisionRecord",
@@ -134,6 +137,7 @@ __all__ = [
     "create_verified_execution_context",
     "load_active_release",
     "revalidate_execution_plan",
+    "verify_execution_cell",
     "verify_execution_boundary",
     "RunBudget",
     "TerminationReason",

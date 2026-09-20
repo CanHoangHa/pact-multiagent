@@ -9,7 +9,7 @@ protocol, index, manifest set, and complete requested cell set.
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
@@ -238,9 +238,8 @@ class VerifiedExecutionContext:
     """Immutable evidence describing an active-v5 validated execution plan.
 
     This object is data, not authority.  Every execution boundary must call
-    :func:`verify_execution_boundary`, which reloads and validates the
-    authoritative release, lock, protocol, index, and manifests before the
-    runner consumes the returned snapshots.
+    :func:`verify_execution_boundary` when creating the startup snapshot, or
+    :func:`verify_execution_cell` when consuming a cell from that snapshot.
     """
 
     release_checksum: str
@@ -426,6 +425,25 @@ class ExecutionPlanSnapshot:
     context: VerifiedExecutionContext
     manifests: tuple[EpisodeManifest, ...]
     cells: tuple[CellKey, ...]
+    cell_set: frozenset[CellKey] = field(init=False, repr=False)
+    manifest_by_id: dict[str, EpisodeManifest] = field(init=False, repr=False)
+    manifest_checksums: dict[str, str] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "cell_set", frozenset(self.cells))
+        object.__setattr__(
+            self,
+            "manifest_by_id",
+            {manifest.episode_id: manifest for manifest in self.manifests},
+        )
+        object.__setattr__(
+            self,
+            "manifest_checksums",
+            {
+                record["manifest_id"]: record["sha256"]
+                for record in self.context.authorized_manifest_records
+            },
+        )
 
 
 _WORKER_ENVIRONMENT_FIELDS = (
@@ -690,27 +708,30 @@ def revalidate_execution_plan(
     return _canonical_context_from_sources(_coerce_evidence(evidence))
 
 
-def verify_execution_boundary(
-    evidence: VerifiedExecutionContext | Mapping[str, Any],
+def verify_execution_cell(
+    snapshot: ExecutionPlanSnapshot,
     *,
     expected_cell: CellKey,
     expected_manifest: EpisodeManifest,
     runtime_spec: Any | None = None,
-) -> ExecutionPlanSnapshot:
-    """Return canonical snapshots only after boundary identity verification."""
+) -> EpisodeManifest:
+    """Authorize one cell against an already verified execution snapshot.
 
-    snapshot = revalidate_execution_plan(evidence)
-    if expected_cell not in snapshot.cells:
-        raise ValueError("execution cell is not authorized by authoritative plan")
-    selected = next(
-        (manifest for manifest in snapshot.manifests if manifest.episode_id == expected_cell.manifest_id),
-        None,
-    )
-    if selected is None:
-        raise ValueError("execution manifest is not authorized by authoritative plan")
-    if selected.episode_id != expected_manifest.episode_id:
+    This is intentionally a local membership and identity check.  It does not
+    reload the release, lock, protocol, index, or the complete manifest plan.
+    Full source revalidation belongs at the shard startup boundary.
+    """
+
+    if not isinstance(snapshot, ExecutionPlanSnapshot):
+        raise TypeError("execution cell authorization requires a verified snapshot")
+    if expected_cell not in snapshot.cell_set:
+        raise ValueError("execution cell is not authorized by verified plan snapshot")
+    authorized_manifest = snapshot.manifest_by_id.get(expected_cell.manifest_id)
+    if authorized_manifest is None:
+        raise ValueError("execution manifest is not authorized by verified plan snapshot")
+    if expected_manifest.episode_id != expected_cell.manifest_id:
         raise ValueError("execution manifest identity mismatch")
-    if selected.checksum() != expected_manifest.checksum():
+    if expected_manifest.checksum() != authorized_manifest.checksum():
         raise ValueError("execution manifest checksum changed after preflight")
     if runtime_spec is not None:
         if runtime_spec.protocol_version != snapshot.binding.protocol.protocol_version:
@@ -726,4 +747,23 @@ def verify_execution_boundary(
         )
         if actual_cell != expected_cell:
             raise ValueError("execution ProtocolCell identity mismatch")
+    return authorized_manifest
+
+
+def verify_execution_boundary(
+    evidence: VerifiedExecutionContext | Mapping[str, Any],
+    *,
+    expected_cell: CellKey,
+    expected_manifest: EpisodeManifest,
+    runtime_spec: Any | None = None,
+) -> ExecutionPlanSnapshot:
+    """Return canonical snapshots only after boundary identity verification."""
+
+    snapshot = revalidate_execution_plan(evidence)
+    verify_execution_cell(
+        snapshot,
+        expected_cell=expected_cell,
+        expected_manifest=expected_manifest,
+        runtime_spec=runtime_spec,
+    )
     return snapshot

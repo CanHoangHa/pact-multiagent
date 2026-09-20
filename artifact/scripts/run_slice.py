@@ -58,6 +58,7 @@ from pact_artifact.coordination.provenance import (  # noqa: E402
 )
 from pact_artifact.coordination.execution_context import (  # noqa: E402
     ActiveReleaseBinding,
+    ExecutionPlanSnapshot,
     VerifiedExecutionContext,
     canonical_worker_lock_identity,
     create_verified_execution_context,
@@ -65,6 +66,7 @@ from pact_artifact.coordination.execution_context import (  # noqa: E402
     validate_worker_lock_identity,
     load_active_release,
     revalidate_execution_plan,
+    verify_execution_cell,
     verify_execution_boundary,
 )
 from pact_artifact.coordination.release_contract import (  # noqa: E402
@@ -935,6 +937,7 @@ def validate_existing_trace(
     run_id: str,
     cell_plan_lock: dict | None = None,
     execution_context: VerifiedExecutionContext | None = None,
+    execution_snapshot: ExecutionPlanSnapshot | None = None,
     resource_contract: ResourceContract | None = None,
 ):
     """Validate a resumable trace's identity and terminal structure."""
@@ -963,7 +966,20 @@ def validate_existing_trace(
                 "repetition_index": selected_spec.repetition_index,
             }
         )
-        if execution_context is not None:
+        if execution_snapshot is not None:
+            verify_execution_cell(
+                execution_snapshot,
+                expected_cell=CellKey(
+                    episode.manifest.episode_id,
+                    method,
+                    selected_spec.gamma,
+                    selected_spec.seed_slot,
+                    selected_spec.repetition_index,
+                ),
+                expected_manifest=episode.manifest,
+                runtime_spec=selected_spec,
+            )
+        elif execution_context is not None:
             verify_execution_boundary(
                 execution_context,
                 expected_cell=CellKey(
@@ -1077,6 +1093,7 @@ def _isolated_ilp_worker(
     execution_evidence: dict | None,
     connection,
     resource_contract_payload: dict | None = None,
+    execution_snapshot: ExecutionPlanSnapshot | None = None,
 ) -> None:
     """Run one production ILP cell in a disposable process.
 
@@ -1087,21 +1104,16 @@ def _isolated_ilp_worker(
     """
 
     try:
-        execution_context = (
-            None
-            if execution_evidence is None
-            else VerifiedExecutionContext.from_payload(execution_evidence)
-        )
-        if execution_context is None and isinstance(cell_plan_lock, dict):
-            if any(
-                cell_plan_lock.get(field) == "pact.cell-plan-lock/v2"
-                for field in ("schema", "schema_version", "lock_schema_version")
-            ):
-                raise ValueError(
-                    "active v5 worker requires serialized execution evidence"
-                )
-        if execution_context is not None:
-            snapshot = verify_execution_boundary(
+        if execution_snapshot is not None and not isinstance(
+            execution_snapshot, ExecutionPlanSnapshot
+        ):
+            raise ValueError("ILP worker received an invalid execution snapshot")
+        execution_context = None
+        if execution_snapshot is None and execution_evidence is not None:
+            # Compatibility for older direct worker callers.  The active shard
+            # path passes execution_snapshot and never enters this branch.
+            execution_context = VerifiedExecutionContext.from_payload(execution_evidence)
+            execution_snapshot = verify_execution_boundary(
                 execution_context,
                 expected_cell=CellKey(
                     episode.manifest.episode_id,
@@ -1113,9 +1125,31 @@ def _isolated_ilp_worker(
                 expected_manifest=episode.manifest,
                 runtime_spec=runtime_spec,
             )
-            validate_worker_lock_identity(snapshot, cell_plan_lock)
+        if execution_snapshot is None and isinstance(cell_plan_lock, dict):
+            if any(
+                cell_plan_lock.get(field) == "pact.cell-plan-lock/v2"
+                for field in ("schema", "schema_version", "lock_schema_version")
+            ):
+                raise ValueError(
+                    "active v5 worker requires a verified execution snapshot"
+                )
+        if execution_snapshot is not None:
+            if isinstance(execution_snapshot, ExecutionPlanSnapshot):
+                verify_execution_cell(
+                    execution_snapshot,
+                    expected_cell=CellKey(
+                        episode.manifest.episode_id,
+                        "ilp",
+                        runtime_spec.gamma,
+                        runtime_spec.seed_slot,
+                        runtime_spec.repetition_index,
+                    ),
+                    expected_manifest=episode.manifest,
+                    runtime_spec=runtime_spec,
+                )
+            validate_worker_lock_identity(execution_snapshot, cell_plan_lock)
             trace_schema_version, environment_identity = (
-                canonical_worker_runner_identity(snapshot)
+                canonical_worker_runner_identity(execution_snapshot)
             )
         else:
             trace_schema_version, environment_identity = _runner_identity(
@@ -1128,6 +1162,7 @@ def _isolated_ilp_worker(
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
             execution_context=execution_context,
+            execution_snapshot=execution_snapshot,
             resource_contract=(
                 None
                 if resource_contract_payload is None
@@ -1188,6 +1223,7 @@ def _run_missing_cell(
     run_id: str,
     cell_plan_lock: dict | None = None,
     execution_context: VerifiedExecutionContext | None = None,
+    execution_snapshot: ExecutionPlanSnapshot | None = None,
     resource_contract: ResourceContract | None = None,
 ):
     """Execute a missing cell, isolating production ILP allocator state."""
@@ -1208,6 +1244,7 @@ def _run_missing_cell(
             trace_schema_version=trace_schema_version,
             environment_identity=environment_identity,
             execution_context=execution_context,
+            execution_snapshot=execution_snapshot,
             resource_contract=resource_contract,
         )
         outcome = runner.run(
@@ -1230,9 +1267,14 @@ def _run_missing_cell(
             runtime_spec,
             run_id,
             cell_plan_lock,
-            None if execution_context is None else execution_context.to_payload(),
+            (
+                None
+                if execution_snapshot is not None or execution_context is None
+                else execution_context.to_payload()
+            ),
             child_connection,
             None if resource_contract is None else resource_contract.to_payload(),
+            execution_snapshot,
         ),
         name="pact-ilp-cell-worker",
     )
@@ -1454,6 +1496,11 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
             requested_cells,
             parameters_path=args.parameters,
         )
+        # Revalidate the complete release/cell plan exactly once. All later
+        # cell and worker boundaries use this verified authorization snapshot.
+        args._verified_execution_snapshot = revalidate_execution_plan(
+            args._verified_execution_context
+        )
     return planned_count, occupied_count, occupied_sample
 
 
@@ -1466,14 +1513,13 @@ def _run_resumable(args: argparse.Namespace) -> int:
         else _load_cell_plan_lock(args)
     )
     execution_context = getattr(args, "_verified_execution_context", None)
+    execution_snapshot = getattr(args, "_verified_execution_snapshot", None)
     if binding is not None and not isinstance(
-        execution_context, VerifiedExecutionContext
+        execution_snapshot, ExecutionPlanSnapshot
     ):
-        raise ValueError("active execution requires a verified execution context")
+        raise ValueError("active execution requires a verified execution snapshot")
     run_binding = _lock_binding(args, lock) if lock is not None else None
     _require_active_v5_resume_journal(args, binding, run_binding)
-    if binding is not None:
-        revalidate_execution_plan(execution_context)
     _reject_ledger_run(args)
     journal = _journal_path(args)
     output = Path(args.output)
@@ -1512,6 +1558,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                     run_id=args.run_id,
                     cell_plan_lock=lock,
                     execution_context=execution_context,
+                    execution_snapshot=execution_snapshot,
                     resource_contract=resource_contract,
                 )
                 if row.as_dict() != recorded_row:
@@ -1536,6 +1583,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         run_id=args.run_id,
                         cell_plan_lock=lock,
                         execution_context=execution_context,
+                        execution_snapshot=execution_snapshot,
                         resource_contract=resource_contract,
                     )
                 else:
@@ -1547,6 +1595,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         run_id=args.run_id,
                         cell_plan_lock=lock,
                         execution_context=execution_context,
+                        execution_snapshot=execution_snapshot,
                         resource_contract=resource_contract,
                     )
                 row_dict = row.as_dict()

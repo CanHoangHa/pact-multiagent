@@ -18,6 +18,7 @@ from pact_artifact.coordination.execution_context import (
     create_verified_execution_context,
     revalidate_execution_plan,
     validate_worker_lock_identity,
+    verify_execution_cell,
     verify_execution_boundary,
 )
 from pact_artifact.coordination.parameters import load_parameters
@@ -221,6 +222,41 @@ def test_valid_serialized_context_requires_authoritative_revalidation(monkeypatc
         expected_cell=key,
         expected_manifest=snapshot.manifests[0],
     ).context.plan_checksum == context.plan_checksum
+
+
+def test_verified_snapshot_rejects_outside_cells_without_revalidation(
+    monkeypatch, tmp_path
+):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    manifest = snapshot.manifest_by_id[key.manifest_id]
+
+    verify_execution_cell(
+        snapshot,
+        expected_cell=key,
+        expected_manifest=manifest,
+    )
+    with pytest.raises(ValueError, match="not authorized"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=CellKey("m1", "ilp", 1.0, 0, 0),
+            expected_manifest=manifest,
+        )
+
+
+def test_verified_snapshot_rejects_manifest_checksum_mutation(
+    monkeypatch, tmp_path
+):
+    context, key = _validated_test_context(monkeypatch, tmp_path)
+    snapshot = revalidate_execution_plan(context)
+    mutated = SimpleNamespace(episode_id=key.manifest_id, checksum=lambda: "0" * 64)
+
+    with pytest.raises(ValueError, match="checksum"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=key,
+            expected_manifest=mutated,
+        )
 
 
 def test_valid_evidence_payload_round_trips_canonical_cells(monkeypatch, tmp_path):

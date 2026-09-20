@@ -147,6 +147,115 @@ def test_duplicate_cell_fails_before_any_runner_call(monkeypatch, tmp_path):
         run_slice._preflight_streaming_plan(args)
 
 
+def test_active_preflight_revalidates_full_plan_once_and_caches_snapshot(
+    monkeypatch, tmp_path
+):
+    manifest = type(
+        "Manifest",
+        (),
+        {
+            "episode_id": "m-1",
+            "evidence_class": "pilot",
+            "checksum": lambda self: CHECKSUM,
+        },
+    )()
+    spec = type(
+        "Spec",
+        (),
+        {"gamma": 1.0, "seed_slot": 0, "repetition_index": 0},
+    )()
+    planned = [
+        (manifest, object(), "independent_choice", tmp_path / "events.jsonl", spec)
+    ]
+    binding = object()
+    context = object()
+    snapshot = object()
+    calls = []
+    monkeypatch.setattr(run_slice, "_active_release_binding", lambda args: binding)
+    monkeypatch.setattr(run_slice, "_active_lock_projection", lambda value: {"cell_plan_family": "primary_gamma"})
+    monkeypatch.setattr(run_slice, "_lock_binding", lambda args, lock: lock)
+    monkeypatch.setattr(run_slice, "_reject_ledger_run", lambda args: None)
+    monkeypatch.setattr(run_slice, "iter_execution_plan", lambda args: iter(planned))
+    monkeypatch.setattr(run_slice, "_validate_locked_cells", lambda *args: None)
+    monkeypatch.setattr(
+        run_slice,
+        "create_verified_execution_context",
+        lambda *args, **kwargs: context,
+    )
+
+    def revalidate(value):
+        calls.append(value)
+        return snapshot
+
+    monkeypatch.setattr(run_slice, "revalidate_execution_plan", revalidate)
+    args = _args(tmp_path, release="release.json")
+    args.manifest = ["m-1.json"]
+    args.parameters = "parameters.yaml"
+    args.runs_root = str(tmp_path / "runs")
+
+    run_slice._preflight_streaming_plan(args)
+
+    assert calls == [context]
+    assert args._verified_execution_snapshot is snapshot
+
+
+def test_active_ilp_worker_uses_snapshot_without_revalidation(monkeypatch):
+    class Snapshot:
+        pass
+
+    snapshot = Snapshot()
+    captured = {}
+
+    class Runner:
+        def __init__(self, *args, **kwargs):
+            captured.update(kwargs)
+
+        def run(self, method, path):
+            return None
+
+    class Connection:
+        def __init__(self):
+            self.payloads = []
+
+        def send(self, value):
+            self.payloads.append(value)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(run_slice, "ExecutionPlanSnapshot", Snapshot)
+    monkeypatch.setattr(
+        run_slice,
+        "revalidate_execution_plan",
+        lambda value: (_ for _ in ()).throw(AssertionError("revalidated in worker")),
+    )
+    monkeypatch.setattr(run_slice, "verify_execution_cell", lambda *args, **kwargs: None)
+    monkeypatch.setattr(run_slice, "validate_worker_lock_identity", lambda *args: None)
+    monkeypatch.setattr(
+        run_slice,
+        "canonical_worker_runner_identity",
+        lambda value: ("2.0.0", {}),
+    )
+    monkeypatch.setattr(run_slice, "AllocationRunner", Runner)
+    monkeypatch.setattr(run_slice, "_method_for_cell", lambda *args, **kwargs: object())
+    connection = Connection()
+
+    run_slice._isolated_ilp_worker(
+        type("Episode", (), {"manifest": type("Manifest", (), {"episode_id": "m1"})()})(),
+        "events.jsonl",
+        type("Spec", (), {"gamma": 1.0, "seed_slot": 0, "repetition_index": 0})(),
+        "run-1",
+        {},
+        None,
+        connection,
+        execution_snapshot=snapshot,
+    )
+
+    assert connection.payloads == [{"ok": True}]
+    assert captured["execution_snapshot"] is snapshot
+    assert captured["execution_context"] is None
+
+
 def test_locked_resume_rejects_trace_without_new_identity():
     first = type("Event", (), {"schema_version": "1.1.0", "metadata": {}})()
     lock = {

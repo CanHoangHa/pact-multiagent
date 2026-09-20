@@ -47,7 +47,12 @@ from .runtime import RuntimeRunSpec, activation_order_checksum
 from .resource_contract import ResourceContract
 from .methods.ilp import cbc_seed_pair
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
-from .execution_context import VerifiedExecutionContext, verify_execution_boundary
+from .execution_context import (
+    ExecutionPlanSnapshot,
+    VerifiedExecutionContext,
+    verify_execution_boundary,
+    verify_execution_cell,
+)
 from .provenance import CellKey
 from .workload.placement import Placement
 from ..runtime_environment import assert_runtime_python_identity
@@ -102,6 +107,7 @@ class AllocationRunner:
         allow_confirmatory: bool = False,
         confirmatory_index: str | Path = DEFAULT_CONFIRMATORY_INDEX,
         execution_context: VerifiedExecutionContext | None = None,
+        execution_snapshot: ExecutionPlanSnapshot | None = None,
         clock_factory: ClockFactory = counting_clock,
         trace_schema_version: str | None = None,
         environment_identity: Mapping[str, str] | None = None,
@@ -148,11 +154,18 @@ class AllocationRunner:
         if (
             self.runtime_spec.protocol_version == "runtime-confirmatory-v5"
             and not isinstance(execution_context, VerifiedExecutionContext)
+            and not isinstance(execution_snapshot, ExecutionPlanSnapshot)
         ):
             raise ValueError(
-                "runtime-confirmatory-v5 execution requires a verified execution context"
+                "runtime-confirmatory-v5 execution requires a verified execution "
+                "context or snapshot"
             )
         self.execution_context = execution_context
+        if execution_snapshot is not None and not isinstance(
+            execution_snapshot, ExecutionPlanSnapshot
+        ):
+            raise TypeError("execution_snapshot must be a verified execution snapshot")
+        self.execution_snapshot = execution_snapshot
         self.allow_confirmatory = allow_confirmatory
         self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
@@ -285,7 +298,26 @@ class AllocationRunner:
         *,
         max_decisions: int | None = None,
     ) -> RunOutcome:
-        if self.execution_context is not None:
+        if self.execution_snapshot is not None:
+            expected_cell = CellKey(
+                self.episode.manifest.episode_id,
+                self.runtime_spec.method_id,
+                self.runtime_spec.gamma,
+                self.runtime_spec.seed_slot,
+                self.runtime_spec.repetition_index,
+            )
+            canonical_manifest = verify_execution_cell(
+                self.execution_snapshot,
+                expected_cell=expected_cell,
+                expected_manifest=self.episode.manifest,
+                runtime_spec=self.runtime_spec,
+            )
+            self.episode = adapt(
+                canonical_manifest,
+                self.episode.parameters,
+                runtime_spec=self.runtime_spec,
+            )
+        elif self.execution_context is not None:
             expected_cell = CellKey(
                 self.episode.manifest.episode_id,
                 self.runtime_spec.method_id,
