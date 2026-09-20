@@ -320,23 +320,24 @@ def _require_active_v5_resume_journal(
     args: argparse.Namespace,
     binding: ActiveReleaseBinding | None,
     expected_binding: dict | None = None,
-) -> None:
-    """Require persisted release identity before active-v5 resume adoption."""
+) -> bool:
+    """Return whether snapshot-validated orphan recovery is required.
+
+    A non-empty journal remains authoritative and must match the canonical run
+    binding.  A missing or empty journal is only permission to inspect an
+    already-completed trace; it is never permission to start a fresh run.
+    """
 
     if binding is None or not getattr(args, "resume", False):
-        return
+        return False
     journal = _journal_path(args)
     if not journal.is_file():
-        raise ValueError(
-            "active v5 resume requires a release-bound journal; "
-            "journal-less traces cannot be adopted"
-        )
+        return True
     if expected_binding is not None:
         records = _locked_journal_records(journal, expected_binding)
         if next(records, None) is None:
-            raise ValueError(
-                "active v5 resume requires a non-empty release-bound journal"
-            )
+            return True
+    return False
 
 
 def _active_lock_projection(binding: ActiveReleaseBinding) -> dict:
@@ -1652,7 +1653,9 @@ def _run_resumable(args: argparse.Namespace) -> int:
         # snapshot, before any trace is read or CSV is rebuilt.
         lock = _canonical_resume_lock(execution_snapshot, lock)
     run_binding = _lock_binding(args, lock) if lock is not None else None
-    _require_active_v5_resume_journal(args, binding, run_binding)
+    orphan_recovery = _require_active_v5_resume_journal(
+        args, binding, run_binding
+    )
     _reject_ledger_run(args)
     journal = _journal_path(args)
     output = Path(args.output)
@@ -1719,7 +1722,13 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         execution_snapshot=execution_snapshot,
                         resource_contract=resource_contract,
                     )
+                    orphan_recovery = False
                 else:
+                    if orphan_recovery:
+                        raise ValueError(
+                            "active v5 resume found no snapshot-validated orphan "
+                            "trace; nothing to resume"
+                        )
                     row = _run_missing_cell(
                         episode,
                         name,

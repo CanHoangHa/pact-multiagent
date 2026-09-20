@@ -8,8 +8,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from pact_artifact.coordination.execution_context import _FrozenMapping
+from pact_artifact.coordination.execution_context import (
+    _FrozenMapping,
+    ExecutionPlanSnapshot,
+    VerifiedExecutionContext,
+)
+from pact_artifact.coordination.provenance import CellKey
 from pact_artifact.coordination.trace import JsonlTraceWriter, RunIdentity, read_trace
+from pact_artifact.coordination.workload import (
+    AbstractInteraction,
+    CandidateGeneration,
+    ReplicaTopology,
+    TaskDemand,
+    build_manifest,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -486,14 +498,21 @@ def test_snapshot_sensitivity_binding_is_json_safe_for_journal(tmp_path):
     assert records[0][1] == {}
 
 
-def _trace_identity(lock_identity, *, release_id="release-1", release_checksum="d" * 64,
-                    lock_checksum="e" * 64, include_provenance=True):
+def _trace_identity(
+    lock_identity,
+    *,
+    release_id="release-1",
+    release_checksum="d" * 64,
+    lock_checksum="e" * 64,
+    manifest_checksum="f" * 64,
+    include_provenance=True,
+):
     values = dict(
         run_id="run-1",
         episode_id="m1",
         method="ilp",
         seed=11,
-        manifest_checksum="f" * 64,
+        manifest_checksum=manifest_checksum,
         parameters_checksum="a" * 64,
         seed_namespace="runtime-confirmatory-v5",
         seed_slot=0,
@@ -1236,27 +1255,267 @@ def test_worker_rejects_lock_identity_mismatch_before_runner(
     assert connection.payloads == [{"ok": False, "error": "ValueError"}]
 
 
-def test_active_v5_resume_requires_persisted_release_bound_journal(tmp_path):
+def test_active_v5_resume_without_journal_enters_orphan_recovery(tmp_path):
     args = _args(tmp_path)
     args.resume = True
     args.release = str(tmp_path / "release.json")
-    with pytest.raises(ValueError, match="release-bound journal"):
-        run_slice._require_active_v5_resume_journal(
-            args,
-            object(),
-        )
+    assert run_slice._require_active_v5_resume_journal(args, object()) is True
 
 
-def test_active_v5_resume_rejects_empty_release_bound_journal(tmp_path):
+def test_active_v5_resume_with_empty_journal_enters_orphan_recovery(tmp_path):
     args = _args(tmp_path)
     args.resume = True
     journal = Path(args.journal)
     journal.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="non-empty release-bound journal"):
+    assert (
         run_slice._require_active_v5_resume_journal(
             args,
             object(),
             expected_binding={},
+        )
+        is True
+    )
+
+
+def _real_resume_snapshot(tmp_path):
+    manifest = build_manifest(
+        episode_id="m1",
+        repository="example/resume",
+        revision="0" * 40,
+        demands=(
+            TaskDemand(
+                task_id="task-1",
+                granularity="file",
+                repo_resources=("pkg/task.py",),
+                required_tests=(),
+            ),
+        ),
+        generation=CandidateGeneration(
+            "uniform_workspace_worker_product",
+            1,
+            ReplicaTopology(workspace_replicas=1, validation_workers=1),
+        ),
+        interaction=AbstractInteraction(),
+        interaction_provenance="synthetic",
+        seed=11,
+        notes={"evidence_class": "pilot"},
+    )
+    _payload, source_snapshot, _lock_identity = _valid_worker_case(tmp_path)
+    source_binding = source_snapshot.binding
+    key = CellKey("m1", "ilp", 1.0, 0, 0)
+    manifest_path = tmp_path / "m1.json"
+    manifest.to_path(manifest_path)
+    context = VerifiedExecutionContext(
+        release_checksum="d" * 64,
+        lock_checksum="e" * 64,
+        protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="b" * 64,
+        release_id="release-1",
+        release_namespace="namespace-1",
+        partition="pilot",
+        evidence_class="pilot",
+        cell_plan_id="plan-1",
+        cell_plan_checksum="c" * 64,
+        authorized_manifest_ids=("m1",),
+        authorized_cells=(key,),
+        result_schema_version="pact.result/v5",
+        release_path=tmp_path / "release.json",
+        repo_root=tmp_path,
+        manifest_paths=(manifest_path,),
+        authorized_manifest_records=(
+            {
+                "manifest_id": "m1",
+                "path": "m1.json",
+                "sha256": "f" * 64,
+            },
+        ),
+    )
+    snapshot = ExecutionPlanSnapshot(
+        binding=source_binding,
+        context=context,
+        manifests=(manifest,),
+        cells=(key,),
+    )
+    return manifest, snapshot, run_slice.canonical_worker_lock_identity(snapshot)
+
+
+def _resumable_orphan_case(monkeypatch, tmp_path):
+    manifest, snapshot, lock_identity = _real_resume_snapshot(tmp_path)
+    episode = SimpleNamespace(
+        manifest=manifest,
+        parameters=SimpleNamespace(checksum="a" * 64),
+        manifest_file_checksum=None,
+    )
+    spec = SimpleNamespace(
+        effective_seed=11,
+        seed_namespace="runtime-confirmatory-v5",
+        seed_slot=0,
+        order_checksum="1" * 64,
+        protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="b" * 64,
+        repetition_index=0,
+        gamma=1.0,
+        method_id="ilp",
+    )
+    trace = tmp_path / "cell-1" / "events.jsonl"
+    planned = [(manifest, episode, "ilp", trace, spec)]
+    executed = []
+    validated = []
+    original_validate = run_slice.validate_existing_trace
+
+    monkeypatch.setattr(run_slice, "_active_release_binding", lambda args: object())
+    monkeypatch.setattr(
+        run_slice,
+        "_active_lock_projection",
+        lambda binding: run_slice._snapshot_lock_projection(snapshot),
+    )
+    monkeypatch.setattr(run_slice, "iter_execution_plan", lambda args: iter(planned))
+    monkeypatch.setattr(run_slice, "assert_runtime_python_identity", lambda value: None)
+    monkeypatch.setattr(
+        run_slice,
+        "evaluate_trace",
+        lambda path, value: SimpleNamespace(as_dict=lambda: {"method": "ilp"}),
+    )
+    monkeypatch.setattr(run_slice, "append_episode_row", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        run_slice,
+        "_run_missing_cell",
+        lambda *args, **kwargs: executed.append(args[1]),
+    )
+
+    def validate(*args, **kwargs):
+        validated.append(Path(args[0]))
+        return original_validate(*args, **kwargs)
+
+    monkeypatch.setattr(run_slice, "validate_existing_trace", validate)
+
+    args = _args(
+        tmp_path,
+        run_id="run-1",
+        release=str(tmp_path / "release.json"),
+    )
+    args.resume = True
+    args.runs_root = str(tmp_path / "runs")
+    args.resource_contract = None
+    args._verified_execution_context = None
+    args._verified_execution_snapshot = snapshot
+    return args, trace, lock_identity, manifest.checksum(), executed, validated
+
+
+def _write_completed_orphan(
+    trace, lock_identity, manifest_checksum, **identity_overrides
+):
+    identity = _trace_identity(
+        lock_identity,
+        manifest_checksum=manifest_checksum,
+        **identity_overrides,
+    )
+    with JsonlTraceWriter(trace, identity=identity, clock=lambda: 1.0) as writer:
+        writer.emit(
+            "episode_started",
+            metadata={
+                "task_count": 0,
+                "manifest_checksum": identity.manifest_checksum,
+                "parameters_checksum": identity.parameters_checksum,
+            },
+        )
+        writer.emit(
+            "episode_finished",
+            metadata={"status": "completed", "committed_tasks": 0},
+        )
+
+
+@pytest.mark.parametrize("journal_state", ["missing", "empty"])
+def test_run_resumable_adopts_first_cell_orphan_without_journal_record(
+    monkeypatch, tmp_path, journal_state
+):
+    (
+        args,
+        trace,
+        lock_identity,
+        manifest_checksum,
+        executed,
+        validated,
+    ) = _resumable_orphan_case(monkeypatch, tmp_path)
+    _write_completed_orphan(trace, lock_identity, manifest_checksum)
+    if journal_state == "empty":
+        Path(args.journal).write_text("", encoding="utf-8")
+
+    assert not Path(args.journal).exists() or Path(args.journal).stat().st_size == 0
+    assert run_slice._run_resumable(args) == 0
+    assert validated == [trace]
+    assert executed == []
+
+    canonical_lock = run_slice._snapshot_lock_projection(
+        args._verified_execution_snapshot
+    )
+    expected_binding = run_slice._lock_binding(args, canonical_lock)
+    records = list(
+        run_slice._locked_journal_records(Path(args.journal), expected_binding)
+    )
+    assert records == [(("m1", "ilp", 1.0, 0, 0), {"method": "ilp"})]
+
+
+def test_run_resumable_rejects_cross_release_first_cell_orphan(
+    monkeypatch, tmp_path
+):
+    (
+        args,
+        trace,
+        lock_identity,
+        manifest_checksum,
+        executed,
+        validated,
+    ) = _resumable_orphan_case(monkeypatch, tmp_path)
+    _write_completed_orphan(
+        trace,
+        lock_identity,
+        manifest_checksum,
+        release_id="release-b",
+        release_checksum="0" * 64,
+    )
+
+    assert run_slice._run_resumable(args) == 2
+    assert validated == [trace]
+    assert executed == []
+    assert not Path(args.journal).exists()
+
+
+def test_run_resumable_rejects_empty_resume_root_without_fresh_execution(
+    monkeypatch, tmp_path
+):
+    (
+        args,
+        trace,
+        _lock_identity,
+        _manifest_checksum,
+        executed,
+        validated,
+    ) = _resumable_orphan_case(monkeypatch, tmp_path)
+
+    assert not trace.exists()
+    assert run_slice._run_resumable(args) == 2
+    assert validated == []
+    assert executed == []
+    assert not Path(args.journal).exists()
+
+
+def test_active_v5_resume_with_existing_journal_remains_strict(tmp_path):
+    args = _args(tmp_path)
+    args.resume = True
+    expected = {"release_id": "release-a", "lock_checksum": "a" * 64}
+    run_slice._append_journal_record(
+        Path(args.journal),
+        ("m1", "ilp", 1.0, 0, 0),
+        {},
+        run_binding={"release_id": "release-b", "lock_checksum": "b" * 64},
+    )
+
+    with pytest.raises(ValueError, match="binding mismatch"):
+        run_slice._require_active_v5_resume_journal(
+            args,
+            object(),
+            expected_binding=expected,
         )
 
 
