@@ -307,6 +307,127 @@ def test_no_fork_ilp_path_uses_canonical_snapshot_identity(monkeypatch, tmp_path
     assert captured["environment_identity"] == {"cell_plan_id": "canonical"}
 
 
+def test_snapshot_iterator_rejects_mutated_manifest_before_adapt(monkeypatch, tmp_path):
+    class Snapshot:
+        binding = SimpleNamespace(release=object(), lock=object())
+
+    snapshot = Snapshot()
+    disk_manifest = SimpleNamespace(
+        episode_id="m1",
+        evidence_class="pilot",
+        checksum=lambda: CHECKSUM,
+        demands=lambda: {"task-1": object()},
+        require_parameters_binding=lambda checksum: None,
+    )
+    adapted = []
+    spec = SimpleNamespace(
+        method_id="independent_choice",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    cell = SimpleNamespace(
+        episode_id="m1",
+        method_id="independent_choice",
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    protocol = SimpleNamespace(
+        protocol_version="runtime-confirmatory-v5",
+        checksum="b" * 64,
+        primary_gamma=1.0,
+        validate_gamma=lambda gamma: None,
+    )
+    binding = SimpleNamespace(protocol=protocol)
+    parameters = SimpleNamespace(
+        gamma=1.0,
+        file_checksum="c" * 64,
+        checksum="e" * 64,
+    )
+
+    monkeypatch.setattr(run_slice, "_active_release_binding", lambda args: binding)
+    monkeypatch.setattr(
+        run_slice,
+        "_active_lock_projection",
+        lambda value: {
+            "protocol_checksum": protocol.checksum,
+            "method_registry_checksum": "d" * 64,
+            "cell_plan_family": "primary_gamma",
+            "gamma_values": [1.0],
+            "parameters_checksum": parameters.checksum,
+            "parameters_file_checksum": parameters.file_checksum,
+        },
+    )
+    monkeypatch.setattr(run_slice, "method_registry_checksum", lambda value: "d" * 64)
+    monkeypatch.setattr(
+        run_slice,
+        "_snapshot_lock_projection",
+        lambda value: {
+            "protocol_checksum": protocol.checksum,
+            "method_registry_checksum": "d" * 64,
+            "cell_plan_family": "primary_gamma",
+            "gamma_values": [1.0],
+            "parameters_checksum": parameters.checksum,
+            "parameters_file_checksum": parameters.file_checksum,
+        },
+    )
+    monkeypatch.setattr(run_slice, "load_parameters", lambda *args, **kwargs: parameters)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: disk_manifest)
+    monkeypatch.setattr(run_slice, "iter_protocol_cells", lambda *args: (cell,))
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda *args, **kwargs: spec,
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda *args, **kwargs: adapted.append(args[0]))
+    monkeypatch.setattr(
+        run_slice,
+        "verify_execution_cell",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ValueError("execution manifest checksum changed after preflight")
+        ),
+    )
+
+    args = _args(tmp_path)
+    args._verified_execution_snapshot = snapshot
+    args.manifest = [str(tmp_path / "m1.json")]
+    args.parameters = str(tmp_path / "parameters.yaml")
+    args.protocol = None
+    args.release = "release.json"
+    args.methods = "independent_choice"
+    args.gamma = None
+    args.compatibility = False
+    args.pilot_blinded = True
+    args.pilot_gate_report = None
+    args.runs_root = str(tmp_path / "runs")
+    args.provenance_ledger = None
+    args.run_id = "run-1"
+    (tmp_path / "m1.json").write_bytes(b"mutated-after-preflight")
+
+    with pytest.raises(ValueError, match="checksum changed"):
+        next(run_slice.iter_execution_plan(args))
+    assert adapted == []
+
+
+def test_snapshot_resume_rejects_mismatched_lock_before_trace_acceptance(
+    monkeypatch, tmp_path
+):
+    _payload, snapshot, lock_identity = _valid_worker_case(tmp_path)
+    forged = dict(lock_identity)
+    forged["release_id"] = "release-b"
+    forged["release_checksum"] = "0" * 64
+    forged["lock_checksum"] = "1" * 64
+
+    with pytest.raises(ValueError, match="worker lock identity"):
+        run_slice._canonical_resume_lock(snapshot, forged)
+
+    canonical = run_slice._canonical_resume_lock(snapshot, lock_identity)
+    assert canonical["release_id"] == lock_identity["release_id"]
+    assert canonical["release_checksum"] == lock_identity["release_checksum"]
+    assert canonical["lock_checksum"] == lock_identity["lock_checksum"]
+
+
 def test_active_ilp_cell_path_revalidates_only_at_startup(monkeypatch, tmp_path):
     class Snapshot:
         pass

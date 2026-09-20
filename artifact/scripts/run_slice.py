@@ -23,6 +23,7 @@ cannot lose the distinction.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import dataclasses
 import hashlib
 import json
@@ -238,7 +239,7 @@ def _active_release_binding(args: argparse.Namespace) -> ActiveReleaseBinding | 
     return binding
 
 
-def _lock_projection(lock: dict) -> dict:
+def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dict:
     """Expose only compatibility aliases needed by the existing planner."""
 
     result = dict(lock)
@@ -247,20 +248,20 @@ def _lock_projection(lock: dict) -> dict:
     release = lock.get("release")
     protocol = lock.get("protocol")
     index = lock.get("manifest_index")
-    if isinstance(release, dict):
+    if isinstance(release, Mapping):
         result.setdefault("release_id", release.get("id"))
         result.setdefault("release_namespace", release.get("namespace"))
         result.setdefault("partition", release.get("manifest_partition"))
         result.setdefault("evidence_class", release.get("evidence_class"))
-    if isinstance(protocol, dict):
+    if isinstance(protocol, Mapping):
         result.setdefault("protocol_version", protocol.get("version"))
         result.setdefault("protocol_checksum", protocol.get("sha256"))
-    if isinstance(index, dict):
+    if isinstance(index, Mapping):
         result.setdefault("manifest_index_path", index.get("path"))
         result.setdefault("manifest_index_sha256", index.get("sha256"))
     plan = lock.get("cell_plan", {})
-    provenance = plan.get("provenance", {}) if isinstance(plan, dict) else {}
-    if isinstance(plan, dict):
+    provenance = plan.get("provenance", {}) if isinstance(plan, Mapping) else {}
+    if isinstance(plan, Mapping):
         for source, target in (
             ("cell_plan_id", "cell_plan_id"),
             ("cell_plan_family", "cell_plan_family"),
@@ -270,19 +271,19 @@ def _lock_projection(lock: dict) -> dict:
         ):
             if target not in result and source in plan:
                 result[target] = plan[source]
-        if "gamma_values" not in result:
+        if include_cell_projection and "gamma_values" not in result:
             result["gamma_values"] = sorted(
                 {float(item["gamma"]) for item in plan.get("cell_keys", [])}
             )
-        if "method_ids" not in result:
+        if include_cell_projection and "method_ids" not in result:
             result["method_ids"] = sorted(
                 {item["method_id"] for item in plan.get("cell_keys", [])}
             )
-        if "manifest_ids" not in result:
+        if include_cell_projection and "manifest_ids" not in result:
             result["manifest_ids"] = sorted(
                 {item["manifest_id"] for item in plan.get("cell_keys", [])}
             )
-    if isinstance(provenance, dict):
+    if isinstance(provenance, Mapping):
         for field in (
             "bundle_checksum",
             "manifest_list_checksum",
@@ -307,7 +308,7 @@ def _lock_projection(lock: dict) -> dict:
             result["repo_tree_checksum"] = result["repo_tree_sha256"]
     runtime_image = lock.get("runtime_image")
     if (
-        isinstance(runtime_image, dict)
+        isinstance(runtime_image, Mapping)
         and "execution_image" not in result
         and isinstance(runtime_image.get("identity"), str)
     ):
@@ -343,6 +344,40 @@ def _active_lock_projection(binding: ActiveReleaseBinding) -> dict:
     projected["release_checksum"] = binding.release.payload["release_checksum"]
     projected["lock_checksum"] = binding.lock.payload["lock_checksum"]
     return projected
+
+
+def _snapshot_has_lock_binding(snapshot: ExecutionPlanSnapshot | None) -> bool:
+    binding = getattr(snapshot, "binding", None)
+    return binding is not None and hasattr(binding, "release") and hasattr(binding, "lock")
+
+
+def _snapshot_lock_projection(
+    snapshot: ExecutionPlanSnapshot, *, include_cell_projection: bool = True
+) -> dict:
+    """Project resume identity only from the immutable verified snapshot."""
+
+    binding = snapshot.binding
+    projected = _lock_projection(
+        binding.lock.payload, include_cell_projection=include_cell_projection
+    )
+    projected["release_checksum"] = binding.release.payload["release_checksum"]
+    projected["lock_checksum"] = binding.lock.payload["lock_checksum"]
+    projected.update(canonical_worker_lock_identity(snapshot))
+    return projected
+
+
+def _canonical_resume_lock(
+    snapshot: ExecutionPlanSnapshot | None,
+    supplied_lock: dict | None,
+) -> dict | None:
+    """Validate supplied resume identity, then return snapshot-derived data."""
+
+    if not _snapshot_has_lock_binding(snapshot):
+        return supplied_lock
+    if supplied_lock is None:
+        raise ValueError("snapshot-backed resume requires a supplied lock identity")
+    validate_worker_lock_identity(snapshot, supplied_lock)
+    return _snapshot_lock_projection(snapshot, include_cell_projection=False)
 
 
 def _required_lock_value(lock: dict, *names: str):
@@ -710,7 +745,13 @@ def iter_execution_plan(args: argparse.Namespace):
     """Yield one bound runtime cell at a time without retaining the shard plan."""
 
     binding = _active_release_binding(args)
-    if binding is not None:
+    execution_snapshot = getattr(args, "_verified_execution_snapshot", None)
+    if _snapshot_has_lock_binding(execution_snapshot):
+        protocol = binding.protocol if binding is not None else load_runtime_protocol(
+            args.protocol
+        )
+        cell_plan_lock = _snapshot_lock_projection(execution_snapshot)
+    elif binding is not None:
         protocol = binding.protocol
         cell_plan_lock = _active_lock_projection(binding)
     else:
@@ -873,7 +914,6 @@ def iter_execution_plan(args: argparse.Namespace):
                 f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
                 "pass --pilot-blinded for non-confirmatory pilot evidence"
             )
-        task_ids = tuple(sorted(manifest.demands()))
         for cell in iter_protocol_cells(protocol, manifest.episode_id):
             if cell.method_id not in selected_names or cell.gamma not in selected_gammas:
                 continue
@@ -885,6 +925,22 @@ def iter_execution_plan(args: argparse.Namespace):
                 int(cell.repetition_index),
             ) not in locked_cells:
                 continue
+            cell_parameters = _parameters_for_cell(
+                parameters, protocol, args.parameters, cell.gamma
+            )
+            if _snapshot_has_lock_binding(execution_snapshot):
+                # The second iterator pass runs after startup preflight.  The
+                # mutable filesystem object is only an assertion here; the
+                # returned manifest is reconstructed from the immutable snapshot
+                # and is the only manifest allowed into adapt().
+                manifest = verify_execution_cell(
+                    execution_snapshot,
+                    expected_cell=cell,
+                    expected_manifest=manifest,
+                    parameters=cell_parameters,
+                    expected_manifest_file_checksum=manifest_file_checksum,
+                )
+            task_ids = tuple(sorted(manifest.demands()))
             runtime_spec = RuntimeRunSpec.from_protocol(
                 protocol,
                 episode_id=manifest.episode_id,
@@ -893,9 +949,6 @@ def iter_execution_plan(args: argparse.Namespace):
                 gamma=cell.gamma,
                 seed_slot=cell.seed_slot,
                 repetition_index=cell.repetition_index,
-            )
-            cell_parameters = _parameters_for_cell(
-                parameters, protocol, args.parameters, cell.gamma
             )
             episode = adapt(
                 manifest, cell_parameters, runtime_spec=runtime_spec
@@ -951,11 +1004,29 @@ def validate_existing_trace(
 ):
     """Validate a resumable trace's identity and terminal structure."""
 
+    selected_spec = runtime_spec or getattr(episode, "runtime_spec", None)
+    resume_lock = _canonical_resume_lock(execution_snapshot, cell_plan_lock)
+    if _snapshot_has_lock_binding(execution_snapshot) and selected_spec is not None:
+        verify_execution_cell(
+            execution_snapshot,
+            expected_cell=CellKey(
+                episode.manifest.episode_id,
+                method,
+                selected_spec.gamma,
+                selected_spec.seed_slot,
+                selected_spec.repetition_index,
+            ),
+            expected_manifest=episode.manifest,
+            runtime_spec=selected_spec,
+            parameters=getattr(episode, "parameters", None),
+            expected_manifest_file_checksum=getattr(
+                episode, "manifest_file_checksum", None
+            ),
+        )
     events = list(read_trace(trace_path))
     if not events:
         raise ValueError(f"cannot resume empty trace: {trace_path}")
     first, last = events[0], events[-1]
-    selected_spec = runtime_spec or getattr(episode, "runtime_spec", None)
     expected = {
         "run_id": run_id,
         "episode_id": episode.manifest.episode_id,
@@ -975,7 +1046,9 @@ def validate_existing_trace(
                 "repetition_index": selected_spec.repetition_index,
             }
         )
-        if execution_snapshot is not None:
+        if execution_snapshot is not None and not _snapshot_has_lock_binding(
+            execution_snapshot
+        ):
             verify_execution_cell(
                 execution_snapshot,
                 expected_cell=CellKey(
@@ -1017,12 +1090,12 @@ def validate_existing_trace(
                 f"resume identity mismatch for {field}: "
                 f"{getattr(first, field, None)!r} != {value!r}"
             )
-    if cell_plan_lock is not None:
-        _validate_trace_lock_identity(first, cell_plan_lock)
+    if resume_lock is not None:
+        _validate_trace_lock_identity(first, resume_lock)
         assert_runtime_python_identity(
             {
-                "implementation": cell_plan_lock.get("python_implementation"),
-                "version": cell_plan_lock.get("python_version"),
+                "implementation": resume_lock.get("python_implementation"),
+                "version": resume_lock.get("python_version"),
             }
         )
     if first.event_type != "episode_started" or last.event_type != "episode_finished":
@@ -1548,6 +1621,11 @@ def _run_resumable(args: argparse.Namespace) -> int:
         execution_snapshot, ExecutionPlanSnapshot
     ):
         raise ValueError("active execution requires a verified execution snapshot")
+    if _snapshot_has_lock_binding(execution_snapshot):
+        # Validate the caller-visible projection once, then discard it.  All
+        # journal and resume provenance below is derived from the immutable
+        # snapshot, before any trace is read or CSV is rebuilt.
+        lock = _canonical_resume_lock(execution_snapshot, lock)
     run_binding = _lock_binding(args, lock) if lock is not None else None
     _require_active_v5_resume_journal(args, binding, run_binding)
     _reject_ledger_run(args)

@@ -13,6 +13,7 @@ import pytest
 from pact_artifact.coordination.adapter import adapt
 from pact_artifact.coordination.execution_context import (
     ActiveReleaseBinding,
+    ExecutionPlanSnapshot,
     VerifiedExecutionContext,
     canonical_worker_lock_identity,
     canonical_worker_runner_identity,
@@ -25,14 +26,16 @@ from pact_artifact.coordination.execution_context import (
     verify_execution_boundary,
 )
 from pact_artifact.coordination.parameters import load_parameters
-from pact_artifact.coordination.provenance import CellKey
+from pact_artifact.coordination.provenance import CellKey, canonical_json_sha256
 from pact_artifact.coordination.protocol import load_runtime_protocol
 from pact_artifact.coordination.release_contract import (
     CELL_PLAN_LOCK_V2_SCHEMA,
     build_cell_plan_lock_v2,
     build_release_descriptor,
+    canonical_lock_checksum_payload,
     contract_json_bytes,
     derive_protocol_controls,
+    validate_cell_plan_lock_v2,
 )
 from pact_artifact.coordination.release_index import (
     ActiveManifestIndex,
@@ -734,3 +737,223 @@ def test_active_release_load_to_verified_context_integration(
         IndependentChoice(), tmp_path / "verified-events.jsonl"
     )
     assert outcome.trace_path.exists()
+
+
+def test_real_sensitivity_snapshot_binds_each_gamma_parameters_checksum(tmp_path: Path):
+    protocol_path = tmp_path / "runtime_protocol_v5.yaml"
+    protocol_source = Path("artifact/configs/runtime_protocol_v5.yaml").resolve()
+    protocol_path.write_bytes(protocol_source.read_bytes())
+    protocol = load_runtime_protocol(protocol_path)
+    parameters_path = Path("artifact/configs/parameters.yaml").resolve()
+    parameters_by_gamma = {
+        gamma: load_parameters(parameters_path, gamma=gamma)
+        for gamma in protocol.gamma_sweep
+    }
+
+    manifest = build_manifest(
+        episode_id="sensitivity-m1",
+        repository="example/repo",
+        revision="0" * 40,
+        demands=(
+            TaskDemand(
+                task_id="task-1",
+                granularity="file",
+                repo_resources=("pkg/mod.py",),
+                required_tests=("tests/test_mod.py::case",),
+            ),
+        ),
+        generation=CandidateGeneration(
+            generator="uniform_workspace_worker_product",
+            generator_version=1,
+            topology=ReplicaTopology(workspace_replicas=1, validation_workers=1),
+        ),
+        interaction=AbstractInteraction(edges={}, collision={}, default_collision=1.0),
+        interaction_provenance="synthetic-test",
+        seed=17,
+        parameters_file_checksum=parameters_by_gamma[protocol.primary_gamma].file_checksum,
+        notes={"evidence_class": "pilot", "nested": {"kept": True}},
+    )
+    manifest_path = tmp_path / "manifests" / "sensitivity-m1.json"
+    manifest.to_path(manifest_path)
+    index_path = tmp_path / "manifest_index.jsonl"
+    index_path.write_text(
+        json.dumps(
+            {
+                "manifest_id": manifest.episode_id,
+                "path": "manifests/sensitivity-m1.json",
+                "sha256": manifest.checksum(),
+                "partition": "pilot",
+                "evidence_class": "pilot",
+            },
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    index_checksum = hashlib.sha256(index_path.read_bytes()).hexdigest()
+    source_metadata = {
+        "schema": "pact.active-v5-source/v1",
+        "manifest_index_schema": "pact.active-v5-manifest-index/v1",
+        "protocol_version": protocol.protocol_version,
+        "protocol_checksum": protocol.checksum,
+        "partition": "pilot",
+        "evidence_class": "pilot",
+        "lifecycle": "development_rehearsal",
+        "eligibility": "active_v5",
+    }
+    keys = tuple(
+        CellKey(manifest.episode_id, "independent_choice", gamma, 0, 0)
+        for gamma in protocol.gamma_sweep
+    )
+    lock = build_cell_plan_lock_v2(
+        release_id="v5-sensitivity-integration",
+        release_namespace="pact-v5/sensitivity-integration",
+        protocol_identity={
+            "path": protocol_path.name,
+            "version": protocol.protocol_version,
+            "sha256": protocol.checksum,
+        },
+        manifest_index_identity={"path": index_path.name, "sha256": index_checksum},
+        partition="pilot",
+        evidence_class="pilot",
+        cell_plan_id="sensitivity-plan",
+        cell_plan_family="preregistered_sensitivity",
+        cell_keys=keys,
+        cell_plan_provenance={
+            "bundle_checksum": "1" * 64,
+            "manifest_list_checksum": "2" * 64,
+            "parameters_checksum": parameters_by_gamma[protocol.primary_gamma].checksum,
+            "parameters_file_checksum": parameters_by_gamma[protocol.primary_gamma].file_checksum,
+            "method_registry_checksum": "5" * 64,
+            "execution_revision": "synthetic-revision",
+            "repo_tree_sha256": "6" * 64,
+            "bundle_generation_revision": "synthetic-bundle",
+            "analysis_revision": "synthetic-analysis",
+            "trace_schema_version": "2.0.0",
+            "package_lock_checksum": "7" * 64,
+            "package_set_checksum": "8" * 64,
+            "python_implementation": "cpython",
+            "python_version": "3.14.0",
+            "solver_identity_checksum": "9" * 64,
+        },
+        source_metadata=source_metadata,
+        runtime_image_identity={
+            "status": "recorded_build_identity",
+            "identity": "synthetic-image",
+        },
+    )
+    lock["cell_plan"]["parameters_checksums"] = {
+        f"{gamma:g}": parameters_by_gamma[gamma].checksum
+        for gamma in protocol.gamma_sweep
+    }
+    lock["lock_checksum"] = canonical_json_sha256(
+        canonical_lock_checksum_payload(lock)
+    )
+    lock = validate_cell_plan_lock_v2(lock)
+    lock_path = tmp_path / "cell_plan_lock.json"
+    lock_path.write_bytes(contract_json_bytes(lock))
+    release = build_release_descriptor(
+        release_id="v5-sensitivity-integration",
+        release_namespace="pact-v5/sensitivity-integration",
+        lifecycle="development_rehearsal",
+        protocol_identity={
+            "path": protocol_path.name,
+            "version": protocol.protocol_version,
+            "sha256": protocol.checksum,
+        },
+        manifest_index_identity={"path": index_path.name, "sha256": index_checksum},
+        partition="pilot",
+        evidence_class="pilot",
+        cell_plan_lock_reference={
+            "path": lock_path.name,
+            "schema": CELL_PLAN_LOCK_V2_SCHEMA,
+            "sha256": lock["lock_checksum"],
+        },
+        cell_plan_id="sensitivity-plan",
+        cell_plan_family="preregistered_sensitivity",
+        cell_plan_checksum=lock["cell_plan"]["cell_plan_checksum"],
+        result_schema_version="pact.result/v5",
+        protocol_source=protocol_path,
+        source_metadata=source_metadata,
+        deterministic_controls=derive_protocol_controls(protocol),
+        runtime_image_identity={
+            "status": "recorded_build_identity",
+            "identity": "synthetic-image",
+        },
+    )
+    release_path = tmp_path / "release.json"
+    release_path.write_bytes(contract_json_bytes(release))
+
+    binding = ActiveReleaseBinding.load(release_path, repo_root=tmp_path)
+    context = create_verified_execution_context(
+        binding,
+        [manifest_path],
+        keys,
+        parameters_path=parameters_path,
+    )
+    snapshot = revalidate_execution_plan(context)
+
+    binding.release.payload["release_id"] = "substituted-release"
+    binding.lock.payload["cell_plan"]["cell_plan_id"] = "substituted-plan"
+    assert snapshot.binding.release.payload["release_id"] != "substituted-release"
+    assert snapshot.binding.lock.payload["cell_plan"]["cell_plan_id"] != "substituted-plan"
+
+    for key in keys:
+        expected = parameters_by_gamma[key.gamma]
+        assert snapshot.parameter_authorizations[key.gamma].effective_checksum == expected.checksum
+        verify_execution_cell(
+            snapshot,
+            expected_cell=key,
+            expected_manifest=manifest,
+            parameters=expected,
+        )
+        altered_classes = dict(expected.delay_classes)
+        class_name = next(iter(altered_classes))
+        altered_classes[class_name] = dataclasses.replace(
+            altered_classes[class_name],
+            alpha=altered_classes[class_name].alpha + 1.0,
+        )
+        altered = dataclasses.replace(expected, delay_classes=altered_classes)
+        with pytest.raises(ValueError, match="effective parameter checksum"):
+            verify_execution_cell(
+                snapshot,
+                expected_cell=key,
+                expected_manifest=manifest,
+                parameters=altered,
+            )
+        altered_file = dataclasses.replace(expected, file_checksum="0" * 64)
+        with pytest.raises(ValueError, match="parameter file checksum"):
+            verify_execution_cell(
+                snapshot,
+                expected_cell=key,
+                expected_manifest=manifest,
+                parameters=altered_file,
+            )
+
+    manifest.notes["nested"]["kept"] = False
+    with pytest.raises(ValueError, match="manifest checksum"):
+        verify_execution_cell(
+            snapshot,
+            expected_cell=keys[0],
+            expected_manifest=manifest,
+            parameters=parameters_by_gamma[keys[0].gamma],
+        )
+
+    missing_lock = dict(lock)
+    missing_plan = dict(lock["cell_plan"])
+    missing_checksums = dict(missing_plan["parameters_checksums"])
+    del missing_checksums["4"]
+    missing_plan["parameters_checksums"] = missing_checksums
+    missing_lock["cell_plan"] = missing_plan
+    missing_binding = SimpleNamespace(
+        lock=SimpleNamespace(payload=missing_lock),
+        release=binding.release,
+        protocol=binding.protocol,
+    )
+    with pytest.raises(ValueError, match="cover exactly"):
+        ExecutionPlanSnapshot(
+            binding=missing_binding,
+            context=context,
+            manifests=(manifest,),
+            cells=keys,
+        )

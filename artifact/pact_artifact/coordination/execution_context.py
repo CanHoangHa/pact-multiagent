@@ -677,25 +677,76 @@ def _parameter_authorizations(
 ) -> dict[float, ParameterAuthorization]:
     """Extract immutable parameter identities from the validated v2 lock."""
 
-    provenance = binding.lock.payload["cell_plan"]["provenance"]
-    file_checksum = provenance.get("parameters_file_checksum")
-    effective = provenance.get("parameters_checksums")
-    if effective is None:
-        effective = provenance.get("parameters_checksum")
-    if not isinstance(file_checksum, str) or not isinstance(effective, (str, Mapping)):
+    plan = binding.lock.payload["cell_plan"]
+    provenance = plan["provenance"]
+    file_checksum = plan.get("parameters_file_checksum")
+    if file_checksum is None:
+        file_checksum = provenance.get("parameters_file_checksum")
+    if not isinstance(file_checksum, str):
         # Compatibility fixtures and non-production callers may not carry the
         # v2 parameter provenance.  Production active-v5 locks do, and those
-        # snapshots therefore always receive per-cell parameter authority.
+        # snapshots therefore always receive parameter authority.
         return {}
+    file_checksum = _sha256(file_checksum, "parameters_file_checksum")
+
+    family = plan.get("cell_plan_family")
+    expected_gammas = {float(cell.gamma) for cell in cells}
+    if family == "preregistered_sensitivity":
+        # The v2 contract places the per-gamma map in cell_plan itself.  Do not
+        # fall back to the primary scalar: doing so would bind every sensitivity
+        # cell to the wrong effective Parameters identity.
+        effective = plan.get("parameters_checksums")
+        if not isinstance(effective, Mapping):
+            raise ValueError(
+                "sensitivity cell-plan lock requires cell_plan.parameters_checksums"
+            )
+        normalized: dict[float, str] = {}
+        for raw_gamma, checksum in effective.items():
+            if not isinstance(raw_gamma, str):
+                raise ValueError("sensitivity parameter checksum keys must be strings")
+            try:
+                gamma = float(raw_gamma)
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"invalid sensitivity parameter checksum gamma {raw_gamma!r}"
+                ) from error
+            if gamma != gamma or abs(gamma) == float("inf"):
+                raise ValueError("sensitivity parameter checksum gamma must be finite")
+            if gamma in normalized:
+                raise ValueError(
+                    f"duplicate sensitivity parameter checksum for gamma {gamma:g}"
+                )
+            normalized[gamma] = _sha256(
+                checksum, f"parameters_checksums[{raw_gamma}]"
+            )
+        if set(normalized) != expected_gammas:
+            raise ValueError(
+                "sensitivity parameter checksums do not cover exactly the locked gammas"
+            )
+        effective_by_gamma = normalized
+        scalar = plan.get("parameters_checksum")
+        primary_gamma = float(binding.protocol.primary_gamma)
+        if scalar is not None and primary_gamma in effective_by_gamma:
+            if _sha256(scalar, "parameters_checksum") != effective_by_gamma[primary_gamma]:
+                raise ValueError(
+                    "sensitivity primary parameter checksum conflicts with per-gamma map"
+                )
+    else:
+        # primary_gamma is the schema's scalar form.  Keep the compatibility
+        # provenance fallback only for this scalar family.
+        effective = plan.get("parameters_checksum")
+        if effective is None:
+            effective = provenance.get("parameters_checksum")
+        if not isinstance(effective, str):
+            return {}
+        effective_by_gamma = {gamma: effective for gamma in expected_gammas}
+
     result: dict[float, ParameterAuthorization] = {}
-    for gamma in {float(cell.gamma) for cell in cells}:
-        if isinstance(effective, Mapping):
-            checksum = effective.get(f"{gamma:g}", effective.get(gamma))
-        else:
-            checksum = effective
-        if not isinstance(checksum, str):
-            raise ValueError(f"cell-plan lock lacks parameters checksum for gamma {gamma:g}")
-        result[gamma] = ParameterAuthorization(file_checksum, checksum)
+    for gamma in expected_gammas:
+        checksum = effective_by_gamma[gamma]
+        result[gamma] = ParameterAuthorization(file_checksum, _sha256(
+            checksum, f"parameters checksum for gamma {gamma:g}"
+        ))
     return result
 
 
