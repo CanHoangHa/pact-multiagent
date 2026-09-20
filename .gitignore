@@ -100,3 +100,19 @@ run.log
 suite_check.log
 target800_launcher.err
 target800_launcher.out
+
+# LaTeX build artifacts (manuscript/)
+manuscript/*.aux
+manuscript/*.bbl
+manuscript/*.blg
+manuscript/*.log
+manuscript/*.out
+manuscript/*.fls
+manuscript/*.fdb_latexmk
+manuscript/*.synctex.gz
+manuscript/*.toc
+manuscript/*.pdf
+
+# Local working directories and recursive manuscript builds
+/.worktrees/
+/manuscript/build/
