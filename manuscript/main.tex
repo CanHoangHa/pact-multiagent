@@ -1,0 +1,86 @@
+\documentclass[acmsmall,screen,review,anonymous]{acmart}
+
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{mathtools}
+\usepackage{graphicx}
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+
+\newcommand{\pact}{\textsc{Pact}}
+\newcommand{\cost}{\mathcal{C}}
+\newcommand{\candidate}{\mathcal{A}}
+\newcommand{\demand}{D}
+
+% Draft mode is permissive; submission mode fails closed on missing generated evidence.
+\newif\ifpactsubmission
+\ifdefined\submissionbuild
+  \pactsubmissiontrue
+\else
+  \pactsubmissionfalse
+\fi
+
+\newcommand{\generatedinput}[2]{%
+  \IfFileExists{#1}{\input{#1}}{%
+    \ifpactsubmission
+      \PackageError{PACT manuscript}{Missing required generated artifact #1}{%
+        Generate confirmatory artifacts before building the submission version.}%
+    \else
+      \par\noindent\textit{#2 Confirmatory artifact not generated.}\par
+    \fi
+  }%
+}
+
+\newcommand{\generatedfigure}[3]{%
+  \IfFileExists{#1}{%
+    \begin{figure}[t]
+      \centering
+      \includegraphics[width=\linewidth]{#1}
+      \caption{#2}
+      \label{#3}
+    \end{figure}%
+  }{%
+    \ifpactsubmission
+      \PackageError{PACT manuscript}{Missing required generated figure #1}{%
+        Generate confirmatory artifacts before building the submission version.}%
+    \else
+      \par\noindent\textit{Figure placeholder: #2 Confirmatory artifact not generated.}\par
+    \fi
+  }%
+}
+
+\title{PACT: Potential-Game Coordination for Static Allocation of Concurrent Software Tasks}
+
+\begin{abstract}
+Concurrent software tasks can contend for repository replicas and validation workers even
+when each task's functional requirement is fixed. We formulate this setting as a finite,
+trace-driven allocation problem: each task chooses one placement of an immutable demand
+from a frozen candidate set. \pact{} adds congestion and conflict externality prices to
+local placement decisions. Under explicitly stated charging, symmetry, separability, and
+serial-activation assumptions, the priced objective aligns unilateral improvements with
+modeled social cost. The implementation records deterministic, versioned JSONL traces and
+compares \pact{} with independent choice, two greedy allocators, a centralized heuristic,
+and an exact ILP reference where optimality is verified. The confirmatory study is
+registered around repository-level inference and generated result artifacts. This draft
+reports neither pilot nor projected outcomes: numerical claims, tables, and figures are
+admitted only after validated confirmatory outputs are rendered.
+\end{abstract}
+
+\keywords{potential games, congestion pricing, multi-agent software engineering,
+static allocation, software repository conflicts}
+
+\begin{document}
+\maketitle
+
+% Paper order: framing, theory, questions/method, results, validity, conclusion, data.
+\input{sections/final_framing}
+\input{sections/draft_theory}
+\input{sections/final_methods}
+\input{sections/final_threats_conclusion}
+\input{sections/final_data_availability}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

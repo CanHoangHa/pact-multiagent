@@ -1,0 +1,161 @@
+% Final framing sections; no measured, pilot, or projected result.
+
+\section{Introduction}
+
+Software-engineering work is increasingly decomposed into tasks that can be prepared
+for execution against a common repository. That decomposition does not make the
+tasks independent. Two tasks may require the same concrete repository replica, and
+their resource footprints may also meet on repository elements that are related by
+co-change evidence. Validation work introduces a second shared resource class:
+different tasks may select the same validation worker even when their repository
+footprints are disjoint. These are allocation concerns that arise before asking
+which task should run next or how a patch should be produced.
+
+This paper studies that allocation layer in isolation. The empirical object is a
+finite, trace-driven placement problem, not an end-to-end benchmark of coding agents.
+For task $i$, the manifest fixes an immutable functional demand
+$\demand_i=(\demand_i^{\mathrm{repo}},T_i)$ and a finite candidate set
+$\candidate_i$. Every candidate is a placement of the same demand on replica-indexed
+repository resources and one validation worker. The construction predicate
+$\pi_i(a_i)=\demand_i$ is checked for every candidate, so a method chooses where the
+demand is placed rather than what work the task performs. This distinction is
+important: it lets the study compare allocation policies without treating a cheaper
+placement as a different implementation, test obligation, or patch.
+
+The model has no time axis. A placement is not a start event, queue position, wave,
+or completed execution. Serial activation is only the deterministic order in which
+the allocation methods update a finite instance. Accordingly, the paper does not
+claim improvements in throughput, latency, makespan, continuous-integration minutes,
+patch correctness, developer productivity, or autonomous task success. Those claims
+would require a separate real-agent execution study with its own evaluator.
+
+The allocation layer is nevertheless relevant to software engineering. Repository
+and continuous-integration traces are established empirical material for studying
+software-development infrastructure~\cite{beller2017}; the present study uses such
+evidence to construct frozen demands and interaction weights, not to calibrate a
+wall-clock delay model. Multi-agent software-development systems such as ChatDev
+illustrate the broader motivation~\cite{qian2024chatdev}; this study isolates the
+placement contract so a future end-to-end system can add an agent, filesystem, and
+execution evaluator without changing the allocation estimand.
+
+\pact{} assigns each candidate a modeled local cost composed of resource congestion
+and pairwise structural exposure. It then exposes two public externality prices. A
+congestion price charges the marginal cost imposed on other users of a concrete
+resource; a conflict price charges the exposure imposed on the other endpoint of an
+interacting pair. Under finite candidate sets, symmetric interaction weights,
+uniform pair charging, and serial activation, the priced unilateral cost difference
+matches the change in a global modeled social-cost function. The guarantee is about
+this finite allocation game and its stated update process, not about the behavior of
+an LLM.
+
+The confirmatory design keeps every non-treatment input common across methods:
+manifest, candidate space, graph evidence, parameters, activation order, budget,
+environment semantics, and evaluator. The primary comparison is against
+IndependentChoice, with FixedOrderGreedy, ConflictAwareGreedy, CentralGreedy, and an
+ILP reference defining complementary allocation points. Four pre-specified \pact{}
+ablations remove one or both prices or replace deterministic best response with an
+idealized log-linear update. These comparisons identify what the mechanism contributes;
+they are not a claim that the reduced set represents every published scheduler or
+multi-agent system~\cite{qian2024chatdev}.
+
+The paper makes four bounded contributions:
+
+\begin{enumerate}
+  \item a finite allocation formulation for fixed software-task demands over
+  replica-indexed repository and validation resources;
+  \item a two-price mechanism whose exact-potential interpretation connects local
+  placement decisions to modeled social cost under explicit assumptions;
+  \item a deterministic, method-neutral implementation path from frozen manifests
+  through append-only JSONL events, common evaluation, and generated artifacts; and
+  \item a confirmatory design that compares the mechanism and its ablations with
+  common-harness allocation baselines, repository-level inference, and a verified
+  exact-reference policy for tractable ILP instances.
+\end{enumerate}
+
+The final contribution is a protocol commitment rather than a result claim. Only
+artifacts marked \texttt{evidence\_class=confirmatory} and \texttt{reportable=true}
+may populate tables, figures, or conclusions. If those artifacts are absent, the
+manuscript remains a scope- and method-level draft and reports no numerical outcome.
+
+\section{Background and Related Work}
+
+\subsection{Congestion and potential games}
+
+The classical congestion-game abstraction assigns a cost to each selected resource
+as a function of its occupancy. Rosenthal's construction gives such games an exact
+potential: a unilateral move changes the potential by exactly the moving player's
+cost change~\cite{rosenthal1973}. Monderer and Shapley provide the broader exact-
+potential-game vocabulary used to state this identity and distinguish it from weaker
+ordinal or weighted notions~\cite{monderer1996}. These results motivate a local
+allocation mechanism, but they do not by themselves cover repository-derived pairwise
+exposure. A pairwise term depends on which two placements meet, not only on the load
+of one anonymous resource.
+
+\pact{} therefore retains the resource-occupancy component while making the pairwise
+component explicit. For allocation $a=(a_i)_{i\in I}$, concrete-resource load is
+$n_r(a)$ and pair exposure is
+\[
+  c_{ij}(a_i,a_j)=\sum_{r\in a_i}\sum_{s\in a_j}h(r,s),
+\]
+where $h$ is a frozen, symmetric interaction weight. The modeled social cost is
+\[
+  \cost(a)=\sum_r n_r(a)d_r(n_r(a))
+    +2\gamma\sum_{i<j}c_{ij}(a_i,a_j).
+\]
+The factor $2\gamma$ is part of the protocol: each unordered pair is enumerated once,
+while both endpoints incur the private exposure. The same convention is used by the
+theory oracle, evaluator, and ILP objective. Pricing and taxation provide related
+context for this accounting choice~\cite{cole2003,caragiannis2010}.
+
+\subsection{Repository and continuous-integration evidence}
+
+Repository history and continuous-integration records can support reproducible
+software-engineering measurement. TravisTorrent, for example, combines Travis CI
+and GitHub information as a research dataset~\cite{beller2017}. Here, repository
+evidence is used more narrowly. The workload graph $H$ selects task sets through
+direct target-resource overlap, whereas the interaction graph $G$ supplies the
+co-change evidence used in $h$. Their roles and checksums are recorded separately
+so that the factor defining workload density is not silently identical to the factor
+priced by the mechanism.
+
+The current release freezes the minimum validated evidence path: target-file overlap
+for $H$ and Git co-change evidence for $G$. Import, call-graph, and coverage edges
+are not implicitly assumed. They are future protocol variants requiring their own
+extractors, normalization, validation, manifests, and reruns. Likewise, the delay
+family $d_r(k)=\alpha_r k+\beta_r$ uses dimensionless, declared modeling parameters;
+repository or CI history is not treated as a measurement of seconds or queue time.
+
+\subsection{Coordination mechanisms and comparator scope}
+
+Adjacent software-engineering systems can detect conflicts, coordinate concurrent
+agents, or schedule work over compute resources. Those functions are relevant
+motivation, but they are not automatically comparable with this study. A temporal
+admission controller, queue, lock policy, or real-agent planner would add state and
+outcomes that are absent from the frozen static-allocation contract.
+
+The comparator set is consequently defined by the shared allocation object rather
+than by the popularity of a system name. IndependentChoice ignores externalities;
+FixedOrderGreedy adds congestion-aware incremental placement in a frozen order;
+ConflictAwareGreedy adds the same frozen pair-exposure oracle; CentralGreedy uses
+whole-instance interaction degree and incremental modeled cost; and ILP supplies an
+exact reference only when a solver reports a verified optimum on an eligible small
+instance. \pact{} is the decentralized priced method. All six consume the same
+manifest, candidate placements, graph, parameters, budget, and evaluator.
+
+Mechanism ablations are more informative for the central causal question than an
+unmatched reimplementation of a broad agent framework. Removing congestion pricing
+tests the resource externality; removing conflict pricing tests the structural
+externality; removing both gives an unpriced control; and log-linear updates test the
+idealized stochastic update rule. These labels describe allocation behavior only;
+they do not imply that a comparator schedules tasks or executes a patch.
+
+\subsection{Positioning}
+
+The paper's novelty claim is deliberately layered. The potential-game machinery is
+classical, and repository/CI traces are established sources of software-engineering
+evidence. The study combines those foundations in a trace-driven static allocation
+contract in which (i) functional demand is invariant across placements, (ii) concrete
+workspace and validation replicas are explicit, (iii) congestion and pair exposure
+are priced together, and (iv) every empirical quantity is derived by a common
+evaluator from canonical events. This positioning does not require claiming that
+\pact{} is the first system for conflict detection or multi-agent coordination.
