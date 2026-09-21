@@ -13,7 +13,7 @@ footprints are disjoint.  These are allocation concerns that arise before asking
 which task should run next or how a patch should be produced.
 
 This paper studies that allocation layer in isolation.  The empirical object is a
-finite, trace-driven placement problem, not an end-to-end benchmark of coding agents.
+finite, trace-driven static placement problem that abstracts from coding-agent execution.
 For task $i$, the manifest fixes an immutable functional demand
 $\demand_i=(\demand_i^{\mathrm{repo}},T_i)$ and a finite candidate set
 $\candidate_i$.  Every candidate is a placement of the same demand on replica-indexed
@@ -23,12 +23,9 @@ demand is placed rather than what work the task performs.  This distinction is
 important: it lets the study compare allocation policies without treating a cheaper
 placement as a different implementation, test obligation, or patch.
 
-The model has no time axis.  A placement is not a start event, queue position, wave,
-or completed execution.  Serial activation is only the deterministic order in which
-the allocation methods update a finite instance.  Accordingly, the paper does not
-claim improvements in throughput, latency, makespan, continuous-integration minutes,
-patch correctness, developer productivity, or autonomous task success.  Those claims
-would require a separate real-agent execution study with its own evaluator.
+Each instance represents one static allocation state.  Serial activation specifies
+only the deterministic order in which methods update that finite instance.  Execution
+outcomes require a separate real-agent study and evaluator.
 
 The allocation layer is nevertheless relevant to software engineering.  Repository
 and continuous-integration traces are established empirical material for studying
@@ -263,13 +260,11 @@ path make comparisons auditable across methods.  The confirmatory design tests t
 claims against a small, contract-matched comparator set and pre-specified price
 ablations, while treating the repository as the unit of generalization.
 
-This framing intentionally stops short of an end-to-end coding-agent claim.  The
-experiment has no time axis and does not measure throughput, latency, patch
-correctness, developer productivity, or task success.  A positive, null, or negative
-confirmatory result would be evidence about modeled static allocation under fixed
-demands.  Extending the result to real agents would require a new common harness that
-executes patches and tests, accounts for merge and external-state behavior, and
-registers those outcomes before running the study.
+The experiment's evidence concerns modeled static allocation under fixed demands.  A
+positive, null, or negative confirmatory result would retain that interpretation.
+Extending the result to real agents would require a new common harness that executes
+patches and tests, accounts for merge and external-state behavior, and registers those
+outcomes before running the study.
 
 Until the confirmatory evidence chain is sealed, this manuscript makes no empirical
 finding.  Tables and figures may be rendered only from artifacts carrying
