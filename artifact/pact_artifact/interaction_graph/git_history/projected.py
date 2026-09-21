@@ -373,6 +373,12 @@ def _merge_lineage_aliases(
     for row in relevant_rows:
         if row == candidate_rows[0] or row[1].startswith("M"):
             continue
+        row_paths = set(row[2:])
+        competing = row[1].startswith(("R", "C")) or bool(
+            row_paths & {old_path, new_path}
+        )
+        if not competing:
+            continue
         if row != candidate_rows[0]:
             raise ProjectedHistoryError(
                 "ambiguous merge-lineage rename mapping; "
