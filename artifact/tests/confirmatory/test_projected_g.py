@@ -211,6 +211,36 @@ def test_merge_lineage_unique_parent_mapping_is_accepted(tmp_path):
     assert aliases == {"models.py": "worksheet.py"}
 
 
+def test_merge_lineage_accepts_multiple_independent_target_mappings(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "PACT Test")
+    _commit(tmp_path, "old_one.py", "one\n", "root one")
+    _commit(tmp_path, "old_two.py", "two\n", "root two")
+    primary = _git(tmp_path, "branch", "--show-current")
+    _git(tmp_path, "checkout", "-q", "-b", "split")
+    _git(tmp_path, "mv", "old_one.py", "new_one.py")
+    _git(tmp_path, "mv", "old_two.py", "new_two.py")
+    _git(tmp_path, "commit", "-q", "-m", "rename both files")
+    _git(tmp_path, "checkout", "-q", primary)
+    _git(tmp_path, "merge", "--no-ff", "-q", "split", "-m", "merge split")
+    merge = _git(tmp_path, "rev-parse", "HEAD")
+    parents = tuple(_git(tmp_path, "rev-list", "--parents", "-n", "1", merge).split()[1:])
+
+    aliases = _merge_lineage_aliases(
+        tmp_path,
+        merge,
+        parents,
+        {"new_one.py", "new_two.py"},
+        rename_similarity_percent=50,
+    )
+
+    assert aliases == {
+        "old_one.py": "new_one.py",
+        "old_two.py": "new_two.py",
+    }
+
+
 def test_merge_lineage_competing_parent_mappings_fail_closed(monkeypatch, tmp_path):
     import pact_artifact.interaction_graph.git_history.projected as projected
 

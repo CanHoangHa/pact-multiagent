@@ -349,65 +349,62 @@ def _merge_lineage_aliases(
 
     if not candidates:
         return {}
-    if len(candidates) != 1:
+    candidates_by_target: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for parent, old_path, new_path in candidates:
+        candidates_by_target[new_path].add((parent, old_path))
+    ambiguous = {
+        target: sorted(mappings)
+        for target, mappings in candidates_by_target.items()
+        if len(mappings) != 1
+    }
+    if ambiguous:
         raise ProjectedHistoryError(
             "ambiguous merge-lineage rename mapping; "
             f"repository={repo.name}, merge={merge}, "
-            f"candidates={candidates}, relevant_rows={relevant_rows}"
+            f"ambiguous_targets={ambiguous}, relevant_rows={relevant_rows}"
         )
 
-    candidate_parent, old_path, new_path = candidates[0]
-    candidate_rows = [
-        row for row in relevant_rows
-        if row[0] == candidate_parent
-        and row[1].startswith("R")
-        and row[2:] == (old_path, new_path)
-    ]
-    if len(candidate_rows) != 1:
-        raise ProjectedHistoryError(
-            "ambiguous merge-lineage rename mapping; "
-            f"repository={repo.name}, merge={merge}, "
-            f"candidate={(candidate_parent, old_path, new_path)}, "
-            f"relevant_rows={relevant_rows}"
-        )
-    for row in relevant_rows:
-        if row == candidate_rows[0] or row[1].startswith("M"):
-            continue
-        row_paths = set(row[2:])
-        competing = row[1].startswith(("R", "C")) or bool(
-            row_paths & {old_path, new_path}
-        )
-        if not competing:
-            continue
-        if row != candidate_rows[0]:
-            raise ProjectedHistoryError(
-                "ambiguous merge-lineage rename mapping; "
-                f"repository={repo.name}, merge={merge}, "
-                f"candidate={(candidate_parent, old_path, new_path)}, "
-                f"competing_row={row}"
-            )
+    aliases: dict[str, str] = {}
+    for new_path, mappings in candidates_by_target.items():
+        candidate_parent, old_path = next(iter(mappings))
+        candidate_row = (candidate_parent, next(
+            row[1] for row in relevant_rows
+            if row[0] == candidate_parent and row[2:] == (old_path, new_path)
+        ), old_path, new_path)
+        for row in relevant_rows:
+            row_paths = set(row[2:])
+            if row == candidate_row or row[1].startswith("M"):
+                continue
+            if row_paths & {old_path, new_path}:
+                raise ProjectedHistoryError(
+                    "ambiguous merge-lineage rename mapping; "
+                    f"repository={repo.name}, merge={merge}, "
+                    f"candidate={(candidate_parent, old_path, new_path)}, "
+                    f"competing_row={row}"
+                )
 
-    source_check = _run_git(
-        repo, "cat-file", "-e", f"{candidate_parent}:{old_path}", check=False
-    )
-    if source_check.returncode != 0:
-        raise ProjectedHistoryError(
-            "merge-lineage rename source is missing; "
-            f"repository={repo.name}, merge={merge}, source={old_path}"
+        source_check = _run_git(
+            repo, "cat-file", "-e", f"{candidate_parent}:{old_path}", check=False
         )
-    for parent in parents:
-        if parent == candidate_parent:
-            continue
-        target_check = _run_git(
-            repo, "cat-file", "-e", f"{parent}:{new_path}", check=False
-        )
-        if target_check.returncode != 0:
+        if source_check.returncode != 0:
             raise ProjectedHistoryError(
-                "merge-lineage rename lacks unique parent proof; "
-                f"repository={repo.name}, merge={merge}, parent={parent}, "
-                f"target={new_path}"
+                "merge-lineage rename source is missing; "
+                f"repository={repo.name}, merge={merge}, source={old_path}"
             )
-    return {old_path: new_path}
+        for parent in parents:
+            if parent == candidate_parent:
+                continue
+            target_check = _run_git(
+                repo, "cat-file", "-e", f"{parent}:{new_path}", check=False
+            )
+            if target_check.returncode != 0:
+                raise ProjectedHistoryError(
+                    "merge-lineage rename lacks unique parent proof; "
+                    f"repository={repo.name}, merge={merge}, parent={parent}, "
+                    f"target={new_path}"
+                )
+        aliases[old_path] = new_path
+    return aliases
 
 
 def stream_ordinary_ancestors(
