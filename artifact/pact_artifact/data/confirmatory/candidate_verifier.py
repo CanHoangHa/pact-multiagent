@@ -61,15 +61,14 @@ def _rows(path: Path, columns: list[str]) -> list[dict[str, Any]]:
     ]
 
 
-def verify_candidate_g40(
+def verify_candidate_semantics(
     *,
     decision_record: str | Path,
     inputs_root: str | Path,
     graph_root: str | Path,
     provenance_path: str | Path,
-    release_descriptor: str | Path,
 ) -> dict[str, Any]:
-    """Fail closed on payload mutation, cohort leakage, or graph mismatch."""
+    """Verify payload and scientific semantics before it can be published."""
 
     decision = _json(Path(decision_record))
     inputs = Path(inputs_root)
@@ -82,18 +81,21 @@ def verify_candidate_g40(
         payload = verify_candidate_payload(
             {"inputs": inputs, "graph": graph}, provenance_path
         )
-        descriptor = verify_release_descriptor(
-            release_descriptor,
-            candidate_payload_root=payload["candidate_payload_root"],
-            ordered_membership_sha256=ordered_membership_sha256(candidate_rows),
-            decision_semantic_sha256=decision_semantic_sha256(decision),
-        )
     except CandidateReleaseError as error:
         raise CandidateVerifierError(str(error)) from error
 
     split = _rows(
         inputs / "repository_split.parquet",
-        ["repository_id", "partition", "eligibility_status", "candidate_rank", "reserve_rank"],
+        [
+            "repository_id",
+            "base_commit_full",
+            "partition",
+            "eligibility_status",
+            "exclusion_reason",
+            "eligible_h_tasks",
+            "candidate_rank",
+            "reserve_rank",
+        ],
     )
     if len(split) != 64:
         raise CandidateVerifierError("Frozen64 split must contain exactly 64 rows")
@@ -108,7 +110,10 @@ def verify_candidate_g40(
     if dict(counts) != expected:
         raise CandidateVerifierError("Frozen64 split counts differ from the policy")
     declared_ineligible = {
-        str(row["repository_id"]): int(row["eligible_h_tasks"])
+        str(row["repository_id"]): {
+            "eligible_h_tasks": int(row["eligible_h_tasks"]),
+            "exclusion_reason": str(row["exclusion_reason"]),
+        }
         for row in decision["repository_protocol"].get("ineligible_repository_records", [])
     }
     actual_ineligible = {
@@ -120,6 +125,10 @@ def verify_candidate_g40(
         actual_ineligible[repository].get("candidate_rank") is not None
         or actual_ineligible[repository].get("reserve_rank") is not None
         or actual_ineligible[repository].get("eligibility_status") != "INELIGIBLE_COMMON_SUPPORT"
+        or int(actual_ineligible[repository].get("eligible_h_tasks", -1))
+        != declared_ineligible[repository]["eligible_h_tasks"]
+        or str(actual_ineligible[repository].get("exclusion_reason", ""))
+        != declared_ineligible[repository]["exclusion_reason"]
         for repository in actual_ineligible
     ):
         raise CandidateVerifierError("Frozen64 ineligible rows differ from policy")
@@ -130,6 +139,27 @@ def verify_candidate_g40(
         for repository in selected_ids
     ):
         raise CandidateVerifierError("Candidate-G40 leaks a forbidden repository partition")
+    for row in candidate_rows:
+        repository = str(row["repository_id"])
+        split_row = split_by_id[repository]
+        expected = {
+            "base_commit_full": str(row["base_commit_full"]),
+            "partition": str(row["source_partition"]),
+            "candidate_rank": int(row["candidate_rank"]),
+            "reserve_rank": row.get("reserve_rank"),
+        }
+        actual = {
+            "base_commit_full": str(split_row["base_commit_full"]),
+            "partition": str(split_row["partition"]),
+            "candidate_rank": int(split_row["candidate_rank"]),
+            "reserve_rank": split_row.get("reserve_rank"),
+        }
+        if actual != expected:
+            raise CandidateVerifierError("Candidate-G40 manifest differs from Frozen64 split")
+
+    graph_manifest = _json(graph / "confirmatory_40_manifest.json")
+    if graph_manifest != _json(manifest_path):
+        raise CandidateVerifierError("graph and input Candidate-G40 manifests differ")
 
     resources = _rows(inputs / "resource_projection.parquet", ["repository_id", "resource"])
     resources_by_repository: dict[str, set[str]] = {}
@@ -161,6 +191,20 @@ def verify_candidate_g40(
             repository_id = str(repository["repository_id"])
             if str(repository.get("revision", "")) != expected_bases[repository_id]:
                 raise CandidateVerifierError(f"graph base commit differs: {filename}")
+            if int(repository.get("candidate_rank", 0)) != int(
+                split_by_id[repository_id]["candidate_rank"]
+            ):
+                raise CandidateVerifierError(f"graph candidate rank differs: {filename}")
+            ancestry = repository.get("raw_ancestry")
+            if (
+                not isinstance(ancestry, dict)
+                or ancestry.get("schema") != "pact.raw-ancestry-set/v1"
+                or ancestry.get("algorithm_version") != "raw-ancestry-set/v1"
+                or ancestry.get("object_format") != "sha1"
+                or ancestry.get("base_commit_full") != expected_bases[repository_id]
+                or ancestry.get("base_commit_included") is not False
+            ):
+                raise CandidateVerifierError(f"graph raw ancestry contract differs: {filename}")
             allowed_resources = resources_by_repository.get(repository_id, set())
             for edge in repository.get("edges", []):
                 if edge.get("left") not in allowed_resources or edge.get("right") not in allowed_resources:
@@ -170,11 +214,46 @@ def verify_candidate_g40(
         "status": "PASS",
         "candidate_payload_root": payload["candidate_payload_root"],
         "ordered_membership_sha256": ordered_membership_sha256(candidate_rows),
-        "release_descriptor_sha256": _sha256(Path(release_descriptor)),
-        "bundle_sha256": descriptor["bundle_sha256"],
         "repositories": len(candidate_rows),
         "graph_variants": sorted(VARIANTS.values()),
     }
 
 
-__all__ = ["CandidateVerifierError", "verify_candidate_g40"]
+def verify_candidate_g40(
+    *,
+    decision_record: str | Path,
+    inputs_root: str | Path,
+    graph_root: str | Path,
+    provenance_path: str | Path,
+    release_descriptor: str | Path,
+) -> dict[str, Any]:
+    """Verify semantics and the external pre-outcome root of trust."""
+
+    result = verify_candidate_semantics(
+        decision_record=decision_record,
+        inputs_root=inputs_root,
+        graph_root=graph_root,
+        provenance_path=provenance_path,
+    )
+    decision = _json(Path(decision_record))
+    try:
+        descriptor = verify_release_descriptor(
+            release_descriptor,
+            candidate_payload_root=result["candidate_payload_root"],
+            ordered_membership_sha256=result["ordered_membership_sha256"],
+            decision_semantic_sha256=decision_semantic_sha256(decision),
+        )
+    except CandidateReleaseError as error:
+        raise CandidateVerifierError(str(error)) from error
+    return {
+        **result,
+        "release_descriptor_sha256": _sha256(Path(release_descriptor)),
+        "bundle_sha256": descriptor["bundle_sha256"],
+    }
+
+
+__all__ = [
+    "CandidateVerifierError",
+    "verify_candidate_g40",
+    "verify_candidate_semantics",
+]

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import zipfile
 from typing import Any, Mapping
 
 
@@ -171,6 +172,48 @@ def verify_candidate_payload(
     }
 
 
+def verify_candidate_bundle(
+    bundle_path: str | Path,
+    roots: Mapping[str, str | Path],
+    provenance_path: str | Path,
+) -> dict[str, Any]:
+    """Require the ZIP to contain exactly the canonical payload plus provenance."""
+
+    bundle = Path(bundle_path)
+    payload = verify_candidate_payload(roots, provenance_path)
+    manifest = json.loads(Path(provenance_path).read_text(encoding="utf-8-sig"))
+    expected = {str(row["path"]): row for row in manifest["files"]}
+    provenance_member = f"graph/{PROVENANCE_FILENAME}"
+    try:
+        with zipfile.ZipFile(bundle) as archive:
+            files = [info for info in archive.infolist() if not info.is_dir()]
+            names = [info.filename for info in files]
+            if len(names) != len(set(names)):
+                raise CandidateReleaseError("Candidate bundle has duplicate members")
+            if any(
+                "\\" in name
+                or name.startswith("/")
+                or ".." in Path(name).parts
+                for name in names
+            ):
+                raise CandidateReleaseError("Candidate bundle has an unsafe member path")
+            if set(names) != set(expected) | {provenance_member}:
+                raise CandidateReleaseError("Candidate bundle inventory differs from payload")
+            for name, row in expected.items():
+                content = archive.read(name)
+                if len(content) != int(row["size_bytes"]) or hashlib.sha256(content).hexdigest() != row["sha256"]:
+                    raise CandidateReleaseError(f"Candidate bundle member differs: {name}")
+            if archive.read(provenance_member) != Path(provenance_path).read_bytes():
+                raise CandidateReleaseError("Candidate bundle provenance differs from source")
+    except (OSError, zipfile.BadZipFile, KeyError) as error:
+        raise CandidateReleaseError(f"cannot verify Candidate bundle: {bundle}") from error
+    return {
+        **payload,
+        "bundle_sha256": sha256_file(bundle),
+        "bundle_files": len(expected) + 1,
+    }
+
+
 def build_release_descriptor(
     *,
     candidate_payload_root: str,
@@ -253,6 +296,23 @@ def verify_release_descriptor(
     }
     if any(descriptor.get(key) != value for key, value in expected.items()):
         raise CandidateReleaseError("release descriptor does not bind Candidate semantics")
+    source_hashes = descriptor.get("source_input_sha256")
+    algorithms = descriptor.get("algorithm_versions")
+    if (
+        not isinstance(source_hashes, dict)
+        or not source_hashes
+        or any(not isinstance(value, str) or len(value) != 64 for value in source_hashes.values())
+        or not isinstance(algorithms, dict)
+        or not algorithms
+        or any(not isinstance(value, str) or not value for value in algorithms.values())
+        or not isinstance(descriptor.get("bundle_sha256"), str)
+        or len(descriptor["bundle_sha256"]) != 64
+        or not isinstance(descriptor.get("builder_revision"), str)
+        or len(descriptor["builder_revision"]) != 40
+        or not isinstance(descriptor.get("builder_tracked_tree_sha256"), str)
+        or len(descriptor["builder_tracked_tree_sha256"]) != 64
+    ):
+        raise CandidateReleaseError("release descriptor is structurally incomplete")
     return descriptor
 
 
@@ -267,6 +327,7 @@ __all__ = [
     "payload_inventory",
     "tracked_tree_sha256",
     "verify_candidate_payload",
+    "verify_candidate_bundle",
     "verify_release_descriptor",
     "write_release_descriptor",
     "write_provenance_manifest",

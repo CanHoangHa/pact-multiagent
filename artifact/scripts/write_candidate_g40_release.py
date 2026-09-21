@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "artifact") not in sys.path:
@@ -16,12 +15,12 @@ if str(ROOT / "artifact") not in sys.path:
 from pact_artifact.data.confirmatory.candidate_release import (  # noqa: E402
     build_release_descriptor,
     ordered_membership_sha256,
-    sha256_file,
     tracked_tree_sha256,
-    verify_candidate_payload,
+    verify_candidate_bundle,
     write_release_descriptor,
 )
 from pact_artifact.data.confirmatory.decision_identity import decision_semantic_sha256  # noqa: E402
+from pact_artifact.data.confirmatory.candidate_verifier import verify_candidate_semantics  # noqa: E402
 from pact_artifact.data.confirmatory.selection import load_candidate_g40_manifest  # noqa: E402
 
 
@@ -65,18 +64,20 @@ def main(argv: list[str] | None = None) -> int:
     provenance, bundle, decision_path = _path(args.provenance), _path(args.bundle), _path(args.decision_record)
     if not bundle.is_file():
         raise FileNotFoundError(f"bundle does not exist: {bundle}")
-    with zipfile.ZipFile(bundle) as archive:
-        names = set(archive.namelist())
-        if any(name.endswith("CANDIDATE_40_RELEASE.json") for name in names):
-            raise ValueError("external descriptor must not be placed inside its bundle")
-        if not any(name.endswith("candidate_provenance.json") for name in names):
-            raise ValueError("bundle does not contain Candidate provenance")
-    payload = verify_candidate_payload({"inputs": inputs, "graph": graph}, provenance)
+    semantics = verify_candidate_semantics(
+        decision_record=decision_path,
+        inputs_root=inputs,
+        graph_root=graph,
+        provenance_path=provenance,
+    )
+    bundle_result = verify_candidate_bundle(
+        bundle, {"inputs": inputs, "graph": graph}, provenance
+    )
     decision = json.loads(decision_path.read_text(encoding="utf-8-sig"))
     membership = load_candidate_g40_manifest(inputs / "confirmatory_40_manifest.json", decision)
     descriptor = build_release_descriptor(
-        candidate_payload_root=payload["candidate_payload_root"],
-        bundle_sha256=sha256_file(bundle),
+        candidate_payload_root=semantics["candidate_payload_root"],
+        bundle_sha256=bundle_result["bundle_sha256"],
         ordered_membership_sha256=ordered_membership_sha256(membership),
         decision_semantic_sha256=decision_semantic_sha256(decision),
         builder_revision=_git("rev-parse", "HEAD"),

@@ -17,9 +17,7 @@ from pact_artifact.data.confirmatory.selection import (  # noqa: E402
     load_pilot_gate,
     materialize_candidate_view,
 )
-from pact_artifact.data.confirmatory.candidate_release import (  # noqa: E402
-    verify_candidate_payload,
-)
+from pact_artifact.data.confirmatory.candidate_verifier import verify_candidate_g40  # noqa: E402
 
 
 def _path(value: str) -> Path:
@@ -40,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inputs-root", required=True)
     parser.add_argument("--graph-root", required=True)
     parser.add_argument("--provenance", required=True)
+    parser.add_argument("--release-descriptor", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     output = _path(args.output)
@@ -50,16 +49,19 @@ def main(argv: list[str] | None = None) -> int:
     gate_path = _path(args.pilot_gate)
     rows = load_candidate_g40_manifest(candidate_manifest, decision)
     gate = load_pilot_gate(gate_path, decision)
-    payload = verify_candidate_payload(
-        {"inputs": _path(args.inputs_root), "graph": _path(args.graph_root)},
-        _path(args.provenance),
+    verified = verify_candidate_g40(
+        decision_record=_path(args.decision_record),
+        inputs_root=_path(args.inputs_root),
+        graph_root=_path(args.graph_root),
+        provenance_path=_path(args.provenance),
+        release_descriptor=_path(args.release_descriptor),
     )
     view = materialize_candidate_view(
         rows,
         decision,
         gate,
         gate_sha256=_sha256(gate_path),
-        parent_candidate_payload_root=payload["candidate_payload_root"],
+        parent_candidate_payload_root=verified["candidate_payload_root"],
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
