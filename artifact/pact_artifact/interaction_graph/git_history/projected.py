@@ -29,9 +29,7 @@ from pact_artifact.data.confirmatory.decision_identity import (
     decision_semantic_sha256,
 )
 from pact_artifact.data.confirmatory.selection import (
-    load_pilot_gate,
-    materialize_selection,
-    sha256_file,
+    load_candidate_g40_manifest,
 )
 
 REPORT_SCHEMA = "pact.projected-cochange-report/v1"
@@ -303,7 +301,10 @@ def aggregate_projected_history(
         large_seen += int(changed_count > 100)
         renamed_paths_followed += commit.renamed_paths
         commit_time = _timestamp(commit.timestamp)
-        if commit_time >= cutoff:
+        # The stream is already strictly base-exclusive by commit identity.  An
+        # ancestor may share the base commit's second-level committer timestamp;
+        # it is still historical evidence, not future leakage.
+        if commit_time > cutoff:
             excluded_by_time += 1
             continue
         if lower_bound is not None and commit_time < lower_bound:
@@ -391,6 +392,13 @@ def _merge_count(repo: Path, revision: str) -> int:
     return len(merges)
 
 
+def _cache_repository_path(cache_root: Path, repository_id: str) -> Path:
+    if repository_id.count("/") != 1:
+        raise ProjectedHistoryError(f"invalid repository ID: {repository_id!r}")
+    owner, name = repository_id.split("/", 1)
+    return cache_root / "repos" / f"{owner}__{name}.git"
+
+
 def _episode_g_coverage(
     episodes: list[dict[str, Any]],
     task_resources: dict[str, set[str]],
@@ -417,7 +425,8 @@ def _episode_g_coverage(
 def build_candidate_g(
     config_path: str | Path,
     *,
-    pilot_gate_path: str | Path | None = None,
+    candidate_manifest_path: str | Path | None = None,
+    cache_root: str | Path | None = None,
 ) -> dict[str, Any]:
     config_path = Path(config_path)
     config = json.loads(config_path.read_text(encoding="utf-8-sig"))
@@ -428,14 +437,10 @@ def build_candidate_g(
     decision_path = Path(config["decision_record"])
     decision = json.loads(decision_path.read_text(encoding="utf-8-sig"))
     policy = decision["interaction_graph_v1"]
-    if decision.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
-        raise ProjectedHistoryError("decision record is not an approved build input")
-    if policy.get("status") not in {
-        "PROPOSED_FOR_TEAM_FREEZE",
-        "PROPOSED_POLICY_IMPLEMENTED_AWAITING_PILOT_FREEZE",
-        "FROZEN",
-    }:
-        raise ProjectedHistoryError("interaction policy is not an approved build input")
+    if decision.get("status") != "FROZEN":
+        raise ProjectedHistoryError("decision record must be FROZEN")
+    if policy.get("status") != "FROZEN":
+        raise ProjectedHistoryError("interaction policy must be FROZEN")
     required_policy = {
         "name": "cochange_jaccard",
         "truncation": "exclude_commits_over_100_files",
@@ -451,12 +456,24 @@ def build_candidate_g(
     }
     if any(policy.get(key) != value for key, value in required_policy.items()):
         raise ProjectedHistoryError("decision record does not match projected G v1 contract")
-
-    gate_value = pilot_gate_path or config.get("pilot_gate_decision")
-    if not gate_value:
-        raise ProjectedHistoryError("post-pilot production G requires --pilot-gate")
-    resolved_gate_path = Path(gate_value)
-    gate = load_pilot_gate(resolved_gate_path, decision)
+    required_contract = {
+        "candidate_graph_timing": "PRE_PILOT_EXACT_MAXIMUM_COHORT",
+        "post_gate_graph_operation": "SLICE_ONLY_NO_EXTRACTION",
+        "git_history_view": "RAW_ANCESTRY",
+        "git_replace_policy": "IGNORE_REPLACE_REFS",
+        "git_invocation_requirement": "NO_REPLACE_OBJECTS_FOR_ALL_SCIENTIFIC_READS",
+        "history_window_policy": "CLAMP_TO_OBSERVABLE_RAW_ANCESTRY",
+    }
+    if any(decision.get(key) != value for key, value in required_contract.items()):
+        raise ProjectedHistoryError("decision record lacks the frozen Candidate-G40 contract")
+    if candidate_manifest_path is None or cache_root is None:
+        raise ProjectedHistoryError(
+            "pre-pilot Candidate-G40 build requires --candidate-manifest and --cache-root"
+        )
+    resolved_manifest_path = Path(candidate_manifest_path)
+    selected_rows = load_candidate_g40_manifest(resolved_manifest_path, decision)
+    selected_ids = {str(row["repository_id"]) for row in selected_rows}
+    resolved_cache_root = Path(cache_root)
     split = _read_rows(
         candidate_root / "repository_split.parquet",
         [
@@ -467,20 +484,19 @@ def build_candidate_g(
             "reserve_rank",
         ],
     )
-    selection = materialize_selection(
-        split,
-        decision,
-        gate,
-        gate_sha256=sha256_file(resolved_gate_path),
-    )
-    selected_ids = {
-        str(row["repository_id"]) for row in selection["repositories"]
-    }
-    active = [row for row in split if str(row["repository_id"]) in selected_ids]
-    if len(active) != int(selection["confirmatory_repository_count"]):
-        raise ProjectedHistoryError("selected confirmatory cohort is incomplete")
-    if any(row["partition"] == "pilot" for row in active):
-        raise ProjectedHistoryError("production G must exclude pilot repositories")
+    split_by_repository = {str(row["repository_id"]): row for row in split}
+    active = []
+    for selected in selected_rows:
+        repository = str(selected["repository_id"])
+        split_row = split_by_repository.get(repository)
+        if split_row is None or (
+            split_row["partition"] != selected["source_partition"]
+            or str(split_row["base_commit_full"]) != selected["base_commit_full"]
+        ):
+            raise ProjectedHistoryError("Candidate-G40 manifest differs from frozen split")
+        active.append({**split_row, "candidate_rank": selected["candidate_rank"]})
+    if len(active) != int(decision["repository_protocol"]["maximum_confirmatory_repositories"]):
+        raise ProjectedHistoryError("Candidate-G40 cohort is incomplete")
     projection = _read_rows(
         candidate_root / "resource_projection.parquet",
         ["repository_id", "base_commit_full", "resource"],
@@ -510,9 +526,20 @@ def build_candidate_g(
     }
 
     output.mkdir(parents=True)
-    selection_path = output / "confirmatory_selection.json"
-    selection_path.write_text(
-        json.dumps(selection, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+    membership_path = output / "confirmatory_40_manifest.json"
+    membership_path.write_text(
+        json.dumps(
+            {
+                "schema": "pact.confirmatory-g40-manifest/v1",
+                "status": CANDIDATE_STATUS,
+                "decision_semantic_sha256": decision_semantic_sha256(decision),
+                "repositories": selected_rows,
+            },
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        + "\n",
         encoding="utf-8",
         newline="\n",
     )
@@ -520,17 +547,27 @@ def build_candidate_g(
     all_sensitivity_24m_edges: list[dict[str, Any]] = []
     all_sensitivity_include_large_edges: list[dict[str, Any]] = []
     repository_reports = []
-    repository_payloads = []
+    repository_payloads: dict[str, list[dict[str, Any]]] = defaultdict(list)
     edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
     sensitivity_24m_edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
     sensitivity_include_large_edge_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
     for row in sorted(active, key=lambda value: value["repository_id"]):
         repository = row["repository_id"]
         revision = row["base_commit_full"]
-        repo_path = Path(row["repository_local_path"])
+        repo_path = _cache_repository_path(resolved_cache_root, repository)
         if not repo_path.is_dir():
             raise ProjectedHistoryError(f"repository cache is missing: {repo_path}")
         cutoff = _base_timestamp(repo_path, revision)
+        ancestry = raw_ancestry_metadata(
+            repo_path,
+            revision,
+            lookback_days=int(policy["lookback_days"]),
+        )
+        sensitivity_window = history_window_metadata(
+            ancestry["base_commit_committer_time"],
+            ancestry["observable_history_start"],
+            lookback_days=int(policy["sensitivity_lookback_days"]),
+        )
         commits = list(
             stream_ordinary_ancestors(
                 repo_path,
@@ -592,8 +629,11 @@ def build_candidate_g(
             {
                 "repository_id": repository,
                 "partition": row["partition"],
+                "candidate_rank": row["candidate_rank"],
                 "base_commit_full": revision,
                 "projected_resource_count": len(resources_by_repo[repository]),
+                "raw_ancestry": ancestry,
+                "sensitivity_730d_window": sensitivity_window,
                 "merge_commits_excluded_primary": merge_count,
                 "sensitivity_24m_edges": len(sensitivity_24m),
                 "sensitivity_24m_projected_commits": sensitivity_24m_diagnostics[
@@ -608,30 +648,47 @@ def build_candidate_g(
                 **diagnostics,
             }
         )
-        repository_payloads.append(
-            {
-                "repository_id": repository,
-                "revision": revision,
-                "default_collision": 1.0,
-                "collision": {},
-                "windows_disjoint": True,
-                "edges": [
-                    {
-                        "left": edge["file_a"],
-                        "right": edge["file_b"],
-                        "weight": edge["cochange_jaccard"],
-                        "evidence_types": ["COCHANGE"],
-                        "evidence_refs": [
-                            f"projected_cochange_edges.parquet:{repository}:{edge['file_a']}|{edge['file_b']}"
-                        ],
-                        "evidence_timestamp": edge["latest_evidence_timestamp"],
-                        "cutoff_timestamp": edge["cutoff_timestamp"],
-                        "future_leakage": False,
-                    }
-                    for edge in edges
-                ],
-            }
-        )
+        for variant, variant_edges, evidence_name, window in (
+            ("primary", edges, "projected_cochange_edges.parquet", ancestry),
+            (
+                "sensitivity_730d",
+                sensitivity_24m,
+                "projected_cochange_edges_sensitivity_24m.parquet",
+                {**ancestry, **sensitivity_window},
+            ),
+            (
+                "sensitivity_include_large",
+                sensitivity_include_large,
+                "projected_cochange_edges_sensitivity_include_large.parquet",
+                ancestry,
+            ),
+        ):
+            repository_payloads[variant].append(
+                {
+                    "repository_id": repository,
+                    "revision": revision,
+                    "candidate_rank": row["candidate_rank"],
+                    "default_collision": 1.0,
+                    "collision": {},
+                    "windows_disjoint": True,
+                    "raw_ancestry": window,
+                    "edges": [
+                        {
+                            "left": edge["file_a"],
+                            "right": edge["file_b"],
+                            "weight": edge["cochange_jaccard"],
+                            "evidence_types": ["COCHANGE"],
+                            "evidence_refs": [
+                                f"{evidence_name}:{repository}:{edge['file_a']}|{edge['file_b']}"
+                            ],
+                            "evidence_timestamp": edge["latest_evidence_timestamp"],
+                            "cutoff_timestamp": edge["cutoff_timestamp"],
+                            "future_leakage": False,
+                        }
+                        for edge in variant_edges
+                    ],
+                }
+            )
 
     if all_edges:
         pq.write_table(
@@ -680,32 +737,65 @@ def build_candidate_g(
         output / "episode_g_coverage_sensitivity_include_large.parquet",
         compression="zstd",
     )
-    evidence_path = output / "projected_cochange_edges.parquet"
-    interaction = {
-        "schema": INTERACTION_SCHEMA,
-        "status": "CANDIDATE",
-        "weight_policy": {
-            "name": policy["name"],
-            "version": int(policy["version"]),
-            "normalization": policy["normalization"],
-            "truncation": policy["truncation"],
-            "lookback_days": int(policy["lookback_days"]),
-            "large_commit_max_files": int(policy["large_commit_max_files"]),
-            "rename_similarity_percent": int(policy["rename_similarity_percent"]),
-            "collision_policy": policy["collision_policy"],
-            "independent_of_h": True,
-            "zero_independent_edge_policy": policy["zero_independent_edge_policy"],
-        },
-        "source_artifacts": [
-            {"path": evidence_path.name, "sha256": _sha256(evidence_path)}
-        ],
-        "repositories": repository_payloads,
-    }
-    interaction_path = output / "interaction_weights_candidate.json"
-    interaction_path.write_text(
-        json.dumps(interaction, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n",
-        encoding="utf-8",
+    variants = (
+        (
+            "primary",
+            output / "interaction_weights_primary.json",
+            output / "projected_cochange_edges.parquet",
+            int(policy["lookback_days"]),
+            int(policy["large_commit_max_files"]),
+        ),
+        (
+            "sensitivity_730d",
+            output / "interaction_weights_sensitivity_730d.json",
+            output / "projected_cochange_edges_sensitivity_24m.parquet",
+            int(policy["sensitivity_lookback_days"]),
+            int(policy["large_commit_max_files"]),
+        ),
+        (
+            "sensitivity_include_large",
+            output / "interaction_weights_sensitivity_include_large.json",
+            output / "projected_cochange_edges_sensitivity_include_large.parquet",
+            int(policy["lookback_days"]),
+            None,
+        ),
     )
+    for variant, interaction_path, evidence_path, lookback_days, max_changed_files in variants:
+        interaction = {
+            "schema": INTERACTION_SCHEMA,
+            "status": "CANDIDATE",
+            "variant": variant,
+            "weight_policy": {
+                "name": policy["name"],
+                "version": int(policy["version"]),
+                "normalization": policy["normalization"],
+                "truncation": policy["truncation"] if max_changed_files is not None else "include_all_commits",
+                "lookback_days": lookback_days,
+                "large_commit_max_files": max_changed_files,
+                "rename_similarity_percent": int(policy["rename_similarity_percent"]),
+                "collision_policy": policy["collision_policy"],
+                "independent_of_h": True,
+                "zero_independent_edge_policy": policy["zero_independent_edge_policy"],
+            },
+            "source_artifacts": (
+                [{"path": evidence_path.name, "sha256": _sha256(evidence_path)}]
+                if evidence_path.is_file()
+                else []
+            ),
+            "repositories": repository_payloads[variant],
+        }
+        interaction_path.write_text(
+            json.dumps(
+                interaction,
+                indent=2,
+                sort_keys=True,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     controls = [row for row in coverage if row["compiler_g_edge_gate"] == "DECLARED_CONTROL"]
     sensitivity_24m_controls = [
         row
@@ -759,9 +849,9 @@ def build_candidate_g(
             "sha256": _sha256(decision_path),
             "semantic_sha256": decision_semantic_sha256(decision),
         },
-        "pilot_gate": {
-            "path": str(resolved_gate_path),
-            "sha256": _sha256(resolved_gate_path),
+        "candidate_g40_manifest": {
+            "path": str(resolved_manifest_path),
+            "sha256": _sha256(resolved_manifest_path),
         },
         "inputs": {
             name: _sha256(candidate_root / name)
@@ -770,6 +860,7 @@ def build_candidate_g(
                 "resource_projection.parquet",
                 "selected_tasks.parquet",
                 "episodes_all_candidate.parquet",
+                "confirmatory_40_manifest.json",
             )
         },
         "outputs": {
@@ -789,11 +880,16 @@ def build_candidate_g(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="artifact/configs/confirmatory_data_v1.json")
-    parser.add_argument("--pilot-gate", required=True)
+    parser.add_argument("--candidate-manifest", required=True)
+    parser.add_argument("--cache-root", required=True)
     args = parser.parse_args(argv)
     print(
         json.dumps(
-            build_candidate_g(args.config, pilot_gate_path=args.pilot_gate),
+            build_candidate_g(
+                args.config,
+                candidate_manifest_path=args.candidate_manifest,
+                cache_root=args.cache_root,
+            ),
             indent=2,
             sort_keys=True,
         )

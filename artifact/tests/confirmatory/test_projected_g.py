@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import json
 import subprocess
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
+from pact_artifact.data.confirmatory.decision_identity import decision_semantic_sha256
 from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedCommit,
     ProjectedHistoryError,
     aggregate_projected_history,
+    build_candidate_g,
     parse_name_status_history,
     raw_ancestry_metadata,
     stream_ordinary_ancestors,
@@ -216,3 +221,140 @@ def test_replace_refs_do_not_change_raw_ancestry_contract(tmp_path):
 
     assert after["raw_ancestry_commit_set_sha256"] == before["raw_ancestry_commit_set_sha256"]
     assert after["object_format"] == "sha1"
+
+
+def test_candidate_g_builds_three_variants_from_pre_pilot_manifest(tmp_path):
+    working = tmp_path / "working"
+    working.mkdir()
+    _git(working, "init", "-q")
+    _git(working, "config", "user.email", "test@example.com")
+    _git(working, "config", "user.name", "PACT Test")
+    (working / "a.py").write_text("a\n", encoding="utf-8")
+    (working / "b.py").write_text("b\n", encoding="utf-8")
+    _git(working, "add", "a.py", "b.py")
+    _git(working, "commit", "-q", "-m", "add cochanged resources")
+    base = _commit(working, "marker.txt", "base\n", "pin base")
+
+    cache = tmp_path / "cache"
+    cached_repo = cache / "repos" / "acme__repo.git"
+    cached_repo.parent.mkdir(parents=True)
+    _git(tmp_path, "clone", "--bare", str(working), str(cached_repo))
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    graph = tmp_path / "graph"
+    decision = {
+        "schema": "pact.static-allocation-data-protocol/v1",
+        "status": "FROZEN",
+        "candidate_graph_timing": "PRE_PILOT_EXACT_MAXIMUM_COHORT",
+        "post_gate_graph_operation": "SLICE_ONLY_NO_EXTRACTION",
+        "git_history_view": "RAW_ANCESTRY",
+        "git_replace_policy": "IGNORE_REPLACE_REFS",
+        "git_invocation_requirement": "NO_REPLACE_OBJECTS_FOR_ALL_SCIENTIFIC_READS",
+        "history_window_policy": "CLAMP_TO_OBSERVABLE_RAW_ANCESTRY",
+        "repository_protocol": {
+            "initial_confirmatory_repositories": 1,
+            "maximum_confirmatory_repositories": 1,
+        },
+        "interaction_graph_v1": {
+            "status": "FROZEN",
+            "name": "cochange_jaccard",
+            "version": 1,
+            "normalization": "joint_commits/(left_commits+right_commits-joint_commits)",
+            "truncation": "exclude_commits_over_100_files",
+            "collision_policy": "unit_same_file",
+            "independent_of_h": True,
+            "ordinary_commits_only": True,
+            "windows_disjoint": True,
+            "zero_independent_edge_policy": "retain_as_declared_control",
+            "lookback_days": 365,
+            "large_commit_max_files": 100,
+            "rename_similarity_percent": 50,
+            "sensitivity_lookback_days": 730,
+        },
+    }
+    decision_path = tmp_path / "decision.json"
+    decision_path.write_text(json.dumps(decision), encoding="utf-8")
+    pq.write_table(
+        pa.Table.from_pylist(
+            [{
+                "repository_id": "acme/repo",
+                "base_commit_full": base,
+                "repository_local_path": "obsolete-portable-path",
+                "partition": "confirmatory_initial",
+                "reserve_rank": None,
+            }]
+        ),
+        inputs / "repository_split.parquet",
+    )
+    pq.write_table(
+        pa.Table.from_pylist(
+            [
+                {"repository_id": "acme/repo", "base_commit_full": base, "resource": "a.py"},
+                {"repository_id": "acme/repo", "base_commit_full": base, "resource": "b.py"},
+            ]
+        ),
+        inputs / "resource_projection.parquet",
+    )
+    pq.write_table(
+        pa.Table.from_pylist(
+            [
+                {"instance_id": "task-a", "repository_id": "acme/repo", "target_files": ["a.py"]},
+                {"instance_id": "task-b", "repository_id": "acme/repo", "target_files": ["b.py"]},
+            ]
+        ),
+        inputs / "selected_tasks.parquet",
+    )
+    pq.write_table(
+        pa.Table.from_pylist(
+            [{
+                "episode_id": "episode-1",
+                "workload_id": "workload-1",
+                "repository_id": "acme/repo",
+                "partition": "confirmatory_initial",
+                "task_ids": ["task-a", "task-b"],
+                "N": 2,
+            }]
+        ),
+        inputs / "episodes_all_candidate.parquet",
+    )
+    manifest = {
+        "schema": "pact.confirmatory-g40-manifest/v1",
+        "status": "CANDIDATE_NOT_FROZEN",
+        "decision_semantic_sha256": decision_semantic_sha256(decision),
+        "repositories": [{
+            "candidate_rank": 1,
+            "repository_id": "acme/repo",
+            "base_commit_full": base,
+            "source_partition": "confirmatory_initial",
+            "reserve_rank": None,
+        }],
+    }
+    manifest_path = inputs / "confirmatory_40_manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "output_root": str(inputs),
+                "g_output_root": str(graph),
+                "decision_record": str(decision_path),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    report = build_candidate_g(
+        config_path,
+        candidate_manifest_path=manifest_path,
+        cache_root=cache,
+    )
+
+    assert report["repositories"] == 1
+    assert not (graph / "interaction_weights_candidate.json").exists()
+    for name in (
+        "interaction_weights_primary.json",
+        "interaction_weights_sensitivity_730d.json",
+        "interaction_weights_sensitivity_include_large.json",
+    ):
+        assert (graph / name).is_file()
