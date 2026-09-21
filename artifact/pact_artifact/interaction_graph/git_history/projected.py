@@ -332,8 +332,14 @@ def stream_ordinary_ancestors(
                     and fields[0].startswith("R")
                     and ({fields[1].replace("\\", "/"), fields[2].replace("\\", "/")} & resource_set)
                 ):
+                    old_path = fields[1].replace("\\", "/")
+                    new_path = fields[2].replace("\\", "/")
+                    projected_paths = sorted({old_path, new_path} & resource_set)
                     raise ProjectedHistoryError(
-                        "merge-lineage rename touches a projected resource; fail closed"
+                        "merge-lineage rename touches a projected resource; "
+                        f"fail closed: repository={repo.name}, merge={merge}, "
+                        f"parent={parent}, old_path={old_path}, new_path={new_path}, "
+                        f"projected_resources={projected_paths}"
                     )
     output = _git(
         repo,
