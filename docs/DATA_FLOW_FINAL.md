@@ -1086,3 +1086,31 @@ reduction, không phải heuristic và không làm thay đổi treatment.
   mọi timeout được gắn nhãn trung thực;
 - runner luôn dùng `--pilot-blinded --resume` và raw outputs được giữ sealed tới khi
   pilot expansion decision đã ghi.
+
+## 14. Maximum-cohort và production-G freeze bổ sung ngày 2026-09-21
+
+Để rule method-blinded `20 -> 40` không tạo dữ liệu sau khi đã quan sát pilot,
+preparation v6 materialize trước một maximum authorized cohort gồm 5 pilot, 20
+confirmatory ban đầu và 20 repository expansion đã chọn deterministic/stratified.
+Mười lăm reserve còn lại không thuộc protocol v1. `runtime_protocol_v5.yaml` chỉ cho
+hai kích thước 20/40 bằng `k_min=20`, `k_max=40`, `block_size=20`.
+
+Production G dùng COCHANGE Jaccard độc lập với H trên resource union của 45 repository:
+primary 365 ngày, loại merge và commit trên 100 file, follow rename 50%; sensitivity
+730 ngày và include-large được lưu riêng. Builder luôn phát hành candidate. Chỉ
+`freeze_projected_graph` được đổi status sang `FROZEN`, sau khi decision record và
+nested G policy đã được nhóm đổi sang `FROZEN`, toàn bộ checksum khớp, membership đủ
+45 repository, endpoint nằm trong resource projection và không có future evidence.
+
+Không tự động đổi decision record sang `FROZEN`: đó là governance sign-off của
+nhóm/GVHD. Sau sign-off, chạy từ CMD tại repository root:
+
+```text
+python artifact\scripts\build_and_freeze_production_g.py --check-only
+python artifact\scripts\build_and_freeze_production_g.py
+```
+
+Output mới nằm trong `artifact/data/confirmatory_inputs_v6_candidate/` và
+`artifact/data/confirmatory_g_v6_candidate/`; script từ chối overwrite. Pilot cuối
+phải dùng frozen G này. Pilot gate sau đó chỉ chọn subset 20/40 và seed 6/12; nó không
+được thay workload, G, N, method hay estimand.

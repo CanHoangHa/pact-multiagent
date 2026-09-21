@@ -300,8 +300,14 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
     decision_path = Path(config["decision_record"])
     decision = json.loads(decision_path.read_text(encoding="utf-8-sig"))
     policy = decision["interaction_graph_v1"]
-    if decision.get("status") == "FROZEN" or policy.get("status") == "FROZEN":
-        raise ProjectedHistoryError("candidate G builder cannot publish frozen evidence")
+    if decision.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
+        raise ProjectedHistoryError("decision record is not an approved build input")
+    if policy.get("status") not in {
+        "PROPOSED_FOR_TEAM_FREEZE",
+        "PROPOSED_POLICY_IMPLEMENTED_AWAITING_PILOT_FREEZE",
+        "FROZEN",
+    }:
+        raise ProjectedHistoryError("interaction policy is not an approved build input")
     required_policy = {
         "name": "cochange_jaccard",
         "truncation": "exclude_commits_over_100_files",
@@ -323,6 +329,28 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         ["repository_id", "base_commit_full", "repository_local_path", "partition"],
     )
     active = [row for row in split if row["partition"] != "reserve"]
+    repository_policy = decision["repository_protocol"]
+    expected_active = int(repository_policy["pilot_repositories"]) + int(
+        repository_policy["maximum_confirmatory_repositories"]
+    )
+    if len(active) != expected_active:
+        raise ProjectedHistoryError(
+            "candidate G must cover the pilot plus maximum confirmatory cohort: "
+            f"expected {expected_active}, observed {len(active)}"
+        )
+    if Counter(row["partition"] for row in active) != Counter(
+        {
+            "pilot": int(repository_policy["pilot_repositories"]),
+            "confirmatory_initial": int(
+                repository_policy["initial_confirmatory_repositories"]
+            ),
+            "confirmatory_expansion": int(
+                repository_policy["maximum_confirmatory_repositories"]
+            )
+            - int(repository_policy["initial_confirmatory_repositories"]),
+        }
+    ):
+        raise ProjectedHistoryError("maximum-cohort partition counts differ from protocol")
     projection = _read_rows(
         candidate_root / "resource_projection.parquet",
         ["repository_id", "base_commit_full", "resource"],
@@ -549,6 +577,9 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         "status": CANDIDATE_STATUS,
         "promotion_allowed": False,
         "repositories": len(active),
+        "maximum_cohort_partitions": dict(
+            sorted(Counter(row["partition"] for row in active).items())
+        ),
         "projected_resources": sum(len(value) for value in resources_by_repo.values()),
         "cochange_edges": len(all_edges),
         "sensitivity_24m_cochange_edges": len(all_sensitivity_24m_edges),

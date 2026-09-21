@@ -12,7 +12,7 @@ python -m pact_artifact.data.confirmatory.preparation `
 ```
 
 The command is intentionally fail-closed and writes the versioned candidate root
-declared by the config (currently `artifact/data/confirmatory_inputs_v5_candidate/`).
+declared by the config (currently `artifact/data/confirmatory_inputs_v6_candidate/`).
 Its outputs remain
 `CANDIDATE_NOT_FROZEN` while the decision record is
 `PROPOSED_FOR_TEAM_FREEZE`; they are not benchmark results and cannot be promoted
@@ -43,6 +43,22 @@ and computes exact co-change Jaccard weights. Primary G uses a 365-day lookback,
 excludes merge commits and commits changing more than 100 files, and follows renames
 backward at 50% similarity. It also emits separate 730-day and include-large
 sensitivity Parquet files.
+
+The v6 preparation materializes the complete outcome-independent maximum cohort:
+five pilot repositories, twenty initial confirmatory repositories and the twenty
+preselected expansion repositories.  The remaining fifteen reserves are not built
+and require a new protocol version.  After team approval changes both the decision
+record and its nested G policy to `FROZEN`, the canonical end-to-end command is:
+
+```text
+python artifact\scripts\build_and_freeze_production_g.py --check-only
+python artifact\scripts\build_and_freeze_production_g.py
+```
+
+The extractor still writes candidate evidence.  A separate verifier re-hashes every
+input/output, checks all 45 repositories and every edge against the frozen resource
+projection, rejects future evidence and only then emits
+`interaction_weights_frozen.json` and `g_freeze_report.json`.
 
 After the five-repository method-blinded pilot has produced its summary, apply the
 registered expansion rules with:
