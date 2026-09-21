@@ -37,6 +37,24 @@ INTERACTION_SCHEMA = "pact.confirmatory-interaction/v1"
 CANDIDATE_STATUS = "CANDIDATE_NOT_FROZEN"
 RAW_ANCESTRY_SCHEMA = "pact.raw-ancestry-set/v1"
 RAW_ANCESTRY_ALGORITHM_VERSION = "raw-ancestry-set/v1"
+EDGE_TABLE_SCHEMA = pa.schema(
+    [
+        ("file_a", pa.string()),
+        ("file_b", pa.string()),
+        ("ordinary_joint_commit_count", pa.int64()),
+        ("file_a_ordinary_commit_count", pa.int64()),
+        ("file_b_ordinary_commit_count", pa.int64()),
+        ("union_ordinary_commit_count", pa.int64()),
+        ("cochange_jaccard", pa.float64()),
+        ("latest_evidence_commit", pa.string()),
+        ("latest_evidence_timestamp", pa.string()),
+        ("cutoff_timestamp", pa.string()),
+        ("repository_id", pa.string()),
+        ("base_commit_full", pa.string()),
+        ("evidence_type", pa.string()),
+        ("sensitivity_variant", pa.string()),
+    ]
+)
 
 
 class ProjectedHistoryError(ValueError):
@@ -379,6 +397,16 @@ def _read_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
     ]
 
 
+def _write_edges(path: Path, rows: list[dict[str, Any]]) -> None:
+    """Persist empty G evidence as a typed table, never as a missing artifact."""
+
+    pq.write_table(
+        pa.Table.from_pylist(rows, schema=EDGE_TABLE_SCHEMA),
+        path,
+        compression="zstd",
+    )
+
+
 def _base_timestamp(repo: Path, revision: str) -> str:
     value = _git(repo, "show", "-s", "--format=%cI", revision).strip()
     _timestamp(value)
@@ -690,14 +718,7 @@ def build_candidate_g(
                 }
             )
 
-    if all_edges:
-        pq.write_table(
-            pa.Table.from_pylist(all_edges),
-            output / "projected_cochange_edges.parquet",
-            compression="zstd",
-        )
-    else:
-        raise ProjectedHistoryError("projected history produced no co-change edges")
+    _write_edges(output / "projected_cochange_edges.parquet", all_edges)
     for path, rows in (
         (
             output / "projected_cochange_edges_sensitivity_24m.parquet",
@@ -708,8 +729,7 @@ def build_candidate_g(
             all_sensitivity_include_large_edges,
         ),
     ):
-        if rows:
-            pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
+        _write_edges(path, rows)
     pq.write_table(
         pa.Table.from_pylist(repository_reports),
         output / "repository_extraction_report.parquet",
@@ -777,11 +797,9 @@ def build_candidate_g(
                 "independent_of_h": True,
                 "zero_independent_edge_policy": policy["zero_independent_edge_policy"],
             },
-            "source_artifacts": (
-                [{"path": evidence_path.name, "sha256": _sha256(evidence_path)}]
-                if evidence_path.is_file()
-                else []
-            ),
+            "source_artifacts": [
+                {"path": evidence_path.name, "sha256": _sha256(evidence_path)}
+            ],
             "repositories": repository_payloads[variant],
         }
         interaction_path.write_text(

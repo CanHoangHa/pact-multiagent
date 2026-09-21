@@ -13,6 +13,7 @@ from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedHistoryError,
     aggregate_projected_history,
     build_candidate_g,
+    _write_edges,
     parse_name_status_history,
     raw_ancestry_metadata,
     stream_ordinary_ancestors,
@@ -175,6 +176,15 @@ def test_projected_history_rejects_non_normalized_resources():
         aggregate_projected_history(
             [], {"src\\a.py"}, cutoff_timestamp="2024-01-01T00:00:00Z"
         )
+
+
+def test_empty_projected_evidence_is_a_typed_declared_control_table(tmp_path):
+    path = tmp_path / "empty_edges.parquet"
+
+    _write_edges(path, [])
+
+    assert pq.read_table(path).num_rows == 0
+    assert "file_a" in pq.read_schema(path).names
 
 
 def test_raw_ancestry_includes_every_merge_parent_and_excludes_base(tmp_path):
