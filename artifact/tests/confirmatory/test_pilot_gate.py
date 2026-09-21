@@ -103,5 +103,6 @@ def test_pilot_gate_cli_binds_inputs_and_refuses_overwrite(tmp_path):
     assert main(argv) == 0
     result = json.loads(output_path.read_text(encoding="utf-8"))
     assert len(result["input_bindings"]["method_blinded_summary_sha256"]) == 64
+    assert len(result["input_bindings"]["decision_semantic_sha256"]) == 64
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         main(argv)

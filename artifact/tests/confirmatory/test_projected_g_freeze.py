@@ -12,6 +12,9 @@ from pact_artifact.interaction_graph.git_history.freeze_projected import (
     ProjectedGraphFreezeError,
     freeze_projected_graph,
 )
+from pact_artifact.data.confirmatory.decision_identity import (
+    decision_semantic_sha256,
+)
 
 
 def _sha(path: Path) -> str:
@@ -63,13 +66,10 @@ def _fixture(tmp_path: Path, *, frozen: bool = True) -> tuple[Path, Path]:
         _parquet(inputs / name, [{"value": name}])
     evidence = _parquet(
         graph / "projected_cochange_edges.parquet",
-        [{"repository_id": "owner/pilot", "weight": 0.5}],
+        [{"repository_id": "owner/confirmatory", "weight": 0.5}],
     )
     repositories = []
-    for repository, revision in (
-        ("owner/pilot", "a" * 40),
-        ("owner/confirmatory", "b" * 40),
-    ):
+    for repository, revision in (("owner/confirmatory", "b" * 40),):
         repositories.append(
             {
                 "repository_id": repository,
@@ -111,9 +111,7 @@ def _fixture(tmp_path: Path, *, frozen: bool = True) -> tuple[Path, Path]:
             "repositories": repositories,
         },
     )
-    decision = _json(
-        tmp_path / "decision.json",
-        {
+    decision_payload = {
             "schema": "pact.static-allocation-data-protocol/v1",
             "status": "FROZEN" if frozen else "PROPOSED_FOR_TEAM_FREEZE",
             "repository_protocol": {
@@ -124,6 +122,29 @@ def _fixture(tmp_path: Path, *, frozen: bool = True) -> tuple[Path, Path]:
             "interaction_graph_v1": {
                 "status": "FROZEN" if frozen else "PROPOSED_FOR_TEAM_FREEZE"
             },
+        }
+    decision = _json(
+        tmp_path / "decision.json",
+        decision_payload,
+    )
+    selection = _json(
+        graph / "confirmatory_selection.json",
+        {
+            "schema": "pact.confirmatory-repository-selection/v1",
+            "status": "CANDIDATE_NOT_FROZEN",
+            "method_blinded": True,
+            "confirmatory_repository_count": 1,
+            "repository_expansion_triggered": False,
+            "pilot_gate_sha256": "c" * 64,
+            "decision_semantic_sha256": decision_semantic_sha256(decision_payload),
+            "repositories": [
+                {
+                    "repository_id": "owner/confirmatory",
+                    "base_commit_full": "b" * 40,
+                    "source_partition": "confirmatory_initial",
+                    "reserve_rank": None,
+                }
+            ],
         },
     )
     inputs_by_name = {
@@ -140,11 +161,15 @@ def _fixture(tmp_path: Path, *, frozen: bool = True) -> tuple[Path, Path]:
         {
             "schema": "pact.projected-cochange-report/v1",
             "status": "CANDIDATE_NOT_FROZEN",
-            "decision_record": {"sha256": _sha(decision)},
+            "decision_record": {
+                "sha256": _sha(decision),
+                "semantic_sha256": decision_semantic_sha256(decision_payload),
+            },
             "inputs": inputs_by_name,
             "outputs": {
                 evidence.name: _sha(evidence),
                 candidate.name: _sha(candidate),
+                selection.name: _sha(selection),
             },
         },
     )
@@ -158,8 +183,8 @@ def test_freeze_projected_graph_binds_maximum_cohort_and_checksums(tmp_path):
 
     frozen = json.loads((graph / "interaction_weights_frozen.json").read_text())
     assert report["status"] == "PASS"
-    assert report["repositories"] == 2
-    assert report["edges"] == 2
+    assert report["repositories"] == 1
+    assert report["edges"] == 1
     assert frozen["status"] == "FROZEN"
     assert frozen["freeze"]["decision_record_sha256"] == _sha(decision)
 

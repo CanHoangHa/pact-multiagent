@@ -1,9 +1,9 @@
-"""Build the maximum-cohort workload and freeze production COCHANGE G.
+"""Build candidate production G after the blinded gate, then freeze it separately.
 
-This command is intentionally unavailable until the team decision and nested G
-policy both say ``FROZEN``.  It creates new versioned candidate directories, runs
-the Git-history projection, independently verifies the result and finally emits
-``interaction_weights_frozen.json`` plus ``g_freeze_report.json``.
+``--phase candidate`` accepts a proposed policy plus the single-use method-blinded
+pilot-gate decision.  It materializes the predeclared 20/40 cohort and builds G
+without claiming confirmatory status.  ``--phase freeze`` is the later promotion
+boundary and requires explicit team/GVHD ``FROZEN`` approval.
 """
 
 from __future__ import annotations
@@ -39,9 +39,18 @@ def main(argv: list[str] | None = None) -> int:
         default="artifact/configs/confirmatory_data_v1.json",
     )
     parser.add_argument(
+        "--phase",
+        choices=("candidate", "freeze"),
+        required=True,
+    )
+    parser.add_argument(
+        "--pilot-gate",
+        help="method-blinded pilot-gate decision; required for candidate build",
+    )
+    parser.add_argument(
         "--check-only",
         action="store_true",
-        help="validate the frozen decision and fresh output paths without building",
+        help="validate the selected phase without writing outputs",
     )
     args = parser.parse_args(argv)
     os.chdir(ROOT)
@@ -49,26 +58,82 @@ def main(argv: list[str] | None = None) -> int:
     config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     decision_path = _path(config["decision_record"]).resolve()
     decision = json.loads(decision_path.read_text(encoding="utf-8-sig"))
-    if decision.get("status") != "FROZEN":
-        raise ValueError("team decision record must be FROZEN before production G")
     policy = decision.get("interaction_graph_v1")
-    if not isinstance(policy, dict) or policy.get("status") != "FROZEN":
-        raise ValueError("interaction-graph policy must be FROZEN before production G")
+    if not isinstance(policy, dict):
+        raise ValueError("decision record has no interaction-graph policy")
     for field in ("tasks", "h_nodes", "h_edges", "repositories", "parameters"):
         source = _path(config[field])
         if not source.is_file():
             raise FileNotFoundError(f"missing production-G input: {source}")
     output_root = _path(config["output_root"])
     graph_root = _path(config["g_output_root"])
-    if output_root.exists() or graph_root.exists():
-        raise FileExistsError(
-            "production-G outputs already exist; use a new versioned config, never overwrite"
+    if args.phase == "candidate":
+        if decision.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
+            raise ValueError("decision record is not an approved candidate-build input")
+        if policy.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
+            raise ValueError("interaction-graph policy is not an approved candidate-build input")
+        if not args.pilot_gate:
+            raise ValueError("--pilot-gate is required for candidate production G")
+        gate_path = _path(args.pilot_gate).resolve()
+        if not gate_path.is_file():
+            raise FileNotFoundError(f"missing method-blinded pilot gate: {gate_path}")
+        if output_root.exists() or graph_root.exists():
+            raise FileExistsError(
+                "candidate outputs already exist; use a new versioned config, never overwrite"
+            )
+        if args.check_only:
+            print(
+                json.dumps(
+                    {
+                        "status": "READY",
+                        "phase": "candidate",
+                        "decision_status": decision.get("status"),
+                        "pilot_gate": gate_path.as_posix(),
+                        "output_root": output_root.as_posix(),
+                        "g_output_root": graph_root.as_posix(),
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+            return 0
+        preparation_report = prepare(config_path)
+        graph_report = build_candidate_g(
+            config_path,
+            pilot_gate_path=gate_path,
         )
+        print(
+            json.dumps(
+                {
+                    "status": "CANDIDATE_NOT_FROZEN",
+                    "phase": "candidate",
+                    "preparation": preparation_report,
+                    "projected_g": graph_report,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+
+    if decision.get("status") != "FROZEN":
+        raise ValueError("team decision record must be FROZEN before G promotion")
+    if policy.get("status") != "FROZEN":
+        raise ValueError("interaction-graph policy must be FROZEN before G promotion")
+    if not output_root.is_dir() or not graph_root.is_dir():
+        raise FileNotFoundError("candidate preparation/G outputs do not exist")
+    for destination in (
+        graph_root / "interaction_weights_frozen.json",
+        graph_root / "g_freeze_report.json",
+    ):
+        if destination.exists():
+            raise FileExistsError(f"refusing to overwrite frozen G artifact: {destination}")
     if args.check_only:
         print(
             json.dumps(
                 {
                     "status": "READY",
+                    "phase": "freeze",
                     "decision_record": decision_path.as_posix(),
                     "output_root": output_root.as_posix(),
                     "g_output_root": graph_root.as_posix(),
@@ -78,9 +143,6 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
-
-    preparation_report = prepare(config_path)
-    graph_report = build_candidate_g(config_path)
     freeze_report = freeze_projected_graph(
         graph_root,
         decision_path,
@@ -90,8 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(
             {
                 "status": "PASS",
-                "preparation": preparation_report,
-                "projected_g": graph_report,
+                "phase": "freeze",
                 "freeze": freeze_report,
             },
             indent=2,

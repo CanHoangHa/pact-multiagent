@@ -14,6 +14,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from .decision_identity import decision_semantic_sha256
+
 SUMMARY_SCHEMA = "pact.method-blinded-pilot-summary/v1"
 DECISION_SCHEMA = "pact.static-allocation-data-protocol/v1"
 OUTPUT_SCHEMA = "pact.confirmatory-expansion-decision/v1"
@@ -126,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     result["input_bindings"] = {
         "decision_record_sha256": _sha256(decision_path),
+        "decision_semantic_sha256": decision_semantic_sha256(
+            json.loads(decision_path.read_text(encoding="utf-8-sig"))
+        ),
         "method_blinded_summary_sha256": _sha256(summary_path),
         "source_report_sha256": result["source_report_sha256"],
     }

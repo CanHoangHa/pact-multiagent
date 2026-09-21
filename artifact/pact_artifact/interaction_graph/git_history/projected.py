@@ -24,6 +24,15 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from pact_artifact.data.confirmatory.decision_identity import (
+    decision_semantic_sha256,
+)
+from pact_artifact.data.confirmatory.selection import (
+    load_pilot_gate,
+    materialize_selection,
+    sha256_file,
+)
+
 REPORT_SCHEMA = "pact.projected-cochange-report/v1"
 INTERACTION_SCHEMA = "pact.confirmatory-interaction/v1"
 CANDIDATE_STATUS = "CANDIDATE_NOT_FROZEN"
@@ -290,7 +299,11 @@ def _episode_g_coverage(
     return rows
 
 
-def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
+def build_candidate_g(
+    config_path: str | Path,
+    *,
+    pilot_gate_path: str | Path | None = None,
+) -> dict[str, Any]:
     config_path = Path(config_path)
     config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     candidate_root = Path(config["output_root"])
@@ -324,45 +337,56 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
     if any(policy.get(key) != value for key, value in required_policy.items()):
         raise ProjectedHistoryError("decision record does not match projected G v1 contract")
 
+    gate_value = pilot_gate_path or config.get("pilot_gate_decision")
+    if not gate_value:
+        raise ProjectedHistoryError("post-pilot production G requires --pilot-gate")
+    resolved_gate_path = Path(gate_value)
+    gate = load_pilot_gate(resolved_gate_path, decision)
     split = _read_rows(
         candidate_root / "repository_split.parquet",
-        ["repository_id", "base_commit_full", "repository_local_path", "partition"],
+        [
+            "repository_id",
+            "base_commit_full",
+            "repository_local_path",
+            "partition",
+            "reserve_rank",
+        ],
     )
-    active = [row for row in split if row["partition"] != "reserve"]
-    repository_policy = decision["repository_protocol"]
-    expected_active = int(repository_policy["pilot_repositories"]) + int(
-        repository_policy["maximum_confirmatory_repositories"]
+    selection = materialize_selection(
+        split,
+        decision,
+        gate,
+        gate_sha256=sha256_file(resolved_gate_path),
     )
-    if len(active) != expected_active:
-        raise ProjectedHistoryError(
-            "candidate G must cover the pilot plus maximum confirmatory cohort: "
-            f"expected {expected_active}, observed {len(active)}"
-        )
-    if Counter(row["partition"] for row in active) != Counter(
-        {
-            "pilot": int(repository_policy["pilot_repositories"]),
-            "confirmatory_initial": int(
-                repository_policy["initial_confirmatory_repositories"]
-            ),
-            "confirmatory_expansion": int(
-                repository_policy["maximum_confirmatory_repositories"]
-            )
-            - int(repository_policy["initial_confirmatory_repositories"]),
-        }
-    ):
-        raise ProjectedHistoryError("maximum-cohort partition counts differ from protocol")
+    selected_ids = {
+        str(row["repository_id"]) for row in selection["repositories"]
+    }
+    active = [row for row in split if str(row["repository_id"]) in selected_ids]
+    if len(active) != int(selection["confirmatory_repository_count"]):
+        raise ProjectedHistoryError("selected confirmatory cohort is incomplete")
+    if any(row["partition"] == "pilot" for row in active):
+        raise ProjectedHistoryError("production G must exclude pilot repositories")
     projection = _read_rows(
         candidate_root / "resource_projection.parquet",
         ["repository_id", "base_commit_full", "resource"],
     )
+    projection = [
+        row for row in projection if str(row["repository_id"]) in selected_ids
+    ]
     selected_tasks = _read_rows(
         candidate_root / "selected_tasks.parquet",
         ["instance_id", "repository_id", "target_files"],
     )
+    selected_tasks = [
+        row for row in selected_tasks if str(row["repository_id"]) in selected_ids
+    ]
     episodes = _read_rows(
         candidate_root / "episodes_all_candidate.parquet",
         ["episode_id", "workload_id", "repository_id", "partition", "task_ids", "N"],
     )
+    episodes = [
+        row for row in episodes if str(row["repository_id"]) in selected_ids
+    ]
     resources_by_repo: dict[str, set[str]] = defaultdict(set)
     for row in projection:
         resources_by_repo[row["repository_id"]].add(row["resource"])
@@ -371,6 +395,12 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
     }
 
     output.mkdir(parents=True)
+    selection_path = output / "confirmatory_selection.json"
+    selection_path.write_text(
+        json.dumps(selection, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     all_edges: list[dict[str, Any]] = []
     all_sensitivity_24m_edges: list[dict[str, Any]] = []
     all_sensitivity_include_large_edges: list[dict[str, Any]] = []
@@ -577,7 +607,7 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         "status": CANDIDATE_STATUS,
         "promotion_allowed": False,
         "repositories": len(active),
-        "maximum_cohort_partitions": dict(
+        "selected_cohort_partitions": dict(
             sorted(Counter(row["partition"] for row in active).items())
         ),
         "projected_resources": sum(len(value) for value in resources_by_repo.values()),
@@ -609,7 +639,15 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
         "renamed_paths_followed": sum(row["renamed_paths_followed"] for row in repository_reports),
         "primary_lookback_days": int(policy["lookback_days"]),
         "sensitivity_lookback_days": int(policy["sensitivity_lookback_days"]),
-        "decision_record": {"path": str(decision_path), "sha256": _sha256(decision_path)},
+        "decision_record": {
+            "path": str(decision_path),
+            "sha256": _sha256(decision_path),
+            "semantic_sha256": decision_semantic_sha256(decision),
+        },
+        "pilot_gate": {
+            "path": str(resolved_gate_path),
+            "sha256": _sha256(resolved_gate_path),
+        },
         "inputs": {
             name: _sha256(candidate_root / name)
             for name in (
@@ -636,8 +674,15 @@ def build_candidate_g(config_path: str | Path) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="artifact/configs/confirmatory_data_v1.json")
+    parser.add_argument("--pilot-gate", required=True)
     args = parser.parse_args(argv)
-    print(json.dumps(build_candidate_g(args.config), indent=2, sort_keys=True))
+    print(
+        json.dumps(
+            build_candidate_g(args.config, pilot_gate_path=args.pilot_gate),
+            indent=2,
+            sort_keys=True,
+        )
+    )
     return 0
 
 

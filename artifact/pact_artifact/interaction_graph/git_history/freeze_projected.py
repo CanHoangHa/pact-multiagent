@@ -18,6 +18,11 @@ from typing import Any, Sequence
 
 import pyarrow.parquet as pq
 
+from pact_artifact.data.confirmatory.decision_identity import (
+    decision_semantic_sha256,
+)
+from pact_artifact.data.confirmatory.selection import SELECTION_SCHEMA
+
 from .projected import INTERACTION_SCHEMA, REPORT_SCHEMA
 
 FREEZE_REPORT_SCHEMA = "pact.projected-cochange-freeze/v1"
@@ -74,6 +79,7 @@ def freeze_projected_graph(
     )
     split_path = input_root / "repository_split.parquet"
     projection_path = split_path.parent / "resource_projection.parquet"
+    selection_path = root / "confirmatory_selection.json"
     frozen_path = (
         Path(output).resolve()
         if output is not None
@@ -102,8 +108,11 @@ def freeze_projected_graph(
     if report.get("schema") != REPORT_SCHEMA or report.get("status") != "CANDIDATE_NOT_FROZEN":
         raise ProjectedGraphFreezeError("projected G report is not a candidate build report")
     decision_sha = _sha256(decision_path)
-    if report.get("decision_record", {}).get("sha256") != decision_sha:
-        raise ProjectedGraphFreezeError("projected G was not built from this frozen decision")
+    semantic_sha = decision_semantic_sha256(decision)
+    if report.get("decision_record", {}).get("semantic_sha256") != semantic_sha:
+        raise ProjectedGraphFreezeError(
+            "projected G policy differs from the frozen decision"
+        )
 
     report_outputs = report.get("outputs")
     if not isinstance(report_outputs, dict):
@@ -122,21 +131,69 @@ def freeze_projected_graph(
         if not source.is_file() or _sha256(source) != expected:
             raise ProjectedGraphFreezeError(f"projected G input checksum mismatch: {name}")
 
+    selection = _load_json(selection_path, "confirmatory repository selection")
+    if (
+        selection.get("schema") != SELECTION_SCHEMA
+        or selection.get("status") != "CANDIDATE_NOT_FROZEN"
+        or selection.get("method_blinded") is not True
+        or selection.get("decision_semantic_sha256") != semantic_sha
+    ):
+        raise ProjectedGraphFreezeError("confirmatory selection is not a valid blinded candidate")
+
     split_rows = pq.read_table(split_path).to_pylist()
-    active_rows = [row for row in split_rows if row["partition"] != "reserve"]
+    split_by_repository = {
+        str(row["repository_id"]): row for row in split_rows
+    }
     repository_policy = decision["repository_protocol"]
-    expected_count = int(repository_policy["pilot_repositories"]) + int(
-        repository_policy["maximum_confirmatory_repositories"]
+    initial_count = int(repository_policy["initial_confirmatory_repositories"])
+    maximum_count = int(repository_policy["maximum_confirmatory_repositories"])
+    expected_count = selection.get("confirmatory_repository_count")
+    if isinstance(expected_count, bool) or expected_count not in {
+        initial_count,
+        maximum_count,
+    }:
+        raise ProjectedGraphFreezeError("selection has an unauthorized repository count")
+    selection_rows = selection.get("repositories")
+    if not isinstance(selection_rows, list) or len(selection_rows) != expected_count:
+        raise ProjectedGraphFreezeError("confirmatory selection is incomplete")
+    selected_ids: set[str] = set()
+    expansion_ranks: list[int] = []
+    for row in selection_rows:
+        if not isinstance(row, dict):
+            raise ProjectedGraphFreezeError("invalid confirmatory selection row")
+        repository = str(row.get("repository_id", ""))
+        split_row = split_by_repository.get(repository)
+        if repository in selected_ids or split_row is None:
+            raise ProjectedGraphFreezeError("unknown or duplicate selected repository")
+        selected_ids.add(repository)
+        partition = str(row.get("source_partition", ""))
+        if partition not in {"confirmatory_initial", "confirmatory_expansion"}:
+            raise ProjectedGraphFreezeError("pilot/reserve repository entered confirmatory selection")
+        if (
+            split_row["partition"] != partition
+            or str(split_row["base_commit_full"]) != str(row.get("base_commit_full", ""))
+        ):
+            raise ProjectedGraphFreezeError("selection differs from the preregistered split")
+        if partition == "confirmatory_expansion":
+            expansion_ranks.append(int(row["reserve_rank"]))
+    initial_observed = sum(
+        row["source_partition"] == "confirmatory_initial" for row in selection_rows
     )
-    if len(active_rows) != expected_count:
-        raise ProjectedGraphFreezeError("maximum authorized repository cohort is incomplete")
+    if initial_observed != initial_count:
+        raise ProjectedGraphFreezeError("initial confirmatory cohort is incomplete")
+    expected_expansion = expected_count - initial_count
+    if sorted(expansion_ranks) != list(range(1, expected_expansion + 1)):
+        raise ProjectedGraphFreezeError("selection is not the preregistered expansion prefix")
+
     expected_revisions = {
         str(row["repository_id"]): str(row["base_commit_full"])
-        for row in active_rows
+        for row in selection_rows
     }
     resources: dict[str, set[str]] = {}
     for row in pq.read_table(projection_path).to_pylist():
-        resources.setdefault(str(row["repository_id"]), set()).add(str(row["resource"]))
+        repository = str(row["repository_id"])
+        if repository in selected_ids:
+            resources.setdefault(repository, set()).add(str(row["resource"]))
 
     repositories = candidate.get("repositories")
     if not isinstance(repositories, list) or len(repositories) != expected_count:
@@ -195,8 +252,10 @@ def freeze_projected_graph(
     frozen["status"] = "FROZEN"
     frozen["freeze"] = {
         "decision_record_sha256": decision_sha,
+        "decision_semantic_sha256": semantic_sha,
         "candidate_interaction_sha256": _sha256(candidate_path),
         "projected_g_report_sha256": _sha256(build_report_path),
+        "confirmatory_selection_sha256": _sha256(selection_path),
         "repository_count": expected_count,
         "edge_count": edge_count,
     }
@@ -211,8 +270,10 @@ def freeze_projected_graph(
         "schema": FREEZE_REPORT_SCHEMA,
         "status": "PASS",
         "decision_record_sha256": decision_sha,
+        "decision_semantic_sha256": semantic_sha,
         "candidate_interaction_sha256": _sha256(candidate_path),
         "projected_g_report_sha256": _sha256(build_report_path),
+        "confirmatory_selection_sha256": _sha256(selection_path),
         "frozen_interaction_sha256": _sha256(frozen_path),
         "repositories": expected_count,
         "edges": edge_count,
