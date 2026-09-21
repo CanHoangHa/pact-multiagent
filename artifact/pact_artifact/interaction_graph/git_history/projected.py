@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Sequence
@@ -36,6 +37,8 @@ from pact_artifact.data.confirmatory.selection import (
 REPORT_SCHEMA = "pact.projected-cochange-report/v1"
 INTERACTION_SCHEMA = "pact.confirmatory-interaction/v1"
 CANDIDATE_STATUS = "CANDIDATE_NOT_FROZEN"
+RAW_ANCESTRY_SCHEMA = "pact.raw-ancestry-set/v1"
+RAW_ANCESTRY_ALGORITHM_VERSION = "raw-ancestry-set/v1"
 
 
 class ProjectedHistoryError(ValueError):
@@ -64,15 +67,20 @@ def _timestamp(value: str) -> datetime:
 
 
 def _git(repo: Path, *args: str) -> str:
+    environment = os.environ.copy()
+    # This is intentionally set for every scientific read.  A local refs/replace
+    # must not change the candidate graph or provenance of identical raw objects.
+    environment["GIT_NO_REPLACE_OBJECTS"] = "1"
     try:
         completed = subprocess.run(
-            ["git", "-c", "core.quotepath=false", *args],
+            ["git", "--no-replace-objects", "-c", "core.quotepath=false", *args],
             cwd=repo,
             check=True,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=environment,
         )
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
@@ -81,7 +89,10 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def parse_name_status_history(
-    output: str, resources: Iterable[str]
+    output: str,
+    resources: Iterable[str],
+    *,
+    exclude_commit_ids: Iterable[str] = (),
 ) -> Iterator[ProjectedCommit]:
     """Parse newest-first ``git log --name-status`` output and follow renames.
 
@@ -91,6 +102,7 @@ def parse_name_status_history(
     """
 
     aliases = {resource: resource for resource in resources}
+    excluded = frozenset(exclude_commit_ids)
     for block in output.split("\x00"):
         lines = [line.rstrip("\r") for line in block.splitlines() if line.strip()]
         if not lines:
@@ -120,13 +132,90 @@ def parse_name_status_history(
             canonical = aliases.get(path)
             if canonical is not None:
                 changed.add(canonical)
-        yield ProjectedCommit(
-            sha=header[0],
-            timestamp=header[1],
-            changed_files=tuple(sorted(changed)),
-            total_changed_files=changed_entries,
-            renamed_paths=renamed_paths,
+        # The base commit is not evidence, but its rename information is useful
+        # when mapping a frozen resource name back through its history.
+        if header[0] not in excluded:
+            yield ProjectedCommit(
+                sha=header[0],
+                timestamp=header[1],
+                changed_files=tuple(sorted(changed)),
+                total_changed_files=changed_entries,
+                renamed_paths=renamed_paths,
+            )
+
+
+def _canonical_commit(repo: Path, revision: str) -> str:
+    value = _git(repo, "rev-parse", "--verify", f"{revision}^{{commit}}").strip()
+    if len(value) != 40 or any(character not in "0123456789abcdef" for character in value):
+        raise ProjectedHistoryError("scientific Git history requires SHA-1 commit IDs")
+    return value
+
+
+def _object_format(repo: Path) -> str:
+    value = _git(repo, "rev-parse", "--show-object-format").strip()
+    if value != "sha1":
+        raise ProjectedHistoryError(
+            f"scientific Git history requires object format sha1, found {value!r}"
         )
+    return value
+
+
+def _raw_ancestry_digest(commit_ids: Iterable[str]) -> str:
+    canonical = sorted(set(commit_ids))
+    if any(len(value) != 40 or any(character not in "0123456789abcdef" for character in value) for value in canonical):
+        raise ProjectedHistoryError("raw ancestry contains a non-SHA-1 commit ID")
+    payload = ("\n".join(canonical) + "\n").encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def raw_ancestry_metadata(
+    repo: Path,
+    base_commit: str,
+    *,
+    lookback_days: int,
+) -> dict[str, Any]:
+    """Return the canonical all-parent, base-exclusive raw ancestry contract."""
+
+    if lookback_days <= 0:
+        raise ProjectedHistoryError("lookback days must be positive")
+    object_format = _object_format(repo)
+    base = _canonical_commit(repo, base_commit)
+    base_timestamp = _base_timestamp(repo, base)
+    raw_id_set = set(_git(repo, "rev-list", base).splitlines()) - {base}
+    raw_ids = sorted(raw_id_set)
+    digest = _raw_ancestry_digest(raw_ids)
+    timestamps: dict[str, str] = {}
+    for line in _git(repo, "log", base, "--format=%H%x09%cI").splitlines():
+        commit, separator, timestamp = line.partition("\t")
+        if separator and commit in raw_id_set:
+            _timestamp(timestamp)
+            timestamps[commit] = timestamp
+    if set(timestamps) != raw_id_set:
+        raise ProjectedHistoryError("raw ancestry timestamps are incomplete")
+    observable_start = (
+        min(timestamps.values(), key=_timestamp) if timestamps else base_timestamp
+    )
+    nominal_start = _timestamp(base_timestamp) - timedelta(days=lookback_days)
+    observed_start = _timestamp(observable_start)
+    effective_start = max(nominal_start, observed_start)
+    return {
+        "schema": RAW_ANCESTRY_SCHEMA,
+        "algorithm_version": RAW_ANCESTRY_ALGORITHM_VERSION,
+        "object_format": object_format,
+        "base_commit_full": base,
+        "base_commit_included": False,
+        "ordering": "commit_id_lexicographic_ascending",
+        "encoding": "UTF-8",
+        "line_ending": "LF",
+        "trailing_newline": True,
+        "raw_ancestry_commit_count": len(raw_ids),
+        "raw_ancestry_commit_set_sha256": digest,
+        "base_commit_committer_time": base_timestamp,
+        "observable_history_start": observable_start,
+        "effective_start": effective_start.isoformat(),
+        "history_left_truncated": observed_start > nominal_start,
+        "lookback_days": lookback_days,
+    }
 
 
 def stream_ordinary_ancestors(
@@ -136,22 +225,27 @@ def stream_ordinary_ancestors(
     *,
     rename_similarity_percent: int,
 ) -> Iterator[ProjectedCommit]:
-    """Yield projected non-merge ancestors, excluding the pinned base commit."""
+    """Yield all-parent projected non-merge ancestors, excluding the base evidence."""
 
     if not 0 < rename_similarity_percent <= 100:
         raise ProjectedHistoryError("rename similarity must be in 1..100")
 
+    base = _canonical_commit(repo, base_commit)
     output = _git(
         repo,
         "log",
-        f"{base_commit}^",
+        base,
         "--no-merges",
         f"--find-renames={rename_similarity_percent}%",
         "--date=iso-strict",
         "--format=%x00%H%x09%cI",
         "--name-status",
     )
-    yield from parse_name_status_history(output, resources)
+    yield from parse_name_status_history(
+        output,
+        resources,
+        exclude_commit_ids=(base,),
+    )
 
 
 def aggregate_projected_history(
@@ -273,7 +367,10 @@ def _base_timestamp(repo: Path, revision: str) -> str:
 
 
 def _merge_count(repo: Path, revision: str) -> int:
-    return int(_git(repo, "rev-list", "--count", "--merges", f"{revision}^").strip())
+    base = _canonical_commit(repo, revision)
+    merges = set(_git(repo, "rev-list", "--merges", base).splitlines())
+    merges.discard(base)
+    return len(merges)
 
 
 def _episode_g_coverage(

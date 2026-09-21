@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 from pact_artifact.interaction_graph.git_history.projected import (
@@ -7,7 +9,42 @@ from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedHistoryError,
     aggregate_projected_history,
     parse_name_status_history,
+    raw_ancestry_metadata,
+    stream_ordinary_ancestors,
 )
+
+
+def _git(repo, *args: str) -> str:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return completed.stdout.strip()
+
+
+def _commit(repo, path: str, content: str, message: str) -> str:
+    (repo / path).write_text(content, encoding="utf-8")
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _merge_history(repo):
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "PACT Test")
+    root = _commit(repo, "root.txt", "root\n", "root")
+    primary = _git(repo, "branch", "--show-current")
+    _git(repo, "checkout", "-q", "-b", "side")
+    side = _commit(repo, "side.py", "side\n", "side")
+    _git(repo, "checkout", "-q", primary)
+    main = _commit(repo, "main.py", "main\n", "main")
+    _git(repo, "merge", "--no-ff", "-q", "side", "-m", "merge side")
+    return root, side, main, _git(repo, "rev-parse", "HEAD")
 
 
 def test_projected_history_uses_relevant_files_and_exact_jaccard():
@@ -133,3 +170,49 @@ def test_projected_history_rejects_non_normalized_resources():
         aggregate_projected_history(
             [], {"src\\a.py"}, cutoff_timestamp="2024-01-01T00:00:00Z"
         )
+
+
+def test_raw_ancestry_includes_every_merge_parent_and_excludes_base(tmp_path):
+    root, side, main, base = _merge_history(tmp_path)
+
+    metadata = raw_ancestry_metadata(tmp_path, base, lookback_days=365)
+    commits = list(
+        stream_ordinary_ancestors(
+            tmp_path,
+            base,
+            {"side.py", "main.py"},
+            rename_similarity_percent=50,
+        )
+    )
+
+    assert metadata["base_commit_full"] == base
+    assert metadata["raw_ancestry_commit_count"] == 3
+    assert base not in {commit.sha for commit in commits}
+    assert {root, side, main}.issubset(
+        set(_git(tmp_path, "rev-list", base).splitlines())
+    )
+    assert {side, main}.issubset({commit.sha for commit in commits})
+
+
+def test_root_base_has_empty_raw_ancestry_and_is_truncated(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "PACT Test")
+    base = _commit(tmp_path, "root.txt", "root\n", "root")
+
+    metadata = raw_ancestry_metadata(tmp_path, base, lookback_days=365)
+
+    assert metadata["raw_ancestry_commit_count"] == 0
+    assert metadata["history_left_truncated"] is True
+    assert metadata["observable_history_start"] == metadata["base_commit_committer_time"]
+
+
+def test_replace_refs_do_not_change_raw_ancestry_contract(tmp_path):
+    _root, side, main, base = _merge_history(tmp_path)
+    before = raw_ancestry_metadata(tmp_path, base, lookback_days=365)
+
+    _git(tmp_path, "replace", side, main)
+    after = raw_ancestry_metadata(tmp_path, base, lookback_days=365)
+
+    assert after["raw_ancestry_commit_set_sha256"] == before["raw_ancestry_commit_set_sha256"]
+    assert after["object_format"] == "sha1"
