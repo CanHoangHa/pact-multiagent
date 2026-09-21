@@ -11,6 +11,7 @@ from pact_artifact.data.confirmatory.decision_identity import decision_semantic_
 from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedCommit,
     ProjectedHistoryError,
+    _merge_lineage_aliases,
     aggregate_projected_history,
     build_candidate_g,
     _write_edges,
@@ -179,6 +180,93 @@ def test_name_status_parser_fails_closed_on_ambiguous_lineage_rename():
 
     with pytest.raises(ProjectedHistoryError, match="ambiguous multi-lineage rename"):
         list(parse_name_status_history(output, {"src/new.py"}))
+
+
+def test_merge_lineage_unique_parent_mapping_is_accepted(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "PACT Test")
+    _commit(tmp_path, "models.py", "models\n", "root")
+    primary = _git(tmp_path, "branch", "--show-current")
+    _git(tmp_path, "checkout", "-q", "-b", "split")
+    _git(tmp_path, "mv", "models.py", "worksheet.py")
+    _git(tmp_path, "commit", "-q", "-m", "rename worksheet")
+    split = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-q", primary)
+    _commit(tmp_path, "models.py", "models updated\n", "primary update")
+    _git(tmp_path, "merge", "--no-ff", "-q", "split", "-m", "merge split")
+    merge = _git(tmp_path, "rev-parse", "HEAD")
+    primary_parent, split_parent = _git(
+        tmp_path, "rev-list", "--parents", "-n", "1", merge
+    ).split()[1:]
+
+    aliases = _merge_lineage_aliases(
+        tmp_path,
+        merge,
+        (primary_parent, split_parent),
+        {"worksheet.py"},
+        rename_similarity_percent=50,
+    )
+
+    assert aliases == {"models.py": "worksheet.py"}
+
+
+def test_merge_lineage_competing_parent_mappings_fail_closed(monkeypatch, tmp_path):
+    import pact_artifact.interaction_graph.git_history.projected as projected
+
+    parent_one = "1" * 40
+    parent_two = "2" * 40
+    merge = "3" * 40
+
+    def fake_git(_repo, *args):
+        if args[0] == "diff":
+            return (
+                "R100\tmodels.py\tworksheet.py\n"
+                if args[-2] == parent_one
+                else "R100\tlegacy.py\tworksheet.py\n"
+            )
+        raise AssertionError(args)
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+
+    with pytest.raises(ProjectedHistoryError, match="ambiguous merge-lineage"):
+        _merge_lineage_aliases(
+            tmp_path,
+            merge,
+            (parent_one, parent_two),
+            {"worksheet.py"},
+            rename_similarity_percent=50,
+        )
+
+
+def test_merge_lineage_target_without_parent_proof_fails_closed(monkeypatch, tmp_path):
+    import pact_artifact.interaction_graph.git_history.projected as projected
+
+    parent_one = "1" * 40
+    parent_two = "2" * 40
+    merge = "3" * 40
+
+    def fake_git(_repo, *args):
+        if args[0] == "diff":
+            return "R100\tmodels.py\tworksheet.py\n" if args[-2] == parent_one else ""
+        raise AssertionError(args)
+
+    def fake_run_git(_repo, *args, check=True):
+        if args[0:2] == ("cat-file", "-e") and args[2] == f"{parent_two}:worksheet.py":
+            return type("Completed", (), {"returncode": 1, "stdout": ""})()
+        return type("Completed", (), {"returncode": 0, "stdout": ""})()
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+    monkeypatch.setattr(projected, "_run_git", fake_run_git)
+
+    with pytest.raises(ProjectedHistoryError, match="lacks unique parent proof"):
+        _merge_lineage_aliases(
+            tmp_path,
+            merge,
+            (parent_one, parent_two),
+            {"worksheet.py"},
+            rename_similarity_percent=50,
+        )
 
 
 def test_projected_history_rejects_non_normalized_resources():

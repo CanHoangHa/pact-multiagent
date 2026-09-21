@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import combinations
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -121,6 +121,7 @@ def parse_name_status_history(
     resources: Iterable[str],
     *,
     exclude_commit_ids: Iterable[str] = (),
+    initial_aliases: Mapping[str, str] | None = None,
 ) -> Iterator[ProjectedCommit]:
     """Parse newest-first ``git log --name-status`` output and follow renames.
 
@@ -130,6 +131,14 @@ def parse_name_status_history(
     """
 
     aliases = {resource: resource for resource in resources}
+    if initial_aliases:
+        for old_path, canonical in initial_aliases.items():
+            existing = aliases.get(old_path)
+            if existing is not None and existing != canonical:
+                raise ProjectedHistoryError(
+                    "conflicting initial projected history aliases"
+                )
+            aliases[old_path] = canonical
     excluded = frozenset(exclude_commit_ids)
     for block in output.split("\x00"):
         lines = [line.rstrip("\r") for line in block.splitlines() if line.strip()]
@@ -300,6 +309,101 @@ def history_window_metadata(
     }
 
 
+def _merge_lineage_aliases(
+    repo: Path,
+    merge: str,
+    parents: Sequence[str],
+    resources: set[str],
+    *,
+    rename_similarity_percent: int,
+) -> dict[str, str]:
+    """Resolve only unique parent-lineage renames into frozen resources.
+
+    Merge commits remain excluded from evidence.  This resolver only supplies
+    aliases for older ordinary commits, and requires the non-renaming parent to
+    contain the target path; content changes on that parent are permitted.
+    """
+
+    candidates: list[tuple[str, str, str]] = []
+    relevant_rows: list[tuple[str, str, str, str]] = []
+    for parent in parents:
+        diff = _git(
+            repo,
+            "diff",
+            "--name-status",
+            f"--find-renames={rename_similarity_percent}%",
+            f"--find-copies={rename_similarity_percent}%",
+            parent,
+            merge,
+        )
+        for line in diff.splitlines():
+            fields = line.split("\t")
+            status = fields[0]
+            paths = [field.replace("\\", "/") for field in fields[1:]]
+            touched = sorted(set(paths) & resources)
+            if not touched:
+                continue
+            relevant_rows.append((parent, status, *paths))
+            if status.startswith("R") and len(paths) == 2 and paths[1] in resources:
+                candidates.append((parent, paths[0], paths[1]))
+
+    if not candidates:
+        return {}
+    if len(candidates) != 1:
+        raise ProjectedHistoryError(
+            "ambiguous merge-lineage rename mapping; "
+            f"repository={repo.name}, merge={merge}, "
+            f"candidates={candidates}, relevant_rows={relevant_rows}"
+        )
+
+    candidate_parent, old_path, new_path = candidates[0]
+    candidate_rows = [
+        row for row in relevant_rows
+        if row[0] == candidate_parent
+        and row[1].startswith("R")
+        and row[2:] == (old_path, new_path)
+    ]
+    if len(candidate_rows) != 1:
+        raise ProjectedHistoryError(
+            "ambiguous merge-lineage rename mapping; "
+            f"repository={repo.name}, merge={merge}, "
+            f"candidate={(candidate_parent, old_path, new_path)}, "
+            f"relevant_rows={relevant_rows}"
+        )
+    for row in relevant_rows:
+        if row == candidate_rows[0] or row[1].startswith("M"):
+            continue
+        if row != candidate_rows[0]:
+            raise ProjectedHistoryError(
+                "ambiguous merge-lineage rename mapping; "
+                f"repository={repo.name}, merge={merge}, "
+                f"candidate={(candidate_parent, old_path, new_path)}, "
+                f"competing_row={row}"
+            )
+
+    source_check = _run_git(
+        repo, "cat-file", "-e", f"{candidate_parent}:{old_path}", check=False
+    )
+    if source_check.returncode != 0:
+        raise ProjectedHistoryError(
+            "merge-lineage rename source is missing; "
+            f"repository={repo.name}, merge={merge}, source={old_path}"
+        )
+    for parent in parents:
+        if parent == candidate_parent:
+            continue
+        target_check = _run_git(
+            repo, "cat-file", "-e", f"{parent}:{new_path}", check=False
+        )
+        if target_check.returncode != 0:
+            raise ProjectedHistoryError(
+                "merge-lineage rename lacks unique parent proof; "
+                f"repository={repo.name}, merge={merge}, parent={parent}, "
+                f"target={new_path}"
+            )
+    return {old_path: new_path}
+
+
 def stream_ordinary_ancestors(
     repo: Path,
     base_commit: str,
@@ -314,33 +418,21 @@ def stream_ordinary_ancestors(
 
     base = _canonical_commit(repo, base_commit)
     resource_set = set(resources)
+    initial_aliases: dict[str, str] = {}
     for merge in _git(repo, "rev-list", "--merges", base).splitlines():
         parent_line = _git(repo, "rev-list", "--parents", "-n", "1", merge).split()
-        for parent in parent_line[1:]:
-            diff = _git(
-                repo,
-                "diff",
-                "--name-status",
-                f"--find-renames={rename_similarity_percent}%",
-                parent,
-                merge,
-            )
-            for line in diff.splitlines():
-                fields = line.split("\t")
-                if (
-                    len(fields) == 3
-                    and fields[0].startswith("R")
-                    and ({fields[1].replace("\\", "/"), fields[2].replace("\\", "/")} & resource_set)
-                ):
-                    old_path = fields[1].replace("\\", "/")
-                    new_path = fields[2].replace("\\", "/")
-                    projected_paths = sorted({old_path, new_path} & resource_set)
-                    raise ProjectedHistoryError(
-                        "merge-lineage rename touches a projected resource; "
-                        f"fail closed: repository={repo.name}, merge={merge}, "
-                        f"parent={parent}, old_path={old_path}, new_path={new_path}, "
-                        f"projected_resources={projected_paths}"
-                    )
+        aliases = _merge_lineage_aliases(
+            repo,
+            merge,
+            parent_line[1:],
+            resource_set,
+            rename_similarity_percent=rename_similarity_percent,
+        )
+        for old_path, new_path in aliases.items():
+            previous = initial_aliases.get(old_path)
+            if previous is not None and previous != new_path:
+                raise ProjectedHistoryError("conflicting merge-lineage rename aliases")
+            initial_aliases[old_path] = new_path
     output = _git(
         repo,
         "log",
@@ -355,6 +447,7 @@ def stream_ordinary_ancestors(
         output,
         resource_set,
         exclude_commit_ids=(base,),
+        initial_aliases=initial_aliases,
     )
 
 
