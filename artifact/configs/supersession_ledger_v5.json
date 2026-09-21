@@ -3,6 +3,14 @@
   "source_execution_revision": "95fcd85cf4d8fc1d3ab7e636eee6983abca8aa5e",
   "runs": [
     {
+      "run_id": "release-c056f458",
+      "source_revision": "c056f4589e9f826b77ad72e451d026f866fdb4cb",
+      "artifact_status": "SUPERSEDED_NOT_AUTHORIZED",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The source/release predates the frozen pre-pilot Candidate-G40 contract. It is retained only as audit evidence and cannot authorize Candidate-G40 production, pilot dispatch, confirmatory freeze, packaging, or confirmatory execution."
+    },
+    {
       "run_id": "pilot-v9-khang-shard-01-fresh2",
       "protocol_version": "runtime-confirmatory-v4",
       "artifact_status": "superseded",

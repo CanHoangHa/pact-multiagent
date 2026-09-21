@@ -1,10 +1,8 @@
 """Canonical identities for the static-allocation decision record.
 
-Candidate artifacts are built while governance fields are still proposed.  The
-team later changes only those approval fields to ``FROZEN``.  The semantic
-identity below deliberately excludes approval state while retaining every
-scientific and technical choice, so promotion can prove that no policy changed
-between candidate construction and team sign-off.
+Approval state is governance metadata.  Every scientific and technical decision,
+including Candidate-G40 membership, Git-history semantics, and post-gate behavior,
+remains part of the semantic identity.
 """
 
 from __future__ import annotations

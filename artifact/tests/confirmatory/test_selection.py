@@ -22,6 +22,17 @@ def _decision() -> dict:
             "initial_confirmatory_repositories": 2,
             "maximum_confirmatory_repositories": 4,
         },
+        "candidate_graph_timing": "PRE_PILOT_EXACT_MAXIMUM_COHORT",
+        "post_gate_graph_operation": "SLICE_ONLY_NO_EXTRACTION",
+        "git_history_view": "RAW_ANCESTRY",
+        "git_replace_policy": "IGNORE_REPLACE_REFS",
+        "git_invocation_requirement": "NO_REPLACE_OBJECTS_FOR_ALL_SCIENTIFIC_READS",
+        "history_window_policy": "CLAMP_TO_OBSERVABLE_RAW_ANCESTRY",
+        "candidate_g40_order": {
+            "initial": "repository_id_lexicographic_ascending",
+            "expansion": "reserve_rank_ascending",
+            "composition": "initial_then_expansion",
+        },
         "interaction_graph_v1": {"status": "PROPOSED_FOR_TEAM_FREEZE"},
     }
 
@@ -106,3 +117,28 @@ def test_selection_rejects_gate_bound_to_different_policy(tmp_path):
 
     with pytest.raises(ConfirmatorySelectionError, match="policy differs"):
         load_pilot_gate(gate_path, decision)
+
+
+def test_decision_identity_binds_candidate_g40_science_but_not_governance_status():
+    decision = _decision()
+    baseline = decision_semantic_sha256(decision)
+
+    frozen = json.loads(json.dumps(decision))
+    frozen["status"] = "FROZEN"
+    frozen["interaction_graph_v1"]["status"] = "FROZEN"
+    assert decision_semantic_sha256(frozen) == baseline
+
+    for field, changed in (
+        ("candidate_graph_timing", "POST_PILOT"),
+        ("post_gate_graph_operation", "REBUILD_G"),
+        ("git_history_view", "FIRST_PARENT"),
+        ("git_replace_policy", "ALLOW_REPLACE_REFS"),
+        ("history_window_policy", "NOMINAL_ONLY"),
+    ):
+        mutated = json.loads(json.dumps(decision))
+        mutated[field] = changed
+        assert decision_semantic_sha256(mutated) != baseline
+
+    mutated_order = json.loads(json.dumps(decision))
+    mutated_order["candidate_g40_order"]["composition"] = "EXPANSION_THEN_INITIAL"
+    assert decision_semantic_sha256(mutated_order) != baseline
