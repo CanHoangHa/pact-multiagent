@@ -61,83 +61,133 @@ pending, so this draft reports no measured effect, ranking, interval, or finding
 
 \section{Background and Related Work}
 
-\subsection{Congestion and potential games}
+\subsection{Concurrent changes and conflict evidence}
 
-The classical congestion-game abstraction assigns a cost to each selected resource
-as a function of its occupancy. Rosenthal's construction gives such games an exact
-potential: a unilateral move changes the potential by exactly the moving player's
-cost change~\cite{rosenthal1973}. Monderer and Shapley provide the broader exact-
-potential-game vocabulary used to state this identity and distinguish it from weaker
-ordinal or weighted notions~\cite{monderer1996}. These results motivate a local
-allocation mechanism, but they do not by themselves cover repository-derived pairwise
-exposure. A pairwise term depends on which two placements meet, not only on the load
-of one anonymous resource.
+Conflict detection asks which evolving changes will fail to integrate, and when to
+warn their developers. Crystal speculatively performs version-control operations
+and checks textual, build, and test conflicts~\cite{brun2011}. Studies of merge
+conflicts and software quality examine observed integration outcomes~\cite{brindescu2020}.
+Prediction uses cheaper repository features to anticipate those outcomes:
+Le{\ss}enich et al.\ found that the seven indicators they investigated lacked
+predictive power for conflict frequency~\cite{lessenich2018}. These decisions use
+branch histories or candidate merges along a development timeline, with detection
+or prediction quality as the evaluation target.
 
-\pact{} therefore retains the resource-occupancy component while making the pairwise
-component explicit. For allocation $a=(a_i)_{i\in I}$, concrete-resource load is
-$n_r(a)$ and pair exposure is
+Co-change mining answers a different question: which entities have historically
+changed together? Zimmermann et al.\ use version-history associations to recommend
+related edits~\cite{zimmermann2004}. This supplies a rationale for structural
+coupling as an input, while conflict-prediction evidence cautions against interpreting
+coupling as a calibrated probability of merge failure. In \pact{}, workload graph
+$H$ defines task overlap through common targets; interaction graph $G$ supplies
+the separate co-change weights used to score placements. Thus, workload density and
+priced exposure represent distinct relations. Both are fixed for a comparison.
+
+\subsection{Multi-agent coding and coordination}
+
+Agent frameworks decide who performs a development step and how intermediate
+outputs are communicated. ChatDev organizes software development through
+communicating agents~\cite{qian2024chatdev}; MetaGPT uses role assignments and
+standardized procedures to structure that collaboration~\cite{hong2024metagpt}.
+AutoGen provides configurable agent conversations that can combine language models,
+tools, and human input~\cite{wu2024autogen}. Their sequential dialogue or workflow
+state evolves during execution. Prompts, generated artifacts, and tool feedback
+guide decisions whose objectives concern completion and quality of application tasks.
+
+These mechanisms could consume a placement produced by \pact{}. Their communication
+and generation decisions, however, do not implement the same optimization problem:
+\pact{} chooses among concrete placements of an already fixed functional demand.
+A direct comparison therefore requires an allocation policy extracted under the same
+candidates, resource model, and evaluator. Our independent, greedy, centralized,
+and exact references satisfy that contract; framework-level success rates address a
+different empirical question.
+
+\subsection{Workspace coordination and validation resources}
+
+Workspace isolation separates concurrent edits but creates a need for awareness of
+changes elsewhere. Palant{\'i}r exposes other developers' workspace activity and
+change severity to support coordination~\cite{sarma2003}. Its inputs and warnings
+evolve with edits; the decision is when developers should coordinate or integrate,
+rather than which replica should receive a fixed task footprint.
+
+Repository-aware validation can reduce the work admitted to CI. Ekstazi selects
+tests affected by a revision using dynamic file dependencies, with end-to-end testing
+time as its objective~\cite{gligoric2015}. This is a revision-to-revision selection
+decision; in our formulation, the required test set $T_i$ is immutable. At the
+resource-dispatch layer, Sparrow uses decentralized sampling and queue state to
+schedule tasks for low latency~\cite{ousterhout2013}. It supplies a general cluster
+scheduling comparison, rather than repository-specific evidence. Such a scheduler
+has task arrivals and completions, whereas a static placement specifies resource
+occupancy for one allocation.
+
+TravisTorrent provides linked repository and CI observations~\cite{beller2017},
+but a dataset alone does not validate a placement objective. We use declared,
+dimensionless congestion functions and a frozen co-change graph; converting either
+into execution-time predictions would require separate calibration. Workspace
+awareness, test selection, and dispatch are complementary decisions around this
+allocation layer.
+
+\subsection{Congestion pricing and graph allocation}
+
+Congestion games choose resource subsets from finite strategy spaces and evaluate
+occupancy-dependent private costs. Rosenthal establishes an exact potential for
+classical congestion games~\cite{rosenthal1973}; Monderer and Shapley formalize the
+potential-game identity~\cite{monderer1996}. These are static strategic models:
+an improvement sequence indexes decisions, not elapsed execution time. Equilibrium
+existence alone does not guarantee a low social cost, motivating price-of-anarchy
+analysis~\cite{christodoulou2005}. Pricing network edges and taxing atomic
+congestion games study how incentives alter allocation efficiency~\cite{cole2003,caragiannis2010}.
+Their resource costs and feasible strategies are direct mathematical antecedents,
+but repository-derived pair exposure requires an additional identity-sensitive term.
+
+For allocation $a$, \pact{} combines load $n_r(a)$ with symmetric pair exposure
 \[
-  c_{ij}(a_i,a_j)=\sum_{r\in a_i}\sum_{s\in a_j}h(r,s),
+  c_{ij}(a_i,a_j)=\sum_{r\in a_i}\sum_{s\in a_j}h(r,s).
 \]
-where $h$ is a frozen, symmetric interaction weight. The modeled social cost is
+The resulting modeled social cost is
 \[
   \cost(a)=\sum_r n_r(a)d_r(n_r(a))
     +2\gamma\sum_{i<j}c_{ij}(a_i,a_j).
 \]
-The factor $2\gamma$ is part of the protocol: each unordered pair is enumerated once,
-while both endpoints incur the private exposure. The same convention is used by the
-theory oracle, evaluator, and ILP objective. Pricing and taxation provide related
-context for this accounting choice~\cite{cole2003,caragiannis2010}.
+Each unordered pair appears once and charges both endpoints, giving the
+$2\gamma$ convention shared by the theory, common evaluator, and exact reference.
+The two prices internalize the congestion and pairwise externalities together.
 
-\subsection{Repository and continuous-integration evidence}
+Graph partitioning also assigns interacting objects to groups. Multilevel
+partitioning balances group sizes while reducing edges crossing between
+groups~\cite{karypis1998}. Its static graph input makes it a close structural
+analogue, but ordinary cut minimization favors placing strongly connected vertices
+together. Our exposure penalty can instead favor separating interacting footprints,
+subject to each task's admissible placements and occupancy costs. A partitioner
+would therefore need an explicit objective and feasibility adaptation to be a matched
+baseline.
 
-Repository history and continuous-integration records can support reproducible
-software-engineering measurement. TravisTorrent, for example, combines Travis CI
-and GitHub information as a research dataset~\cite{beller2017}. Here, repository
-evidence is used more narrowly. The workload graph $H$ selects task sets through
-direct target-resource overlap, whereas the interaction graph $G$ supplies the
-co-change evidence used in $h$. Their roles and checksums are recorded separately
-so that the factor defining workload density is not silently identical to the factor
-priced by the mechanism.
+\begin{table}[t]
+\caption{Decision-problem comparison. Time axis denotes development or execution
+state, not iterations of a static optimizer. Each family summarizes the cited
+examples; it is not a claim about every system in that family.}
+\label{tab:related-work-families}
+\small
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}p{.16\linewidth}p{.10\linewidth}p{.15\linewidth}p{.16\linewidth}p{.15\linewidth}p{.22\linewidth}@{}}
+\toprule
+\raggedright Work family & \raggedright Time axis & \raggedright Decision & \raggedright Conflict signal & \raggedright Objective & \raggedright Relationship to \pact{} \tabularnewline
+\midrule
+\raggedright Conflict analysis & \raggedright Branch evolution & \raggedright Warn or predict & \raggedright Edits; merge, build, test checks & \raggedright Detection / prediction quality & \raggedright Motivates exposure; different outcome \tabularnewline
+\raggedright Agent coordination & \raggedright Dialogue / workflow & \raggedright Roles and next actions & \raggedright Messages and tool feedback & \raggedright Task completion / quality & \raggedright Potential placement consumer \tabularnewline
+\raggedright Workspace awareness & \raggedright Evolving edits & \raggedright Coordinate changes & \raggedright Shared artifact activity & \raggedright Earlier awareness & \raggedright Complement to replica placement \tabularnewline
+\raggedright Validation / dispatch & \raggedright Revisions / runtime & \raggedright Tests to run; worker dispatch & \raggedright Dependencies / queue load & \raggedright Testing time / latency & \raggedright Different demand or temporal state \tabularnewline
+\raggedright Congestion pricing & \raggedright Static & \raggedright Resource choice & \raggedright Occupancy costs & \raggedright Allocation efficiency & \raggedright Incentive foundation \tabularnewline
+\raggedright Graph partitioning & \raggedright Static & \raggedright Vertex groups & \raggedright Weighted edges & \raggedright Balanced cuts & \raggedright Related structure; objective adaptation \tabularnewline
+\raggedright \pact{} & \raggedright Static & \raggedright Fixed-demand placement & \raggedright Occupancy and co-change weights & \raggedright Congestion plus pair exposure & \raggedright Common allocation evaluator \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
 
-The current release freezes the minimum validated evidence path: target-file overlap
-for $H$ and Git co-change evidence for $G$. Import, call-graph, and coverage edges
-are not implicitly assumed. They are future protocol variants requiring their own
-extractors, normalization, validation, manifests, and reruns. Likewise, the delay
-family $d_r(k)=\alpha_r k+\beta_r$ uses dimensionless, declared modeling parameters;
-repository or CI history is not treated as a measurement of seconds or queue time.
-
-\subsection{Coordination mechanisms and comparator scope}
-
-Adjacent software-engineering systems can detect conflicts, coordinate concurrent
-agents, or schedule work over compute resources. Those functions are relevant
-motivation, but they are not automatically comparable with this study. A temporal
-admission controller, queue, lock policy, or real-agent planner would add state and
-outcomes that are absent from the frozen static-allocation contract.
-
-The comparator set is consequently defined by the shared allocation object rather
-than by the popularity of a system name. IndependentChoice ignores externalities;
-FixedOrderGreedy adds congestion-aware incremental placement in a frozen order;
-ConflictAwareGreedy adds the same frozen pair-exposure oracle; CentralGreedy uses
-whole-instance interaction degree and incremental modeled cost; and ILP supplies an
-exact reference only when a solver reports a verified optimum on an eligible small
-instance. \pact{} is the decentralized priced method. All six consume the same
-manifest, candidate placements, graph, parameters, budget, and evaluator.
-
-Mechanism ablations are more informative for the central causal question than an
-unmatched reimplementation of a broad agent framework. Removing congestion pricing
-tests the resource externality; removing conflict pricing tests the structural
-externality; removing both gives an unpriced control; and log-linear updates test the
-idealized stochastic update rule. These labels describe allocation behavior only;
-they do not imply that a comparator schedules tasks or executes a patch.
-
-\subsection{Positioning}
-
-The paper's novelty claim is deliberately layered. The potential-game machinery is
-classical, and repository/CI traces are established sources of software-engineering
-evidence. The study combines those foundations in a trace-driven static allocation
-contract in which (i) functional demand is invariant across placements, (ii) concrete
-workspace and validation replicas are explicit, (iii) congestion and pair exposure
-are priced together, and (iv) every empirical quantity is derived by a common
-evaluator from canonical events. This positioning does not require claiming that
-\pact{} is the first system for conflict detection or multi-agent coordination.
+Table~\ref{tab:related-work-families} bounds our positioning. The proposed
+combination is immutable-demand placement over replica-indexed repository and
+validation resources, joint congestion/conflict pricing, and comparison through a
+common static-allocation evaluator. Classical potential-game theory supplies the
+mathematical foundation; the contribution lies in this placement formulation and
+the alignment of its two externalities with local incentives, under the stated
+symmetry, uniform-charging, separability, and serial-activation assumptions.
