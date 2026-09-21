@@ -195,9 +195,6 @@ def raw_ancestry_metadata(
     observable_start = (
         min(timestamps.values(), key=_timestamp) if timestamps else base_timestamp
     )
-    nominal_start = _timestamp(base_timestamp) - timedelta(days=lookback_days)
-    observed_start = _timestamp(observable_start)
-    effective_start = max(nominal_start, observed_start)
     return {
         "schema": RAW_ANCESTRY_SCHEMA,
         "algorithm_version": RAW_ANCESTRY_ALGORITHM_VERSION,
@@ -212,9 +209,30 @@ def raw_ancestry_metadata(
         "raw_ancestry_commit_set_sha256": digest,
         "base_commit_committer_time": base_timestamp,
         "observable_history_start": observable_start,
-        "effective_start": effective_start.isoformat(),
-        "history_left_truncated": observed_start > nominal_start,
+        **history_window_metadata(
+            base_timestamp,
+            observable_start,
+            lookback_days=lookback_days,
+        ),
+    }
+
+
+def history_window_metadata(
+    base_commit_committer_time: str,
+    observable_history_start: str,
+    *,
+    lookback_days: int,
+) -> dict[str, Any]:
+    """Derive one declared window from already-measured raw ancestry metadata."""
+
+    if lookback_days <= 0:
+        raise ProjectedHistoryError("lookback days must be positive")
+    nominal_start = _timestamp(base_commit_committer_time) - timedelta(days=lookback_days)
+    observed_start = _timestamp(observable_history_start)
+    return {
         "lookback_days": lookback_days,
+        "effective_start": max(nominal_start, observed_start).isoformat(),
+        "history_left_truncated": observed_start > nominal_start,
     }
 
 
