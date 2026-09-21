@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import inspect
 
 import pytest
 
@@ -9,7 +10,9 @@ from pact_artifact.data.confirmatory.decision_identity import (
 )
 from pact_artifact.data.confirmatory.selection import (
     ConfirmatorySelectionError,
+    load_candidate_g40_manifest,
     load_pilot_gate,
+    materialize_candidate_view,
     materialize_selection,
 )
 
@@ -142,3 +145,40 @@ def test_decision_identity_binds_candidate_g40_science_but_not_governance_status
     mutated_order = json.loads(json.dumps(decision))
     mutated_order["candidate_g40_order"]["composition"] = "EXPANSION_THEN_INITIAL"
     assert decision_semantic_sha256(mutated_order) != baseline
+
+
+def test_post_gate_view_is_a_rank_prefix_without_git_or_preparation(tmp_path):
+    decision = _decision()
+    manifest = {
+        "schema": "pact.confirmatory-g40-manifest/v1",
+        "status": "CANDIDATE_NOT_FROZEN",
+        "decision_semantic_sha256": decision_semantic_sha256(decision),
+        "repositories": [
+            {
+                "candidate_rank": index,
+                "repository_id": f"owner/{chr(96 + index)}",
+                "base_commit_full": chr(96 + index) * 40,
+                "source_partition": (
+                    "confirmatory_initial" if index <= 2 else "confirmatory_expansion"
+                ),
+                "reserve_rank": None if index <= 2 else index - 2,
+            }
+            for index in range(1, 5)
+        ],
+    }
+    manifest_path = tmp_path / "g40.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    rows = load_candidate_g40_manifest(manifest_path, decision)
+    view = materialize_candidate_view(
+        rows,
+        decision,
+        _gate(decision, 2),
+        gate_sha256="a" * 64,
+        parent_candidate_payload_root="b" * 64,
+    )
+
+    assert [row["candidate_rank"] for row in view["repositories"]] == [1, 2]
+    assert view["parent_candidate_payload_root"] == "b" * 64
+    source = inspect.getsource(materialize_candidate_view)
+    assert "subprocess" not in source
+    assert "prepare" not in source

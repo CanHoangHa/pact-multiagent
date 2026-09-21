@@ -1,6 +1,6 @@
 # Candidate-G40 pre-pilot implementation plan
 
-Status: `READY_FOR_TEAM_POLICY_SIGNOFF`
+Status: `TEAM_POLICY_ACCEPTED_IMPLEMENTATION_ACTIVE`
 
 This document is an implementation handoff. It does not authorize a pilot run and
 does not itself freeze the scientific policy. Implementation may start only after
@@ -712,4 +712,3 @@ This implementation is complete only when all of the following are true:
 - New Docker image, pilot releases, release ZIP, four preflights, and resource
   qualification pass.
 - No pilot shard has been dispatched before all preceding requirements are met.
-

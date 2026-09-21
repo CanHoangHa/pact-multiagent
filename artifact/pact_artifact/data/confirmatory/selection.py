@@ -11,6 +11,8 @@ from .decision_identity import decision_semantic_sha256
 
 GATE_SCHEMA = "pact.confirmatory-expansion-decision/v1"
 SELECTION_SCHEMA = "pact.confirmatory-repository-selection/v1"
+G40_MANIFEST_SCHEMA = "pact.confirmatory-g40-manifest/v1"
+VIEW_SCHEMA = "pact.confirmatory-repository-view/v1"
 
 
 class ConfirmatorySelectionError(ValueError):
@@ -94,11 +96,111 @@ def materialize_selection(
     }
 
 
+def load_candidate_g40_manifest(
+    path: str | Path, decision: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Load the pre-pilot ordered maximum cohort without touching Git or inputs."""
+
+    source = Path(path)
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ConfirmatorySelectionError("cannot read Candidate-G40 manifest") from error
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") != G40_MANIFEST_SCHEMA
+        or payload.get("status") != "CANDIDATE_NOT_FROZEN"
+        or payload.get("decision_semantic_sha256") != decision_semantic_sha256(decision)
+    ):
+        raise ConfirmatorySelectionError("Candidate-G40 manifest is not bound to policy")
+    rows = payload.get("repositories")
+    policy = decision["repository_protocol"]
+    initial = int(policy["initial_confirmatory_repositories"])
+    maximum = int(policy["maximum_confirmatory_repositories"])
+    if not isinstance(rows, list) or len(rows) != maximum:
+        raise ConfirmatorySelectionError("Candidate-G40 manifest has wrong repository count")
+    seen: set[str] = set()
+    normalized: list[dict[str, Any]] = []
+    for rank, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise ConfirmatorySelectionError("invalid Candidate-G40 row")
+        repository = str(row.get("repository_id", ""))
+        partition = str(row.get("source_partition", ""))
+        expected_partition = (
+            "confirmatory_initial" if rank <= initial else "confirmatory_expansion"
+        )
+        if (
+            not repository
+            or repository in seen
+            or int(row.get("candidate_rank", 0)) != rank
+            or partition != expected_partition
+        ):
+            raise ConfirmatorySelectionError("Candidate-G40 rank or partition is invalid")
+        if rank > initial and int(row.get("reserve_rank", 0)) != rank - initial:
+            raise ConfirmatorySelectionError("Candidate-G40 expansion is not the frozen prefix")
+        seen.add(repository)
+        normalized.append(
+            {
+                "candidate_rank": rank,
+                "repository_id": repository,
+                "base_commit_full": str(row.get("base_commit_full", "")),
+                "source_partition": partition,
+                "reserve_rank": row.get("reserve_rank"),
+            }
+        )
+    return normalized
+
+
+def materialize_candidate_view(
+    candidate_rows: Sequence[dict[str, Any]],
+    decision: dict[str, Any],
+    gate: dict[str, Any],
+    *,
+    gate_sha256: str,
+    parent_candidate_payload_root: str,
+) -> dict[str, Any]:
+    """Select the immutable 20/40 view; this boundary never extracts Git history."""
+
+    if len(parent_candidate_payload_root) != 64:
+        raise ConfirmatorySelectionError("Candidate payload root must be a SHA-256")
+    count = int(gate["confirmatory_repositories"])
+    policy = decision["repository_protocol"]
+    allowed = {
+        int(policy["initial_confirmatory_repositories"]),
+        int(policy["maximum_confirmatory_repositories"]),
+    }
+    if count not in allowed:
+        raise ConfirmatorySelectionError("pilot gate selected an undeclared repository count")
+    rows = list(candidate_rows)
+    if [int(row.get("candidate_rank", 0)) for row in rows] != list(
+        range(1, len(rows) + 1)
+    ):
+        raise ConfirmatorySelectionError("Candidate-G40 rows are not rank ordered")
+    selected = rows[:count]
+    if len(selected) != count:
+        raise ConfirmatorySelectionError("Candidate-G40 has too few repositories")
+    return {
+        "schema": VIEW_SCHEMA,
+        "status": "SELECTED_NOT_FROZEN",
+        "method_blinded": True,
+        "confirmatory_repository_count": count,
+        "repository_expansion_triggered": bool(gate["repository_expansion_triggered"]),
+        "pilot_gate_sha256": gate_sha256,
+        "decision_semantic_sha256": decision_semantic_sha256(decision),
+        "parent_candidate_payload_root": parent_candidate_payload_root,
+        "repositories": selected,
+    }
+
+
 __all__ = [
     "ConfirmatorySelectionError",
     "GATE_SCHEMA",
+    "G40_MANIFEST_SCHEMA",
     "SELECTION_SCHEMA",
+    "VIEW_SCHEMA",
+    "load_candidate_g40_manifest",
     "load_pilot_gate",
+    "materialize_candidate_view",
     "materialize_selection",
     "sha256_file",
 ]
