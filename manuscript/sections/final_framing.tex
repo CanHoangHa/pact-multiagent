@@ -2,80 +2,62 @@
 
 \section{Introduction}
 
-Software-engineering work is increasingly decomposed into tasks that can be prepared
-for execution against a common repository. That decomposition does not make the
-tasks independent. Two tasks may require the same concrete repository replica, and
-their resource footprints may also meet on repository elements that are related by
-co-change evidence. Validation work introduces a second shared resource class:
-different tasks may select the same validation worker even when their repository
-footprints are disjoint. These are allocation concerns that arise before asking
-which task should run next or how a patch should be produced.
+Before execution, an orchestration layer assigns each concurrent task's fixed
+repository and validation demand to concrete replicas and workers. Agent platforms,
+batch planners, and CI dispatchers can consume this placement.
 
-This paper studies that allocation layer in isolation. The empirical object is a
-finite, trace-driven placement problem, not an end-to-end benchmark of coding agents.
-For task $i$, the manifest fixes an immutable functional demand
+Poor placement can concentrate tasks on the same resources and bring structurally
+related footprints together. The allocation layer therefore shapes modeled congestion
+and conflict exposure without changing what any task requires.
+
+Repeated co-changes provide a repository-derived proxy for structural coupling.
+\pact{} turns that signal and resource loads into public local prices, so tasks can
+revise placements without recomputing one centralized assignment.
+
+We study static placement only: the model has no time axis and is not an end-to-end
+execution study. It supports neither throughput nor patch-correctness claims; those
+require a separate execution evaluator.
+
+For task $i$, the manifest fixes immutable functional demand
 $\demand_i=(\demand_i^{\mathrm{repo}},T_i)$ and a finite candidate set
-$\candidate_i$. Every candidate is a placement of the same demand on replica-indexed
-repository resources and one validation worker. The construction predicate
-$\pi_i(a_i)=\demand_i$ is checked for every candidate, so a method chooses where the
-demand is placed rather than what work the task performs. This distinction is
-important: it lets the study compare allocation policies without treating a cheaper
-placement as a different implementation, test obligation, or patch.
+$\candidate_i$. Each candidate maps that same demand to concrete repository replicas
+and one validation worker.
 
-The model has no time axis. A placement is not a start event, queue position, wave,
-or completed execution. Serial activation is only the deterministic order in which
-the allocation methods update a finite instance. Accordingly, the paper does not
-claim improvements in throughput, latency, makespan, continuous-integration minutes,
-patch correctness, developer productivity, or autonomous task success. Those claims
-would require a separate real-agent execution study with its own evaluator.
+The invariant $\pi_i(a_i)=\demand_i$ ensures that a method chooses where work is
+placed, not which repository targets or tests the task requires. This makes placement
+policies comparable without changing the underlying work.
 
-The allocation layer is nevertheless relevant to software engineering. Repository
-and continuous-integration traces are established empirical material for studying
-software-development infrastructure~\cite{beller2017}; the present study uses such
-evidence to construct frozen demands and interaction weights, not to calibrate a
-wall-clock delay model. Multi-agent software-development systems such as ChatDev
-illustrate the broader motivation~\cite{qian2024chatdev}; this study isolates the
-placement contract so a future end-to-end system can add an agent, filesystem, and
-execution evaluator without changing the allocation estimand.
+\pact{} scores candidates with modeled local congestion and pairwise exposure. A
+congestion price charges the externality on other resource users; a conflict price
+charges the exposure imposed on the other endpoint of an interacting pair.
 
-\pact{} assigns each candidate a modeled local cost composed of resource congestion
-and pairwise structural exposure. It then exposes two public externality prices. A
-congestion price charges the marginal cost imposed on other users of a concrete
-resource; a conflict price charges the exposure imposed on the other endpoint of an
-interacting pair. Under finite candidate sets, symmetric interaction weights,
-uniform pair charging, and serial activation, the priced unilateral cost difference
-matches the change in a global modeled social-cost function. The guarantee is about
-this finite allocation game and its stated update process, not about the behavior of
-an LLM.
+With finite candidate sets, symmetric interaction weights, uniform pair charging,
+separability, and serial activation, each priced unilateral cost difference equals
+the change in global modeled social cost.
 
-The confirmatory design keeps every non-treatment input common across methods:
-manifest, candidate space, graph evidence, parameters, activation order, budget,
-environment semantics, and evaluator. The primary comparison is against
-IndependentChoice, with FixedOrderGreedy, ConflictAwareGreedy, CentralGreedy, and an
-ILP reference defining complementary allocation points. Four pre-specified \pact{}
-ablations remove one or both prices or replace deterministic best response with an
-idealized log-linear update. These comparisons identify what the mechanism contributes;
-they are not a claim that the reduced set represents every published scheduler or
-multi-agent system~\cite{qian2024chatdev}.
+The confirmatory design holds manifests, candidate spaces, graph evidence,
+parameters, activation order, budgets, environment semantics, and the evaluator
+constant across methods.
 
-The paper makes four bounded contributions:
+The contrasts span independent choice, congestion- and conflict-aware greedy methods,
+a centralized heuristic, and an exact ILP reference on eligible small instances.
+Four pre-specified ablations isolate the two prices and the update rule.
+
+The paper makes three contributions:
 
 \begin{enumerate}
-  \item a finite allocation formulation for fixed software-task demands over
-  replica-indexed repository and validation resources;
-  \item a two-price mechanism whose exact-potential interpretation connects local
-  placement decisions to modeled social cost under explicit assumptions;
-  \item a deterministic, method-neutral implementation path from frozen manifests
-  through append-only JSONL events, common evaluation, and generated artifacts; and
-  \item a confirmatory design that compares the mechanism and its ablations with
-  common-harness allocation baselines, repository-level inference, and a verified
-  exact-reference policy for tractable ILP instances.
+  \item a static-placement formulation that preserves each software task's immutable
+  functional demand across replica-indexed repository and validation resources;
+  \item a two-price mechanism and exact-potential characterization, bounded by
+  symmetric interaction, uniform pair charging, separability, and serial activation;
+  and
+  \item an evidence-gated confirmatory evaluation designed to measure effectiveness,
+  boundary conditions, and distance from centralized and verified exact references.
 \end{enumerate}
 
-The final contribution is a protocol commitment rather than a result claim. Only
-artifacts marked \texttt{evidence\_class=confirmatory} and \texttt{reportable=true}
-may populate tables, figures, or conclusions. If those artifacts are absent, the
-manuscript remains a scope- and method-level draft and reports no numerical outcome.
+Preregistration, deterministic versioned event traces, a common evaluator, and
+repository-level inference strengthen that evaluation. Confirmatory results remain
+pending, so this draft reports no measured effect, ranking, interval, or finding.
 
 \section{Background and Related Work}
 

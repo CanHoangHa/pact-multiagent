@@ -50,21 +50,19 @@
   }%
 }
 
-\title{PACT: Potential-Game Coordination for Static Allocation of Concurrent Software Tasks}
+\title{PACT: Potential-Game Coordination for Static Placement of Concurrent Software Tasks}
 
 \begin{abstract}
-Concurrent software tasks can contend for repository replicas and validation workers even
-when each task's functional requirement is fixed. We formulate this setting as a finite,
-trace-driven allocation problem: each task chooses one placement of an immutable demand
-from a frozen candidate set. \pact{} adds congestion and conflict externality prices to
-local placement decisions. Under explicitly stated charging, symmetry, separability, and
-serial-activation assumptions, the priced objective aligns unilateral improvements with
-modeled social cost. The implementation records deterministic, versioned JSONL traces and
-compares \pact{} with independent choice, two greedy allocators, a centralized heuristic,
-and an exact ILP reference where optimality is verified. The confirmatory study is
-registered around repository-level inference and generated result artifacts. This draft
-reports neither pilot nor projected outcomes: numerical claims, tables, and figures are
-admitted only after validated confirmatory outputs are rendered.
+Concurrent software tasks must be placed on repository replicas and validation workers
+before execution, and poor placement can concentrate demand and structural conflict exposure.
+We isolate a static-allocation abstraction in which each task chooses among placements of
+one immutable functional demand. \pact{} prices congestion and pairwise structural exposure;
+under symmetric interaction, uniform charging, separability, and serial activation,
+unilateral improvements exactly match modeled social-cost changes. Confirmatory results
+are pending: the registered study will compare \pact{} with shared-harness decentralized,
+greedy, centralized, and exact references using repository-level inference. The resulting
+interpretation is limited to modeled placement quality and does not establish execution-time
+or patch outcomes.
 \end{abstract}
 
 \keywords{potential games, congestion pricing, multi-agent software engineering,
