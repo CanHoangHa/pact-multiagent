@@ -49,6 +49,7 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
         maximum_n=32,
         pilot_size=5,
         confirmatory_size=20,
+        maximum_confirmatory_size=24,
         seed=17,
         namespace="fixture",
     )
@@ -59,6 +60,7 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
         maximum_n=32,
         pilot_size=5,
         confirmatory_size=20,
+        maximum_confirmatory_size=24,
         seed=17,
         namespace="fixture",
     )
@@ -68,7 +70,14 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
     assert membership(first) == membership(second)
     assert sum(row["partition"] == "pilot" for row in first) == 5
     assert sum(row["partition"] == "confirmatory_initial" for row in first) == 20
-    assert sum(row["partition"] == "reserve" for row in first) == 5
+    assert sum(row["partition"] == "confirmatory_expansion" for row in first) == 4
+    assert sum(row["partition"] == "reserve" for row in first) == 1
+    expansion_ranks = sorted(
+        row["reserve_rank"]
+        for row in first
+        if row["partition"] == "confirmatory_expansion"
+    )
+    assert expansion_ranks == [1, 2, 3, 4]
     assert sum(largest_remainder_quotas({str(i): str(i % 3) for i in range(30)}, 5).values()) == 5
     assert len(stratified_select({str(i): str(i % 3) for i in range(30)}, 5, seed=1, namespace="x")) == 5
 
@@ -214,6 +223,7 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
         "repository_protocol": {
             "pilot_repositories": 1,
             "initial_confirmatory_repositories": 2,
+            "maximum_confirmatory_repositories": 2,
             "split_seed": 11,
             "split_namespace": "fixture",
         },

@@ -135,19 +135,36 @@ def repository_split(
     maximum_n: int,
     pilot_size: int,
     confirmatory_size: int,
+    maximum_confirmatory_size: int | None = None,
     seed: int,
     namespace: str,
 ) -> list[dict[str, Any]]:
-    """Create disjoint, deterministic pilot/confirmatory/reserve partitions."""
+    """Create disjoint, deterministic pilot/confirmatory/reserve partitions.
+
+    The expansion cohort is selected before outcomes are available.  It is the
+    only reserve subset that the registered 20-to-40 pilot gate may activate;
+    repositories left in ``reserve`` require a new protocol version.
+    """
+
+    maximum_confirmatory_size = (
+        confirmatory_size
+        if maximum_confirmatory_size is None
+        else int(maximum_confirmatory_size)
+    )
+    if maximum_confirmatory_size < confirmatory_size:
+        raise PreparationError(
+            "maximum confirmatory size cannot be smaller than the initial size"
+        )
 
     eligible = {
         str(row["repository_id"]): row
         for row in repositories
         if node_counts.get(str(row["repository_id"]), 0) >= maximum_n
     }
-    if len(eligible) < pilot_size + confirmatory_size:
+    if len(eligible) < pilot_size + maximum_confirmatory_size:
         raise PreparationError(
-            "not enough repositories support the maximum primary N for disjoint splits"
+            "not enough repositories support the maximum primary N for the "
+            "pilot and maximum confirmatory cohort"
         )
     strata = {
         repo: str(row["repository_size_stratum"])
@@ -166,6 +183,35 @@ def repository_split(
     if pilot & confirmatory:
         raise PreparationError("repository split is not disjoint")
 
+    expansion_size = maximum_confirmatory_size - confirmatory_size
+    reserve_strata = {
+        repo: value
+        for repo, value in remaining_strata.items()
+        if repo not in confirmatory
+    }
+    expansion = (
+        set()
+        if expansion_size == 0
+        else stratified_select(
+            reserve_strata,
+            expansion_size,
+            seed=seed,
+            namespace=f"{namespace}:confirmatory-expansion",
+        )
+    )
+    ordered_expansion = sorted(
+        expansion,
+        key=lambda repo: (_digest(namespace, seed, "reserve-order", repo), repo),
+    )
+    ordered_unused = sorted(
+        (repo for repo in reserve_strata if repo not in expansion),
+        key=lambda repo: (_digest(namespace, seed, "reserve-order", repo), repo),
+    )
+    reserve_rank = {
+        repo: rank
+        for rank, repo in enumerate(ordered_expansion + ordered_unused, start=1)
+    }
+
     result = []
     for repo, row in sorted(eligible.items()):
         partition = (
@@ -173,6 +219,8 @@ def repository_split(
             if repo in pilot
             else "confirmatory_initial"
             if repo in confirmatory
+            else "confirmatory_expansion"
+            if repo in expansion
             else "reserve"
         )
         node_count = node_counts[repo]
@@ -190,6 +238,7 @@ def repository_split(
                 "h_edges": edge_count,
                 "full_h_rho_diagnostic": full_density,
                 "partition": partition,
+                "reserve_rank": reserve_rank.get(repo),
                 "split_seed": seed,
                 "split_namespace": namespace,
                 "status": CANDIDATE_STATUS,
@@ -397,11 +446,11 @@ def build_workloads(
     h_node_ref: str,
     h_edge_ref: str,
 ) -> list[dict[str, Any]]:
-    """Build within-repository density candidates for pilot and initial confirmation."""
+    """Build density candidates for every outcome-independent authorized cohort."""
 
     active = [row for row in split_rows if row["partition"] != "reserve"]
     result: list[dict[str, Any]] = []
-    for partition in ("pilot", "confirmatory_initial"):
+    for partition in ("pilot", "confirmatory_initial", "confirmatory_expansion"):
         repos = [row for row in active if row["partition"] == partition]
         for n in n_levels:
             for row in repos:
@@ -598,8 +647,8 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
     decision = _read_json(paths["decision_record"])
     if decision.get("schema") != DECISION_SCHEMA:
         raise PreparationError("unexpected decision-record schema")
-    if decision.get("status") == "FROZEN":
-        raise PreparationError("candidate builder refuses a frozen record; use a versioned execution stage")
+    if decision.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
+        raise PreparationError("decision record is not an approved preparation input")
     scope = decision["scope"]
     n_levels = tuple(int(value) for value in scope["primary_n"])
     if n_levels != (4, 8, 16, 32) or 64 in n_levels or scope["absolute_overlap_tiers"]:
@@ -683,6 +732,9 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
         maximum_n=max(n_levels),
         pilot_size=int(repository_policy["pilot_repositories"]),
         confirmatory_size=int(repository_policy["initial_confirmatory_repositories"]),
+        maximum_confirmatory_size=int(
+            repository_policy["maximum_confirmatory_repositories"]
+        ),
         seed=int(repository_policy["split_seed"]),
         namespace=str(repository_policy["split_namespace"]),
     )
@@ -758,8 +810,21 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
     _write_parquet(output / "episodes_all_candidate.parquet", episodes)
     pilot_episodes = [row for row in episodes if row["partition"] == "pilot"]
     confirmatory_episodes = [row for row in episodes if row["partition"] == "confirmatory_initial"]
+    expansion_episodes = [
+        row for row in episodes if row["partition"] == "confirmatory_expansion"
+    ]
+    maximum_confirmatory_episodes = confirmatory_episodes + expansion_episodes
     _write_parquet(output / "episodes_pilot_candidate.parquet", pilot_episodes)
     _write_parquet(output / "episodes_confirmatory_candidate.parquet", confirmatory_episodes)
+    if expansion_episodes:
+        _write_parquet(
+            output / "episodes_confirmatory_expansion_candidate.parquet",
+            expansion_episodes,
+        )
+    _write_parquet(
+        output / "episodes_confirmatory_maximum_candidate.parquet",
+        maximum_confirmatory_episodes,
+    )
 
     inputs = {key: {"path": str(path), "sha256": _sha256(path)} for key, path in paths.items()}
     outputs = {

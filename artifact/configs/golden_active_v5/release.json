@@ -5,7 +5,7 @@
   "cell_plan_lock": {
     "path": "artifact/configs/golden_active_v5/cell_plan_lock.json",
     "schema": "pact.cell-plan-lock/v2",
-    "sha256": "3e1d8ff9b8e63c0a65fced134b498024e86323dd0fdf5241c9c2e6ea0fd4ff89"
+    "sha256": "697f1f4273a700aedb4d988fe702c2874555eb950308168f7ad784dc9ce069a2"
   },
   "deterministic_protocol_controls": {
     "ablation_methods": [
@@ -44,10 +44,10 @@
           "increase"
         ],
         "blinded_variance_only": true,
-        "block_size": 4,
+        "block_size": 20,
         "critical_value_alpha": 1.96,
         "critical_value_power": 0.84,
-        "k_max": 80,
+        "k_max": 40,
         "k_min": 20,
         "minimum_effect": 0.1
       },
@@ -102,10 +102,10 @@
   "partition": "pilot",
   "protocol": {
     "path": "artifact/configs/runtime_protocol_v5.yaml",
-    "sha256": "3880dd9444ea1d641f31d3ee240febe167530bfe05c46b86353226a1b88e13b3",
+    "sha256": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
     "version": "runtime-confirmatory-v5"
   },
-  "release_checksum": "a034e810fc70cbc53622493aadedf0e96d7c6cffd2b67ab19a477f298bc4cf52",
+  "release_checksum": "5eb00ea0a3ec79b15f162e5d4c6f255eacb38fbd5540ecf838dd927e99b8379c",
   "release_id": "golden-active-v5",
   "release_lifecycle": "development_rehearsal",
   "release_namespace": "golden-active-v5",
@@ -122,7 +122,7 @@
     "lifecycle": "development_rehearsal",
     "manifest_index_schema": "pact.active-v5-manifest-index/v1",
     "partition": "pilot",
-    "protocol_checksum": "3880dd9444ea1d641f31d3ee240febe167530bfe05c46b86353226a1b88e13b3",
+    "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
     "protocol_version": "runtime-confirmatory-v5",
     "schema": "pact.active-v5-source/v1"
   }

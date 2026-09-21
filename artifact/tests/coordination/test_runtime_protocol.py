@@ -44,6 +44,9 @@ def test_runtime_protocol_v5_locks_estimand_and_separates_sensitivity():
         "keep",
         "increase",
     )
+    assert protocol.analysis["sample_size_adaptation"]["k_min"] == 20
+    assert protocol.analysis["sample_size_adaptation"]["k_max"] == 40
+    assert protocol.analysis["sample_size_adaptation"]["block_size"] == 20
 
 
 def test_v5_runner_requires_verified_execution_context():
