@@ -5,7 +5,7 @@
   "cell_plan_lock": {
     "path": "artifact/configs/golden_active_v5/cell_plan_lock.json",
     "schema": "pact.cell-plan-lock/v2",
-    "sha256": "697f1f4273a700aedb4d988fe702c2874555eb950308168f7ad784dc9ce069a2"
+    "sha256": "5e6ef40e24460c4a4fdbeff5cbbe4fde730ad441400a38825eb4ab4b87c50666"
   },
   "deterministic_protocol_controls": {
     "ablation_methods": [
@@ -105,7 +105,7 @@
     "sha256": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
     "version": "runtime-confirmatory-v5"
   },
-  "release_checksum": "5eb00ea0a3ec79b15f162e5d4c6f255eacb38fbd5540ecf838dd927e99b8379c",
+  "release_checksum": "834b910f259d5a30f2731b1d042a3637298bdccb5c0969eec40a04f73626b20a",
   "release_id": "golden-active-v5",
   "release_lifecycle": "development_rehearsal",
   "release_namespace": "golden-active-v5",

@@ -53,8 +53,8 @@
       "partition": "pilot",
       "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
       "python_implementation": "cpython",
-      "python_version": "3.13.0",
-      "repo_tree_sha256": "a00ea6d4b878bebe58736ecf091c4f458d0e121920536b9cdca2ef60228b4936",
+      "python_version": "3.12.14",
+      "repo_tree_sha256": "559d67114304926bb8644a671c0ddd8f16b3ed04bcdd7fbcb675014441fd3858",
       "solver_identity_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
       "source_metadata": {
         "eligibility": "active_v5",
@@ -78,7 +78,7 @@
   "gamma_values": [
     1.0
   ],
-  "lock_checksum": "697f1f4273a700aedb4d988fe702c2874555eb950308168f7ad784dc9ce069a2",
+  "lock_checksum": "5e6ef40e24460c4a4fdbeff5cbbe4fde730ad441400a38825eb4ab4b87c50666",
   "lock_version": 2,
   "manifest_ids": [
     "golden-active-v5-0001"
@@ -107,7 +107,7 @@
   "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
   "protocol_version": "runtime-confirmatory-v5",
   "python_implementation": "cpython",
-  "python_version": "3.13.0",
+  "python_version": "3.12.14",
   "release": {
     "evidence_class": "pilot",
     "id": "golden-active-v5",
@@ -119,7 +119,7 @@
   "release_checksum": "",
   "release_id": "golden-active-v5",
   "release_namespace": "golden-active-v5",
-  "repo_tree_checksum": "a00ea6d4b878bebe58736ecf091c4f458d0e121920536b9cdca2ef60228b4936",
+  "repo_tree_checksum": "559d67114304926bb8644a671c0ddd8f16b3ed04bcdd7fbcb675014441fd3858",
   "runtime_image": {
     "identity": "golden-build",
     "status": "recorded_build_identity"
