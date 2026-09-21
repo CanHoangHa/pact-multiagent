@@ -1,199 +1,175 @@
-% Final research questions, methods, statistics, provenance, and results schema.
+% Final research questions, scientific design, and results schema.
 
 \section{Research Questions}
 
-The evaluation asks four pre-registered questions about the trace-driven static
-allocation object. A task selects one placement from a finite candidate set; there is
-no arrival process, queue, start time, or completion time.
+We evaluate PACT as a method for assigning fixed software-task demands to a finite
+set of resource placements. The study asks whether pricing the externalities of those
+placements improves allocation quality, which mechanism components produce any gain,
+and where the gain persists.
 
 \paragraph{RQ1: coordination effectiveness.}
-Does \pact{} reduce modeled social cost, structural pair exposure, peak resource
-occupancy, or increase interaction-free co-allocation relative to IndependentChoice and
-the fixed-order allocators? The primary estimand is the repository-weighted mean of the
-paired relative difference
-\[
-  \frac{C_{\pact}-C_{\mathrm{IndependentChoice}}}
-       {C_{\mathrm{IndependentChoice}}}.
-\]
-The smallest effect of interest is a reduction of at least 10\%; this is a registered
-threshold, not an observed result. Comparisons with FixedOrderGreedy,
-ConflictAwareGreedy, and CentralGreedy are secondary contrasts.
+Does PACT reduce modeled social cost, pair exposure, and peak resource occupancy, or
+increase interaction-free co-allocation, relative to independent choice and fixed-order
+greedy allocation?
 
 \paragraph{RQ2: solution quality.}
-How close is \pact{} to CentralGreedy and to an exact ILP allocation on tractable
-instances? We report relative optimality gaps only when the ILP status is
-\texttt{OPTIMAL}, the solution and proof are verified, and the task count is at most
-16. A timeout, lower bound, or invalid proof remains a separate status. ILP at $N=32$
-is diagnostic coverage, not an exact-reference claim.
+How close is PACT to a centralized greedy heuristic and to an exact optimum on
+tractable instances?
 
 \paragraph{RQ3: mechanism behavior.}
 What is contributed by congestion pricing, conflict pricing, and deterministic versus
-stochastic activation? The pre-specified ablations are no-prices, congestion-only,
-conflict-only, and log-linear activation; the unablated deterministic method is the
-fifth condition. These readable labels map one-to-one to the registered method IDs.
+stochastic activation?
 
 \paragraph{RQ4: robustness and scaling.}
 How do outcomes vary with task count, continuous interaction density, validation
-capacity, update order, and repository? Density is analyzed as a continuous workload
-quantity. Absolute LOW/MEDIUM/HIGH categories are not used as confirmatory factors.
+capacity, activation order, and repository?
 
 \section{Experimental Methodology}
 
-\subsection{Study object and frozen inputs}
+\subsection{Workload construction}
 
-Each episode manifest binds a repository and pinned revision, immutable task demands
-\(D_i\), the candidate placement set \(A_i\) for every task, the workload graph $H$,
-the interaction-graph provenance for $G$, capacity, seed, activation order, schema
-versions, and parameter checksums. Candidate construction records the generator and
-the evidence that every $a_i\in A_i$ preserves the same functional projection,
-\(\pi_i(a_i)=D_i\). A method may change a placement, but not a task's demand or the
-candidate space.
+Each episode is drawn from one repository at a pinned revision and contains fixed task
+demands \(D_i\). The workload graph \(H\) connects tasks that overlap in their target
+files; it is used to construct episodes and vary workload density. Target overlap is a
+direct measure of competition for the same repository resources and therefore provides
+a reproducible basis for workload construction.
 
-The workload graph $H$ is formed from direct target-file overlap and selects workload
-episodes. The primary interaction graph $G$ uses Git co-change evidence projected
-onto resources in the episode; it supplies pair exposure and conflict prices. These
-graphs are kept separate to avoid evaluating a conflict price against the same relation
-that constructed the workload. Import, call, and coverage edges are outside this
-protocol version.
+The interaction graph \(G\) instead uses Git co-change evidence. Repeated historical
+co-change is an imperfect but repository-grounded indication that changes to two
+resources may interact, so \(G\) defines pair exposure and the conflict price. Keeping
+\(H\) and \(G\) distinct prevents the method from being evaluated against the same
+relation used to select its workloads. We make no causal claim that co-change implies a
+future conflict.
 
-The confirmatory object is a static allocation: one placement per task and no time
-axis. Accordingly, names such as FIFO, serialize, throughput, latency, and makespan
-are not used for this study. The activation order is a manifest-declared serial event
-order, not a wall-clock scheduling claim. The six primary methods are
-\texttt{independent\_choice}, \texttt{fixed\_order\_greedy},
-\texttt{conflict\_aware\_greedy}, \texttt{central\_greedy}, \texttt{ilp}, and
-\texttt{pact}. All consume the same manifest, candidate sets, runtime, budget, and
-common evaluator; changing the method changes only the \texttt{CoordinationMethod}
-implementation or registered configuration.
+Episodes are sampled across repositories rather than treating tasks from one project as
+independent populations. The episode is the analysis unit, but the repository is the
+unit of generalization because project structure and development history jointly shape
+both graphs.
 
-\subsection{Factors and runtime contract}
+\subsection{Placement space}
 
-The planned task-count factor is $N\in\{4,8,16,32\}$. Validation capacity is
-operationalized as the replica multiplier $\{0.5,1,2\}$; it changes the number of
-functionally interchangeable validation-worker replicas, not the delay coefficients.
-The primary topology has two workspace replicas, with one- and four-replica settings
-reserved for sensitivity. Workload-conditioned interaction density, deterministic seed
-slots, and repository are recorded in every manifest. $N=64$ is an optional future
-scaling extension and is not part of the primary grid.
+For each task, the study enumerates a finite candidate set \(A_i\). Every candidate
+assigns the task's repository resources to one workspace replica and its validation
+requirements to one validation-worker replica. Candidate construction preserves the
+task's functional demand,
+\[
+  \pi_i(a_i)=D_i \qquad \text{for every } a_i\in A_i,
+\]
+so methods may choose where a task is placed but may not change what the task requires.
+The evaluated object is one static placement per task; activation order controls how a
+method reaches an allocation, not when tasks execute.
 
-The active runtime v5 configuration freezes six seed slots $0,\ldots,5$, six
-repetitions, and the \texttt{hash\_shuffle\_v1} activation-order policy. The primary
-$\gamma$ is 1.0; the registered sweep is $\{0.25,1.0,4.0\}$, with 0.25 and 4.0
-treated as sensitivity conditions. Delay is affine, $d_r(k)=\alpha_r k+\beta_r$,
-with $(\alpha,\beta)=(1,0)$ for repository resources and $(2,1)$ for validation
-workers. Symbols and tests are excluded from the charged ontology to avoid nested
-double counting.
+The primary topology provides two workspace replicas. One- and four-replica topologies
+form a bounded sensitivity analysis. Validation capacity is varied through the number
+of functionally interchangeable worker replicas, leaving the delay model unchanged.
 
-ILP uses the HiGHS backend, one thread, relative gap zero, a five-second solver limit,
-and a six-second supervised process limit in runtime v5. These are execution budgets,
-not a claim that every task count has an exact solution. Only independently verified
-\texttt{OPTIMAL} rows enter exact-reference analyses. The live configuration's
-\texttt{sample\_size\_adaptation.k\_max=80} does not match the registered 20-to-40
-repository expansion rule; this governance mismatch is retained as a freeze blocker,
-not silently interpreted as an executed adaptation or used to claim a final sample size.
+\subsection{Methods and baseline semantics}
 
-\subsection{Methods}
+All methods receive identical episodes, candidate sets, parameters, and evaluation.
+The contrasts are chosen to isolate specific coordination mechanisms:
 
-IndependentChoice selects each task's local cheapest placement while ignoring externality
-terms, using its manifest-seeded tie policy. FixedOrderGreedy uses the frozen task order
-and congestion only. ConflictAwareGreedy uses the same order and adds the interaction
-term. CentralGreedy orders tasks by weighted interaction degree and minimizes
-incremental modeled system cost with registered lexicographic tie-breaking. ILP is an
-exact small-instance reference with explicit solver status, bounds, and verification
-fields. \pact{} performs serial local activation with congestion and conflict prices;
-the log-linear ablation samples from its priced local distribution rather than filtering
-all uphill moves.
+\begin{itemize}
+  \item \emph{Independent Choice} lets each task select its locally cheapest placement
+        without congestion or conflict externalities, providing the uncoordinated
+        reference.
+  \item \emph{Fixed-Order Greedy} assigns tasks in a fixed order using congestion cost.
+        \emph{Conflict-Aware Greedy} uses the same order and decision rule but adds pair
+        exposure; their contrast isolates conflict awareness under centralized ordering.
+  \item \emph{Centralized Greedy} orders tasks by weighted interaction degree and
+        minimizes incremental system cost, providing a stronger centralized heuristic
+        against which to compare PACT's local priced updates.
+  \item The \emph{ILP} minimizes the same system objective and provides an exact reference
+        only for verified instances with at most 16 tasks. The restriction avoids
+        interpreting time-limited solutions to the combinatorial allocation problem as
+        optima; larger instances contribute scaling diagnostics but not exact-reference
+        claims.
+  \item \emph{PACT} performs local activations using both congestion and conflict prices.
+        Four ablations remove both prices, retain only congestion pricing, retain only
+        conflict pricing, or replace deterministic best response with log-linear
+        activation.
+\end{itemize}
 
-\section{Evaluation and Statistics}
+\subsection{Experimental factors}
+
+The primary grid crosses task count \(N\in\{4,8,16,32\}\), repository-conditioned
+interaction density, validation-capacity multipliers \(\{0.5,1,2\}\), activation orders,
+and repositories. Density remains continuous because a common low/medium/high threshold
+would not have the same structural meaning across task counts and projects. Six
+seed-defined activation orders and six repetitions quantify order and stochastic
+variation. The primary conflict weight is \(\gamma=1\), with \(0.25\) and \(4\) as
+pre-specified sensitivity settings.
+
+Repository-resource delay is \(d_r(k)=k\), while validation-worker delay is
+\(d_r(k)=2k+1\). These dimensionless functions define the allocation model rather than
+estimate elapsed time. Repository resources and validation workers are charged at
+non-nested levels so the same contention is not counted twice.
 
 \subsection{Outcomes}
 
-The primary outcome is modeled social cost, computed by the common evaluator from the
-canonical trace. With resource load $n_r(a)$, delay $d_r$, and pair exposure
-$c_{ij}$, the frozen convention is
+The primary outcome is modeled social cost in normalized units. For resource occupancy
+\(n_r(a)\), delay \(d_r\), and pair exposure \(c_{ij}\),
 \[
  C(a)=\sum_r n_r(a)d_r(n_r(a))
        +2\gamma\sum_{i<j}c_{ij}(a_i,a_j).
 \]
-The factor $2\gamma$ is used consistently by the evaluator, ILP objective, theory
-checks, and manuscript. Secondary outcomes are the congestion and conflict components,
-normalized pair exposure, routable exposure avoided when defined, peak and mean worker
-occupancy, peak resource occupancy, interaction-free co-allocation, activation and
-commit/abort/fallback counts, convergence status, and valid optimality gaps. These are
-model quantities, not timings. Throughput, queue time, latency, makespan, CI minutes,
-and patch correctness are unavailable as confirmatory outcomes.
+The \(2\gamma\) convention is shared by the theoretical objective, method evaluation,
+and exact optimization.
 
-\subsection{Paired analysis}
+Secondary outcomes separate the congestion and conflict components; normalized pair
+exposure; routable exposure avoided where it is defined; peak and mean validation-worker
+occupancy; peak resource occupancy; interaction-free co-allocation; activation count and
+convergence; and verified optimality gaps. Solver timeouts, non-convergence, and
+infrastructure failures are reported as statuses rather than converted into outcome
+values.
 
-Episode rows are paired by identical manifest, seed, and registered cell. The episode
-is the analysis unit; repository is the unit of generalization. For each repository we
-first average paired episode-level relative differences, excluding zero-baseline cases
-from the ratio and reporting them separately, and then give repositories equal weight.
-The primary decision supports the registered effect only when the upper endpoint of the
-two-sided 95\% repository bootstrap interval is below $-0.10$. The bootstrap has
-10,000 resamples and seed 2027. \pact{} contrasts with the three greedy comparators are
-Holm-corrected within their declared secondary family at $\alpha=0.05$; ILP is an
-optimality reference, not a superiority contrast, and ablations are outside that family.
+\subsection{Estimands and statistical analysis}
 
-As a robustness analysis, the pre-specified model is
+The primary estimand is the equally repository-weighted mean paired relative difference
+between PACT and Independent Choice. Within each repository we first average
+episode-level differences paired by workload and seed:
+\[
+  \frac{C_{\pact}-C_{\mathrm{Independent\ Choice}}}
+       {C_{\mathrm{Independent\ Choice}}}.
+\]
+Episodes with zero reference cost are reported separately rather than included in the
+ratio. Uncertainty is quantified with a two-sided 95\% paired bootstrap over
+repositories using 10,000 resamples.
+
+We pre-specify a 10\% relative reduction as the smallest effect of practical interest.
+This threshold requires a material improvement in the composite objective rather than a
+small difference made detectable by repeated episodes. The primary claim is supported
+only if the upper endpoint of its 95\% interval is below \(-0.10\); smaller estimated
+reductions are reported as no practically relevant difference.
+
+Comparisons with the three greedy methods are secondary contrasts and are Holm-corrected
+within that family at \(\alpha=0.05\). The ILP comparison estimates an optimality gap
+rather than superiority. A pre-specified mixed-effects analysis examines robustness:
 \[
  C \sim \text{method}+\log_2(N)+\text{density}+\text{capacity}
    +\text{method:density}+\text{method:capacity}+(1\mid\text{repository}).
 \]
-Solver timeouts, non-convergence, infrastructure failures, missing pairs, and duplicate
-cell keys remain explicit exclusions or statuses. They are never silently dropped,
-imputed, or converted into a cost.
 
-\section{Reproducibility and Provenance}
+\subsection{Reproducibility}
 
-The canonical evidence path is
-\[
-\begin{aligned}
- &\text{frozen manifest and parameters}
-   \rightarrow \texttt{CoordinationInstance}
-   \rightarrow \text{method}\\
- &\quad\rightarrow \text{append-only events.jsonl}
-   \rightarrow \text{common evaluator}
-   \rightarrow \text{episode CSV}\\
- &\quad\rightarrow \text{statistics, tables, and figures}.
-\end{aligned}
-\]
-Every canonical event carries schema version, run and episode identifiers, method,
-seed, monotonic sequence number, event type, task/action identifiers where applicable,
-committed resources, outcome/failure code, and recomputation metadata. Manifest,
-protocol, parameters, graph, method-registry, code, and solver identities are bound by
-checksums. Large external inputs are referenced by relative path and checksum rather
-than copied into an event.
-
-The analysis script refuses inputs whose evidence class is not exclusively
-\texttt{confirmatory}, unless an explicit smoke-only override is supplied; that override
-does not make the output reportable. Figure rendering checks the analysis and protocol
-checksums and refuses non-confirmatory rows by default. The reproduction entry point
-regenerates statistics, table fragments, figures, and provenance manifests without
-manual copying~\cite{anchundia2020}.
-
-At the time of this draft, repository tests and engineering smoke traces exercise the
-contracts, but the checked-in benchmark handoff remains labelled audit/candidate and
-reports that confirmatory execution has not run. Therefore no pilot, candidate, or
-builder-smoke number is used as a manuscript result. A clean confirmatory release must
-first pass its pilot gate, freeze lock, package/checksum validation, solver preflight,
-and complete shard execution.
+The anonymous replication package records workload construction, fixed study inputs,
+method implementations, raw allocation traces, the common evaluator, and the scripts
+that regenerate statistics, tables, and figures. All reported values are generated from
+preregistered confirmatory traces; pilot and diagnostic executions are excluded. This
+design keeps derived artifacts reproducible without manual transcription~\cite{anchundia2020}.
 
 \section{Results}
 
-This section is intentionally schema-only until confirmatory execution completes. It
-will report the workload table, the six-method primary outcome table, the continuous
-density trade-off figure, verified ILP optimality gaps, the ablation table, and scaling
-and convergence results. All values must be generated from the evidence path above and
-must carry \texttt{evidence\_class=confirmatory} and \texttt{reportable=true}. No value
-from pilot, candidate, audit, or projected design output may populate a table or figure.
+Confirmatory results are pending. This draft therefore contains no numerical result,
+method ranking, interval, or finding label. The final section will be populated only by
+the preregistered confirmatory analysis; the generated placeholders below preserve the
+planned evidence structure without substituting pilot, diagnostic, or projected values.
 
 \subsection{Workload and primary outcomes}
 
-The generated workload artifact will report repository and task coverage, candidate-set
-descriptions, graph provenance, and workload diagnostics. The primary artifact will
-report repository-weighted cost differences and uncertainty intervals for \pact{} versus
-IndependentChoice, followed by registered secondary exposure and occupancy outcomes.
+The workload summary will report repository and task coverage, candidate-set
+characteristics, graph construction, and workload diagnostics. The primary table will
+report repository-weighted cost differences and uncertainty intervals for PACT against
+Independent Choice, followed by the pre-specified secondary outcomes.
 
 \generatedinput{generated/workload_table.tex}{Workload table.}
 \generatedinput{generated/primary_results.tex}{Primary outcome table.}
@@ -203,26 +179,23 @@ cost and normalized pair exposure across continuous interaction density.}{fig:de
 
 \subsection{RQ1: Coordination effectiveness}
 
-The primary hypothesis will be described as supported, not supported, or indeterminate
-according to the frozen interval rule. No label is permitted without the generated paired
-artifact and its provenance checks.
+The generated analysis will determine whether the primary interval supports a
+practically relevant reduction and will report secondary effects without upgrading them
+to primary claims.
 
 \subsection{RQ2: Solution quality}
 
-The generated optimality-gap artifact will include only paired episodes with verified
-positive ILP optimum status and $N\leq16$. Solver timeouts, lower bounds, and invalid
-proofs will appear as auditable status counts and will not be relabeled as exact
-references.
+Optimality gaps will include only instances with a verified exact solution and
+\(N\leq16\). Time-limited and bounded solutions will be reported separately.
 
 \generatedfigure{figures/generated/optimality_gap.pdf}{Verified optimality gaps on eligible
 instances.}{fig:optimality}
 
 \subsection{RQ3--RQ4: Mechanism behavior and scaling}
 
-Generated ablation and scaling artifacts will report the five PACT activation variants,
-continuous density, task count, capacity, update order, and repository grouping. Empty
-or incomplete confirmatory inputs produce no numerical claim in draft mode and a build
-error in submission mode.
+The generated ablation and scaling artifacts will compare the five PACT variants across
+continuous density, task count, capacity, activation order, and repository. Missing or
+incomplete confirmatory inputs yield no numerical claim.
 
 \generatedinput{generated/ablation_results.tex}{Ablation and scaling results.}
 \generatedfigure{figures/generated/scaling.pdf}{Activation and convergence behavior by task

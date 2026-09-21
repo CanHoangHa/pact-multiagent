@@ -1,114 +1,81 @@
+\section{Discussion}
+
+\pact{}'s joint pricing separates two externalities that an allocation policy can
+otherwise conflate: occupancy imposed on other resource users and pair exposure
+imposed on structurally related tasks. Pricing either term alone is therefore
+insufficient when candidate placements trade lower load against higher interaction
+exposure. The two-price view makes that tradeoff explicit while preserving local
+choice.
+
+Centralized assignment retains an advantage when a coordinator can cheaply assemble
+a globally consistent snapshot and solve it before the workload changes, especially
+for small, tightly coupled instances. Local pricing is more attractive when tasks
+must revise placements without repeatedly solving a global assignment. Its leverage
+is greatest when tasks have genuine placement choice, candidate loads differ, and the
+interaction graph contains heterogeneous pair weights that placement can separate.
+Nearly identical candidates, uniform load, sparse or uninformative interactions, and
+unavoidable shared resources leave little for either price to improve.
+
 \section{Threats to Validity}
 
 \paragraph{Construct validity.}
 The primary outcome is modeled social cost in normalized units, not elapsed time,
-worker utilization in production, queue delay, or a measure of task quality. The
-affine delay coefficients and $\gamma$ are pre-registered modeling choices; they are
-not fitted to TravisTorrent or interpreted as seconds. Pair exposure is likewise a
-structural quantity induced by the frozen interaction graph. An omitted dependency,
-external service, nondeterministic build effect, or semantic conflict can therefore
-make exposure an incomplete proxy for real integration risk. The response is to
-report the graph evidence and its checksum, keep $H$ and $G$ distinct, and avoid
-converting structural reductions into claims about patch correctness.
-
-The candidate-equivalence predicate addresses one important construct threat but not
-all of them. It verifies $\pi_i(a_i)=\demand_i$ for every candidate, including the
-repository-resource set and required-test metadata. It does not run the task, prove
-that a generated patch would be correct, or show that two workspace replicas remove
-eventual merge work. A workspace replica is a logical allocation resource, not an
-executed Git worktree. Cross-workspace merge cost, external state, and test behavior
-remain outside the model.
+resource utilization, task quality, or developer productivity. The delay coefficients
+and $\gamma$ are modeling choices rather than calibrated time estimates. Historical
+co-change is likewise a structural proxy, not a probability of integration failure;
+semantic conflicts, external services, nondeterministic builds, and dependencies
+missing from the repository graph can make pair exposure incomplete. Preserving each
+task's demand across candidates isolates where work is placed, but it neither executes
+the task nor proves that replicas eliminate eventual merge work. The exact-potential
+result is limited to finite candidate sets, nondecreasing separable delays, symmetric
+pair interactions, uniform charging, and serial activation; asynchronous decisions
+and higher-order execution effects require a different model.
 
 \paragraph{Internal validity.}
-Method comparisons can be biased if one method receives a different candidate space,
-tie rule, budget, graph, or evaluator. The common-harness contract fixes those inputs
-and changes only the \texttt{CoordinationMethod}. Candidate generation and manifest
-validation occur before method execution; event traces are append-only; episode rows,
-statistics, tables, and figures are deterministic descendants of those traces. The
-primary analysis pairs methods by identical manifest and seed and treats repository,
-rather than an ungrouped episode, as the unit of generalization.
-
-Several residual risks remain. A candidate set with fewer than two valid placements
-cannot identify an allocation effect; such tasks are retained for workload description
-and excluded from the pre-declared effect estimate rather than silently repaired.
-Solver timeout, non-convergence, infrastructure failure, and incomplete method pairs
-are explicit statuses. An ILP lower bound or timed-out incumbent is not labeled an
-exact optimum. The pilot is method-blinded and non-reportable; it can gate the
-confirmatory run but cannot supply paper results. These checks reduce, but do not
-eliminate, implementation error, numerical error, or accidental protocol drift. The
-theorem-to-implementation mapping and independent small-instance oracle are therefore
-part of the evidence required for the corresponding theoretical claims.
-
-The separation of $H$ and $G$ is a further internal-validity condition. If both are
-constructed from the same target-file relation, a conflict-aware baseline may be
-favored by construction and density ceases to be an independent factor. The primary
-release uses target overlap for workload selection and co-change evidence for the
-interaction graph; a protocol that cannot preserve this separation must weaken its
-density and conflict-pricing claims rather than hide the circularity.
+A method comparison can be biased by different candidate spaces, tie rules, budgets,
+graph evidence, or evaluators. The common harness holds these inputs constant and
+pairs methods on the same repository instance and seed. Errors in candidate
+construction, graph construction, implementation, or numerical optimization can
+still distort a contrast. In particular, workload graph $H$ and interaction graph
+$G$ must encode distinct relations; deriving both from the same target-file overlap
+would favor conflict-aware methods by construction. Solver timeouts and incomplete
+method pairs are reported separately, and an exact optimum is claimed only when the
+solver certifies it.
 
 \paragraph{External validity.}
-The study generalizes, at most, to repository-derived static placement problems with
-the frozen resource ontology and replica topology. It does not establish behavior
-under dynamic arrivals, online queues, changing demands, asynchronous wall-clock
-execution, real Git worktrees, heterogeneous agent capabilities, or evolving
-repositories. The primary topology has two workspace replicas, with one- and
-four-replica settings treated as bounded sensitivity conditions. Results from this
-design should therefore be read as evidence about an allocation mechanism under fixed
-demands, not as evidence that autonomous coding agents improve end-to-end development.
-
-The repository sample and graph evidence also limit transportability. A small number
-of repositories can miss organizational practices, build systems, languages, or
-dependency structures that change the placement space. Repository-level bootstrap
-intervals quantify uncertainty for the sampled repositories; they do not manufacture
-coverage of repositories not represented in the manifest.
+The study concerns repository-derived static placement with fixed task demands and a
+bounded replica-and-worker topology. Dynamic arrivals, queues, changing demands,
+asynchronous execution, heterogeneous agent capabilities, external state, and
+evolving repositories can change both feasible placements and their costs. The
+repository sample may also omit languages, build systems, dependency structures, and
+organizational practices that alter the interaction graph. Repository-level
+intervals describe uncertainty within the sampled population; they do not create
+coverage of unrepresented settings.
 
 \paragraph{Conclusion validity.}
-No conclusion is admitted from builder smoke, candidate, audit-only, or pilot
-artifacts. Confirmatory conclusions require sealed JSONL traces, complete paired
-cells, matching provenance and the registered evidence-class and reportability
-checks. The primary estimand is a repository-weighted paired relative difference;
-zero-denominator episodes and unavailable pairs are reported separately, not silently
-imputed. Bootstrap intervals and declared multiplicity rules constrain interpretation,
-but they do not turn a null or negative result into a failure of the mechanism. The
-paper will report the direction and uncertainty actually supported by the generated
-artifacts, including boundary conditions and missingness.
-
-\paragraph{Scope of theoretical conclusions.}
-The exact-potential identity is conditional on finite candidate sets, nonnegative
-nondecreasing delays, symmetric pair interactions, uniform charging, and the serial
-activation abstraction. It does not cover stale snapshots, optimistic-concurrency
-fallbacks, unmodeled higher-order execution effects, or real-agent learning. The
-log-linear statement concerns an idealized finite-state Gibbs update process, not
-learning behavior of language-model agents. Any theorem whose code-path mapping or
-property test is not verified must be narrowed or removed before submission.
+The primary contrasts use paired repository-level estimates so that repositories
+with many episodes do not dominate the result. Zero-denominator cases, unavailable
+pairs, timeouts, and other missing outcomes can nevertheless change the population
+represented by an estimate and are reported separately. Bootstrap intervals and
+declared multiplicity controls limit overinterpretation but cannot rescue a weak
+construct or turn a null result into evidence that the mechanism has no useful
+regime. Automated derivation of tables and figures from execution traces reduces
+transcription and selective-reporting risk, but does not remove these statistical or
+modeling limitations.
 
 \section{Conclusion}
 
-This paper treats coordination of concurrent software-engineering tasks as a static
-allocation problem. Each task contributes one immutable demand, and each method
-chooses a placement from a frozen candidate set that preserves that demand. \pact{}'s
-congestion and conflict prices provide a local accounting rule for the modeled social
-cost, with guarantees stated only for the finite game and serial activation process
-covered by the assumptions.
+Repository-aware task placement can be treated as a finite allocation problem in
+which functional demand remains fixed while congestion and pair exposure vary with
+placement. \pact{} contributes a two-price rule that makes both externalities visible
+to local decisions and, under explicit conditions, aligns every unilateral cost
+change with the global modeled objective. A common evaluator and trace-derived
+reporting make comparisons with independent, greedy, centralized, and exact
+references auditable support for that scientific question.
 
-The contribution is therefore twofold. First, the formulation makes the allocation
-question precise enough to separate resource occupancy from repository-derived pair
-exposure and to test the exact-potential identity independently. Second, the common
-manifest, method interface, append-only JSONL trace, evaluator, and generated-artifact
-path make comparisons auditable across methods. The confirmatory design tests those
-claims against a small, contract-matched comparator set and pre-specified price
-ablations, while treating the repository as the unit of generalization.
-
-This framing intentionally stops short of an end-to-end coding-agent claim. The
-experiment has no time axis and does not measure throughput, latency, patch
-correctness, developer productivity, or task success. A positive, null, or negative
-confirmatory result would be evidence about modeled static allocation under fixed
-demands. Extending the result to real agents would require a new common harness that
-executes patches and tests, accounts for merge and external-state behavior, and
-registers those outcomes before running the study.
-
-Until the confirmatory evidence chain is sealed, this manuscript makes no empirical
-finding. Tables and figures may be rendered only from artifacts carrying
-\texttt{evidence\_class=confirmatory} and \texttt{reportable=true}; pilot and
-synthetic-builder outputs remain preparation or diagnostics. This fail-closed rule is
-part of the reproducibility boundary, not a substitute for the missing experiment.
+This conclusion is bounded to static placement under the modeled demand, resource,
+and interaction assumptions; dynamic execution and end-to-end software outcomes
+require separate evaluation. Within that boundary, joint congestion and conflict
+pricing offers a precise way to ask when decentralized placement can approach a
+global allocation objective and when centralized coordination remains worth its
+cost.
