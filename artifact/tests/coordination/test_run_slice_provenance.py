@@ -13,6 +13,10 @@ from pact_artifact.coordination.execution_context import (
     ExecutionPlanSnapshot,
     VerifiedExecutionContext,
 )
+from pact_artifact.coordination.protocol import (
+    iter_protocol_cells,
+    load_runtime_protocol,
+)
 from pact_artifact.coordination.provenance import CellKey
 from pact_artifact.coordination.trace import JsonlTraceWriter, RunIdentity, read_trace
 from pact_artifact.coordination.workload import (
@@ -38,6 +42,24 @@ def _load_run_slice():
 
 run_slice = _load_run_slice()
 CHECKSUM = "a" * 64
+
+
+def test_protocol_cell_is_canonicalized_for_snapshot_membership():
+    protocol = load_runtime_protocol(
+        REPO_ROOT / "artifact" / "configs" / "runtime_protocol_v5.yaml"
+    )
+    cell = next(iter_protocol_cells(protocol, "m1"))
+    key = run_slice._protocol_cell_key(cell)
+
+    assert isinstance(key, CellKey)
+    assert key == CellKey(
+        cell.episode_id,
+        cell.method_id,
+        cell.gamma,
+        cell.seed_slot,
+        cell.repetition_index,
+    )
+    assert key in {key}
 
 
 def _load_materializer_test_module():
@@ -1255,25 +1277,22 @@ def test_worker_rejects_lock_identity_mismatch_before_runner(
     assert connection.payloads == [{"ok": False, "error": "ValueError"}]
 
 
-def test_active_v5_resume_without_journal_enters_orphan_recovery(tmp_path):
+def test_active_v5_resume_accepts_missing_journal(tmp_path):
     args = _args(tmp_path)
     args.resume = True
     args.release = str(tmp_path / "release.json")
-    assert run_slice._require_active_v5_resume_journal(args, object()) is True
+    run_slice._validate_active_v5_resume_journal(args, object())
 
 
-def test_active_v5_resume_with_empty_journal_enters_orphan_recovery(tmp_path):
+def test_active_v5_resume_accepts_empty_journal(tmp_path):
     args = _args(tmp_path)
     args.resume = True
     journal = Path(args.journal)
     journal.write_text("", encoding="utf-8")
-    assert (
-        run_slice._require_active_v5_resume_journal(
-            args,
-            object(),
-            expected_binding={},
-        )
-        is True
+    run_slice._validate_active_v5_resume_journal(
+        args,
+        object(),
+        expected_binding={},
     )
 
 
@@ -1380,7 +1399,10 @@ def _resumable_orphan_case(monkeypatch, tmp_path):
     monkeypatch.setattr(
         run_slice,
         "_run_missing_cell",
-        lambda *args, **kwargs: executed.append(args[1]),
+        lambda *args, **kwargs: (
+            executed.append(args[1])
+            or SimpleNamespace(as_dict=lambda: {"method": args[1]})
+        ),
     )
 
     def validate(*args, **kwargs):
@@ -1481,7 +1503,7 @@ def test_run_resumable_rejects_cross_release_first_cell_orphan(
     assert not Path(args.journal).exists()
 
 
-def test_run_resumable_rejects_empty_resume_root_without_fresh_execution(
+def test_run_resumable_starts_fresh_from_empty_resume_root(
     monkeypatch, tmp_path
 ):
     (
@@ -1494,10 +1516,152 @@ def test_run_resumable_rejects_empty_resume_root_without_fresh_execution(
     ) = _resumable_orphan_case(monkeypatch, tmp_path)
 
     assert not trace.exists()
+    assert run_slice._run_resumable(args) == 0
+    assert validated == []
+    assert executed == ["ilp"]
+    assert Path(args.journal).exists()
+
+
+def test_run_resumable_rejects_output_with_empty_journal(monkeypatch, tmp_path):
+    (
+        args,
+        _trace,
+        _lock_identity,
+        _manifest_checksum,
+        executed,
+        validated,
+    ) = _resumable_orphan_case(monkeypatch, tmp_path)
+    Path(args.journal).write_text("", encoding="utf-8")
+    Path(args.output).write_text("existing output\n", encoding="utf-8")
+
     assert run_slice._run_resumable(args) == 2
     assert validated == []
     assert executed == []
-    assert not Path(args.journal).exists()
+
+
+def test_completed_fresh_resume_is_not_executed_twice(monkeypatch, tmp_path):
+    (
+        args,
+        trace,
+        lock_identity,
+        manifest_checksum,
+        executed,
+        validated,
+    ) = _resumable_orphan_case(monkeypatch, tmp_path)
+
+    def execute(*call_args, **_kwargs):
+        executed.append(call_args[1])
+        _write_completed_orphan(trace, lock_identity, manifest_checksum)
+        return SimpleNamespace(as_dict=lambda: {"method": call_args[1]})
+
+    monkeypatch.setattr(run_slice, "_run_missing_cell", execute)
+    monkeypatch.setattr(
+        run_slice,
+        "rows_to_csv",
+        lambda rows, path: Path(path).write_text(
+            json.dumps(list(rows)), encoding="utf-8"
+        ),
+    )
+
+    assert run_slice._run_resumable(args) == 0
+    assert run_slice._run_resumable(args) == 0
+    assert executed == ["ilp"]
+    assert validated == [trace]
+
+    canonical_lock = run_slice._snapshot_lock_projection(
+        args._verified_execution_snapshot
+    )
+    expected_binding = run_slice._lock_binding(args, canonical_lock)
+    records = list(
+        run_slice._locked_journal_records(Path(args.journal), expected_binding)
+    )
+    assert len(records) == 1
+
+
+def test_interrupted_resume_continues_at_first_missing_cell(monkeypatch, tmp_path):
+    class Snapshot:
+        pass
+
+    snapshot = Snapshot()
+    binding = object()
+    manifest = SimpleNamespace(
+        episode_id="m1",
+        evidence_class="pilot",
+        checksum=lambda: CHECKSUM,
+    )
+    spec = lambda method: SimpleNamespace(
+        method_id=method,
+        gamma=1.0,
+        seed_slot=0,
+        repetition_index=0,
+    )
+    first_trace = tmp_path / "first.jsonl"
+    second_trace = tmp_path / "second.jsonl"
+    planned = [
+        (
+            manifest,
+            SimpleNamespace(manifest=manifest),
+            "independent_choice",
+            first_trace,
+            spec("independent_choice"),
+        ),
+        (
+            manifest,
+            SimpleNamespace(manifest=manifest),
+            "pact",
+            second_trace,
+            spec("pact"),
+        ),
+    ]
+    executed = []
+    validated = []
+    monkeypatch.setattr(run_slice, "ExecutionPlanSnapshot", Snapshot)
+    monkeypatch.setattr(run_slice, "_active_release_binding", lambda args: binding)
+    monkeypatch.setattr(run_slice, "_active_lock_projection", lambda value: {})
+    monkeypatch.setattr(run_slice, "_lock_binding", lambda args, lock: {})
+    monkeypatch.setattr(run_slice, "_reject_ledger_run", lambda args: None)
+    monkeypatch.setattr(run_slice, "iter_execution_plan", lambda args: iter(planned))
+    monkeypatch.setattr(
+        run_slice,
+        "validate_existing_trace",
+        lambda path, *args, **kwargs: (
+            validated.append(Path(path))
+            or SimpleNamespace(as_dict=lambda: {"method": "independent_choice"})
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "_run_missing_cell",
+        lambda *args, **kwargs: (
+            executed.append(args[1])
+            or SimpleNamespace(as_dict=lambda: {"method": args[1]})
+        ),
+    )
+    monkeypatch.setattr(run_slice, "append_episode_row", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        run_slice,
+        "rows_to_csv",
+        lambda rows, path: Path(path).write_text(
+            json.dumps(list(rows)), encoding="utf-8"
+        ),
+    )
+
+    args = _args(tmp_path, release="release.json")
+    args.resume = True
+    args.runs_root = str(tmp_path / "runs")
+    args.resource_contract = None
+    args._verified_execution_context = None
+    args._verified_execution_snapshot = snapshot
+    run_slice._append_journal_record(
+        Path(args.journal),
+        ("m1", "independent_choice", 1.0, 0, 0),
+        {"method": "independent_choice"},
+        run_binding={},
+    )
+
+    assert run_slice._run_resumable(args) == 0
+    assert validated == [first_trace]
+    assert executed == ["pact"]
 
 
 def test_active_v5_resume_with_existing_journal_remains_strict(tmp_path):
@@ -1512,7 +1676,7 @@ def test_active_v5_resume_with_existing_journal_remains_strict(tmp_path):
     )
 
     with pytest.raises(ValueError, match="binding mismatch"):
-        run_slice._require_active_v5_resume_journal(
+        run_slice._validate_active_v5_resume_journal(
             args,
             object(),
             expected_binding=expected,

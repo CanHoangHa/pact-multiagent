@@ -72,8 +72,10 @@ class _Protocol(RuntimeProtocol):
 
 
 def _args(tmp_path, *extra):
+    manifest_path = tmp_path / "episode.json"
+    manifest_path.write_text("{}", encoding="utf-8")
     return [
-        "--manifest", str(tmp_path / "episode.json"),
+        "--manifest", str(manifest_path),
         "--protocol", "protocol.yaml",
         "--methods", "independent_choice",
         "--runs-root", str(tmp_path / "runs"),
@@ -164,6 +166,7 @@ def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_
 def test_v3_plan_runs_ilp_once_and_keeps_the_other_primary_grid(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)
+    (tmp_path / "episode.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
     monkeypatch.setattr(
         run_slice,
@@ -200,6 +203,7 @@ def test_v3_plan_runs_ilp_once_and_keeps_the_other_primary_grid(monkeypatch, tmp
 def test_v3_nonprimary_gamma_does_not_repeat_ilp(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)
+    (tmp_path / "episode.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
     monkeypatch.setattr(
         run_slice,
@@ -476,6 +480,8 @@ def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path
     monkeypatch.setattr(run_slice, "adapt", adapt_manifest)
     first_path = tmp_path / "first.json"
     second_path = tmp_path / "second.json"
+    first_path.write_text("{}", encoding="utf-8")
+    second_path.write_text("{}", encoding="utf-8")
     args = run_slice.parse_args(
         [
             "--manifest", str(first_path),

@@ -60,6 +60,7 @@ def test_golden_vertical_slice_runs_active_path_through_primary_analysis():
                 "--methods",
                 "primary",
                 "--pilot-blinded",
+                "--resume",
                 "--run-id",
                 "golden-vertical-active-v5-test",
                 "--runs-root",

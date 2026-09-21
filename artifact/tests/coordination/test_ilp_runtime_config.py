@@ -747,7 +747,11 @@ def test_supervisor_terminates_a_child_that_exceeds_deadline():
             return self.returncode
 
     process = FakeProcess()
-    result = supervise_process(lambda: process, deadline_seconds=0.01)
+    result = supervise_process(
+        lambda: process,
+        deadline_seconds=0.01,
+        identity_probe=lambda pid: (),
+    )
     assert result.hard_timeout is True
     assert result.process_gone is False
     assert process.returncode == -9
@@ -794,6 +798,12 @@ def test_posix_supervisor_does_not_treat_missing_post_wait_pgid_as_gone(monkeypa
         raise ProcessLookupError(pid)
 
     monkeypatch.setattr(ilp.os, "getpgid", getpgid, raising=False)
+    monkeypatch.setattr(
+        ilp.os,
+        "getsid",
+        lambda pid: (_ for _ in ()).throw(ProcessLookupError(pid)),
+        raising=False,
+    )
     monkeypatch.setattr(ilp.os, "killpg", lambda pgid, sig: calls.append(("killpg", pgid, sig)), raising=False)
 
     result = supervise_process(lambda: process, deadline_seconds=1.0)

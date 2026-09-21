@@ -4,6 +4,14 @@ This is the only active path for the next Pilot-v9 execution. Historical v4
 runs remain `audit_only`; do not resume them with these releases and do not mix
 their CSV or JSONL files with active-v5 output.
 
+Every active-v5 shard command uses `--resume`. For a new run, that flag starts
+the first missing cell. After interruption it validates the journal and existing
+traces, reconstructs the derived CSV, and continues at the first missing cell.
+If the journal was not written but a completed trace exists, the runner adopts
+that trace only after validating its release, lock, cell, manifest, protocol,
+parameter and snapshot identities. A mismatched trace or output without an
+authoritative journal fails closed.
+
 The release built from commit `361da326dfbe503033341611cdd511bffa82f860`
 (ZIP SHA-256 `653b6aac4f13f433abd15912c5fff9bce8c3a6595225688b7a9fe045a1245beb`)
 is withdrawn. Its primary locks incorrectly included ablation cells.

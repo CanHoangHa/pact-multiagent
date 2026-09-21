@@ -316,28 +316,26 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
     return result
 
 
-def _require_active_v5_resume_journal(
+def _validate_active_v5_resume_journal(
     args: argparse.Namespace,
     binding: ActiveReleaseBinding | None,
     expected_binding: dict | None = None,
-) -> bool:
-    """Return whether snapshot-validated orphan recovery is required.
+) -> None:
+    """Validate existing active-v5 journal records before trace inspection.
 
     A non-empty journal remains authoritative and must match the canonical run
-    binding.  A missing or empty journal is only permission to inspect an
-    already-completed trace; it is never permission to start a fresh run.
+    binding. A missing or empty journal may start fresh or adopt a completed
+    trace after validating it against the execution snapshot.
     """
 
     if binding is None or not getattr(args, "resume", False):
-        return False
+        return
     journal = _journal_path(args)
     if not journal.is_file():
-        return True
+        return
     if expected_binding is not None:
         records = _locked_journal_records(journal, expected_binding)
-        if next(records, None) is None:
-            return True
-    return False
+        next(records, None)
 
 
 def _active_lock_projection(binding: ActiveReleaseBinding) -> dict:
@@ -961,7 +959,7 @@ def iter_execution_plan(args: argparse.Namespace):
                 # and is the only manifest allowed into adapt().
                 manifest = verify_execution_cell(
                     execution_snapshot,
-                    expected_cell=cell,
+                    expected_cell=_protocol_cell_key(cell),
                     expected_manifest=manifest,
                     parameters=cell_parameters,
                     expected_manifest_file_checksum=manifest_file_checksum,
@@ -1141,6 +1139,16 @@ def _cell_key(manifest, method: str, runtime_spec) -> tuple:
         float(runtime_spec.gamma),
         int(runtime_spec.seed_slot),
         int(runtime_spec.repetition_index),
+    )
+
+
+def _protocol_cell_key(cell) -> CellKey:
+    return CellKey(
+        manifest_id=cell.episode_id,
+        method_id=cell.method_id,
+        gamma=float(cell.gamma),
+        seed_slot=int(cell.seed_slot),
+        repetition_index=int(cell.repetition_index),
     )
 
 
@@ -1653,13 +1661,15 @@ def _run_resumable(args: argparse.Namespace) -> int:
         # snapshot, before any trace is read or CSV is rebuilt.
         lock = _canonical_resume_lock(execution_snapshot, lock)
     run_binding = _lock_binding(args, lock) if lock is not None else None
-    orphan_recovery = _require_active_v5_resume_journal(
-        args, binding, run_binding
-    )
+    _validate_active_v5_resume_journal(args, binding, run_binding)
     _reject_ledger_run(args)
     journal = _journal_path(args)
     output = Path(args.output)
-    if not journal.exists() and output.exists() and output.stat().st_size:
+    if (
+        (not journal.exists() or not journal.stat().st_size)
+        and output.exists()
+        and output.stat().st_size
+    ):
         print(
             "resume failed: output exists without its journal; choose a new output "
             "path or restore the matching journal",
@@ -1722,13 +1732,7 @@ def _run_resumable(args: argparse.Namespace) -> int:
                         execution_snapshot=execution_snapshot,
                         resource_contract=resource_contract,
                     )
-                    orphan_recovery = False
                 else:
-                    if orphan_recovery:
-                        raise ValueError(
-                            "active v5 resume found no snapshot-validated orphan "
-                            "trace; nothing to resume"
-                        )
                     row = _run_missing_cell(
                         episode,
                         name,
