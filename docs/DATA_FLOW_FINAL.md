@@ -1089,28 +1089,37 @@ reduction, không phải heuristic và không làm thay đổi treatment.
 
 ## 14. Maximum-cohort và production-G freeze bổ sung ngày 2026-09-21
 
-Để rule method-blinded `20 -> 40` không tạo dữ liệu sau khi đã quan sát pilot,
-preparation v6 materialize trước một maximum authorized cohort gồm 5 pilot, 20
-confirmatory ban đầu và 20 repository expansion đã chọn deterministic/stratified.
-Mười lăm reserve còn lại không thuộc protocol v1. `runtime_protocol_v5.yaml` chỉ cho
-hai kích thước 20/40 bằng `k_min=20`, `k_max=40`, `block_size=20`.
+`runtime_protocol_v5.yaml` thống nhất rule method-blinded bằng `k_min=20`,
+`k_max=40`, `block_size=20`. Trước pilot, preparation chỉ đăng ký deterministic rank:
+5 pilot, 20 confirmatory ban đầu, 20 expansion đầu tiên và 15 reserve còn lại. Rank
+được quyết định trước outcome; pilot gate không được tự chọn repository.
 
-Production G dùng COCHANGE Jaccard độc lập với H trên resource union của 45 repository:
-primary 365 ngày, loại merge và commit trên 100 file, follow rename 50%; sensitivity
-730 ngày và include-large được lưu riêng. Builder luôn phát hành candidate. Chỉ
-`freeze_projected_graph` được đổi status sang `FROZEN`, sau khi decision record và
-nested G policy đã được nhóm đổi sang `FROZEN`, toàn bộ checksum khớp, membership đủ
-45 repository, endpoint nằm trong resource projection và không có future evidence.
+Pilot-v9 tiếp tục dùng Candidate G v5 đã bind trong manifest. Không dùng graph
+`original-DAG`, không build production G và không đổi decision record sang `FROZEN`
+trước pilot. Sau khi raw pilot được sealed, method-blinded gate chạy đúng một lần và
+chọn kích thước 20/40 cùng 6/12 seed. Selection artifact lúc đó mới materialize 20
+repo ban đầu hoặc prefix 20 repo expansion đã đăng ký.
 
-Không tự động đổi decision record sang `FROZEN`: đó là governance sign-off của
-nhóm/GVHD. Sau sign-off, chạy từ CMD tại repository root:
+Production G Candidate chỉ project lên resource universe của đúng 20 hoặc 40
+confirmatory repository được gate chọn; năm pilot repository bị loại. Primary dùng
+COCHANGE Jaccard 365 ngày, base-exclusive, bỏ merge và commit trên 100 file, follow
+rename 50%; sensitivity 730 ngày và include-large được lưu riêng. Candidate build
+được phép khi record còn `PROPOSED_FOR_TEAM_FREEZE` và tuyệt đối không tự gắn nhãn
+confirmatory/frozen.
+
+Sau audit Candidate G, nhóm/GVHD mới đổi decision record và nested G policy sang
+`FROZEN`. Promotion verifier so semantic checksum (mọi policy/cohort field, chỉ bỏ
+approval state), checksum artifact, membership, resource endpoint và future leakage
+trước khi tạo `interaction_weights_frozen.json` cùng `g_freeze_report.json`.
+
+Hai pha chạy riêng:
 
 ```text
-python artifact\scripts\build_and_freeze_production_g.py --check-only
-python artifact\scripts\build_and_freeze_production_g.py
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate <pilot-expansion-decision.json> --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate <pilot-expansion-decision.json>
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze
 ```
 
-Output mới nằm trong `artifact/data/confirmatory_inputs_v6_candidate/` và
-`artifact/data/confirmatory_g_v6_candidate/`; script từ chối overwrite. Pilot cuối
-phải dùng frozen G này. Pilot gate sau đó chỉ chọn subset 20/40 và seed 6/12; nó không
-được thay workload, G, N, method hay estimand.
+Chi tiết nằm trong `docs/PRODUCTION_G_FREEZE_RUNBOOK.md`. Script từ chối overwrite;
+thay đổi scientific field sau candidate build bắt buộc tạo protocol/output version mới.

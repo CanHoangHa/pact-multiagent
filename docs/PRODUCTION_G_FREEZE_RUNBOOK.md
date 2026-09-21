@@ -1,71 +1,64 @@
-# Production G freeze runbook
+# Production G candidate/freeze runbook
 
-## Gate bắt buộc
+Production G is a **post-pilot** artifact. Pilot-v9 continues to use the already
+bound Candidate G v5. Never substitute the historical `original-DAG` graph.
 
-Không chạy production build cho tới khi nhóm/GVHD đã review và commit hai trạng thái
-trong `docs/protocol/static_allocation_v1/decision_record.json`:
+## 1. Apply the blinded gate once
+
+Keep both approval statuses at `PROPOSED_FOR_TEAM_FREEZE`. After all pilot raw
+outputs are sealed, create the method-blinded summary and run:
+
+```cmd
+cd /d A:\workspace\pact-multiagent
+python artifact\scripts\run_pilot_gate.py --decision-record docs\protocol\static_allocation_v1\decision_record.json --summary artifact\results\pilot_method_blinded_summary.json --output artifact\results\pilot_expansion_decision.json
+```
+
+The gate is allowed to choose only 20/40 repositories and 6/12 activation seeds.
+It cannot choose repository identities. Expansion identities are the deterministic
+ranked prefix registered before pilot outcomes.
+
+## 2. Build Candidate production G
+
+Do this while the decision remains proposed:
+
+```cmd
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate artifact\results\pilot_expansion_decision.json --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate artifact\results\pilot_expansion_decision.json
+```
+
+The build uses only the gate-selected 20 or 40 confirmatory repositories. It
+excludes all five pilot repositories. Output remains `CANDIDATE_NOT_FROZEN`.
+
+## 3. Audit and team/GVHD approval
+
+Review `confirmatory_selection.json`, `projected_g_report.json`, leakage checks and
+checksums. Then commit these two approval-state changes in
+`docs/protocol/static_allocation_v1/decision_record.json` without changing any
+scientific field:
 
 ```json
 "status": "FROZEN"
 ```
 
-và:
+and:
 
 ```json
 "interaction_graph_v1": {"status": "FROZEN"}
 ```
 
-Commit phê duyệt phải được tạo trước khi xem outcome PACT/baseline. Không sửa record
-sau pilot; mọi thay đổi khi đó cần protocol version mới.
-
-## Phạm vi được khóa
-
-- Frozen64-derived eligible set: 60 repository.
-- Maximum cohort được materialize trước outcome: 5 pilot + 20 initial + 20 expansion.
-- 15 reserve còn lại không thuộc protocol v1.
-- Primary G: COCHANGE Jaccard, 365 ngày, base commit exclusive, không merge, loại
-  commit trên 100 file, rename similarity 50%.
-- Sensitivity: 730 ngày và 365 ngày include-large.
-- H không được nhập lại vào G.
-
-## Chạy từ CMD tại repository root
-
-Kiểm tra input, trạng thái freeze và output path mới:
+## 4. Promote the audited candidate
 
 ```cmd
-cd /d A:\workspace\pact-multiagent
-python artifact\scripts\build_and_freeze_production_g.py --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze
 ```
 
-Chỉ khi kết quả là `"status": "READY"`, chạy build Git-history:
-
-```cmd
-python artifact\scripts\build_and_freeze_production_g.py
-```
-
-Lệnh thứ hai có thể chạy lâu và cần bare Git cache. Nó không chạy PACT/baseline và
-không đọc method outcome.
+Promotion recomputes a semantic decision checksum which excludes only governance
+status fields. Any policy/cohort change between candidate build and approval fails.
 
 ## Acceptance
 
-Hai thư mục mới phải tồn tại:
-
-```text
-artifact/data/confirmatory_inputs_v6_candidate/
-artifact/data/confirmatory_g_v6_candidate/
-```
-
-Trong G root phải có:
-
-```text
-interaction_weights_candidate.json
-interaction_weights_frozen.json
-projected_g_report.json
-g_freeze_report.json
-projected_cochange_edges.parquet
-projected_cochange_edges_sensitivity_24m.parquet
-projected_cochange_edges_sensitivity_include_large.parquet
-```
-
-Chấp nhận chỉ khi `g_freeze_report.json` có `status=PASS`, `repositories=45`, mọi
-checksum khớp và không có overwrite. Không đổi tên candidate cũ thành frozen.
+`g_freeze_report.json` must report `status=PASS` and `repositories=20` or `40`
+exactly as selected by the gate. Every edge must be COCHANGE-only, remain within
+the final resource projection and precede the pinned base-commit cutoff. Scripts
+refuse overwrite; a changed policy requires a new protocol and versioned output.

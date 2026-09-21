@@ -30,11 +30,12 @@ collapse to the same observed delta, only one workload at that delta is retained
 the repository/N support is marked `DENSITY_SUPPORT_COLLAPSED` instead of being
 silently presented as distinct density conditions.
 
-Build the candidate G evidence after candidate preparation:
+Build candidate G only after the method-blinded pilot gate:
 
 ```powershell
-python -m pact_artifact.interaction_graph.git_history.projected `
-  --config artifact/configs/confirmatory_data_v1.json
+python artifact/scripts/build_and_freeze_production_g.py `
+  --phase candidate `
+  --pilot-gate <pilot-expansion-decision.json>
 ```
 
 This extractor scans ordinary ancestor commits, excludes the pinned base commit,
@@ -44,19 +45,19 @@ excludes merge commits and commits changing more than 100 files, and follows ren
 backward at 50% similarity. It also emits separate 730-day and include-large
 sensitivity Parquet files.
 
-The v6 preparation materializes the complete outcome-independent maximum cohort:
-five pilot repositories, twenty initial confirmatory repositories and the twenty
-preselected expansion repositories.  The remaining fifteen reserves are not built
-and require a new protocol version.  After team approval changes both the decision
-record and its nested G policy to `FROZEN`, the canonical end-to-end command is:
+The v6 preparation registers the outcome-independent maximum ranking: five pilot,
+twenty initial confirmatory, twenty preselected expansion repositories and fifteen
+unused reserves. The gate materializes only the selected 20/40 confirmatory cohort;
+pilot repositories never enter production G. After candidate audit and team approval
+change both statuses to `FROZEN`, promotion is a separate command:
 
 ```text
-python artifact\scripts\build_and_freeze_production_g.py --check-only
-python artifact\scripts\build_and_freeze_production_g.py
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze
 ```
 
 The extractor still writes candidate evidence.  A separate verifier re-hashes every
-input/output, checks all 45 repositories and every edge against the frozen resource
+input/output, checks the selected 20/40 repositories and every edge against the frozen resource
 projection, rejects future evidence and only then emits
 `interaction_weights_frozen.json` and `g_freeze_report.json`.
 
