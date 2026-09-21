@@ -11,6 +11,7 @@ from pact_artifact.data.confirmatory.decision_identity import decision_semantic_
 from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedHistoryError,
     _git,
+    git_repository_metadata,
     history_window_metadata,
     raw_ancestry_metadata,
 )
@@ -120,6 +121,11 @@ def audit_candidate_g40_cache(
                 raise CandidateCacheAuditError(f"repository cache is not bare: {repository}")
             if _git(repo, "rev-parse", "--is-shallow-repository").strip() != "false":
                 raise CandidateCacheAuditError(f"repository cache is shallow: {repository}")
+            repository_metadata = git_repository_metadata(repo)
+            if repository_metadata["is_partial_clone"]:
+                raise CandidateCacheAuditError(
+                    f"repository cache is a partial/promisor clone: {repository}"
+                )
             _git(repo, "cat-file", "-e", f"{base}^{{commit}}")
             _git(repo, "fsck", "--connectivity-only", "--no-dangling")
             ancestry = raw_ancestry_metadata(repo, base, lookback_days=primary_days)
@@ -136,6 +142,7 @@ def audit_candidate_g40_cache(
                     "source_partition": row["source_partition"],
                     "reserve_rank": row.get("reserve_rank"),
                     "portable_cache_path": (Path("repos") / repo.name).as_posix(),
+                    "repository_metadata": repository_metadata,
                     "raw_ancestry": ancestry,
                     "sensitivity_730d": sensitivity,
                     "replacement_refs_detected": _replace_refs(repo),
@@ -151,6 +158,9 @@ def audit_candidate_g40_cache(
         "decision_record_sha256": _sha256(decision_path),
         "candidate_g40_manifest_sha256": _sha256(manifest_file),
         "cache_root_layout": "repos/{owner}__{repo}.git",
+        "git_versions": sorted(
+            {row["repository_metadata"]["git_version"] for row in audited}
+        ),
         "repositories": audited,
     }
     if output is not None:

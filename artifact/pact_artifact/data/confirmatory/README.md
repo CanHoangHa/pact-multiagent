@@ -1,5 +1,11 @@
 # Confirmatory data compiler
 
+> **Active-path notice:** the post-gate production-G commands below are retained
+> only as historical documentation. They are rejected by the CLI. The active
+> pre-pilot path is `build_candidate_g40.py` → `write_candidate_g40_provenance.py`
+> → `package_candidate_g40.py` → `write_candidate_g40_release.py`; after the
+> method-blinded gate, `select_confirmatory_view.py` only slices ranks 1–20/1–40.
+
 ## Candidate preparation
 
 Before freezing G or invoking this compiler, build the Frozen64 repository-level

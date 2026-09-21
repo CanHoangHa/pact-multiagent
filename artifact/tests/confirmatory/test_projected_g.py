@@ -171,6 +171,16 @@ def test_name_status_parser_maps_pre_rename_history_to_frozen_resource():
     assert commits[1].changed_files == ("src/new.py",)
 
 
+def test_name_status_parser_fails_closed_on_ambiguous_lineage_rename():
+    output = (
+        "\x00" + "a" * 40 + "\t2024-01-02T00:00:00+00:00\n"
+        "R100\tsrc/new.py\tsrc/branch.py\n"
+    )
+
+    with pytest.raises(ProjectedHistoryError, match="ambiguous multi-lineage rename"):
+        list(parse_name_status_history(output, {"src/new.py"}))
+
+
 def test_projected_history_rejects_non_normalized_resources():
     with pytest.raises(ProjectedHistoryError, match="normalized POSIX"):
         aggregate_projected_history(

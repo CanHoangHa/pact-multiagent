@@ -1,4 +1,4 @@
-"""Build candidate production G after the blinded gate, then freeze it separately.
+"""Retired post-gate graph builder retained only to reject obsolete invocations.
 
 ``--phase candidate`` accepts a proposed policy plus the single-use method-blinded
 pilot-gate decision.  It materializes the predeclared 20/40 cohort and builds G
@@ -33,6 +33,10 @@ def _path(value: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raise SystemExit(
+        "obsolete flow: use build_candidate_g40.py before pilot, then "
+        "select_confirmatory_view.py after the method-blinded gate"
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config",

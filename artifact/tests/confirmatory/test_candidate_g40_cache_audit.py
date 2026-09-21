@@ -100,6 +100,8 @@ def test_cache_audit_binds_portable_bare_cache_and_raw_ancestry(tmp_path):
     assert report["repositories"][0]["base_commit_full"] == base
     assert report["repositories"][0]["portable_cache_path"] == "repos/owner__repo.git"
     assert report["repositories"][0]["raw_ancestry"]["object_format"] == "sha1"
+    assert report["git_versions"]
+    assert report["repositories"][0]["repository_metadata"]["is_partial_clone"] is False
 
 
 def test_cache_audit_rejects_noncontiguous_candidate_rank(tmp_path):
@@ -109,6 +111,19 @@ def test_cache_audit_rejects_noncontiguous_candidate_rank(tmp_path):
     manifest.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(CandidateCacheAuditError, match="ranks"):
+        audit_candidate_g40_cache(
+            decision_record=decision,
+            manifest_path=manifest,
+            cache_root=cache,
+        )
+
+
+def test_cache_audit_rejects_promisor_clone(tmp_path):
+    decision, manifest, cache, _base = _fixture(tmp_path)
+    repo = cache / "repos" / "owner__repo.git"
+    _git(repo, "config", "remote.origin.promisor", "true")
+
+    with pytest.raises(CandidateCacheAuditError, match="partial/promisor"):
         audit_candidate_g40_cache(
             decision_record=decision,
             manifest_path=manifest,

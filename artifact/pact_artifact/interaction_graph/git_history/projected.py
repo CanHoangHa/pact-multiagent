@@ -82,16 +82,16 @@ def _timestamp(value: str) -> datetime:
         raise ProjectedHistoryError(f"invalid Git timestamp: {value!r}") from exc
 
 
-def _git(repo: Path, *args: str) -> str:
+def _run_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     # This is intentionally set for every scientific read.  A local refs/replace
     # must not change the candidate graph or provenance of identical raw objects.
     environment["GIT_NO_REPLACE_OBJECTS"] = "1"
     try:
-        completed = subprocess.run(
+        return subprocess.run(
             ["git", "--no-replace-objects", "-c", "core.quotepath=false", *args],
             cwd=repo,
-            check=True,
+            check=check,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -101,7 +101,19 @@ def _git(repo: Path, *args: str) -> str:
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
         raise ProjectedHistoryError(f"git {' '.join(args)} failed in {repo}: {detail}") from exc
-    return completed.stdout
+
+
+def _git(repo: Path, *args: str) -> str:
+    return _run_git(repo, *args).stdout
+
+
+def _git_optional(repo: Path, *args: str) -> str:
+    completed = _run_git(repo, *args, check=False)
+    if completed.returncode not in {0, 1}:
+        raise ProjectedHistoryError(
+            f"git {' '.join(args)} failed in {repo}: {completed.stderr}"
+        )
+    return completed.stdout if completed.returncode == 0 else ""
 
 
 def parse_name_status_history(
@@ -134,7 +146,17 @@ def parse_name_status_history(
             if status.startswith("R") and len(fields) == 3:
                 old_path, new_path = fields[1].replace("\\", "/"), fields[2].replace("\\", "/")
                 changed_entries += 1
-                canonical = aliases.get(new_path) or aliases.get(old_path)
+                old_alias = aliases.get(old_path)
+                new_alias = aliases.get(new_path)
+                if old_alias is not None and new_alias is None:
+                    raise ProjectedHistoryError(
+                        "ambiguous multi-lineage rename order for projected resource"
+                    )
+                if old_alias is not None and new_alias is not None and old_alias != new_alias:
+                    raise ProjectedHistoryError(
+                        "conflicting multi-lineage rename aliases for projected resource"
+                    )
+                canonical = new_alias
                 if canonical is not None:
                     renamed_paths += 1
                     changed.add(canonical)
@@ -174,6 +196,32 @@ def _object_format(repo: Path) -> str:
             f"scientific Git history requires object format sha1, found {value!r}"
         )
     return value
+
+
+def git_repository_metadata(repo: Path) -> dict[str, Any]:
+    """Measure cache properties that can change scientific history visibility."""
+
+    partial_extension = _git_optional(
+        repo, "config", "--get", "extensions.partialClone"
+    ).strip()
+    promisor_remotes = sorted(
+        line.strip()
+        for line in _git_optional(
+            repo,
+            "config",
+            "--name-only",
+            "--get-regexp",
+            r"^remote\..*\.promisor$",
+        ).splitlines()
+        if line.strip()
+    )
+    return {
+        "git_version": _git(repo, "--version").strip(),
+        "object_format": _object_format(repo),
+        "partial_clone_extension": partial_extension or None,
+        "promisor_remote_keys": promisor_remotes,
+        "is_partial_clone": bool(partial_extension or promisor_remotes),
+    }
 
 
 def _raw_ancestry_digest(commit_ids: Iterable[str]) -> str:
@@ -265,6 +313,28 @@ def stream_ordinary_ancestors(
         raise ProjectedHistoryError("rename similarity must be in 1..100")
 
     base = _canonical_commit(repo, base_commit)
+    resource_set = set(resources)
+    for merge in _git(repo, "rev-list", "--merges", base).splitlines():
+        parent_line = _git(repo, "rev-list", "--parents", "-n", "1", merge).split()
+        for parent in parent_line[1:]:
+            diff = _git(
+                repo,
+                "diff",
+                "--name-status",
+                f"--find-renames={rename_similarity_percent}%",
+                parent,
+                merge,
+            )
+            for line in diff.splitlines():
+                fields = line.split("\t")
+                if (
+                    len(fields) == 3
+                    and fields[0].startswith("R")
+                    and ({fields[1].replace("\\", "/"), fields[2].replace("\\", "/")} & resource_set)
+                ):
+                    raise ProjectedHistoryError(
+                        "merge-lineage rename touches a projected resource; fail closed"
+                    )
     output = _git(
         repo,
         "log",
@@ -277,7 +347,7 @@ def stream_ordinary_ancestors(
     )
     yield from parse_name_status_history(
         output,
-        resources,
+        resource_set,
         exclude_commit_ids=(base,),
     )
 

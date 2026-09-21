@@ -66,13 +66,42 @@ def _write_stage_config(config: dict, stage_inputs: Path, stage_graph: Path) -> 
     return temporary
 
 
-def _validate_config(config: dict, inputs_root: Path, graph_root: Path, cache_root: Path) -> None:
+def _validate_config(
+    config: dict,
+    inputs_root: Path,
+    graph_root: Path,
+    cache_root: Path,
+    audit_output: Path,
+) -> None:
     if config.get("schema") != "pact.confirmatory-preparation-config/v1":
         raise ValueError("unexpected Candidate-G40 config schema")
     if inputs_root.exists() or graph_root.exists():
         raise FileExistsError("Candidate-G40 destinations already exist; never overwrite")
     if not cache_root.is_dir():
         raise FileNotFoundError(f"cache root does not exist: {cache_root}")
+    if not (cache_root / "repos").is_dir():
+        raise FileNotFoundError("cache root must contain repos/{owner}__{repo}.git")
+    if audit_output.exists():
+        raise FileExistsError(f"cache audit output already exists: {audit_output}")
+    for key in (
+        "decision_record",
+        "tasks",
+        "h_nodes",
+        "h_edges",
+        "repositories",
+        "parameters",
+    ):
+        source = _path(str(config.get(key, ""))).resolve()
+        if not source.is_file():
+            raise FileNotFoundError(f"Candidate-G40 source is missing: {key}={source}")
+    decision = json.loads(
+        _path(config["decision_record"]).read_text(encoding="utf-8-sig")
+    )
+    if (
+        decision.get("status") != "FROZEN"
+        or decision.get("interaction_graph_v1", {}).get("status") != "FROZEN"
+    ):
+        raise ValueError("Candidate-G40 scientific policy must be FROZEN")
     if not _tracked_tree_is_clean():
         raise ValueError("tracked tree must be clean before Candidate-G40 materialization")
 
@@ -93,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     graph_root = _path(config["g_output_root"]).resolve()
     cache_root = _path(args.cache_root).resolve()
     audit_output = _path(args.cache_audit_output).resolve()
-    _validate_config(config, inputs_root, graph_root, cache_root)
+    _validate_config(config, inputs_root, graph_root, cache_root, audit_output)
     if args.check_only:
         print(
             json.dumps(
