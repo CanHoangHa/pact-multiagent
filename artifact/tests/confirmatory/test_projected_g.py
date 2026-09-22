@@ -8,6 +8,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from pact_artifact.data.confirmatory.decision_identity import decision_semantic_sha256
+from pact_artifact.interaction_graph.git_history import projected
 from pact_artifact.interaction_graph.git_history.projected import (
     ProjectedCommit,
     ProjectedHistoryError,
@@ -487,6 +488,42 @@ def test_raw_ancestry_includes_every_merge_parent_and_excludes_base(tmp_path):
         set(_git(tmp_path, "rev-list", base).splitlines())
     )
     assert {side, main}.issubset({commit.sha for commit in commits})
+
+
+def test_projected_history_applies_registered_minimum_timestamp(
+    monkeypatch, tmp_path
+):
+    base = "f" * 40
+    commit = "a" * 40
+    minimum = "2023-01-01T00:00:00+00:00"
+    observed_calls: list[tuple[str, ...]] = []
+
+    def fake_git(_repo, *args):
+        observed_calls.append(args)
+        if args[:2] == ("rev-parse", "--verify"):
+            return f"{base}\n"
+        if args[0] == "rev-list":
+            return ""
+        if args[0] == "log":
+            return f"\x00{commit}\t2023-02-01T00:00:00+00:00\nM\tsrc/current.py\n"
+        raise AssertionError(args)
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+
+    commits = list(
+        stream_ordinary_ancestors(
+            tmp_path,
+            base,
+            {"src/current.py"},
+            rename_similarity_percent=50,
+            minimum_timestamp=minimum,
+        )
+    )
+
+    assert commits[0].changed_files == ("src/current.py",)
+    assert sum(
+        f"--since-as-filter={minimum}" in call for call in observed_calls
+    ) == 2
 
 
 def test_root_base_has_empty_raw_ancestry_and_is_truncated(tmp_path):

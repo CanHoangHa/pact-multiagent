@@ -159,7 +159,9 @@ def parse_name_status_history(
                 new_alias = aliases.get(new_path)
                 if old_alias is not None and new_alias is None:
                     raise ProjectedHistoryError(
-                        "ambiguous multi-lineage rename order for projected resource"
+                        "ambiguous multi-lineage rename order for projected resource; "
+                        f"commit={header[0]}, old_path={old_path}, new_path={new_path}, "
+                        f"old_alias={old_alias}, new_alias={new_alias}"
                     )
                 if old_alias is not None and new_alias is not None and old_alias != new_alias:
                     raise ProjectedHistoryError(
@@ -474,16 +476,23 @@ def stream_ordinary_ancestors(
     resources: Iterable[str],
     *,
     rename_similarity_percent: int,
+    minimum_timestamp: str | None = None,
 ) -> Iterator[ProjectedCommit]:
     """Yield all-parent projected non-merge ancestors, excluding the base evidence."""
 
     if not 0 < rename_similarity_percent <= 100:
         raise ProjectedHistoryError("rename similarity must be in 1..100")
+    if minimum_timestamp is not None:
+        _timestamp(minimum_timestamp)
 
     base = _canonical_commit(repo, base_commit)
     resource_set = set(resources)
     initial_aliases: dict[str, str] = {}
-    for merge in _git(repo, "rev-list", "--merges", base).splitlines():
+    merge_args = ["rev-list", "--merges"]
+    if minimum_timestamp is not None:
+        merge_args.append(f"--since-as-filter={minimum_timestamp}")
+    merge_args.append(base)
+    for merge in _git(repo, *merge_args).splitlines():
         parent_line = _git(repo, "rev-list", "--parents", "-n", "1", merge).split()
         aliases = _merge_lineage_aliases(
             repo,
@@ -497,16 +506,19 @@ def stream_ordinary_ancestors(
             if previous is not None and previous != new_path:
                 raise ProjectedHistoryError("conflicting merge-lineage rename aliases")
             initial_aliases[old_path] = new_path
-    output = _git(
-        repo,
-        "log",
-        base,
-        "--no-merges",
-        f"--find-renames={rename_similarity_percent}%",
-        "--date=iso-strict",
-        "--format=%x00%H%x09%cI",
-        "--name-status",
+    log_args = ["log", "--no-merges"]
+    if minimum_timestamp is not None:
+        log_args.append(f"--since-as-filter={minimum_timestamp}")
+    log_args.extend(
+        [
+            f"--find-renames={rename_similarity_percent}%",
+            "--date=iso-strict",
+            "--format=%x00%H%x09%cI",
+            "--name-status",
+            base,
+        ]
     )
+    output = _git(repo, *log_args)
     yield from parse_name_status_history(
         output,
         resource_set,
@@ -835,6 +847,7 @@ def build_candidate_g(
                 revision,
                 resources_by_repo[repository],
                 rename_similarity_percent=int(policy["rename_similarity_percent"]),
+                minimum_timestamp=sensitivity_window["effective_start"],
             )
         )
         edges, diagnostics = aggregate_projected_history(
@@ -895,6 +908,7 @@ def build_candidate_g(
                 "projected_resource_count": len(resources_by_repo[repository]),
                 "raw_ancestry": ancestry,
                 "sensitivity_730d_window": sensitivity_window,
+                "projected_history_effective_start": sensitivity_window["effective_start"],
                 "merge_commits_excluded_primary": merge_count,
                 "sensitivity_24m_edges": len(sensitivity_24m),
                 "sensitivity_24m_projected_commits": sensitivity_24m_diagnostics[
