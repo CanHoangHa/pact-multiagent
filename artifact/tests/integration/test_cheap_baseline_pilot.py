@@ -78,7 +78,22 @@ def test_cheap_baseline_pilots_use_identical_manifests(tmp_path) -> None:
 
 
 def test_pilot_rejects_dirty_runtime_tree(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("PACT_BUILD_REVISION", raising=False)
     monkeypatch.setattr(pilot_module, "_git", lambda *args, **kwargs: " M src/x.py")
 
     with pytest.raises(RuntimeError, match="dirty runtime tree"):
         run_pilot("no_coord", tmp_path / "run")
+
+
+def test_baked_source_identity_does_not_require_checkout(monkeypatch) -> None:
+    revision = "a" * 40
+    monkeypatch.setenv("PACT_BUILD_REVISION", revision)
+    monkeypatch.setattr(
+        pilot_module,
+        "_git",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("baked source identity must not call Git")
+        ),
+    )
+
+    assert pilot_module._runtime_source_state() == (revision, False, False)
