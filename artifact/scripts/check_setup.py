@@ -42,8 +42,10 @@ from pact_artifact.coordination.provenance import (  # noqa: E402
     reject_duplicate_cell_keys,
 )
 from pact_artifact.coordination.execution_context import (  # noqa: E402
+    canonical_worker_runner_identity,
     create_verified_execution_context,
     load_active_release,
+    revalidate_execution_plan,
 )
 from pact_artifact.coordination.release_contract import (  # noqa: E402
     CELL_PLAN_LOCK_V2_SCHEMA,
@@ -719,6 +721,8 @@ def main(argv: list[str] | None = None) -> int:
                     active_binding,
                     [record["resolved_path"] for record in manifest_records],
                 )
+                snapshot = revalidate_execution_plan(context)
+                canonical_worker_runner_identity(snapshot)
                 cell_plan = {
                     "status": "PASS",
                     "schema": CELL_PLAN_LOCK_V2_SCHEMA,

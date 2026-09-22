@@ -192,6 +192,7 @@ def _environment_identity(
         "execution_image": image_digest,
         "package_lock_checksum": sha256_file(package_lock),
         "package_set_checksum": installed_package_set_checksum(),
+        "python_implementation": str(sys.implementation.name),
         "python_version": sys.version.split()[0],
         "solver_identity_checksum": solver_checksum,
         # Keep these values in the environment section as an explicit audit
@@ -570,6 +571,11 @@ def build_lock(
         "bundle_generation_revision": bundle_generation_revision,
         "analysis_revision": analysis_revision,
         "trace_schema_version": trace_schema_version,
+        "package_lock_checksum": environment["package_lock_checksum"],
+        "package_set_checksum": environment["package_set_checksum"],
+        "python_implementation": environment["python_implementation"],
+        "python_version": environment["python_version"],
+        "solver_identity_checksum": environment["solver_identity_checksum"],
         "source_metadata": source_metadata,
     }
     payload = build_cell_plan_lock_v2(

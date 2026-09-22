@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import pytest
@@ -134,6 +135,16 @@ def test_materializer_is_byte_deterministic_and_sorts_manifest_input(tmp_path: P
     ]
     assert first["cell_plan"]["cell_count"] == len(first["cell_plan"]["cell_keys"])
     assert first["cell_plan"]["gamma_values"] == [1.0]
+    environment_fields = (
+        "package_lock_checksum",
+        "package_set_checksum",
+        "python_implementation",
+        "python_version",
+        "solver_identity_checksum",
+    )
+    for field in environment_fields:
+        assert first["cell_plan"]["provenance"][field] == first["environment"][field]
+    assert first["environment"]["python_implementation"] == sys.implementation.name
 
 
 def test_manifest_content_changes_bundle_and_cell_plan_inputs(tmp_path: Path):
