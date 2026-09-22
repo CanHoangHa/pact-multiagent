@@ -322,11 +322,13 @@ def _merge_lineage_aliases(
     """Resolve only unique parent-lineage renames into frozen resources.
 
     Merge commits remain excluded from evidence.  This resolver only supplies
-    aliases for older ordinary commits, and requires the non-renaming parent to
-    contain the target path; content changes on that parent are permitted.
+    aliases for older ordinary commits.  Every non-renaming parent must prove the
+    same old-to-new lineage from its unique merge base; path existence alone is
+    insufficient.
     """
 
     candidates: list[tuple[str, str, str]] = []
+    all_rows: list[tuple[str, ...]] = []
     relevant_rows: list[tuple[str, str, str, str]] = []
     for parent in parents:
         diff = _git(
@@ -342,6 +344,7 @@ def _merge_lineage_aliases(
             fields = line.split("\t")
             status = fields[0]
             paths = [field.replace("\\", "/") for field in fields[1:]]
+            all_rows.append((parent, status, *paths))
             touched = sorted(set(paths) & resources)
             if not touched:
                 continue
@@ -366,6 +369,53 @@ def _merge_lineage_aliases(
             f"ambiguous_targets={ambiguous}, relevant_rows={relevant_rows}"
         )
 
+    def prove_parent_lineage(
+        candidate_parent: str,
+        other_parent: str,
+        old_path: str,
+        new_path: str,
+    ) -> None:
+        merge_bases = _git(
+            repo, "merge-base", "--all", candidate_parent, other_parent
+        ).splitlines()
+        if len(merge_bases) != 1:
+            raise ProjectedHistoryError(
+                "merge-lineage rename lacks unique merge-base proof; "
+                f"repository={repo.name}, merge={merge}, "
+                f"parents={(candidate_parent, other_parent)}, "
+                f"merge_bases={merge_bases}"
+            )
+
+        lineage_diff = _git(
+            repo,
+            "diff",
+            "--name-status",
+            f"--find-renames={rename_similarity_percent}%",
+            f"--find-copies={rename_similarity_percent}%",
+            merge_bases[0],
+            other_parent,
+        )
+        relevant: list[tuple[str, ...]] = []
+        exact_renames: list[tuple[str, ...]] = []
+        for line in lineage_diff.splitlines():
+            fields = tuple(field.replace("\\", "/") for field in line.split("\t"))
+            if len(fields) < 2:
+                continue
+            status, paths = fields[0], fields[1:]
+            if not (set(paths) & {old_path, new_path}):
+                continue
+            relevant.append(fields)
+            if status.startswith("R") and paths == (old_path, new_path):
+                exact_renames.append(fields)
+
+        if len(exact_renames) != 1 or relevant != exact_renames:
+            raise ProjectedHistoryError(
+                "merge-lineage rename lacks unique parent lineage proof; "
+                f"repository={repo.name}, merge={merge}, "
+                f"parent={other_parent}, merge_base={merge_bases[0]}, "
+                f"expected={(old_path, new_path)}, relevant_rows={relevant}"
+            )
+
     aliases: dict[str, str] = {}
     for new_path, mappings in candidates_by_target.items():
         candidate_parent, old_path = next(iter(mappings))
@@ -373,7 +423,7 @@ def _merge_lineage_aliases(
             row[1] for row in relevant_rows
             if row[0] == candidate_parent and row[2:] == (old_path, new_path)
         ), old_path, new_path)
-        for row in relevant_rows:
+        for row in all_rows:
             row_paths = set(row[2:])
             if row == candidate_row or row[1].startswith("M"):
                 continue
@@ -405,6 +455,7 @@ def _merge_lineage_aliases(
                     f"repository={repo.name}, merge={merge}, parent={parent}, "
                     f"target={new_path}"
                 )
+            prove_parent_lineage(candidate_parent, parent, old_path, new_path)
         aliases[old_path] = new_path
     return aliases
 

@@ -276,20 +276,65 @@ def test_merge_lineage_target_without_parent_proof_fails_closed(monkeypatch, tmp
     parent_two = "2" * 40
     merge = "3" * 40
 
+    merge_base = "0" * 40
+
     def fake_git(_repo, *args):
+        if args[0] == "merge-base":
+            return merge_base + "\n"
         if args[0] == "diff":
-            return "R100\tmodels.py\tworksheet.py\n" if args[-2] == parent_one else ""
+            if args[-2] == parent_one:
+                return "R100\tmodels.py\tworksheet.py\n"
+            if args[-2] == parent_two:
+                return ""
+            if args[-2] == merge_base and args[-1] == parent_two:
+                return "A\tworksheet.py\n"
         raise AssertionError(args)
 
     def fake_run_git(_repo, *args, check=True):
-        if args[0:2] == ("cat-file", "-e") and args[2] == f"{parent_two}:worksheet.py":
-            return type("Completed", (), {"returncode": 1, "stdout": ""})()
         return type("Completed", (), {"returncode": 0, "stdout": ""})()
 
     monkeypatch.setattr(projected, "_git", fake_git)
     monkeypatch.setattr(projected, "_run_git", fake_run_git)
 
-    with pytest.raises(ProjectedHistoryError, match="lacks unique parent proof"):
+    with pytest.raises(ProjectedHistoryError, match="lacks unique parent lineage proof"):
+        _merge_lineage_aliases(
+            tmp_path,
+            merge,
+            (parent_one, parent_two),
+            {"worksheet.py"},
+            rename_similarity_percent=50,
+        )
+
+
+@pytest.mark.parametrize(
+    "competing_row",
+    [
+        "C100\tmodels.py\tworksheet.py\n",
+        "A\tworksheet.py\n",
+        "D\tmodels.py\n",
+    ],
+)
+def test_merge_lineage_copy_add_delete_competition_fails_closed(
+    monkeypatch, tmp_path, competing_row
+):
+    import pact_artifact.interaction_graph.git_history.projected as projected
+
+    parent_one = "1" * 40
+    parent_two = "2" * 40
+    merge = "3" * 40
+
+    def fake_git(_repo, *args):
+        if args[0] == "diff":
+            return (
+                "R100\tmodels.py\tworksheet.py\n"
+                if args[-2] == parent_one
+                else competing_row
+            )
+        raise AssertionError(args)
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+
+    with pytest.raises(ProjectedHistoryError, match="ambiguous merge-lineage"):
         _merge_lineage_aliases(
             tmp_path,
             merge,
