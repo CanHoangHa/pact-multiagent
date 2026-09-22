@@ -163,7 +163,9 @@ def parse_name_status_history(
                     )
                 if old_alias is not None and new_alias is not None and old_alias != new_alias:
                     raise ProjectedHistoryError(
-                        "conflicting multi-lineage rename aliases for projected resource"
+                        "conflicting multi-lineage rename aliases for projected resource; "
+                        f"commit={header[0]}, old_path={old_path}, new_path={new_path}, "
+                        f"old_alias={old_alias}, new_alias={new_alias}"
                     )
                 canonical = new_alias
                 if canonical is not None:
