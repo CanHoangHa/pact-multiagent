@@ -332,6 +332,87 @@ def test_merge_lineage_target_without_parent_proof_fails_closed(monkeypatch, tmp
         )
 
 
+def test_merge_lineage_multiple_merge_bases_must_all_prove_same_mapping(
+    monkeypatch, tmp_path
+):
+    import pact_artifact.interaction_graph.git_history.projected as projected
+
+    parent_one = "1" * 40
+    parent_two = "2" * 40
+    merge = "3" * 40
+    merge_bases = ("a" * 40, "b" * 40)
+
+    def fake_git(_repo, *args):
+        if args[0] == "merge-base":
+            return "\n".join(merge_bases) + "\n"
+        if args[0] == "diff":
+            if args[-2] == parent_one:
+                return "R052\tdeps_builder.py\tgraph/graph_builder.py\n"
+            if args[-2] == parent_two:
+                return ""
+            if args[-2] in merge_bases and args[-1] == parent_two:
+                return "R052\tdeps_builder.py\tgraph/graph_builder.py\n"
+        raise AssertionError(args)
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+    monkeypatch.setattr(
+        projected,
+        "_run_git",
+        lambda *_args, **_kwargs: type(
+            "Completed", (), {"returncode": 0, "stdout": ""}
+        )(),
+    )
+
+    assert _merge_lineage_aliases(
+        tmp_path,
+        merge,
+        (parent_one, parent_two),
+        {"graph/graph_builder.py"},
+        rename_similarity_percent=50,
+    ) == {"deps_builder.py": "graph/graph_builder.py"}
+
+
+def test_merge_lineage_disagreeing_merge_base_fails_closed(monkeypatch, tmp_path):
+    import pact_artifact.interaction_graph.git_history.projected as projected
+
+    parent_one = "1" * 40
+    parent_two = "2" * 40
+    merge = "3" * 40
+    base_one, base_two = "a" * 40, "b" * 40
+
+    def fake_git(_repo, *args):
+        if args[0] == "merge-base":
+            return f"{base_one}\n{base_two}\n"
+        if args[0] == "diff":
+            if args[-2] == parent_one:
+                return "R052\tdeps_builder.py\tgraph/graph_builder.py\n"
+            if args[-2] == parent_two:
+                return ""
+            if args[-2] == base_one:
+                return "R052\tdeps_builder.py\tgraph/graph_builder.py\n"
+            if args[-2] == base_two:
+                return "A\tgraph/graph_builder.py\n"
+        raise AssertionError(args)
+
+    monkeypatch.setattr(projected, "_git", fake_git)
+    monkeypatch.setattr(
+        projected,
+        "_run_git",
+        lambda *_args, **_kwargs: type(
+            "Completed", (), {"returncode": 0, "stdout": ""}
+        )(),
+    )
+
+    with pytest.raises(ProjectedHistoryError, match="lacks unique parent lineage proof"):
+        _merge_lineage_aliases(
+            tmp_path,
+            merge,
+            (parent_one, parent_two),
+            {"graph/graph_builder.py"},
+            rename_similarity_percent=50,
+        )
+
+
 @pytest.mark.parametrize(
     "competing_row",
     [

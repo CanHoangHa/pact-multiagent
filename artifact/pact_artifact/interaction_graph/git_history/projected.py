@@ -385,43 +385,44 @@ def _merge_lineage_aliases(
         merge_bases = _git(
             repo, "merge-base", "--all", candidate_parent, other_parent
         ).splitlines()
-        if len(merge_bases) != 1:
+        if not merge_bases:
             raise ProjectedHistoryError(
-                "merge-lineage rename lacks unique merge-base proof; "
+                "merge-lineage rename has no merge-base proof; "
                 f"repository={repo.name}, merge={merge}, "
                 f"parents={(candidate_parent, other_parent)}, "
                 f"merge_bases={merge_bases}"
             )
 
-        lineage_diff = _git(
-            repo,
-            "diff",
-            "--name-status",
-            f"--find-renames={rename_similarity_percent}%",
-            f"--find-copies={rename_similarity_percent}%",
-            merge_bases[0],
-            other_parent,
-        )
-        relevant: list[tuple[str, ...]] = []
-        exact_renames: list[tuple[str, ...]] = []
-        for line in lineage_diff.splitlines():
-            fields = tuple(field.replace("\\", "/") for field in line.split("\t"))
-            if len(fields) < 2:
-                continue
-            status, paths = fields[0], fields[1:]
-            if not (set(paths) & {old_path, new_path}):
-                continue
-            relevant.append(fields)
-            if status.startswith("R") and paths == (old_path, new_path):
-                exact_renames.append(fields)
-
-        if len(exact_renames) != 1 or relevant != exact_renames:
-            raise ProjectedHistoryError(
-                "merge-lineage rename lacks unique parent lineage proof; "
-                f"repository={repo.name}, merge={merge}, "
-                f"parent={other_parent}, merge_base={merge_bases[0]}, "
-                f"expected={(old_path, new_path)}, relevant_rows={relevant}"
+        for merge_base in merge_bases:
+            lineage_diff = _git(
+                repo,
+                "diff",
+                "--name-status",
+                f"--find-renames={rename_similarity_percent}%",
+                f"--find-copies={rename_similarity_percent}%",
+                merge_base,
+                other_parent,
             )
+            relevant: list[tuple[str, ...]] = []
+            exact_renames: list[tuple[str, ...]] = []
+            for line in lineage_diff.splitlines():
+                fields = tuple(field.replace("\\", "/") for field in line.split("\t"))
+                if len(fields) < 2:
+                    continue
+                status, paths = fields[0], fields[1:]
+                if not (set(paths) & {old_path, new_path}):
+                    continue
+                relevant.append(fields)
+                if status.startswith("R") and paths == (old_path, new_path):
+                    exact_renames.append(fields)
+
+            if len(exact_renames) != 1 or relevant != exact_renames:
+                raise ProjectedHistoryError(
+                    "merge-lineage rename lacks unique parent lineage proof; "
+                    f"repository={repo.name}, merge={merge}, "
+                    f"parent={other_parent}, merge_base={merge_base}, "
+                    f"expected={(old_path, new_path)}, relevant_rows={relevant}"
+                )
 
     aliases: dict[str, str] = {}
     for new_path, mappings in candidates_by_target.items():
