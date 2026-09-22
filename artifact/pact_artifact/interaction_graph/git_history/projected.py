@@ -181,6 +181,13 @@ def parse_name_status_history(
             canonical = aliases.get(path)
             if canonical is not None:
                 changed.add(canonical)
+                if status == "A":
+                    # Walking backwards, an add is the beginning of this path's
+                    # current lifetime.  Older commits with the same path belong
+                    # to a different lineage unless a rename explicitly reconnects
+                    # them.  Keeping the alias here conflates delete/re-create and
+                    # copy/re-create histories.
+                    aliases.pop(path, None)
         # The base commit is not evidence, but its rename information is useful
         # when mapping a frozen resource name back through its history.
         if header[0] not in excluded:

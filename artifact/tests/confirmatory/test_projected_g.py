@@ -182,6 +182,32 @@ def test_name_status_parser_fails_closed_on_ambiguous_lineage_rename():
         list(parse_name_status_history(output, {"src/new.py"}))
 
 
+def test_name_status_parser_stops_lineage_at_add_before_older_rename():
+    output = (
+        "\x00" + "a" * 40 + "\t2013-01-25T04:50:53+00:00\n"
+        "A\tcharade/cp949prober.py\n"
+        "\x00" + "b" * 40 + "\t2013-01-24T14:23:01+00:00\n"
+        "R081\tcharade/cp949prober.py\tcharade/euckrprober.py\n"
+        "\x00" + "c" * 40 + "\t2013-01-23T00:00:00+00:00\n"
+        "M\tcharade/cp949prober.py\n"
+    )
+
+    commits = list(
+        parse_name_status_history(
+            output,
+            {"chardet/cp949prober.py", "chardet/euckrprober.py"},
+            initial_aliases={
+                "charade/cp949prober.py": "chardet/cp949prober.py",
+                "charade/euckrprober.py": "chardet/euckrprober.py",
+            },
+        )
+    )
+
+    assert commits[0].changed_files == ("chardet/cp949prober.py",)
+    assert commits[1].changed_files == ("chardet/euckrprober.py",)
+    assert commits[2].changed_files == ("chardet/euckrprober.py",)
+
+
 def test_merge_lineage_unique_parent_mapping_is_accepted(tmp_path):
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "user.email", "test@example.com")
