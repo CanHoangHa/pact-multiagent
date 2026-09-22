@@ -1,0 +1,25 @@
+{
+  "algorithm_versions": {
+    "payload_inventory": "pact.candidate-g40-payload-inventory/v1",
+    "raw_ancestry": "raw-ancestry-set/v1"
+  },
+  "builder_revision": "563ee2b03e1529a21a1eb477c717b9fef7504971",
+  "builder_tracked_tree_sha256": "b2d70f2beddbd903160e1c583dd0870d8383fbbc1834fc6d2e2067962d3b5c62",
+  "bundle_sha256": "51212d23907d91a22b755298f3a8ec498148758c938fc75b444a50fffaa9e36d",
+  "candidate_payload_root": "9e9bd3e405d2e2c0bb0793f9b315802282fcf704ae5b80b5028a17acb086530b",
+  "decision_semantic_sha256": "f42cc535c62e21cdf254769ef54c76bfe32cc7204ca8f50453f4dd4333b4a1e0",
+  "dirty_tree": false,
+  "git_replace_policy": "IGNORE_REPLACE_REFS",
+  "git_version": "git version 2.47.0.windows.2",
+  "ordered_membership_sha256": "be86c7ea9a17bc811471886ce4fd742675da0346e16b957ec3e83bef8ab51122",
+  "schema": "pact.candidate-g40-release/v1",
+  "source_input_sha256": {
+    "decision_record": "ebe6d84ee1ebcf80ca26fa37ad739d2d599ee009b9ed15626953dffdf8c970bb",
+    "h_edges": "c52c8a327cddc70acfac34b4397fdacbd1b0308b338adece78d8095a1bbdacee",
+    "h_nodes": "75f90ac2df5d4a61ad34a2bef72c9a13a58f95f3a5ba1a0d3f457d02f0e70361",
+    "parameters": "f241db979e20b81345c6095c9aa03d43440d936dab5ce59fb1cd69864662a395",
+    "repositories": "f27b7ff56f14fdb878083f517571347c2016a3de641d4317f10b34d813ee7b9d",
+    "tasks": "edc7d67ef7f054b8295bfff9cdba94e98cd694facdf532b4f908eb53f4ba9859"
+  },
+  "status": "CANDIDATE_NOT_FROZEN"
+}
