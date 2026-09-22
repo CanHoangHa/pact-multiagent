@@ -34,3 +34,21 @@ Rules:
   recheck the official CFP before submission.
 
 See `docs/PLAN.md` for the active FSE 2027 scope and claim gates.
+
+Command to build latex manuscript:
+
+```bash
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && \
+bibtex build/main && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex
+```
+
+
+
+```Shell
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex && \
+bibtex build/main_revised_1 && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex
+```
