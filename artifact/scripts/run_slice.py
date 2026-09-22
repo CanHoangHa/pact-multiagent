@@ -906,6 +906,7 @@ def iter_execution_plan(args: argparse.Namespace):
     runs_root = Path(args.runs_root).resolve()
     selected_names = set(names)
     selected_gammas = set(gamma_values)
+    preflight_plan_only = bool(getattr(args, "_preflight_plan_only", False))
     locked_cells = None
     if cell_plan_lock is not None and cell_plan_lock.get("schema_version") == "pact.cell-plan-lock/v2":
         locked_cells = {
@@ -938,6 +939,9 @@ def iter_execution_plan(args: argparse.Namespace):
                 f"manifest evidence_class={manifest.evidence_class!r} is not allowed; "
                 "pass --pilot-blinded for non-confirmatory pilot evidence"
             )
+        task_ids = (
+            () if preflight_plan_only else tuple(sorted(manifest.demands()))
+        )
         for cell in iter_protocol_cells(protocol, manifest.episode_id):
             if cell.method_id not in selected_names or cell.gamma not in selected_gammas:
                 continue
@@ -952,37 +956,40 @@ def iter_execution_plan(args: argparse.Namespace):
             cell_parameters = _parameters_for_cell(
                 parameters, protocol, args.parameters, cell.gamma
             )
-            if _snapshot_has_lock_binding(execution_snapshot):
-                # The second iterator pass runs after startup preflight.  The
-                # mutable filesystem object is only an assertion here; the
-                # returned manifest is reconstructed from the immutable snapshot
-                # and is the only manifest allowed into adapt().
-                manifest = verify_execution_cell(
-                    execution_snapshot,
-                    expected_cell=_protocol_cell_key(cell),
-                    expected_manifest=manifest,
-                    parameters=cell_parameters,
-                    expected_manifest_file_checksum=manifest_file_checksum,
+            if preflight_plan_only:
+                runtime_spec = cell
+                episode = None
+            else:
+                runtime_spec = RuntimeRunSpec.from_protocol(
+                    protocol,
+                    episode_id=manifest.episode_id,
+                    task_ids=task_ids,
+                    method_id=cell.method_id,
+                    gamma=cell.gamma,
+                    seed_slot=cell.seed_slot,
+                    repetition_index=cell.repetition_index,
                 )
-            task_ids = tuple(sorted(manifest.demands()))
-            runtime_spec = RuntimeRunSpec.from_protocol(
-                protocol,
-                episode_id=manifest.episode_id,
-                task_ids=task_ids,
-                method_id=cell.method_id,
-                gamma=cell.gamma,
-                seed_slot=cell.seed_slot,
-                repetition_index=cell.repetition_index,
-            )
-            episode = adapt(
-                manifest, cell_parameters, runtime_spec=runtime_spec
-            )
-            if dataclasses.is_dataclass(episode) and hasattr(
-                episode, "manifest_file_checksum"
-            ):
-                episode = dataclasses.replace(
-                    episode, manifest_file_checksum=manifest_file_checksum
+                if _snapshot_has_lock_binding(execution_snapshot):
+                    # The second iterator pass runs after startup preflight.  The
+                    # mutable filesystem object is only an assertion here; the
+                    # returned manifest is reconstructed from the immutable snapshot
+                    # and is the only manifest allowed into adapt().
+                    manifest = verify_execution_cell(
+                        execution_snapshot,
+                        expected_cell=_protocol_cell_key(cell),
+                        expected_manifest=manifest,
+                        parameters=cell_parameters,
+                        expected_manifest_file_checksum=manifest_file_checksum,
+                    )
+                episode = adapt(
+                    manifest, cell_parameters, runtime_spec=runtime_spec
                 )
+                if dataclasses.is_dataclass(episode) and hasattr(
+                    episode, "manifest_file_checksum"
+                ):
+                    episode = dataclasses.replace(
+                        episode, manifest_file_checksum=manifest_file_checksum
+                    )
             trace_path = trace_path_for(
                 Path(args.runs_root),
                 args.run_id,
@@ -1573,30 +1580,34 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
     observed_methods: set[str] = set()
     observed_manifests: set[str] = set()
     observed_gammas: set[float] = set()
-    observed_manifest_checksums: dict[str, str] = {}
-    for manifest, _episode, method, trace_path, runtime_spec in iter_execution_plan(args):
-        key = _cell_key(manifest, method, runtime_spec)
-        if key in seen:
-            raise ValueError(f"duplicate execution cell: {key!r}")
-        seen.add(key)
-        planned_count += 1
-        observed_methods.add(method)
-        observed_manifests.add(manifest.episode_id)
-        observed_manifest_checksums[manifest.episode_id] = manifest.checksum()
-        if runtime_spec is not None:
-            observed_gammas.add(float(runtime_spec.gamma))
+    if binding is not None:
+        args._preflight_plan_only = True
+    try:
+        for manifest, _episode, method, trace_path, runtime_spec in iter_execution_plan(args):
+            key = _cell_key(manifest, method, runtime_spec)
+            if key in seen:
+                raise ValueError(f"duplicate execution cell: {key!r}")
+            seen.add(key)
+            planned_count += 1
+            observed_methods.add(method)
+            observed_manifests.add(manifest.episode_id)
+            if runtime_spec is not None:
+                observed_gammas.add(float(runtime_spec.gamma))
 
-        paths = [trace_path]
-        legacy_path = (
-            Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
-        )
-        if legacy_path != trace_path:
-            paths.append(legacy_path)
-        for path in paths:
-            if path.exists():
-                occupied_count += 1
-                if len(occupied_sample) < 5:
-                    occupied_sample.append(path)
+            paths = [trace_path]
+            legacy_path = (
+                Path(args.runs_root) / args.run_id / manifest.episode_id / method / "events.jsonl"
+            )
+            if legacy_path != trace_path:
+                paths.append(legacy_path)
+            for path in paths:
+                if path.exists():
+                    occupied_count += 1
+                    if len(occupied_sample) < 5:
+                        occupied_sample.append(path)
+    finally:
+        if binding is not None:
+            del args._preflight_plan_only
     if lock is not None:
         observed = {
             "methods": observed_methods,
@@ -1604,17 +1615,7 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
             "gammas": observed_gammas,
             "cell_count": planned_count,
             "cell_keys": seen,
-            "cell_plan_payload": {
-                "cell_plan_family": lock["cell_plan_family"],
-                "gamma_values": sorted(observed_gammas),
-                "method_ids": sorted(observed_methods),
-                "manifest_ids": sorted(observed_manifests),
-                "cell_keys": [list(key) for key in sorted(seen, key=repr)],
-            },
         }
-        expected_manifest_checksums = lock.get("manifest_checksums")
-        if expected_manifest_checksums is not None and expected_manifest_checksums != observed_manifest_checksums:
-            raise ValueError("manifest checksums do not match cell-plan lock")
         _validate_locked_cells(args, lock, observed)
     if binding is not None:
         requested_cells = tuple(
@@ -1633,6 +1634,14 @@ def _preflight_streaming_plan(args: argparse.Namespace) -> tuple[int, int, list[
             requested_cells,
             parameters_path=args.parameters,
         )
+        expected_manifest_checksums = lock.get("manifest_checksums")
+        if expected_manifest_checksums is not None:
+            observed_manifest_checksums = {
+                str(record["path"]): str(record["sha256"])
+                for record in args._verified_execution_context.authorized_manifest_records
+            }
+            if expected_manifest_checksums != observed_manifest_checksums:
+                raise ValueError("manifest checksums do not match cell-plan lock")
         # Revalidate the complete release/cell plan exactly once. All later
         # cell and worker boundaries use this verified authorization snapshot.
         args._verified_execution_snapshot = revalidate_execution_plan(

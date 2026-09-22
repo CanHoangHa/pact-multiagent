@@ -197,13 +197,17 @@ def test_duplicate_cell_fails_before_any_runner_call(monkeypatch, tmp_path):
 def test_active_preflight_revalidates_full_plan_once_and_caches_snapshot(
     monkeypatch, tmp_path
 ):
+    manifest_path = "pilot/manifests/m-1.json.gz"
+    manifest_file_checksum = "d" * 64
     manifest = type(
         "Manifest",
         (),
         {
             "episode_id": "m-1",
             "evidence_class": "pilot",
-            "checksum": lambda self: CHECKSUM,
+            "checksum": lambda self: (_ for _ in ()).throw(
+                AssertionError("preflight must not hash manifest content per cell")
+            ),
         },
     )()
     spec = type(
@@ -215,11 +219,22 @@ def test_active_preflight_revalidates_full_plan_once_and_caches_snapshot(
         (manifest, object(), "independent_choice", tmp_path / "events.jsonl", spec)
     ]
     binding = object()
-    context = object()
+    context = SimpleNamespace(
+        authorized_manifest_records=(
+            {"manifest_id": "m-1", "path": manifest_path, "sha256": manifest_file_checksum},
+        )
+    )
     snapshot = object()
     calls = []
     monkeypatch.setattr(run_slice, "_active_release_binding", lambda args: binding)
-    monkeypatch.setattr(run_slice, "_active_lock_projection", lambda value: {"cell_plan_family": "primary_gamma"})
+    monkeypatch.setattr(
+        run_slice,
+        "_active_lock_projection",
+        lambda value: {
+            "cell_plan_family": "primary_gamma",
+            "manifest_checksums": {manifest_path: manifest_file_checksum},
+        },
+    )
     monkeypatch.setattr(run_slice, "_lock_binding", lambda args, lock: lock)
     monkeypatch.setattr(run_slice, "_reject_ledger_run", lambda args: None)
     monkeypatch.setattr(run_slice, "iter_execution_plan", lambda args: iter(planned))

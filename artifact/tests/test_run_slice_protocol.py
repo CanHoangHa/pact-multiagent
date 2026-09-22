@@ -501,6 +501,35 @@ def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path
     assert second[0].episode_id == "second"
 
 
+def test_preflight_plan_only_does_not_materialize_episode(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "adapt",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("preflight must not materialize an episode")
+        ),
+    )
+    args = run_slice.parse_args(_args(tmp_path))
+    args._preflight_plan_only = True
+
+    manifest_value, episode, method, _trace, spec = next(
+        run_slice.iter_execution_plan(args)
+    )
+
+    assert manifest_value is manifest
+    assert episode is None
+    assert method == "independent_choice"
+    assert spec.episode_id == "episode"
+
+
 def test_resume_flag_is_explicitly_available_for_large_shards(tmp_path):
     args = run_slice.parse_args(_args(tmp_path, "--resume"))
     assert args.resume is True
