@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from ..game import system_cost
-from .adapter import AdaptedEpisode, action_id, bundle_key
+from .adapter import AdaptedEpisode, action_id, adapt, bundle_key
 from .contracts import (
     CoordinationMethod,
     CoordinationResult,
@@ -38,14 +38,26 @@ from .contracts import (
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
 from .trace.schema import (
+    ACTIVE_RUNTIME_ENVIRONMENT_FIELDS,
     TRACE_ENVIRONMENT_FIELDS,
     TRACE_SCHEMA_VERSION,
     trace_schema_version_for_protocol,
 )
 from .runtime import RuntimeRunSpec, activation_order_checksum
+from .resource_contract import ResourceContract
 from .methods.ilp import cbc_seed_pair
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
+from .execution_context import (
+    ExecutionPlanSnapshot,
+    VerifiedExecutionContext,
+    canonical_worker_lock_identity,
+    validate_runner_identity,
+    verify_execution_boundary,
+    verify_execution_cell,
+)
+from .provenance import CellKey
 from .workload.placement import Placement
+from ..runtime_environment import assert_runtime_python_identity
 
 #: A factory, not a clock: every run needs its own clock state, and sharing one counter
 #: across runs would make the second run's timestamps depend on the first.
@@ -96,9 +108,12 @@ class AllocationRunner:
         runtime_spec: RuntimeRunSpec | None = None,
         allow_confirmatory: bool = False,
         confirmatory_index: str | Path = DEFAULT_CONFIRMATORY_INDEX,
+        execution_context: VerifiedExecutionContext | None = None,
+        execution_snapshot: ExecutionPlanSnapshot | None = None,
         clock_factory: ClockFactory = counting_clock,
         trace_schema_version: str | None = None,
         environment_identity: Mapping[str, str] | None = None,
+        resource_contract: ResourceContract | None = None,
     ) -> None:
         if not callable(clock_factory):
             raise TypeError(
@@ -138,6 +153,21 @@ class AllocationRunner:
                 "legacy compatibility path"
             )
         self._validate_protocol_boundary()
+        if (
+            self.runtime_spec.protocol_version == "runtime-confirmatory-v5"
+            and not isinstance(execution_context, VerifiedExecutionContext)
+            and not isinstance(execution_snapshot, ExecutionPlanSnapshot)
+        ):
+            raise ValueError(
+                "runtime-confirmatory-v5 execution requires a verified execution "
+                "context or snapshot"
+            )
+        self.execution_context = execution_context
+        if execution_snapshot is not None and not isinstance(
+            execution_snapshot, ExecutionPlanSnapshot
+        ):
+            raise TypeError("execution_snapshot must be a verified execution snapshot")
+        self.execution_snapshot = execution_snapshot
         self.allow_confirmatory = allow_confirmatory
         self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
@@ -146,12 +176,47 @@ class AllocationRunner:
             or trace_schema_version_for_protocol(self.runtime_spec.protocol_version)
         )
         supplied_environment = dict(environment_identity or {})
-        unknown_environment = set(supplied_environment) - set(TRACE_ENVIRONMENT_FIELDS)
+        unknown_environment = set(supplied_environment) - set(
+            ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
+        ) - {"resource_contract_identity"}
         if unknown_environment:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'
             )
+        if execution_snapshot is not None:
+            expected_schema, expected_environment = validate_runner_identity(
+                execution_snapshot,
+                trace_schema_version
+                or trace_schema_version_for_protocol(self.runtime_spec.protocol_version),
+                supplied_environment,
+            )
+            self.trace_schema_version = expected_schema
+            supplied_environment = {
+                **expected_environment,
+                **(
+                    {"resource_contract_identity": supplied_environment["resource_contract_identity"]}
+                    if "resource_contract_identity" in supplied_environment
+                    else {}
+                ),
+            }
         self.environment_identity = supplied_environment
+        if "python_version" in self.environment_identity or "python_implementation" in self.environment_identity:
+            # The lock is authoritative about the required environment, but the
+            # interpreter observation at this boundary is authoritative about what
+            # actually runs.  Caller-supplied metadata cannot override it.
+            assert_runtime_python_identity(
+                {
+                    "implementation": self.environment_identity.get(
+                        "python_implementation"
+                    ),
+                    "version": self.environment_identity.get("python_version"),
+                }
+            )
+        if resource_contract is not None and not isinstance(resource_contract, ResourceContract):
+            raise TypeError("resource_contract must be a ResourceContract")
+        if resource_contract is not None:
+            resource_contract.validate_for_execution()
+        self.resource_contract = resource_contract
 
     def _validate_protocol_boundary(self) -> None:
         """Reject production specs not created from a loaded protocol artifact."""
@@ -202,17 +267,26 @@ class AllocationRunner:
 
             registry_checksum = method_registry_checksum(loaded_protocol)
 
+        environment_fields = (
+            ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
+            if self.trace_schema_version == TRACE_SCHEMA_VERSION
+            else TRACE_ENVIRONMENT_FIELDS
+        )
         environment = {
             field_name: self.environment_identity.get(
                 field_name,
                 os.environ.get('PACT_' + field_name.upper(), ''),
             )
-            for field_name in TRACE_ENVIRONMENT_FIELDS
+            for field_name in environment_fields
         }
         if self.trace_schema_version != TRACE_SCHEMA_VERSION:
             environment = {
                 field_name: '' for field_name in TRACE_ENVIRONMENT_FIELDS
             }
+
+        snapshot_identity = {}
+        if self.execution_snapshot is not None:
+            snapshot_identity = canonical_worker_lock_identity(self.execution_snapshot)
 
         return RunIdentity(
             run_id=self.run_id,
@@ -233,6 +307,13 @@ class AllocationRunner:
             ),
             trace_schema_version=self.trace_schema_version,
             method_registry_checksum=registry_checksum,
+            resource_contract_identity=(
+                '' if self.resource_contract is None else self.resource_contract.identity
+            ),
+            release_id=str(snapshot_identity.get('release_id', '')),
+            release_checksum=str(snapshot_identity.get('release_checksum', '')),
+            lock_checksum=str(snapshot_identity.get('lock_checksum', '')),
+            lock_version=snapshot_identity.get('lock_version'),
             **environment,
         )
 
@@ -243,12 +324,64 @@ class AllocationRunner:
         *,
         max_decisions: int | None = None,
     ) -> RunOutcome:
-        assert_execution_allowed(
-            self.episode.manifest.episode_id,
-            self.episode.manifest.checksum(),
-            index_path=self.confirmatory_index,
-            allow_confirmatory=self.allow_confirmatory,
-        )
+        if self.execution_snapshot is not None:
+            expected_cell = CellKey(
+                self.episode.manifest.episode_id,
+                self.runtime_spec.method_id,
+                self.runtime_spec.gamma,
+                self.runtime_spec.seed_slot,
+                self.runtime_spec.repetition_index,
+            )
+            canonical_manifest = verify_execution_cell(
+                self.execution_snapshot,
+                expected_cell=expected_cell,
+                expected_manifest=self.episode.manifest,
+                runtime_spec=self.runtime_spec,
+                parameters=self.episode.parameters,
+                expected_manifest_file_checksum=self.episode.manifest_file_checksum,
+            )
+            self.episode = adapt(
+                canonical_manifest,
+                self.episode.parameters,
+                runtime_spec=self.runtime_spec,
+            )
+        elif self.execution_context is not None:
+            expected_cell = CellKey(
+                self.episode.manifest.episode_id,
+                self.runtime_spec.method_id,
+                self.runtime_spec.gamma,
+                self.runtime_spec.seed_slot,
+                self.runtime_spec.repetition_index,
+            )
+            snapshot = verify_execution_boundary(
+                self.execution_context,
+                expected_cell=expected_cell,
+                expected_manifest=self.episode.manifest,
+                runtime_spec=self.runtime_spec,
+                parameters=self.episode.parameters,
+                expected_manifest_file_checksum=self.episode.manifest_file_checksum,
+            )
+            # The standalone evidence API is allowed to revalidate once. From
+            # this point onward the runner uses the same snapshot-derived
+            # provenance as the normal active-v5 path.
+            self.execution_snapshot = snapshot
+            canonical_manifest = next(
+                manifest
+                for manifest in snapshot.manifests
+                if manifest.episode_id == expected_cell.manifest_id
+            )
+            self.episode = adapt(
+                canonical_manifest,
+                self.episode.parameters,
+                runtime_spec=self.runtime_spec,
+            )
+        else:
+            assert_execution_allowed(
+                self.episode.manifest.episode_id,
+                self.episode.manifest.checksum(),
+                index_path=self.confirmatory_index,
+                allow_confirmatory=self.allow_confirmatory,
+            )
         destination = self.check_destination(trace_path)
 
         instance = self.episode.instance
@@ -382,6 +515,7 @@ class AllocationRunner:
             identity_metadata = {
                 'trace_schema_version': identity.trace_schema_version,
                 'method_registry_checksum': identity.method_registry_checksum,
+                'resource_contract_identity': identity.resource_contract_identity,
                 **{
                     field_name: getattr(identity, field_name)
                     for field_name in TRACE_ENVIRONMENT_FIELDS

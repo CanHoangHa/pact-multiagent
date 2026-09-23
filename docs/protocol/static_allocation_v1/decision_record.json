@@ -1,6 +1,6 @@
 {
   "schema": "pact.static-allocation-data-protocol/v1",
-  "status": "PROPOSED_FOR_TEAM_FREEZE",
+  "status": "FROZEN",
   "created_at": "2026-09-15T00:00:00+07:00",
   "authority": {
     "plan_ref": "origin/audit-v2:docs/PLAN.md",
@@ -14,7 +14,12 @@
     "absolute_overlap_tiers": false,
     "primary_overlap_metric": "delta",
     "overlap_claim": "WORKLOAD_CHARACTERIZATION_AND_METHOD_MODERATION_NOT_CAUSAL_EFFECT",
-    "secondary_overlap_diagnostics": ["rho", "edge_count", "degree", "component_structure"]
+    "secondary_overlap_diagnostics": [
+      "rho",
+      "edge_count",
+      "degree",
+      "component_structure"
+    ]
   },
   "repository_protocol": {
     "unit": "repository",
@@ -26,17 +31,57 @@
     "sampling_frame_population_sha256": "c02a80f461c40c7618af7173eb8144829053cf8c154f120c48497d67927d4112",
     "sampling_frame_historical_artifact_sha256": "717b70f3e3abe80f4d26927d83323cc96bea5b6433fd03d943bc75ae8024bae8",
     "current_selected_repositories_sha256": "f27b7ff56f14fdb878083f517571347c2016a3de641d4317f10b34d813ee7b9d",
-    "sampling_frame_strata": {"SMALL": 21, "MEDIUM": 21, "LARGE": 22},
+    "sampling_frame_strata": { "SMALL": 21, "MEDIUM": 21, "LARGE": 22 },
     "population129_role": "STRUCTURAL_REPRESENTATIVENESS_SENSITIVITY_ONLY",
     "common_support_rule": "AT_LEAST_MAX_PRIMARY_N_ELIGIBLE_H_TASKS",
     "post_outcome_repository_reselection": false,
     "pilot_repositories": 5,
     "initial_confirmatory_repositories": 20,
     "maximum_confirmatory_repositories": 40,
+    "maximum_authorized_repositories_including_pilot": 45,
+    "confirmatory_expansion_repositories": 20,
+    "unused_reserve_repositories": 15,
+    "eligible_repositories": 60,
+    "ineligible_repositories": 4,
+    "eligibility_status": "FROZEN_PRE_PILOT",
+    "ineligible_repository_rule": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N",
+    "ineligible_repository_records": [
+      {
+        "repository_id": "datamade/usaddress",
+        "eligible_h_tasks": 8,
+        "exclusion_reason": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N"
+      },
+      {
+        "repository_id": "mewwts/addict",
+        "eligible_h_tasks": 29,
+        "exclusion_reason": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N"
+      },
+      {
+        "repository_id": "pwaller/pyfiglet",
+        "eligible_h_tasks": 11,
+        "exclusion_reason": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N"
+      },
+      {
+        "repository_id": "termcolor/termcolor",
+        "eligible_h_tasks": 17,
+        "exclusion_reason": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N"
+      }
+    ],
     "split_seed": 20260915,
     "split_namespace": "pact-static-allocation-v1",
     "stratify_by": ["repository_size_stratum"],
     "pilot_and_confirmatory_disjoint": true
+  },
+  "candidate_graph_timing": "PRE_PILOT_EXACT_MAXIMUM_COHORT",
+  "post_gate_graph_operation": "SLICE_ONLY_NO_EXTRACTION",
+  "git_history_view": "RAW_ANCESTRY",
+  "git_replace_policy": "IGNORE_REPLACE_REFS",
+  "git_invocation_requirement": "NO_REPLACE_OBJECTS_FOR_ALL_SCIENTIFIC_READS",
+  "history_window_policy": "CLAMP_TO_OBSERVABLE_RAW_ANCESTRY",
+  "candidate_g40_order": {
+    "initial": "repository_id_lexicographic_ascending",
+    "expansion": "reserve_rank_ascending",
+    "composition": "initial_then_expansion"
   },
   "episode_protocol": {
     "workloads_per_repository_n": "UP_TO_3_DISTINCT_DELTA_SUPPORTS",
@@ -50,7 +95,9 @@
     "coverage": "multiple_distinct_workloads_across_continuous_delta_within_each_repository_n_feasible_range",
     "rho_selection_role": "DIAGNOSTIC_ONLY_NOT_A_TIE_BREAK",
     "density_support_collapse_policy": "RETAIN_AND_FLAG_EXCLUDE_FROM_PRIMARY_METHOD_BY_DENSITY_CLAIM",
-    "activation_seeds": [2026091501, 2026091502, 2026091503, 2026091504, 2026091505, 2026091506],
+    "activation_seeds": [
+      2026091501, 2026091502, 2026091503, 2026091504, 2026091505, 2026091506
+    ],
     "workspace_replicas": 2,
     "validation_worker_multipliers": [0.5, 1.0, 2.0]
   },
@@ -65,7 +112,7 @@
     "pilot_supports_inference": false
   },
   "interaction_graph_v1": {
-    "status": "PROPOSED_FOR_TEAM_FREEZE",
+    "status": "FROZEN",
     "primary_evidence": ["COCHANGE"],
     "name": "cochange_jaccard",
     "version": 1,
@@ -80,13 +127,14 @@
     "sensitivity_lookback_days": 730,
     "large_commit_max_files": 100,
     "large_commit_sensitivity": "INCLUDE_ALL_WITHIN_PRIMARY_LOOKBACK",
-    "rename_policy": "FOLLOW_BACKWARD_TO_FROZEN_RESOURCE_PATH",
+    "rename_policy": "FOLLOW_BACKWARD_TO_FROZEN_RESOURCE_PATH_WITH_UNIQUE_MERGE_PARENT_RESOLUTION",
+    "merge_rename_evidence": "PATH_LINEAGE_ONLY_NOT_COCHANGE_EVIDENCE",
+    "ambiguous_merge_rename": "FAIL_CLOSED",
     "rename_similarity_percent": 50,
     "resource_universe": "union_of_target_files_in_frozen_episodes",
     "windows_disjoint": true,
     "zero_independent_edge_policy": "retain_as_declared_control",
-    "zero_independent_edge_label": "collision_only_no_independent_g_evidence",
-    "history_window_status": "PROPOSED_POLICY_IMPLEMENTED_AWAITING_PILOT_FREEZE"
+    "zero_independent_edge_label": "collision_only_no_independent_g_evidence"
   },
-  "freeze_rule": "This record must be explicitly changed to FROZEN before candidate artifacts are promoted or the confirmatory compiler is run."
+  "freeze_rule": "Candidate-G40 must be built from this frozen scientific policy before pilot dispatch. Candidate artifacts remain CANDIDATE_NOT_FROZEN until independent audit and later confirmatory promotion."
 }

@@ -1,0 +1,101 @@
+{
+  "activation_order": [
+    "task-0",
+    "task-1"
+  ],
+  "candidate_generation": {
+    "generator": "uniform_workspace_worker_product",
+    "generator_version": 1,
+    "topology": {
+      "validation_workers": 2,
+      "workspace_replicas": 2
+    }
+  },
+  "episode_id": "golden-active-v5-0001",
+  "interaction": {
+    "collision": {},
+    "default_collision": 0.0,
+    "edges": []
+  },
+  "interaction_provenance": "synthetic-golden-v1",
+  "notes": {
+    "confirmatory": false,
+    "evidence_class": "pilot",
+    "golden": true
+  },
+  "parameters_file_checksum": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+  "repository": "synthetic/golden",
+  "revision": "0000000000000000000000000000000000000000",
+  "routable_conflict": {
+    "constant_pairs": 1,
+    "pair_count": 1,
+    "routable_conflict_share": 0.0,
+    "routable_pairs": 0,
+    "x_max": 0.0,
+    "x_min": 0.0
+  },
+  "schema_version": "1.1.0",
+  "seed": 7,
+  "tasks": [
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "pkg/a.py"
+        ],
+        "required_tests": [
+          "tests/test_a.py::case"
+        ],
+        "task_id": "task-0"
+      }
+    },
+    {
+      "candidates": [
+        {
+          "worker_id": 0,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 0
+        },
+        {
+          "worker_id": 0,
+          "workspace_id": 1
+        },
+        {
+          "worker_id": 1,
+          "workspace_id": 1
+        }
+      ],
+      "task_demand": {
+        "granularity": "file",
+        "repo_resources": [
+          "pkg/b.py"
+        ],
+        "required_tests": [
+          "tests/test_b.py::case"
+        ],
+        "task_id": "task-1"
+      }
+    }
+  ]
+}

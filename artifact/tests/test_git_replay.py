@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -211,7 +212,9 @@ class GitReplayTests(unittest.TestCase):
             )
             uid = repository_uid("fixture/repo", "https://github.com/fixture/repo.git")
             self.assertEqual(result["repository_uid"], uid)
-            self.assertEqual(Path(result["runtime_metadata"]["repository_path"]), git_root / uid)
+            self.assertTrue(
+                os.path.samefile(Path(result["runtime_metadata"]["repository_path"]), git_root / uid)
+            )
             self.assertEqual(result["hunks"][0]["repository"], "fixture/repo")
             self.assertFalse(any((worktree_root / uid).rglob("*")) if (worktree_root / uid).exists() else False)
 

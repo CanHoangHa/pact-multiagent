@@ -1,0 +1,30 @@
+{
+  "schema": "pact.resource-contract/v1",
+  "profile": "PORTABLE",
+  "outer_workers": 1,
+  "cpu": {
+    "cpuset": "MEASURE_FIRST",
+    "quota_us": "MEASURE_FIRST",
+    "period_us": "MEASURE_FIRST"
+  },
+  "memory": {
+    "limit_bytes": "MEASURE_FIRST",
+    "peak_bytes": "MEASURE_FIRST"
+  },
+  "swap": {
+    "policy": "MEASURE_FIRST"
+  },
+  "pid": {
+    "limit": "MEASURE_FIRST"
+  },
+  "thread_pool": {
+    "highs_threads": 1,
+    "outer_pool": "NOT_CALIBRATED"
+  },
+  "platform": {
+    "os": "linux",
+    "architecture": "MEASURE_FIRST"
+  },
+  "telemetry_contract_version": "pact.resource-telemetry/v1",
+  "calibration_state": "NOT_CALIBRATED"
+}

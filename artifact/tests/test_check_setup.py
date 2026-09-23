@@ -16,6 +16,15 @@ check_setup = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check_setup)
 
 
+def test_baked_image_source_identity_avoids_git_dependency(monkeypatch):
+    revision = "a" * 40
+    tree = "b" * 64
+    monkeypatch.setenv("PACT_BUILD_REVISION", revision)
+    monkeypatch.setenv("PACT_BUILD_TREE_SHA256", tree)
+    assert check_setup._execution_revision() == revision
+    assert check_setup._tracked_tree_sha256() == tree
+
+
 PROTOCOL_PATH = "artifact/configs/runtime_protocol.yaml"
 
 

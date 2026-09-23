@@ -24,6 +24,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
+from .decision_identity import decision_semantic_sha256
+
 CONFIG_SCHEMA = "pact.confirmatory-preparation-config/v1"
 DECISION_SCHEMA = "pact.static-allocation-data-protocol/v1"
 REPORT_SCHEMA = "pact.confirmatory-preparation-report/v1"
@@ -135,19 +137,41 @@ def repository_split(
     maximum_n: int,
     pilot_size: int,
     confirmatory_size: int,
+    maximum_confirmatory_size: int | None = None,
     seed: int,
     namespace: str,
 ) -> list[dict[str, Any]]:
-    """Create disjoint, deterministic pilot/confirmatory/reserve partitions."""
+    """Create disjoint, deterministic pilot/confirmatory/reserve partitions.
+
+    The expansion cohort is selected before outcomes are available.  It is the
+    only reserve subset that the registered 20-to-40 pilot gate may activate;
+    repositories left in ``reserve`` require a new protocol version.
+    """
+
+    maximum_confirmatory_size = (
+        confirmatory_size
+        if maximum_confirmatory_size is None
+        else int(maximum_confirmatory_size)
+    )
+    if maximum_confirmatory_size < confirmatory_size:
+        raise PreparationError(
+            "maximum confirmatory size cannot be smaller than the initial size"
+        )
 
     eligible = {
         str(row["repository_id"]): row
         for row in repositories
         if node_counts.get(str(row["repository_id"]), 0) >= maximum_n
     }
-    if len(eligible) < pilot_size + confirmatory_size:
+    ineligible = {
+        str(row["repository_id"]): row
+        for row in repositories
+        if str(row["repository_id"]) not in eligible
+    }
+    if len(eligible) < pilot_size + maximum_confirmatory_size:
         raise PreparationError(
-            "not enough repositories support the maximum primary N for disjoint splits"
+            "not enough repositories support the maximum primary N for the "
+            "pilot and maximum confirmatory cohort"
         )
     strata = {
         repo: str(row["repository_size_stratum"])
@@ -166,6 +190,46 @@ def repository_split(
     if pilot & confirmatory:
         raise PreparationError("repository split is not disjoint")
 
+    expansion_size = maximum_confirmatory_size - confirmatory_size
+    reserve_strata = {
+        repo: value
+        for repo, value in remaining_strata.items()
+        if repo not in confirmatory
+    }
+    expansion = (
+        set()
+        if expansion_size == 0
+        else stratified_select(
+            reserve_strata,
+            expansion_size,
+            seed=seed,
+            namespace=f"{namespace}:confirmatory-expansion",
+        )
+    )
+    ordered_expansion = sorted(
+        expansion,
+        key=lambda repo: (_digest(namespace, seed, "reserve-order", repo), repo),
+    )
+    ordered_unused = sorted(
+        (repo for repo in reserve_strata if repo not in expansion),
+        key=lambda repo: (_digest(namespace, seed, "reserve-order", repo), repo),
+    )
+    reserve_rank = {
+        repo: rank
+        for rank, repo in enumerate(ordered_expansion + ordered_unused, start=1)
+    }
+    candidate_rank = {
+        repo: rank for rank, repo in enumerate(sorted(confirmatory), start=1)
+    }
+    candidate_rank.update(
+        {
+            repo: rank
+            for rank, repo in enumerate(
+                ordered_expansion, start=len(candidate_rank) + 1
+            )
+        }
+    )
+
     result = []
     for repo, row in sorted(eligible.items()):
         partition = (
@@ -173,6 +237,8 @@ def repository_split(
             if repo in pilot
             else "confirmatory_initial"
             if repo in confirmatory
+            else "confirmatory_expansion"
+            if repo in expansion
             else "reserve"
         )
         node_count = node_counts[repo]
@@ -189,7 +255,31 @@ def repository_split(
                 "eligible_h_tasks": node_count,
                 "h_edges": edge_count,
                 "full_h_rho_diagnostic": full_density,
+                "eligibility_status": "ELIGIBLE_FROZEN_PRE_PILOT",
+                "exclusion_reason": None,
                 "partition": partition,
+                "candidate_rank": candidate_rank.get(repo),
+                "reserve_rank": reserve_rank.get(repo),
+                "split_seed": seed,
+                "split_namespace": namespace,
+                "status": CANDIDATE_STATUS,
+            }
+        )
+    for repo, row in sorted(ineligible.items()):
+        result.append(
+            {
+                "repository_id": repo,
+                "base_commit_full": str(row["base_commit_full"]),
+                "repository_size_stratum": str(row["repository_size_stratum"]),
+                "repository_local_path": _portable_repository_path(row.get("cache_path")),
+                "eligible_h_tasks": node_counts.get(repo, 0),
+                "h_edges": edge_counts.get(repo, 0),
+                "full_h_rho_diagnostic": 0.0,
+                "eligibility_status": "INELIGIBLE_COMMON_SUPPORT",
+                "exclusion_reason": "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N",
+                "partition": "ineligible",
+                "candidate_rank": None,
+                "reserve_rank": None,
                 "split_seed": seed,
                 "split_namespace": namespace,
                 "status": CANDIDATE_STATUS,
@@ -397,11 +487,16 @@ def build_workloads(
     h_node_ref: str,
     h_edge_ref: str,
 ) -> list[dict[str, Any]]:
-    """Build within-repository density candidates for pilot and initial confirmation."""
+    """Build density candidates for every outcome-independent authorized cohort."""
 
-    active = [row for row in split_rows if row["partition"] != "reserve"]
+    active = [
+        row
+        for row in split_rows
+        if row["partition"]
+        in {"pilot", "confirmatory_initial", "confirmatory_expansion"}
+    ]
     result: list[dict[str, Any]] = []
-    for partition in ("pilot", "confirmatory_initial"):
+    for partition in ("pilot", "confirmatory_initial", "confirmatory_expansion"):
         repos = [row for row in active if row["partition"] == partition]
         for n in n_levels:
             for row in repos:
@@ -460,7 +555,13 @@ def search_stability_rows(
     if not normalized_budgets or normalized_budgets[0] < 2 or not normalized_seeds:
         raise PreparationError("search-stability budgets and seeds must be non-empty")
     rows: list[dict[str, Any]] = []
-    for split in sorted(split_rows, key=lambda row: row["repository_id"]):
+    active = (
+        row
+        for row in split_rows
+        if row["partition"]
+        in {"pilot", "confirmatory_initial", "confirmatory_expansion"}
+    )
+    for split in sorted(active, key=lambda row: row["repository_id"]):
         repo = split["repository_id"]
         task_ids = [row["instance_id"] for row in nodes_by_repo[repo]]
         for n in n_levels:
@@ -598,8 +699,8 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
     decision = _read_json(paths["decision_record"])
     if decision.get("schema") != DECISION_SCHEMA:
         raise PreparationError("unexpected decision-record schema")
-    if decision.get("status") == "FROZEN":
-        raise PreparationError("candidate builder refuses a frozen record; use a versioned execution stage")
+    if decision.get("status") not in {"PROPOSED_FOR_TEAM_FREEZE", "FROZEN"}:
+        raise PreparationError("decision record is not an approved preparation input")
     scope = decision["scope"]
     n_levels = tuple(int(value) for value in scope["primary_n"])
     if n_levels != (4, 8, 16, 32) or 64 in n_levels or scope["absolute_overlap_tiers"]:
@@ -683,10 +784,49 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
         maximum_n=max(n_levels),
         pilot_size=int(repository_policy["pilot_repositories"]),
         confirmatory_size=int(repository_policy["initial_confirmatory_repositories"]),
+        maximum_confirmatory_size=int(
+            repository_policy["maximum_confirmatory_repositories"]
+        ),
         seed=int(repository_policy["split_seed"]),
         namespace=str(repository_policy["split_namespace"]),
     )
-    active_repos = {row["repository_id"] for row in split_rows if row["partition"] != "reserve"}
+    expected_eligible = int(repository_policy.get("eligible_repositories", len(split_rows)))
+    expected_ineligible = int(repository_policy.get("ineligible_repositories", 0))
+    observed_eligible = [
+        row
+        for row in split_rows
+        if row["eligibility_status"] == "ELIGIBLE_FROZEN_PRE_PILOT"
+    ]
+    observed_ineligible = [
+        row
+        for row in split_rows
+        if row["eligibility_status"] == "INELIGIBLE_COMMON_SUPPORT"
+    ]
+    if (
+        len(observed_eligible) != expected_eligible
+        or len(observed_ineligible) != expected_ineligible
+    ):
+        raise PreparationError("Frozen64 eligibility counts differ from the decision record")
+    expected_ineligible_records = {
+        str(row["repository_id"]): int(row["eligible_h_tasks"])
+        for row in repository_policy.get("ineligible_repository_records", [])
+    }
+    observed_ineligible_records = {
+        str(row["repository_id"]): int(row["eligible_h_tasks"])
+        for row in observed_ineligible
+    }
+    if expected_ineligible_records and (
+        observed_ineligible_records != expected_ineligible_records
+    ):
+        raise PreparationError(
+            "Frozen64 ineligible repositories differ from the decision record"
+        )
+    active_repos = {
+        row["repository_id"]
+        for row in split_rows
+        if row["partition"]
+        in {"pilot", "confirmatory_initial", "confirmatory_expansion"}
+    }
     for repo in active_repos:
         revisions = {str(row["base_commit_full"]) for row in nodes_by_repo[repo]}
         split_revision = next(row["base_commit_full"] for row in split_rows if row["repository_id"] == repo)
@@ -758,23 +898,78 @@ def prepare(config_path: str | Path) -> dict[str, Any]:
     _write_parquet(output / "episodes_all_candidate.parquet", episodes)
     pilot_episodes = [row for row in episodes if row["partition"] == "pilot"]
     confirmatory_episodes = [row for row in episodes if row["partition"] == "confirmatory_initial"]
+    expansion_episodes = [
+        row for row in episodes if row["partition"] == "confirmatory_expansion"
+    ]
+    maximum_confirmatory_episodes = confirmatory_episodes + expansion_episodes
     _write_parquet(output / "episodes_pilot_candidate.parquet", pilot_episodes)
     _write_parquet(output / "episodes_confirmatory_candidate.parquet", confirmatory_episodes)
+    if expansion_episodes:
+        _write_parquet(
+            output / "episodes_confirmatory_expansion_candidate.parquet",
+            expansion_episodes,
+        )
+    _write_parquet(
+        output / "episodes_confirmatory_maximum_candidate.parquet",
+        maximum_confirmatory_episodes,
+    )
+    candidate_g40_rows = sorted(
+        (
+            {
+                "candidate_rank": int(row["candidate_rank"]),
+                "repository_id": str(row["repository_id"]),
+                "base_commit_full": str(row["base_commit_full"]),
+                "source_partition": str(row["partition"]),
+                "reserve_rank": row["reserve_rank"],
+            }
+            for row in split_rows
+            if row["partition"]
+            in {"confirmatory_initial", "confirmatory_expansion"}
+        ),
+        key=lambda row: row["candidate_rank"],
+    )
+    maximum_confirmatory = int(repository_policy["maximum_confirmatory_repositories"])
+    initial_confirmatory = int(repository_policy["initial_confirmatory_repositories"])
+    if [row["candidate_rank"] for row in candidate_g40_rows] != list(
+        range(1, maximum_confirmatory + 1)
+    ):
+        raise PreparationError("Candidate-G40 ranks are not contiguous")
+    if any(
+        row["source_partition"] != "confirmatory_initial"
+        for row in candidate_g40_rows[:initial_confirmatory]
+    ) or any(
+        row["source_partition"] != "confirmatory_expansion"
+        for row in candidate_g40_rows[initial_confirmatory:]
+    ):
+        raise PreparationError("Candidate-G40 partition ordering differs from policy")
+    _write_json(
+        output / "confirmatory_40_manifest.json",
+        {
+            "schema": "pact.confirmatory-g40-manifest/v1",
+            "status": CANDIDATE_STATUS,
+            "decision_semantic_sha256": decision_semantic_sha256(decision),
+            "repositories": candidate_g40_rows,
+        },
+    )
 
     inputs = {key: {"path": str(path), "sha256": _sha256(path)} for key, path in paths.items()}
     outputs = {
         path.name: _sha256(path)
         for path in sorted(output.iterdir())
-        if path.suffix == ".parquet"
+        if path.suffix in {".parquet", ".json"}
     }
     report = {
         "schema": REPORT_SCHEMA,
         "status": CANDIDATE_STATUS,
         "promotion_allowed": False,
-        "promotion_blocker": "decision_record.status is not FROZEN and production G is absent",
+        "promotion_blocker": "Candidate-G40 graph package is absent",
         "primary_n": list(n_levels),
         "n64_included": False,
-        "repositories": dict(Counter(row["partition"] for row in split_rows)),
+        "repositories": {
+            **dict(Counter(row["partition"] for row in split_rows)),
+            "eligible": len(observed_eligible),
+            "ineligible": len(observed_ineligible),
+        },
         "workloads": dict(Counter(row["partition"] for row in workloads)),
         "workloads_per_repository_n": {
             "requested": len(episode_policy["candidate_target_fractions"]),

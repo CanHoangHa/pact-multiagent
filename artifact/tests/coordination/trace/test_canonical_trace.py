@@ -311,6 +311,7 @@ class TestPayloadContract:
             execution_image="registry/pact@sha256:abc",
             package_lock_checksum="a" * 64,
             package_set_checksum="b" * 64,
+            python_implementation="cpython",
             python_version="3.12.5",
             solver_identity_checksum="c" * 64,
         )

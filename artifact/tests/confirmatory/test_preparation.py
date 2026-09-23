@@ -49,6 +49,7 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
         maximum_n=32,
         pilot_size=5,
         confirmatory_size=20,
+        maximum_confirmatory_size=24,
         seed=17,
         namespace="fixture",
     )
@@ -59,6 +60,7 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
         maximum_n=32,
         pilot_size=5,
         confirmatory_size=20,
+        maximum_confirmatory_size=24,
         seed=17,
         namespace="fixture",
     )
@@ -68,7 +70,19 @@ def test_stratified_repository_split_is_exact_disjoint_and_order_invariant():
     assert membership(first) == membership(second)
     assert sum(row["partition"] == "pilot" for row in first) == 5
     assert sum(row["partition"] == "confirmatory_initial" for row in first) == 20
-    assert sum(row["partition"] == "reserve" for row in first) == 5
+    assert sum(row["partition"] == "confirmatory_expansion" for row in first) == 4
+    assert sum(row["partition"] == "reserve" for row in first) == 1
+    expansion_ranks = sorted(
+        row["reserve_rank"]
+        for row in first
+        if row["partition"] == "confirmatory_expansion"
+    )
+    assert expansion_ranks == [1, 2, 3, 4]
+    assert sorted(
+        row["candidate_rank"]
+        for row in first
+        if row["partition"] in {"confirmatory_initial", "confirmatory_expansion"}
+    ) == list(range(1, 25))
     assert sum(largest_remainder_quotas({str(i): str(i % 3) for i in range(30)}, 5).values()) == 5
     assert len(stratified_select({str(i): str(i % 3) for i in range(30)}, 5, seed=1, namespace="x")) == 5
 
@@ -108,6 +122,48 @@ def test_continuous_episode_search_and_expansion_are_deterministic():
     assert len(episodes) == 6
     assert {row["validation_workers"] for row in episodes} == {2, 4, 8}
     assert len({row["episode_id"] for row in episodes}) == 6
+
+
+def test_repository_split_preserves_frozen64_ineligible_rows_with_null_ranks():
+    repositories = [
+        {
+            "repository_id": f"owner/repo-{index:02d}",
+            "base_commit_full": f"{index + 1:040x}",
+            "repository_size_stratum": ("SMALL", "MEDIUM", "LARGE")[index % 3],
+            "cache_path": f"repos/{index}",
+        }
+        for index in range(64)
+    ]
+    counts = {row["repository_id"]: 32 for row in repositories}
+    for index, count in ((0, 8), (1, 29), (2, 11), (3, 17)):
+        counts[f"owner/repo-{index:02d}"] = count
+
+    rows = repository_split(
+        repositories,
+        counts,
+        {},
+        maximum_n=32,
+        pilot_size=5,
+        confirmatory_size=20,
+        maximum_confirmatory_size=40,
+        seed=17,
+        namespace="fixture",
+    )
+
+    ineligible = [row for row in rows if row["partition"] == "ineligible"]
+    assert len(rows) == 64
+    assert len(ineligible) == 4
+    assert {row["eligible_h_tasks"] for row in ineligible} == {8, 11, 17, 29}
+    assert all(row["candidate_rank"] is None for row in ineligible)
+    assert all(row["reserve_rank"] is None for row in ineligible)
+    assert all(
+        row["exclusion_reason"] == "ELIGIBLE_H_TASKS_LT_MAX_PRIMARY_N"
+        for row in ineligible
+    )
+    assert sum(row["partition"] == "pilot" for row in rows) == 5
+    assert sum(row["partition"] == "confirmatory_initial" for row in rows) == 20
+    assert sum(row["partition"] == "confirmatory_expansion" for row in rows) == 20
+    assert sum(row["partition"] == "reserve" for row in rows) == 15
 
 
 def test_rho_is_diagnostic_and_does_not_break_delta_ties():
@@ -214,6 +270,7 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
         "repository_protocol": {
             "pilot_repositories": 1,
             "initial_confirmatory_repositories": 2,
+            "maximum_confirmatory_repositories": 2,
             "split_seed": 11,
             "split_namespace": "fixture",
         },
@@ -248,7 +305,12 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
     assert report["status"] == CANDIDATE_STATUS
     assert report["promotion_allowed"] is False
     assert report["n64_included"] is False
-    assert report["repositories"] == {"pilot": 1, "confirmatory_initial": 2}
+    assert report["repositories"] == {
+        "pilot": 1,
+        "confirmatory_initial": 2,
+        "eligible": 3,
+        "ineligible": 0,
+    }
     assert report["workloads"]["pilot"] <= 12
     assert report["workloads"]["confirmatory_initial"] <= 24
     assert report["episode_rows"]["pilot"] == report["workloads"]["pilot"] * 6
@@ -261,4 +323,5 @@ def test_prepare_emits_candidate_only_inputs_without_n64(tmp_path):
     assert report["search_stability"]["final_budget"] == 8
     assert set(pq.read_table(output / "workloads.parquet", columns=["N"])["N"].to_pylist()) == {4, 8, 16, 32}
     assert (output / "search_stability.parquet").is_file()
+    assert (output / "confirmatory_40_manifest.json").is_file()
     assert (output / "candidate_lock.json").is_file()

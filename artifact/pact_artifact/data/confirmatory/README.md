@@ -1,5 +1,11 @@
 # Confirmatory data compiler
 
+> **Active-path notice:** the post-gate production-G commands below are retained
+> only as historical documentation. They are rejected by the CLI. The active
+> pre-pilot path is `build_candidate_g40.py` → `write_candidate_g40_provenance.py`
+> → `package_candidate_g40.py` → `write_candidate_g40_release.py`; after the
+> method-blinded gate, `select_confirmatory_view.py` only slices ranks 1–20/1–40.
+
 ## Candidate preparation
 
 Before freezing G or invoking this compiler, build the Frozen64 repository-level
@@ -12,7 +18,7 @@ python -m pact_artifact.data.confirmatory.preparation `
 ```
 
 The command is intentionally fail-closed and writes the versioned candidate root
-declared by the config (currently `artifact/data/confirmatory_inputs_v5_candidate/`).
+declared by the config (currently `artifact/data/confirmatory_inputs_v6_candidate/`).
 Its outputs remain
 `CANDIDATE_NOT_FROZEN` while the decision record is
 `PROPOSED_FOR_TEAM_FREEZE`; they are not benchmark results and cannot be promoted
@@ -30,11 +36,12 @@ collapse to the same observed delta, only one workload at that delta is retained
 the repository/N support is marked `DENSITY_SUPPORT_COLLAPSED` instead of being
 silently presented as distinct density conditions.
 
-Build the candidate G evidence after candidate preparation:
+Build candidate G only after the method-blinded pilot gate:
 
 ```powershell
-python -m pact_artifact.interaction_graph.git_history.projected `
-  --config artifact/configs/confirmatory_data_v1.json
+python artifact/scripts/build_and_freeze_production_g.py `
+  --phase candidate `
+  --pilot-gate <pilot-expansion-decision.json>
 ```
 
 This extractor scans ordinary ancestor commits, excludes the pinned base commit,
@@ -43,6 +50,22 @@ and computes exact co-change Jaccard weights. Primary G uses a 365-day lookback,
 excludes merge commits and commits changing more than 100 files, and follows renames
 backward at 50% similarity. It also emits separate 730-day and include-large
 sensitivity Parquet files.
+
+The v6 preparation registers the outcome-independent maximum ranking: five pilot,
+twenty initial confirmatory, twenty preselected expansion repositories and fifteen
+unused reserves. The gate materializes only the selected 20/40 confirmatory cohort;
+pilot repositories never enter production G. After candidate audit and team approval
+change both statuses to `FROZEN`, promotion is a separate command:
+
+```text
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze
+```
+
+The extractor still writes candidate evidence.  A separate verifier re-hashes every
+input/output, checks the selected 20/40 repositories and every edge against the frozen resource
+projection, rejects future evidence and only then emits
+`interaction_weights_frozen.json` and `g_freeze_report.json`.
 
 After the five-repository method-blinded pilot has produced its summary, apply the
 registered expansion rules with:

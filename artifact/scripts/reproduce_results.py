@@ -18,10 +18,21 @@ def _run(arguments: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument(
+        "--protocol",
+        required=True,
+        help="explicit runtime/analysis protocol bound to the evaluator rows",
+    )
     parser.add_argument("--summary", default="artifact/results/statistics/summary.json")
     parser.add_argument("--table", default="manuscript/generated/primary_results.tex")
     parser.add_argument("--figures", default="manuscript/figures/generated")
     parser.add_argument("--gamma", type=float, default=1.0)
+    parser.add_argument(
+        "--analysis-scope",
+        choices=("PRIMARY", "ABLATION", "ALL"),
+        required=True,
+        help="explicit method population for the canonical analysis run",
+    )
     parser.add_argument("--bootstrap-samples", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("--adjusted-model", action="store_true")
@@ -41,10 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     analyze = [sys.executable, "artifact/scripts/analyze.py", *repeated_inputs]
     analyze.extend(
         [
+            "--protocol",
+            args.protocol,
             "--output",
             args.summary,
             "--gamma",
             str(args.gamma),
+            "--analysis-scope",
+            args.analysis_scope,
             "--bootstrap-samples",
             str(args.bootstrap_samples),
             "--seed",

@@ -1,0 +1,130 @@
+{
+  "analysis_revision": "golden-readiness-v1",
+  "bundle_checksum": "7221c2b5619863e50f1501cc83c81942ea0d006196550ec51c7184eaec8177c4",
+  "bundle_generation_revision": "golden-active-v5",
+  "cell_count": 1,
+  "cell_keys": [
+    {
+      "gamma": 1.0,
+      "manifest_id": "golden-active-v5-0001",
+      "method_id": "independent_choice",
+      "repetition_index": 0,
+      "seed_slot": 0
+    }
+  ],
+  "cell_plan": {
+    "cell_count": 1,
+    "cell_keys": [
+      {
+        "gamma": 1.0,
+        "manifest_id": "golden-active-v5-0001",
+        "method_id": "independent_choice",
+        "repetition_index": 0,
+        "seed_slot": 0
+      }
+    ],
+    "cell_plan_checksum": "2934648296f3febaad35a4b8fe37de519b004107cf75b8e0f8ca972ce120a93f",
+    "cell_plan_family": "primary_gamma",
+    "cell_plan_id": "golden-primary-v5",
+    "gamma_values": [
+      1.0
+    ],
+    "manifest_ids": [
+      "golden-active-v5-0001"
+    ],
+    "method_ids": [
+      "independent_choice"
+    ],
+    "parameters_effective_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+    "provenance": {
+      "analysis_revision": "golden-readiness-v1",
+      "bundle_checksum": "7221c2b5619863e50f1501cc83c81942ea0d006196550ec51c7184eaec8177c4",
+      "bundle_generation_revision": "golden-active-v5",
+      "enumeration": "registered_protocol_cells",
+      "evidence_class": "pilot",
+      "execution_revision": "golden-active-v5",
+      "manifest_index_checksum": "b0a8a8654f107ee0b4e7189e9403449582c24590860f34eb35b5e85d31868372",
+      "manifest_list_checksum": "0c98bf1a1ac84f41088c8fb0dba03362216230d9a563f4a1d5c1a7b4a0af30f9",
+      "method_registry_checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
+      "package_lock_checksum": "fd3bf4fb18962a7342a47feacca6cb44333438ff285772d44a831b6744d6f6c9",
+      "package_set_checksum": "ed8b399808f2fed5e93ab4cbb7733e2f6d637cbf69fd48b346287cc95a06b349",
+      "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+      "parameters_file_checksum": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+      "partition": "pilot",
+      "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "python_implementation": "cpython",
+      "python_version": "3.12.14",
+      "repo_tree_sha256": "559d67114304926bb8644a671c0ddd8f16b3ed04bcdd7fbcb675014441fd3858",
+      "solver_identity_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "source_metadata": {
+        "eligibility": "active_v5",
+        "evidence_class": "pilot",
+        "freeze_status": "REHEARSAL",
+        "lifecycle": "development_rehearsal",
+        "manifest_index_schema": "pact.active-v5-manifest-index/v1",
+        "partition": "pilot",
+        "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+        "protocol_version": "runtime-confirmatory-v5",
+        "schema": "pact.active-v5-source/v1"
+      },
+      "trace_schema_version": "2.0.0"
+    }
+  },
+  "cell_plan_checksum": "2934648296f3febaad35a4b8fe37de519b004107cf75b8e0f8ca972ce120a93f",
+  "cell_plan_family": "primary_gamma",
+  "cell_plan_id": "golden-primary-v5",
+  "evidence_class": "pilot",
+  "execution_revision": "golden-active-v5",
+  "gamma_values": [
+    1.0
+  ],
+  "lock_checksum": "5e6ef40e24460c4a4fdbeff5cbbe4fde730ad441400a38825eb4ab4b87c50666",
+  "lock_version": 2,
+  "manifest_ids": [
+    "golden-active-v5-0001"
+  ],
+  "manifest_index": {
+    "path": "artifact/configs/golden_active_v5/manifest_index.jsonl",
+    "sha256": "b0a8a8654f107ee0b4e7189e9403449582c24590860f34eb35b5e85d31868372"
+  },
+  "manifest_index_path": "artifact/configs/golden_active_v5/manifest_index.jsonl",
+  "manifest_index_sha256": "b0a8a8654f107ee0b4e7189e9403449582c24590860f34eb35b5e85d31868372",
+  "manifest_list_checksum": "0c98bf1a1ac84f41088c8fb0dba03362216230d9a563f4a1d5c1a7b4a0af30f9",
+  "method_ids": [
+    "independent_choice"
+  ],
+  "method_registry_checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
+  "package_lock_checksum": "fd3bf4fb18962a7342a47feacca6cb44333438ff285772d44a831b6744d6f6c9",
+  "package_set_checksum": "ed8b399808f2fed5e93ab4cbb7733e2f6d637cbf69fd48b346287cc95a06b349",
+  "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+  "parameters_file_checksum": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+  "partition": "pilot",
+  "protocol": {
+    "path": "artifact/configs/runtime_protocol_v5.yaml",
+    "sha256": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+    "version": "runtime-confirmatory-v5"
+  },
+  "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+  "protocol_version": "runtime-confirmatory-v5",
+  "python_implementation": "cpython",
+  "python_version": "3.12.14",
+  "release": {
+    "evidence_class": "pilot",
+    "id": "golden-active-v5",
+    "manifest_index_path": "artifact/configs/golden_active_v5/manifest_index.jsonl",
+    "manifest_index_sha256": "b0a8a8654f107ee0b4e7189e9403449582c24590860f34eb35b5e85d31868372",
+    "manifest_partition": "pilot",
+    "namespace": "golden-active-v5"
+  },
+  "release_checksum": "",
+  "release_id": "golden-active-v5",
+  "release_namespace": "golden-active-v5",
+  "repo_tree_checksum": "559d67114304926bb8644a671c0ddd8f16b3ed04bcdd7fbcb675014441fd3858",
+  "runtime_image": {
+    "identity": "golden-build",
+    "status": "recorded_build_identity"
+  },
+  "schema": "pact.cell-plan-lock/v2",
+  "solver_identity_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+  "trace_schema_version": "2.0.0"
+}

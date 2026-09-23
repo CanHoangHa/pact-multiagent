@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from pact_artifact.coordination.source_identity import execution_revision
 from pact_artifact.pact.agents.model_client import FakeModelClient
 from pact_artifact.pact.config import load_config
 from pact_artifact.pact.coordinators.baselines.fifo.coordinator import FIFOCoordinator
@@ -71,6 +72,26 @@ def _create_synthetic_repository(root: Path, agent_count: int) -> str:
         env=commit_env,
     )
     return _git("rev-parse", "HEAD", cwd=root)
+
+
+def _runtime_source_state() -> tuple[str, bool, bool]:
+    if os.environ.get("PACT_BUILD_REVISION", "").strip():
+        return execution_revision(PROJECT_ROOT), False, False
+    runtime_status = _git(
+        "status",
+        "--porcelain",
+        "--",
+        "src",
+        "configs",
+        "Makefile",
+        "pyproject.toml",
+        "uv.lock",
+    )
+    return (
+        _git("rev-parse", "HEAD"),
+        bool(_git("status", "--porcelain")),
+        bool(runtime_status),
+    )
 
 
 async def _execute_pilot(
@@ -172,17 +193,8 @@ def run_pilot(
 ) -> Path:
     if method not in {"no_coord", "fifo", "worktree"}:
         raise ValueError(f"unsupported cheap baseline: {method}")
-    runtime_status = _git(
-        "status",
-        "--porcelain",
-        "--",
-        "src",
-        "configs",
-        "Makefile",
-        "pyproject.toml",
-        "uv.lock",
-    )
-    if runtime_status and not allow_dirty:
+    code_commit, working_tree_dirty, runtime_tree_dirty = _runtime_source_state()
+    if runtime_tree_dirty and not allow_dirty:
         raise RuntimeError("refusing pilot run from a dirty runtime tree")
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -273,14 +285,13 @@ def run_pilot(
             "schema_errors": schema_errors,
         },
     )
-    code_commit = _git("rev-parse", "HEAD")
     _write_json(
         run_dir / "metadata.json",
         {
             "method": method,
             "code_commit": code_commit,
-            "working_tree_dirty": bool(_git("status", "--porcelain")),
-            "runtime_tree_dirty": bool(runtime_status),
+            "working_tree_dirty": working_tree_dirty,
+            "runtime_tree_dirty": runtime_tree_dirty,
             "manifest_hash": sha256(manifest_bytes).hexdigest(),
             "synthetic": True,
         },

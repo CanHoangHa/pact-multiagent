@@ -1,5 +1,9 @@
 # Gate 0 handoff: locked contracts and parallel workstreams
 
+> The active Pilot-v9/runtime-v5 execution path is now documented in
+> `docs/ACTIVE_V5_PILOT_RUNBOOK.md`. Sections below retain historical and
+> compatibility context; they are not dispatch commands for the active-v5 run.
+
 
 ## 0. Quick handoff for a four-person run team
 
@@ -123,10 +127,11 @@ python artifact/scripts/run_slice.py `
   --output "artifact/results/smoke/$SmokeId-ablations.csv"
 
 python artifact/scripts/reproduce_results.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --input "artifact/results/smoke/$SmokeId-primary.csv" `
   --input "artifact/results/smoke/$SmokeId-ablations.csv" `
+  --analysis-scope ALL `
   --allow-nonconfirmatory `
-  --bootstrap-samples 100 `
   --summary "artifact/results/smoke/$SmokeId-summary.json" `
   --table "artifact/results/smoke/$SmokeId-results.tex" `
   --figures "artifact/results/smoke/$SmokeId-figures"
@@ -226,6 +231,7 @@ merging:
 
 ```powershell
 python artifact/scripts/reproduce_results.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --input artifact/results/episode_level/shard-01-primary.csv `
   --input artifact/results/episode_level/shard-01-ablations.csv `
   --input artifact/results/episode_level/shard-02-primary.csv `
@@ -234,6 +240,7 @@ python artifact/scripts/reproduce_results.py `
   --input artifact/results/episode_level/shard-03-ablations.csv `
   --input artifact/results/episode_level/shard-04-primary.csv `
   --input artifact/results/episode_level/shard-04-ablations.csv `
+  --analysis-scope ALL `
   --adjusted-model
 ```
 
@@ -546,8 +553,10 @@ tables and all three pre-declared result figures:
 
 ```powershell
 python artifact/scripts/reproduce_results.py `
+  --protocol artifact/configs/runtime_protocol.yaml `
   --input <cell-primary.csv> `
   --input <cell-ablation.csv> `
+  --analysis-scope ALL `
   --adjusted-model
 ```
 

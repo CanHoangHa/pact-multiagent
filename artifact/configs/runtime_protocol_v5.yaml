@@ -45,8 +45,8 @@ analysis:
     blinded_variance_only: true
     allowed_actions: [keep, increase]
     k_min: 20
-    k_max: 80
-    block_size: 4
+    k_max: 40
+    block_size: 20
     minimum_effect: 0.10
     critical_value_alpha: 1.96
     critical_value_power: 0.84

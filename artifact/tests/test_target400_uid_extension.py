@@ -33,7 +33,7 @@ class Target400UidExtensionTests(unittest.TestCase):
             old = Path.cwd()
             try:
                 os.chdir(root.parent)
-                self.assertEqual(resolve_repair_manifest(root), expected)
+                self.assertTrue(os.path.samefile(resolve_repair_manifest(root), expected))
             finally:
                 os.chdir(old)
 

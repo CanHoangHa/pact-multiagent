@@ -3,14 +3,12 @@
 This is the source of truth for release lock construction.  It deliberately
 does not accept caller-supplied counts or checksums: all content claims are
 derived from the selected shard, the manifest bytes, the checked-in protocol,
-and the execution environment.  Release operators should run it inside the
-immutable execution image at the image-freeze commit (Phase 4); this module
-does not create any release locks by itself.
+and the execution environment. Release operators should run it inside the
+immutable execution image at the image-freeze commit (Phase 4).
 
-The emitted document uses ``pact.cell-plan-lock/v1``.  The nested shape is
-accepted by ``check_setup.py`` and is flattened by ``run_slice.py`` for trace
-identity.  JSON is sorted and newline-terminated so two invocations over the
-same bytes produce byte-identical locks.
+The emitted document uses ``pact.cell-plan-lock/v2`` and is consumed by both
+``check_setup.py`` and ``run_slice.py``. JSON is sorted and newline-terminated
+so two invocations over the same bytes produce byte-identical locks.
 """
 
 from __future__ import annotations
@@ -22,7 +20,6 @@ from importlib import metadata as package_metadata
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 from typing import Any, Mapping, Sequence
 from zipfile import ZipFile
@@ -53,11 +50,28 @@ from pact_artifact.coordination.provenance import (  # noqa: E402
     canonical_json_bytes,
     reject_duplicate_cell_keys,
 )
+from pact_artifact.coordination.release_contract import (  # noqa: E402
+    CELL_PLAN_LOCK_V2_SCHEMA,
+    build_cell_plan_lock_v2,
+    canonical_lock_checksum_payload,
+    canonical_cell_key_payloads,
+    contract_json_bytes,
+    normalize_contract_path,
+)
+from pact_artifact.coordination.release_index import (  # noqa: E402
+    load_active_manifest_index,
+    validate_active_v5_source_metadata,
+    validate_selected_manifest_records,
+)
+from pact_artifact.coordination.source_identity import (  # noqa: E402
+    execution_revision,
+    tracked_tree_sha256,
+)
 from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa: E402
 
 
-SCHEMA = "pact.cell-plan-lock/v1"
-LOCK_VERSION = 1
+SCHEMA = CELL_PLAN_LOCK_V2_SCHEMA
+LOCK_VERSION = 2
 PRIMARY_FAMILY = "primary_gamma"
 SENSITIVITY_FAMILY = "preregistered_sensitivity"
 FAMILIES = (PRIMARY_FAMILY, SENSITIVITY_FAMILY)
@@ -101,65 +115,50 @@ def _image_digest(value: Any) -> str:
     return value
 
 
-def _canonical_manifest_key(item: Mapping[str, Any]) -> tuple[Any, ...]:
-    return (
-        str(item["manifest_id"]),
-        str(item["method_id"]),
-        float(item["gamma"]),
-        str(item["seed_slot"]),
-        -1 if item["repetition_index"] is None else int(item["repetition_index"]),
-    )
+def _runtime_image_identity(
+    image_digest: str | None,
+    supplied: Mapping[str, Any] | None,
+) -> dict[str, str]:
+    """Normalize image lifecycle identity without inventing a digest."""
+
+    if supplied is not None:
+        value = dict(supplied)
+        status = _nonempty(value.get("status"), "runtime_image_identity.status")
+        if status == "not_available":
+            if "identity" in value:
+                raise ValueError("not_available image identity must not carry identity")
+            return {"status": status}
+        if status == "recorded_build_identity":
+            return {
+                "status": status,
+                "identity": _nonempty(
+                    value.get("identity"), "runtime_image_identity.identity"
+                ),
+            }
+        if status == "immutable_digest":
+            return {
+                "status": status,
+                "identity": _image_digest(value.get("identity")),
+            }
+        raise ValueError("runtime_image_identity.status is unknown")
+    if image_digest:
+        return {"status": "immutable_digest", "identity": _image_digest(image_digest)}
+    return {"status": "not_available"}
 
 
-def _cell_payload(key: CellKey) -> dict[str, Any]:
-    return {
-        "manifest_id": key.manifest_id,
-        "method_id": key.method_id,
-        "gamma": key.gamma,
-        "seed_slot": key.seed_slot,
-        "repetition_index": key.repetition_index,
-    }
-
-
-def _canonical_cell_payloads(keys: Sequence[CellKey]) -> list[dict[str, Any]]:
-    return sorted((_cell_payload(key) for key in keys), key=_canonical_manifest_key)
-
-
-def tracked_tree_sha256(repo_root: str | Path = REPO_ROOT) -> str:
-    """Hash the tracked tree, including path names and file bytes.
-
-    The lock file must be materialized at the execution commit before it is
-    added to the tree.  ``git ls-files`` therefore intentionally defines the
-    tree rather than walking ignored/generated data.
-    """
-
-    root = Path(repo_root).resolve()
-    result = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
-    paths = sorted(path for path in result.stdout.decode("utf-8").split("\0") if path)
-    digest = hashlib.sha256()
-    for relative in paths:
-        path = root / relative
-        digest.update(relative.replace("\\", "/").encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-def execution_revision(repo_root: str | Path = REPO_ROOT) -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=Path(repo_root).resolve(),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return _nonempty(result.stdout.strip(), "execution_revision")
+def _contract_reference_path(
+    value: str | Path,
+    *,
+    root: Path,
+    field: str,
+) -> str:
+    path = Path(value)
+    if path.is_absolute():
+        try:
+            value = path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError as error:
+            raise ValueError(f"{field} must be inside {root}") from error
+    return normalize_contract_path(value, field)
 
 
 def installed_package_set_checksum() -> str:
@@ -193,6 +192,7 @@ def _environment_identity(
         "execution_image": image_digest,
         "package_lock_checksum": sha256_file(package_lock),
         "package_set_checksum": installed_package_set_checksum(),
+        "python_implementation": str(sys.implementation.name),
         "python_version": sys.version.split()[0],
         "solver_identity_checksum": solver_checksum,
         # Keep these values in the environment section as an explicit audit
@@ -234,16 +234,21 @@ def _relative_to_root(path: Path, root: Path) -> str:
 
 def _zip_member_for(relative: str, names: Sequence[str]) -> str:
     normalized = relative.replace("\\", "/").lstrip("./")
-    candidates = [name for name in names if name.rstrip("/") == normalized]
-    if not candidates:
-        suffix = "/" + normalized
-        candidates = [name for name in names if name.endswith(suffix)]
-    if len(candidates) != 1:
-        raise ValueError(
-            f"manifest {relative!r} must resolve to exactly one archive member; "
-            f"found {len(candidates)}"
-        )
-    return candidates[0]
+    parts = normalized.split("/")
+    for offset in range(len(parts)):
+        suffix = "/".join(parts[offset:])
+        candidates = [
+            name
+            for name in names
+            if name.rstrip("/") == suffix or name.rstrip("/").endswith("/" + suffix)
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
+        if len(candidates) > 1:
+            raise ValueError(
+                f"manifest {relative!r} resolves ambiguously inside the archive"
+            )
+    raise ValueError(f"manifest {relative!r} is missing from the archive")
 
 
 def collect_manifest_records(
@@ -274,11 +279,16 @@ def collect_manifest_records(
                     # root rather than to the list's directory.
                     resolved = (root / candidate).resolve()
                     relative = _relative_to_root(resolved, root)
+            member = _zip_member_for(relative, names)
+            archived = zip_file.read(member)
             if resolved.is_file():
                 raw = resolved.read_bytes()
+                if raw != archived:
+                    raise ValueError(
+                        f"manifest {relative!r} differs between extracted bundle and archive"
+                    )
             else:
-                member = _zip_member_for(relative, names)
-                raw = zip_file.read(member)
+                raw = archived
             manifest_id = _manifest_id(raw, relative)
             records.append(
                 {
@@ -329,6 +339,10 @@ def build_lock(
     parameters_path: str | Path,
     cell_plan_family: str,
     cell_plan_id: str,
+    release_id: str,
+    release_namespace: str,
+    manifest_index_path: str | Path,
+    partition: str,
     run_id: str,
     machine: str,
     shard: str | None = None,
@@ -341,13 +355,22 @@ def build_lock(
     solver_identity: Mapping[str, Any] | None = None,
     repo_root: str | Path = REPO_ROOT,
     evidence_class: str = "confirmatory",
+    source_metadata: Mapping[str, Any] | None = None,
     trace_schema_version: str = TRACE_SCHEMA_VERSION,
+    manifest_index_reference: str | None = None,
+    runtime_image_identity: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build one lock payload, deriving every content checksum from inputs."""
 
     if cell_plan_family not in FAMILIES:
         raise ValueError(f"cell_plan_family must be one of {FAMILIES}")
     cell_plan_id = _nonempty(cell_plan_id, "cell_plan_id")
+    release_id = _nonempty(release_id, "release_id")
+    release_namespace = _nonempty(release_namespace, "release_namespace")
+    partition = _nonempty(partition, "partition")
+    manifest_index_path = Path(manifest_index_path).resolve()
+    if not manifest_index_path.is_file():
+        raise ValueError(f"manifest index does not exist: {manifest_index_path}")
     run_id = _nonempty(run_id, "run_id")
     machine = _nonempty(machine, "machine").lower()
     normalized_shard = _normalize_shard(shard or shard_path)
@@ -366,13 +389,25 @@ def build_lock(
     _require_binding_token(journal, family_token, "journal_path")
     _require_binding_token(output, run_id, "output_path")
     _require_binding_token(journal, run_id, "journal_path")
-    image_digest = _image_digest(image_digest)
+    runtime_image = _runtime_image_identity(image_digest, runtime_image_identity)
+    image_digest = runtime_image.get("identity", "NOT_YET_AVAILABLE")
     bundle_generation_revision = _nonempty(
         bundle_generation_revision, "bundle_generation_revision"
     )
     analysis_revision = _nonempty(analysis_revision, "analysis_revision")
 
     repo = Path(repo_root).resolve()
+    protocol_reference = _contract_reference_path(
+        protocol_path, root=repo, field="protocol.path"
+    )
+    index_reference = normalize_contract_path(
+        manifest_index_reference
+        if manifest_index_reference is not None
+        else _relative_to_root(manifest_index_path, Path(bundle_root)),
+        "manifest_index.path",
+    )
+    active_index = load_active_manifest_index(manifest_index_path)
+    manifest_index_sha256 = active_index.sha256
     protocol = load_runtime_protocol(protocol_path)
     require_approved_runtime_protocol(protocol)
     if protocol.protocol_version != "runtime-confirmatory-v5":
@@ -390,6 +425,21 @@ def build_lock(
         bundle_root=bundle_root,
         archive_path=archive_path,
     )
+    index_binding = validate_selected_manifest_records(
+        active_index,
+        records,
+        partition=partition,
+        evidence_class=evidence_class,
+    )
+    partition = index_binding.partition
+    evidence_class = index_binding.evidence_class
+    source_metadata = validate_active_v5_source_metadata(
+        source_metadata or {},
+        protocol_version=protocol.protocol_version,
+        protocol_checksum=protocol.checksum,
+        partition=partition,
+        evidence_class=evidence_class,
+    )
     manifest_paths = [record["path"] for record in records]
     manifest_checksums = {record["path"]: record["sha256"] for record in records}
     path_records = [
@@ -400,6 +450,7 @@ def build_lock(
 
     if cell_plan_family == PRIMARY_FAMILY:
         gamma_values = (float(protocol.primary_gamma),)
+        method_ids = frozenset(protocol.primary_methods)
     else:
         gamma_values = tuple(
             float(gamma)
@@ -408,7 +459,9 @@ def build_lock(
         )
         if not gamma_values:
             raise ValueError("sensitivity cell-plan has no registered non-primary gamma")
+        method_ids = frozenset((*protocol.primary_methods, *protocol.ablation_methods))
 
+    gamma_set = frozenset(gamma_values)
     keys = tuple(
         CellKey(
             manifest_id=cell.episode_id,
@@ -419,10 +472,10 @@ def build_lock(
         )
         for record in records
         for cell in iter_protocol_cells(protocol, record["manifest_id"])
-        if float(cell.gamma) in set(gamma_values)
+        if float(cell.gamma) in gamma_set and cell.method_id in method_ids
     )
     reject_duplicate_cell_keys(keys)
-    canonical_keys = _canonical_cell_payloads(keys)
+    canonical_keys = canonical_cell_key_payloads(keys)
     plan_checksum = CellPlanLock.checksum_for(keys)
     registry_checksum = method_registry_checksum(protocol)
     effective_parameters = {
@@ -453,6 +506,7 @@ def build_lock(
         "output": output,
         "journal": journal,
         "trace_schema_version": trace_schema_version,
+        "source_metadata": source_metadata,
         "bundle_generation_revision": bundle_generation_revision,
         "analysis_revision": analysis_revision,
         "protocol_version": protocol.protocol_version,
@@ -476,6 +530,8 @@ def build_lock(
         "manifest_list_checksum": manifest_list_checksum,
         "bundle_checksum": bundle_checksum,
         "bundle_content_checksum": bundle_checksum,
+        "manifest_index_path": index_reference,
+        "manifest_index_sha256": manifest_index_sha256,
     }
     plan = {
         "cell_plan_id": cell_plan_id,
@@ -495,6 +551,51 @@ def build_lock(
     if cell_plan_family == SENSITIVITY_FAMILY:
         plan["parameters_checksums"] = effective_parameters
 
+    contract_protocol = {
+        "path": protocol_reference,
+        "version": protocol.protocol_version,
+        "sha256": protocol.checksum,
+    }
+    contract_index = {
+        "path": index_reference,
+        "sha256": manifest_index_sha256,
+    }
+    contract_provenance = {
+        "bundle_checksum": bundle_checksum,
+        "manifest_list_checksum": manifest_list_checksum,
+        "parameters_checksum": parameters_checksum,
+        "parameters_file_checksum": parameters.file_checksum,
+        "method_registry_checksum": registry_checksum,
+        "execution_revision": environment["execution_revision"],
+        "repo_tree_sha256": environment["repo_tree_checksum"],
+        "bundle_generation_revision": bundle_generation_revision,
+        "analysis_revision": analysis_revision,
+        "trace_schema_version": trace_schema_version,
+        "package_lock_checksum": environment["package_lock_checksum"],
+        "package_set_checksum": environment["package_set_checksum"],
+        "python_implementation": environment["python_implementation"],
+        "python_version": environment["python_version"],
+        "solver_identity_checksum": environment["solver_identity_checksum"],
+        "source_metadata": source_metadata,
+    }
+    payload = build_cell_plan_lock_v2(
+        release_id=release_id,
+        release_namespace=release_namespace,
+        protocol_identity=contract_protocol,
+        manifest_index_identity=contract_index,
+        partition=partition,
+        evidence_class=evidence_class,
+        cell_plan_id=cell_plan_id,
+        cell_plan_family=cell_plan_family,
+        cell_keys=keys,
+        cell_plan_provenance=contract_provenance,
+        source_metadata=source_metadata,
+        runtime_image_identity=runtime_image,
+    )
+    # Preserve the existing audit projection as extra, non-authoritative
+    # fields.  The v2 checksum covers the complete emitted document.
+    payload["cell_plan"].update(plan)
+
     # Include a flat audit projection in addition to nested sections.  This is
     # redundant by design: run_slice's v1 reader consumes the projection while
     # check_setup recomputes claims from the nested sections.
@@ -504,33 +605,24 @@ def build_lock(
     flat.update(execution)
     flat.pop("image_digest", None)  # execution_image is the canonical runtime key
     flat["image_digest"] = image_digest
-    payload: dict[str, Any] = {
-        "schema": SCHEMA,
-        "lock_version": LOCK_VERSION,
-        "evidence_class": evidence_class,
-        "cell_plan": plan,
-        "bundle": bundle,
-        "execution": execution,
-        "environment": {
-            **environment,
-            "bundle_generation_revision": bundle_generation_revision,
-            "analysis_revision": analysis_revision,
-        },
-        **flat,
+    payload["bundle"] = bundle
+    payload["execution"] = execution
+    payload["environment"] = {
+        **environment,
+        "bundle_generation_revision": bundle_generation_revision,
+        "analysis_revision": analysis_revision,
     }
+    payload.update(flat)
+    payload["lock_checksum"] = canonical_json_sha256(
+        canonical_lock_checksum_payload(payload)
+    )
     return payload
 
 
 def lock_json_bytes(payload: Mapping[str, Any]) -> bytes:
     """Serialize a lock with stable bytes; reject non-canonical JSON values."""
 
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        allow_nan=False,
-        sort_keys=True,
-        indent=2,
-    ).encode("utf-8") + b"\n"
+    return contract_json_bytes(payload)
 
 
 def write_lock(path: str | Path, payload: Mapping[str, Any]) -> Path:
@@ -549,6 +641,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--parameters", default="artifact/configs/parameters.yaml")
     parser.add_argument("--cell-plan-family", required=True, choices=FAMILIES)
     parser.add_argument("--cell-plan-id", required=True)
+    parser.add_argument("--release-id", required=True)
+    parser.add_argument("--release-namespace", required=True)
+    parser.add_argument("--manifest-index", required=True)
+    parser.add_argument("--manifest-index-reference")
+    parser.add_argument("--partition", required=True, choices=("pilot", "confirmatory"))
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--machine", required=True)
     parser.add_argument("--shard-id")
@@ -560,6 +657,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--package-lock", default="uv.lock")
     parser.add_argument("--solver-identity-json", help="measured identity JSON, for image preflight/testing")
     parser.add_argument("--evidence-class", default="confirmatory", choices=("pilot", "confirmatory"))
+    parser.add_argument(
+        "--source-metadata",
+        required=True,
+        help="authoritative active-v5 source eligibility metadata JSON",
+    )
     return parser
 
 
@@ -574,6 +676,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not isinstance(value, dict):
             raise SystemExit("solver identity JSON must be an object")
         identity = value
+    try:
+        source_metadata = json.loads(
+            Path(args.source_metadata).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"cannot read source metadata JSON: {error}") from error
+    if not isinstance(source_metadata, dict):
+        raise SystemExit("source metadata JSON must be an object")
     payload = build_lock(
         shard_path=args.shard,
         bundle_root=args.bundle_root,
@@ -582,6 +692,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parameters_path=args.parameters,
         cell_plan_family=args.cell_plan_family,
         cell_plan_id=args.cell_plan_id,
+        release_id=args.release_id,
+        release_namespace=args.release_namespace,
+        manifest_index_path=args.manifest_index,
+        manifest_index_reference=args.manifest_index_reference,
+        partition=args.partition,
         run_id=args.run_id,
         machine=args.machine,
         shard=args.shard_id,
@@ -593,6 +708,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         package_lock_path=args.package_lock,
         solver_identity=identity,
         evidence_class=args.evidence_class,
+        source_metadata=source_metadata,
     )
     write_lock(args.output, payload)
     return 0

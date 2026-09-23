@@ -1086,3 +1086,40 @@ reduction, không phải heuristic và không làm thay đổi treatment.
   mọi timeout được gắn nhãn trung thực;
 - runner luôn dùng `--pilot-blinded --resume` và raw outputs được giữ sealed tới khi
   pilot expansion decision đã ghi.
+
+## 14. Maximum-cohort và production-G freeze bổ sung ngày 2026-09-21
+
+`runtime_protocol_v5.yaml` thống nhất rule method-blinded bằng `k_min=20`,
+`k_max=40`, `block_size=20`. Trước pilot, preparation chỉ đăng ký deterministic rank:
+5 pilot, 20 confirmatory ban đầu, 20 expansion đầu tiên và 15 reserve còn lại. Rank
+được quyết định trước outcome; pilot gate không được tự chọn repository.
+
+Pilot-v9 tiếp tục dùng Candidate G v5 đã bind trong manifest. Không dùng graph
+`original-DAG`, không build production G và không đổi decision record sang `FROZEN`
+trước pilot. Sau khi raw pilot được sealed, method-blinded gate chạy đúng một lần và
+chọn kích thước 20/40 cùng 6/12 seed. Selection artifact lúc đó mới materialize 20
+repo ban đầu hoặc prefix 20 repo expansion đã đăng ký.
+
+Production G Candidate chỉ project lên resource universe của đúng 20 hoặc 40
+confirmatory repository được gate chọn; năm pilot repository bị loại. Primary dùng
+COCHANGE Jaccard 365 ngày, base-exclusive, bỏ merge và commit trên 100 file, follow
+rename 50%; sensitivity 730 ngày và include-large được lưu riêng. Candidate build
+được phép khi record còn `PROPOSED_FOR_TEAM_FREEZE` và tuyệt đối không tự gắn nhãn
+confirmatory/frozen.
+
+Sau audit Candidate G, nhóm/GVHD mới đổi decision record và nested G policy sang
+`FROZEN`. Promotion verifier so semantic checksum (mọi policy/cohort field, chỉ bỏ
+approval state), checksum artifact, membership, resource endpoint và future leakage
+trước khi tạo `interaction_weights_frozen.json` cùng `g_freeze_report.json`.
+
+Hai pha chạy riêng:
+
+```text
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate <pilot-expansion-decision.json> --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase candidate --pilot-gate <pilot-expansion-decision.json>
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze --check-only
+python artifact\scripts\build_and_freeze_production_g.py --phase freeze
+```
+
+Chi tiết nằm trong `docs/PRODUCTION_G_FREEZE_RUNBOOK.md`. Script từ chối overwrite;
+thay đổi scientific field sau candidate build bắt buộc tạo protocol/output version mới.

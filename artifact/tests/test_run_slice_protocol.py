@@ -72,8 +72,10 @@ class _Protocol(RuntimeProtocol):
 
 
 def _args(tmp_path, *extra):
+    manifest_path = tmp_path / "episode.json"
+    manifest_path.write_text("{}", encoding="utf-8")
     return [
-        "--manifest", str(tmp_path / "episode.json"),
+        "--manifest", str(manifest_path),
         "--protocol", "protocol.yaml",
         "--methods", "independent_choice",
         "--runs-root", str(tmp_path / "runs"),
@@ -86,6 +88,47 @@ def test_run_slice_requires_protocol_argument():
     with pytest.raises(SystemExit) as error:
         run_slice.parse_args(["--manifest", "episode.json"])
     assert error.value.code == 2
+
+
+def test_active_v5_plan_requires_explicit_release_descriptor(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(
+        run_slice,
+        "load_runtime_protocol",
+        lambda path: SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="b" * 64
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    with pytest.raises(ValueError, match="release"):
+        run_slice.build_execution_plan(
+            run_slice.parse_args(_args(tmp_path, "--cell-plan-lock", "v2.lock"))
+        )
+
+
+def test_active_release_rejects_independently_supplied_protocol_identity(
+    monkeypatch, tmp_path
+):
+    binding = SimpleNamespace(
+        protocol=SimpleNamespace(checksum="a" * 64),
+        lock_path=tmp_path / "locked-v2.json",
+    )
+    monkeypatch.setattr(run_slice, "load_active_release", lambda path, repo_root: binding)
+    monkeypatch.setattr(
+        run_slice,
+        "load_runtime_protocol",
+        lambda path: SimpleNamespace(checksum="b" * 64),
+    )
+    args = run_slice.parse_args(
+        _args(tmp_path, "--release", str(tmp_path / "release.json"))
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        run_slice.build_execution_plan(args)
 
 
 def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_path):
@@ -123,6 +166,7 @@ def test_production_plan_constructs_runtime_spec_from_protocol(monkeypatch, tmp_
 def test_v3_plan_runs_ilp_once_and_keeps_the_other_primary_grid(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)
+    (tmp_path / "episode.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
     monkeypatch.setattr(
         run_slice,
@@ -159,6 +203,7 @@ def test_v3_plan_runs_ilp_once_and_keeps_the_other_primary_grid(monkeypatch, tmp
 def test_v3_nonprimary_gamma_does_not_repeat_ilp(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)
+    (tmp_path / "episode.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
     monkeypatch.setattr(
         run_slice,
@@ -248,7 +293,7 @@ def test_v5_plan_rejects_parameter_gamma_mismatch_under_cell_plan_lock(
         )
     )
 
-    with pytest.raises(ValueError, match="gamma"):
+    with pytest.raises(ValueError, match="release"):
         run_slice.build_execution_plan(args)
 
 
@@ -280,6 +325,68 @@ def test_preflight_collision_invokes_no_runner(monkeypatch, tmp_path):
 
     assert result == 3
     assert runner_called == []
+
+
+def test_preflight_rejects_invalid_last_cell_before_any_runner_call(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    spec = SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0)
+    planned = [
+        (manifest, episode, "independent_choice", tmp_path / "one.jsonl", spec),
+    ]
+    def broken_plan(args):
+        del args
+        yield planned[0]
+        raise ValueError("invalid last manifest")
+
+    monkeypatch.setattr(run_slice, "iter_execution_plan", broken_plan)
+    runner_called = []
+    monkeypatch.setattr(
+        run_slice,
+        "AllocationRunner",
+        lambda *args, **kwargs: runner_called.append(True),
+    )
+    assert run_slice.main(_args(tmp_path)) == 2
+    assert runner_called == []
+    assert not list((tmp_path / "runs").rglob("events.jsonl"))
+
+
+@pytest.mark.parametrize("invalid_position", [0, 1, 2])
+def test_preflight_rejects_invalid_cell_at_any_batch_position(
+    monkeypatch, tmp_path, invalid_position
+):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    spec = SimpleNamespace(gamma=1.0, seed_slot=0, repetition_index=0)
+    planned = [
+        (
+            manifest,
+            episode,
+            "independent_choice",
+            tmp_path / f"cell-{index}.jsonl",
+            spec,
+        )
+        for index in range(3)
+    ]
+
+    def broken_plan(args):
+        del args
+        for index, item in enumerate(planned):
+            if index == invalid_position:
+                raise ValueError("invalid batch member")
+            yield item
+
+    monkeypatch.setattr(run_slice, "iter_execution_plan", broken_plan)
+    runner_called = []
+    monkeypatch.setattr(
+        run_slice,
+        "AllocationRunner",
+        lambda *args, **kwargs: runner_called.append(True),
+    )
+
+    assert run_slice.main(_args(tmp_path)) == 2
+    assert runner_called == []
+    assert not list((tmp_path / "runs").rglob("events.jsonl"))
 
 
 def test_legacy_compatibility_is_only_for_smoke(monkeypatch, tmp_path):
@@ -373,6 +480,8 @@ def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path
     monkeypatch.setattr(run_slice, "adapt", adapt_manifest)
     first_path = tmp_path / "first.json"
     second_path = tmp_path / "second.json"
+    first_path.write_text("{}", encoding="utf-8")
+    second_path.write_text("{}", encoding="utf-8")
     args = run_slice.parse_args(
         [
             "--manifest", str(first_path),
@@ -390,6 +499,35 @@ def test_iter_execution_plan_loads_manifest_objects_lazily(monkeypatch, tmp_path
     second = next(plan)
     assert manifests == ["first", "second"]
     assert second[0].episode_id == "second"
+
+
+def test_preflight_plan_only_does_not_materialize_episode(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice,
+        "adapt",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("preflight must not materialize an episode")
+        ),
+    )
+    args = run_slice.parse_args(_args(tmp_path))
+    args._preflight_plan_only = True
+
+    manifest_value, episode, method, _trace, spec = next(
+        run_slice.iter_execution_plan(args)
+    )
+
+    assert manifest_value is manifest
+    assert episode is None
+    assert method == "independent_choice"
+    assert spec.episode_id == "episode"
 
 
 def test_resume_flag_is_explicitly_available_for_large_shards(tmp_path):

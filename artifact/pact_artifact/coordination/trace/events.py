@@ -105,8 +105,14 @@ class CanonicalEvent:
     execution_image: str = ''
     package_lock_checksum: str = ''
     package_set_checksum: str = ''
+    python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    release_id: str = ''
+    release_checksum: str = ''
+    lock_checksum: str = ''
+    lock_version: int | None = None
+    resource_contract_identity: str = ''
 
     def __post_init__(self) -> None:
         if self.schema_version not in SUPPORTED_EVENT_SCHEMA_VERSIONS:
@@ -183,8 +189,14 @@ class CanonicalEvent:
             execution_image=self.execution_image,
             package_lock_checksum=self.package_lock_checksum,
             package_set_checksum=self.package_set_checksum,
+            python_implementation=self.python_implementation,
             python_version=self.python_version,
             solver_identity_checksum=self.solver_identity_checksum,
+            release_id=self.release_id,
+            release_checksum=self.release_checksum,
+            lock_checksum=self.lock_checksum,
+            lock_version=self.lock_version,
+            resource_contract_identity=self.resource_contract_identity,
         )
         validate_payload(
             self.event_type,
@@ -226,8 +238,19 @@ class CanonicalEvent:
                 {
                     'method_registry_checksum': self.method_registry_checksum,
                     **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
+                    'python_implementation': self.python_implementation,
+                    'resource_contract_identity': self.resource_contract_identity,
                 }
             )
+            if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:
+                payload.update(
+                    {
+                        'release_id': self.release_id,
+                        'release_checksum': self.release_checksum,
+                        'lock_checksum': self.lock_checksum,
+                        'lock_version': self.lock_version,
+                    }
+                )
         return payload
 
     @classmethod
@@ -274,8 +297,14 @@ class CanonicalEvent:
             execution_image=payload.get('execution_image', ''),
             package_lock_checksum=payload.get('package_lock_checksum', ''),
             package_set_checksum=payload.get('package_set_checksum', ''),
+            python_implementation=payload.get('python_implementation', ''),
             python_version=payload.get('python_version', ''),
             solver_identity_checksum=payload.get('solver_identity_checksum', ''),
+            release_id=payload.get('release_id', ''),
+            release_checksum=payload.get('release_checksum', ''),
+            lock_checksum=payload.get('lock_checksum', ''),
+            lock_version=payload.get('lock_version'),
+            resource_contract_identity=payload.get('resource_contract_identity', ''),
         )
 
     def serialize(self) -> str:

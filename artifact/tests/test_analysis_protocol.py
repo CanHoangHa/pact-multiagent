@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import csv
 from dataclasses import replace
+import json
 
 import pytest
 
@@ -19,6 +21,7 @@ from pact_artifact.coordination.protocol import (
 )
 import scripts.render_figures as render_figures
 import scripts.analyze as analyze_script
+import scripts.reproduce_results as reproduce_results
 
 
 def _rows(
@@ -76,6 +79,27 @@ def _protocol_with_primary_reference(method: str):
     return replace(protocol, analysis=analysis)
 
 
+def _bind_v5_identity(rows: list[dict[str, str]]) -> None:
+    locked_identity = {
+        "cell_plan_id": "primary-v5",
+        "cell_plan_family": "primary_gamma",
+        "cell_plan_checksum": "a" * 64,
+        "bundle_checksum": "b" * 64,
+        "manifest_list_checksum": "c" * 64,
+        "bundle_generation_revision": "bundle-r1",
+        "execution_revision": "execution-r1",
+        "repo_tree_checksum": "d" * 64,
+        "analysis_revision": "analysis-r1",
+        "execution_image": "image-r1",
+        "package_lock_checksum": "e" * 64,
+        "package_set_checksum": "f" * 64,
+        "python_version": "3.14.4",
+        "solver_identity_checksum": "0" * 64,
+    }
+    for row in rows:
+        row.update(locked_identity)
+
+
 def test_protocol_settings_are_the_only_analysis_settings():
     protocol = load_runtime_protocol()
     result = analyze(_rows(), protocol=protocol)
@@ -102,24 +126,7 @@ def test_analysis_checksum_serializes_nested_frozen_protocol_mappings():
 def test_v5_cell_rejects_mixed_locked_provenance_identity():
     protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
     rows = _rows(protocol=protocol)
-    locked_identity = {
-        "cell_plan_id": "primary-v5",
-        "cell_plan_family": "primary_gamma",
-        "cell_plan_checksum": "a" * 64,
-        "bundle_checksum": "b" * 64,
-        "manifest_list_checksum": "c" * 64,
-        "bundle_generation_revision": "bundle-r1",
-        "execution_revision": "execution-r1",
-        "repo_tree_checksum": "d" * 64,
-        "analysis_revision": "analysis-r1",
-        "execution_image": "image-r1",
-        "package_lock_checksum": "e" * 64,
-        "package_set_checksum": "f" * 64,
-        "python_version": "3.14.4",
-        "solver_identity_checksum": "0" * 64,
-    }
-    for item in rows:
-        item.update(locked_identity)
+    _bind_v5_identity(rows)
 
     first = rows[0]
     same_cell = next(
@@ -132,6 +139,74 @@ def test_v5_cell_rejects_mixed_locked_provenance_identity():
 
     with pytest.raises(ValueError, match="locked provenance identity"):
         validate_analysis_inputs(rows, protocol)
+
+
+def test_v5_solver_identity_differs_across_methods_but_not_within_method():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _rows(protocol=protocol)
+    _bind_v5_identity(rows)
+    for row in rows:
+        if row["method"] == "ilp":
+            row["solver_identity_checksum"] = "1" * 64
+
+    validate_analysis_inputs(rows, protocol)
+
+    second_ilp = [row for row in rows if row["method"] == "ilp"][1]
+    second_ilp["solver_identity_checksum"] = "2" * 64
+    with pytest.raises(ValueError, match="mixed solver identity for method 'ilp'"):
+        validate_analysis_inputs(rows, protocol)
+
+
+def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
+    tmp_path, monkeypatch
+):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+    rows = [
+        row for row in _rows(protocol=protocol) if row["method"] in protocol.primary_methods
+    ]
+    _bind_v5_identity(rows)
+    input_path = tmp_path / "primary.csv"
+    fieldnames = sorted({key for row in rows for key in row})
+    with input_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    summary_path = tmp_path / "summary.json"
+    commands: list[list[str]] = []
+
+    def run(arguments: list[str]) -> int:
+        commands.append(arguments)
+        if arguments[1].endswith("artifact/scripts/analyze.py"):
+            return analyze_script.main(arguments[2:])
+        return 0
+
+    monkeypatch.setattr(reproduce_results, "_run", run)
+    result = reproduce_results.main(
+        [
+            "--input",
+            str(input_path),
+            "--protocol",
+            protocol_path,
+            "--analysis-scope",
+            "PRIMARY",
+            "--summary",
+            str(summary_path),
+            "--table",
+            str(tmp_path / "results.tex"),
+            "--figures",
+            str(tmp_path / "figures"),
+        ]
+    )
+
+    assert result == 0
+    assert commands[0][commands[0].index("--analysis-scope") + 1] == "PRIMARY"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["analysis_scope"] == "PRIMARY"
+    assert summary["provenance"]["observed_methods"] == sorted(
+        protocol.primary_methods
+    )
 
 
 def test_analysis_uses_registered_primary_reference_from_protocol():
@@ -160,6 +235,56 @@ def test_analysis_rejects_unregistered_primary_reference():
 
     with pytest.raises(ValueError, match="primary_reference"):
         analyze(_rows(protocol=protocol), protocol=protocol)
+
+
+def test_analysis_scope_primary_requires_only_primary_methods_and_records_provenance():
+    protocol = load_runtime_protocol()
+    rows = _rows(protocol=protocol)
+    primary_rows = [
+        row for row in rows if row["method"] in protocol.primary_methods
+    ]
+
+    validate_analysis_inputs(primary_rows, protocol, analysis_scope="PRIMARY")
+    result = analyze(
+        primary_rows,
+        protocol=protocol,
+        analysis_scope="PRIMARY",
+    )
+
+    assert result["analysis_scope"] == "PRIMARY"
+    assert result["provenance"]["expected_methods"] == list(protocol.primary_methods)
+    assert result["provenance"]["observed_methods"] == sorted(protocol.primary_methods)
+    assert result["provenance"]["manifest_checksums"] == ["episode-0", "episode-1"]
+    with pytest.raises(ValueError, match="paired method cells incomplete"):
+        validate_analysis_inputs(primary_rows, protocol, analysis_scope="ALL")
+
+
+def test_analysis_scope_rejects_missing_primary_method_and_accepts_ablation_only():
+    protocol = load_runtime_protocol()
+    rows = _rows(protocol=protocol)
+    primary_rows = [
+        row for row in rows if row["method"] in protocol.primary_methods
+    ]
+    missing_primary = [
+        row for row in primary_rows if row["method"] != protocol.primary_methods[-1]
+    ]
+    with pytest.raises(ValueError, match="paired method cells"):
+        validate_analysis_inputs(missing_primary, protocol, analysis_scope="PRIMARY")
+
+    ablation_rows = [
+        row for row in rows if row["method"] in protocol.ablation_methods
+    ]
+    validate_analysis_inputs(ablation_rows, protocol, analysis_scope="ABLATION")
+    result = analyze(
+        ablation_rows,
+        protocol=protocol,
+        analysis_scope="ABLATION",
+    )
+    assert result["analysis_scope"] == "ABLATION"
+    assert result["primary"]["decision_status"] == "not_applicable_analysis_scope"
+    assert {item["method"] for item in result["ablations"]} == set(
+        protocol.ablation_methods
+    )
 
 
 @pytest.mark.parametrize(

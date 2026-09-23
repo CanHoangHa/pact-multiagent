@@ -103,7 +103,7 @@ APPROVED_RUNTIME_PROTOCOL_CHECKSUMS = MappingProxyType(
             "ab9598b52fd2244b6f01d281170fbcb6c6fb3aa0c98872dd1c16ff8a1dcdc4a9"
         ),
         "runtime-confirmatory-v5": (
-            "3880dd9444ea1d641f31d3ee240febe167530bfe05c46b86353226a1b88e13b3"
+            "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805"
         ),
     }
 )

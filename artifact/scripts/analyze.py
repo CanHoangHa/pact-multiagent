@@ -38,6 +38,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="statistics JSON",
     )
     parser.add_argument("--gamma", type=float, default=None)
+    parser.add_argument(
+        "--analysis-scope",
+        choices=("PRIMARY", "ABLATION", "ALL"),
+        default="ALL",
+        help="registered method scope required by this analysis run",
+    )
     parser.add_argument("--bootstrap-samples", type=int, default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument(
@@ -75,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap_samples=args.bootstrap_samples,
             seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
+            analysis_scope=args.analysis_scope,
         )
         summary["input_files"] = [
             {
