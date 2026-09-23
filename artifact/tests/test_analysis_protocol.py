@@ -19,9 +19,11 @@ from pact_artifact.coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
+from pact_artifact.coordination.evaluator import exact_reference_exclusion_reason
 import scripts.render_figures as render_figures
 import scripts.analyze as analyze_script
 import scripts.reproduce_results as reproduce_results
+import scripts.validate_analysis_protocol as validate_protocol
 
 
 def _rows(
@@ -67,6 +69,7 @@ def _rows(
                     solver_solution_verified="true",
                     solver_optimality_proven="true",
                     solver_allocation_is_reportable="true",
+                    solver_process_gone="true",
                 )
             rows.append(row)
     return rows
@@ -202,10 +205,109 @@ def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
 
     assert result == 0
     assert commands[0][commands[0].index("--analysis-scope") + 1] == "PRIMARY"
+    figure_command = next(
+        command
+        for command in commands
+        if "artifact/scripts/render_figures.py" in command
+    )
+    assert figure_command[figure_command.index("--protocol") + 1] == protocol_path
+    assert figure_command[figure_command.index("--summary") + 1] == str(summary_path)
+    assert figure_command[figure_command.index("--analysis-scope") + 1] == "PRIMARY"
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     assert summary["analysis_scope"] == "PRIMARY"
     assert summary["provenance"]["observed_methods"] == sorted(
         protocol.primary_methods
+    )
+
+
+def test_render_figures_validates_summary_analysis_scope(tmp_path, monkeypatch):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+    rows = [
+        row for row in _rows(protocol=protocol) if row["method"] in protocol.primary_methods
+    ]
+    _bind_v5_identity(rows)
+    for row in rows:
+        row.update(
+            interaction_density="0.1",
+            task_count="4",
+            normalized_realized_exposure="0.0",
+            activation_count="1",
+            decisions="1",
+        )
+    input_path = tmp_path / "primary.csv"
+    fieldnames = sorted({key for row in rows for key in row})
+    with input_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    summary = analyze(rows, protocol=protocol, analysis_scope="PRIMARY")
+    summary_path = tmp_path / "summary.json"
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    monkeypatch.setattr(render_figures, "density_tradeoff", lambda rows, destination: None)
+    monkeypatch.setattr(render_figures, "scaling", lambda rows, destination: None)
+    monkeypatch.setattr(
+        render_figures,
+        "optimality_gap",
+        lambda rows, destination, **kwargs: False,
+    )
+
+    result = render_figures.main(
+        [
+            "--input",
+            str(input_path),
+            "--summary",
+            str(summary_path),
+            "--protocol",
+            protocol_path,
+            "--analysis-scope",
+            "PRIMARY",
+            "--output-dir",
+            str(tmp_path / "figures"),
+        ]
+    )
+
+    assert result == 0
+    manifest = json.loads(
+        (tmp_path / "figures" / "figure_manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["analysis_scope"] == "PRIMARY"
+
+
+def test_validator_accepts_explicit_primary_analysis_scope(tmp_path):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+    rows = [
+        row for row in _rows(protocol=protocol) if row["method"] in protocol.primary_methods
+    ]
+    _bind_v5_identity(rows)
+    input_path = tmp_path / "primary.csv"
+    fieldnames = sorted({key for row in rows for key in row})
+    with input_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    output_path = tmp_path / "validation.json"
+
+    result = validate_protocol.main(
+        [
+            "--input",
+            str(input_path),
+            "--protocol",
+            protocol_path,
+            "--analysis-scope",
+            "PRIMARY",
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    assert result == 0
+    report = json.loads(output_path.read_text(encoding="utf-8"))
+    assert report["analysis_scope"] == "PRIMARY"
+    assert report["analysis_protocol_checksum"] == _analysis_protocol_checksum(
+        protocol, analysis_scope="PRIMARY"
     )
 
 
@@ -462,7 +564,58 @@ def test_v5_timeout_is_not_reclassified_as_budgeted_exact_exclusion():
     ) == "timeout_incumbent_not_exact"
 
 
-def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion():
+def test_exact_reference_requires_observed_solver_process_exit():
+    exact = {
+        "method": "ilp",
+        "runtime_protocol_version": "runtime-confirmatory-v5",
+        "protocol_checksum": "a" * 64,
+        "task_count": "16",
+        "solver_status": "optimal",
+        "solver_solution_verified": "true",
+        "solver_optimality_proven": "true",
+        "solver_allocation_is_reportable": "true",
+    }
+
+    assert _exact_reference_reason(exact) == "solver_process_not_gone"
+    assert exact_reference_exclusion_reason(exact) == "solver_process_not_gone"
+
+
+def test_exact_reference_limit_is_supplied_to_evaluator():
+    exact = {
+        "method": "ilp",
+        "runtime_protocol_version": "runtime-confirmatory-v5",
+        "task_count": "32",
+        "solver_status": "optimal",
+        "solver_solution_verified": "true",
+        "solver_optimality_proven": "true",
+        "solver_allocation_is_reportable": "true",
+        "solver_process_gone": "true",
+    }
+
+    assert exact_reference_exclusion_reason(exact) == "budgeted_n_gt_16_not_exact"
+    assert (
+        exact_reference_exclusion_reason(
+            exact, exact_reference_max_tasks=32
+        )
+        is None
+    )
+
+
+def test_solver_exactness_above_v5_reference_limit_is_budgeted_not_invalid():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _rows(protocol=protocol)
+    _bind_v5_identity(rows)
+    ilp = next(row for row in rows if row["method"] == "ilp")
+    ilp.update(
+        task_count="32",
+        solver_process_gone="true",
+        solver_is_exact="true",
+    )
+
+    validate_analysis_inputs(rows, protocol)
+
+
+def test_invalid_ilp_solver_exactness_is_rejected_but_timeout_is_counted_as_exclusion():
     protocol = load_runtime_protocol()
     rows = _rows()
     ilp = next(row for row in rows if row["method"] == "ilp")
@@ -473,7 +626,7 @@ def test_invalid_ilp_exact_claim_is_rejected_but_timeout_is_counted_as_exclusion
         solver_allocation_is_reportable="true",
         solver_is_exact="true",
     )
-    with pytest.raises(ValueError, match="exact-reference claim"):
+    with pytest.raises(ValueError, match="solver exactness claim"):
         validate_analysis_inputs(rows, protocol)
 
     ilp.pop("solver_is_exact")
@@ -526,6 +679,43 @@ def test_render_figures_exact_ilp_reference_requires_process_gone(monkeypatch, t
         render_figures,
         "_pyplot",
         lambda: pytest.fail("a non-gone CBC process must not produce an exact figure"),
+    )
+
+    assert not render_figures.optimality_gap(rows, tmp_path / "gap.pdf")
+
+
+def test_render_figures_excludes_budgeted_v5_ilp_reference(monkeypatch, tmp_path):
+    rows = [
+        {
+            "manifest_checksum": "episode-a",
+            "gamma": "1.0",
+            "seed_slot": "0",
+            "repetition_index": "0",
+            "method": "ilp",
+            "modeled_social_cost": "100.0",
+            "runtime_protocol_version": "runtime-confirmatory-v5",
+            "task_count": "32",
+            "solver_status": "optimal",
+            "solver_solution_verified": "true",
+            "solver_optimality_proven": "true",
+            "solver_allocation_is_reportable": "true",
+            "solver_process_gone": "true",
+            "termination": "completed",
+        },
+        {
+            "manifest_checksum": "episode-a",
+            "gamma": "1.0",
+            "seed_slot": "0",
+            "repetition_index": "0",
+            "method": "pact",
+            "modeled_social_cost": "80.0",
+            "termination": "completed",
+        },
+    ]
+    monkeypatch.setattr(
+        render_figures,
+        "_pyplot",
+        lambda: pytest.fail("a budgeted N=32 ILP row must not produce an exact figure"),
     )
 
     assert not render_figures.optimality_gap(rows, tmp_path / "gap.pdf")

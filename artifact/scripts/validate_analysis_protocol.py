@@ -13,6 +13,7 @@ if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
 from pact_artifact.analysis import (  # noqa: E402
+    ANALYSIS_SCOPES,
     _analysis_protocol_checksum,
     read_episode_rows,
     validate_analysis_inputs,
@@ -32,6 +33,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
         help="checked-in runtime/analysis protocol YAML",
     )
+    parser.add_argument(
+        "--analysis-scope",
+        choices=ANALYSIS_SCOPES,
+        default="ALL",
+        help="method population to validate",
+    )
     parser.add_argument("--output", help="optional validation report JSON")
     parser.add_argument(
         "--allow-nonconfirmatory",
@@ -47,7 +54,10 @@ def main(argv: list[str] | None = None) -> int:
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
         validate_analysis_inputs(
-            rows, protocol, allow_nonconfirmatory=args.allow_nonconfirmatory
+            rows,
+            protocol,
+            allow_nonconfirmatory=args.allow_nonconfirmatory,
+            analysis_scope=args.analysis_scope,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         report = {
@@ -55,7 +65,10 @@ def main(argv: list[str] | None = None) -> int:
             "status": "PASS",
             "reportable": evidence == ["confirmatory"],
             "evidence_classes": evidence,
-            "analysis_protocol_checksum": _analysis_protocol_checksum(protocol),
+            "analysis_scope": args.analysis_scope,
+            "analysis_protocol_checksum": _analysis_protocol_checksum(
+                protocol, analysis_scope=args.analysis_scope
+            ),
             "protocol_checksum": protocol.checksum,
             "method_registry_checksum": method_registry_checksum(protocol),
             "parameters_checksums": sorted(

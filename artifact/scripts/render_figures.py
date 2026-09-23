@@ -15,11 +15,16 @@ if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
 from pact_artifact.analysis import (  # noqa: E402
+    ANALYSIS_SCOPES,
     read_episode_rows,
     validate_analysis_inputs,
 )
+from pact_artifact.coordination.evaluator import (  # noqa: E402
+    is_exact_reference_eligible,
+)
 from pact_artifact.coordination.protocol import (  # noqa: E402
     DEFAULT_RUNTIME_PROTOCOL_PATH,
+    EXACT_REFERENCE_MAX_TASKS,
     load_runtime_protocol,
 )
 
@@ -73,7 +78,12 @@ def density_tradeoff(rows, destination: Path) -> None:
     plt.close(fig)
 
 
-def optimality_gap(rows, destination: Path) -> bool:
+def optimality_gap(
+    rows,
+    destination: Path,
+    *,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
+) -> bool:
     by_episode = defaultdict(dict)
     for row in rows:
         key = (
@@ -87,12 +97,8 @@ def optimality_gap(rows, destination: Path) -> bool:
     gaps = {method: [] for method in methods}
     for episode in by_episode.values():
         exact = episode.get("ilp")
-        if not exact or not (
-            exact.get("solver_status") == "optimal"
-            and str(exact.get("solver_solution_verified", "")).lower() == "true"
-            and str(exact.get("solver_optimality_proven", "")).lower() == "true"
-            and str(exact.get("solver_allocation_is_reportable", "")).lower() == "true"
-            and str(exact.get("solver_process_gone", "")).lower() == "true"
+        if not exact or not is_exact_reference_eligible(
+            exact, exact_reference_max_tasks=exact_reference_max_tasks
         ):
             continue
         optimum = float(exact["modeled_social_cost"])
@@ -157,6 +163,11 @@ def main(argv: list[str] | None = None) -> int:
         help="checked-in runtime/analysis protocol YAML",
     )
     parser.add_argument("--output-dir", default="manuscript/figures/generated")
+    parser.add_argument(
+        "--analysis-scope",
+        choices=ANALYSIS_SCOPES,
+        help="method population matching the analysis summary",
+    )
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -171,6 +182,15 @@ def main(argv: list[str] | None = None) -> int:
         protocol = load_runtime_protocol(args.protocol)
         if provenance.get("protocol_checksum") != protocol.checksum:
             raise ValueError("summary protocol checksum does not match requested protocol")
+        summary_scope = str(summary.get("analysis_scope", "ALL")).strip().upper()
+        if summary_scope not in ANALYSIS_SCOPES:
+            raise ValueError(f"summary has invalid analysis_scope: {summary_scope!r}")
+        if args.analysis_scope is not None and args.analysis_scope != summary_scope:
+            raise ValueError(
+                "requested analysis_scope does not match the analysis summary: "
+                f"{args.analysis_scope!r} != {summary_scope!r}"
+            )
+        analysis_scope = args.analysis_scope or summary_scope
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
@@ -180,7 +200,10 @@ def main(argv: list[str] | None = None) -> int:
         if summary_input_checksums and current_input_checksums != summary_input_checksums:
             raise ValueError("figure inputs do not match the analysis summary inputs")
         validate_analysis_inputs(
-            rows, protocol, allow_nonconfirmatory=args.allow_nonconfirmatory
+            rows,
+            protocol,
+            allow_nonconfirmatory=args.allow_nonconfirmatory,
+            analysis_scope=analysis_scope,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:
@@ -199,7 +222,15 @@ def main(argv: list[str] | None = None) -> int:
         destination.mkdir(parents=True, exist_ok=True)
         density_tradeoff(rows, destination / "density_tradeoff.pdf")
         scaling(rows, destination / "scaling.pdf")
-        exact_rendered = optimality_gap(rows, destination / "optimality_gap.pdf")
+        exact_rendered = optimality_gap(
+            rows,
+            destination / "optimality_gap.pdf",
+            exact_reference_max_tasks=int(
+                protocol.analysis.get(
+                    "exact_reference_max_tasks", EXACT_REFERENCE_MAX_TASKS
+                )
+            ),
+        )
         generated = ["density_tradeoff.pdf", "scaling.pdf"]
         if exact_rendered:
             generated.append("optimality_gap.pdf")
@@ -207,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
             "schema_version": "1.0.0",
             "evidence_classes": evidence,
             "reportable": bool(summary.get("reportable", evidence == ["confirmatory"])),
+            "analysis_scope": analysis_scope,
             "analysis_protocol_checksum": analysis_checksum,
             "protocol_checksum": provenance.get("protocol_checksum"),
             "method_registry_checksum": provenance.get("method_registry_checksum"),

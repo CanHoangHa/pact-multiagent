@@ -13,6 +13,7 @@ import json
 import math
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from .protocol import EXACT_REFERENCE_MAX_TASKS
 
 EvidenceClass = Literal["pilot", "confirmatory"]
 ArtifactStatus = Literal["active", "superseded"]
@@ -270,7 +271,7 @@ class ConfirmatoryEstimandLock:
     missing_data_rule: str
     estimand_checksum: str
     duplicate_cell_policy: str = "reject"
-    exact_reference_max_n: int = 16
+    exact_reference_max_n: int = EXACT_REFERENCE_MAX_TASKS
     exact_reference_requires_verified_proof: bool = True
 
     @classmethod
@@ -285,7 +286,7 @@ class ConfirmatoryEstimandLock:
         repository_aggregation_rule: str,
         missing_data_rule: str,
         duplicate_cell_policy: str = "reject",
-        exact_reference_max_n: int = 16,
+        exact_reference_max_n: int = EXACT_REFERENCE_MAX_TASKS,
         exact_reference_requires_verified_proof: bool = True,
     ) -> str:
         return canonical_json_sha256(
@@ -315,7 +316,7 @@ class ConfirmatoryEstimandLock:
         missing_data_rule: str,
         lock_version: str = "v1",
         duplicate_cell_policy: str = "reject",
-        exact_reference_max_n: int = 16,
+        exact_reference_max_n: int = EXACT_REFERENCE_MAX_TASKS,
         exact_reference_requires_verified_proof: bool = True,
     ) -> "ConfirmatoryEstimandLock":
         checksum = cls.checksum_for(
@@ -358,8 +359,10 @@ class ConfirmatoryEstimandLock:
         object.__setattr__(self, "primary_gamma", gamma)
         if self.duplicate_cell_policy != "reject":
             raise ValueError("duplicate_cell_policy must be 'reject'")
-        if self.exact_reference_max_n != 16:
-            raise ValueError("exact_reference_max_n must be 16 for lock version v1")
+        if self.exact_reference_max_n != EXACT_REFERENCE_MAX_TASKS:
+            raise ValueError(
+                "exact_reference_max_n must match the frozen exact-reference policy"
+            )
         if self.exact_reference_requires_verified_proof is not True:
             raise ValueError("exact-reference eligibility requires verified proof")
         provided = _checksum(self.estimand_checksum, "estimand_checksum")

@@ -25,6 +25,7 @@ from typing import Any, Iterable, Mapping
 
 from ..game import Allocation, Bundle, ResourceId, system_cost
 from .adapter import AdaptedEpisode
+from .protocol import EXACT_REFERENCE_MAX_TASKS
 from .trace import CanonicalEvent, read_trace
 
 #: Column order for `episode.csv`; frozen so paired analysis can rely on it.
@@ -302,7 +303,11 @@ def _row_bool(row: Mapping[str, Any], key: str) -> bool:
     return isinstance(value, str) and value.strip().lower() in {"true", "1", "yes"}
 
 
-def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
+def exact_reference_exclusion_reason(
+    row: Mapping[str, Any],
+    *,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
+) -> str | None:
     """Explain why a row cannot serve as the exact ILP reference.
 
     A verified timeout incumbent remains a valid allocation observation, but it is
@@ -310,6 +315,12 @@ def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
     evaluator boundary, so analysis code cannot accidentally use solver status alone.
     """
 
+    if (
+        isinstance(exact_reference_max_tasks, bool)
+        or not isinstance(exact_reference_max_tasks, int)
+        or exact_reference_max_tasks < 1
+    ):
+        raise ValueError("exact_reference_max_tasks must be a positive integer")
     status = str(row.get("solver_status", "")).strip().lower()
     if not status:
         return "not_solver_reference"
@@ -333,7 +344,7 @@ def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
             task_count = int(str(row.get("task_count", "")))
         except (TypeError, ValueError):
             return "task_count_not_verified"
-        if task_count > 16:
+        if task_count > exact_reference_max_tasks:
             return "budgeted_n_gt_16_not_exact"
         if task_count < 1:
             return "task_count_not_verified"
@@ -348,10 +359,19 @@ def exact_reference_exclusion_reason(row: Mapping[str, Any]) -> str | None:
     return None
 
 
-def is_exact_reference_eligible(row: Mapping[str, Any]) -> bool:
+def is_exact_reference_eligible(
+    row: Mapping[str, Any],
+    *,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
+) -> bool:
     """Return whether a solver row has a verified, proven optimum."""
 
-    return exact_reference_exclusion_reason(row) is None
+    return (
+        exact_reference_exclusion_reason(
+            row, exact_reference_max_tasks=exact_reference_max_tasks
+        )
+        is None
+    )
 
 
 def _require(condition: bool, message: str) -> None:

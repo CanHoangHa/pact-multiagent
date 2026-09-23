@@ -85,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.executable,
         "artifact/scripts/render_figures.py",
         *repeated_inputs,
+        "--summary",
+        args.summary,
+        "--protocol",
+        args.protocol,
+        "--analysis-scope",
+        args.analysis_scope,
         "--output-dir",
         args.figures,
     ]
