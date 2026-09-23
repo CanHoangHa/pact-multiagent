@@ -24,6 +24,7 @@ from .runtime import derive_runtime_seed
 DEFAULT_RUNTIME_PROTOCOL_PATH = (
     Path(__file__).resolve().parents[3] / "artifact" / "configs" / "runtime_protocol.yaml"
 )
+EXACT_REFERENCE_MAX_TASKS = 16
 _DEFAULT_PARAMETERS_PATH = DEFAULT_RUNTIME_PROTOCOL_PATH.with_name("parameters.yaml")
 _TOP_LEVEL_KEYS = frozenset(
     {
@@ -373,7 +374,7 @@ class RuntimeProtocol:
                 "repository_aggregation_rule": "mean_then_repository_bootstrap",
                 "missing_data_rule": "complete_registered_pairs",
                 "duplicate_cell_policy": "reject",
-                "exact_reference_max_tasks": 16,
+                "exact_reference_max_tasks": EXACT_REFERENCE_MAX_TASKS,
                 "primary_cell_plan_family": "primary_gamma",
                 "sensitivity_cell_plan_family": "preregistered_sensitivity",
             }

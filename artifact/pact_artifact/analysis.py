@@ -15,6 +15,7 @@ from typing import Iterable, Mapping, Sequence
 
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
+    EXACT_REFERENCE_MAX_TASKS,
     RuntimeProtocol,
     _canonical_json,
     iter_protocol_cells,
@@ -116,7 +117,21 @@ def _as_bool(value: object) -> bool:
     return isinstance(value, str) and value.strip().lower() in {"1", "true", "yes"}
 
 
-def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
+def _is_solver_exact(row: Mapping[str, object]) -> bool:
+    """Return whether the solver itself proved and verified an optimal solution."""
+
+    return (
+        str(row.get("solver_status", "")).strip().lower() == "optimal"
+        and _as_bool(row.get("solver_solution_verified"))
+        and _as_bool(row.get("solver_optimality_proven"))
+    )
+
+
+def _exact_reference_reason(
+    row: Mapping[str, object],
+    *,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
+) -> str | None:
     """Return a stable exclusion reason for one ILP reference row."""
 
     status = str(row.get("solver_status", "")).strip().lower()
@@ -145,7 +160,7 @@ def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
             task_count = int(str(row.get("task_count", "")))
         except (TypeError, ValueError):
             return "task_count_not_verified"
-        if task_count > 16:
+        if task_count > exact_reference_max_tasks:
             return "budgeted_n_gt_16_not_exact"
         if task_count < 1:
             return "task_count_not_verified"
@@ -155,15 +170,19 @@ def _exact_reference_reason(row: Mapping[str, object]) -> str | None:
         return "optimality_proof_not_verified"
     if not _as_bool(row.get("solver_allocation_is_reportable")):
         return "allocation_not_reportable"
-    if row.get("solver_process_gone") is False or str(
-        row.get("solver_process_gone", "")
-    ).strip().lower() == "false":
+    if not _as_bool(row.get("solver_process_gone")):
         return "solver_process_not_gone"
     return None
 
 
-def _is_exact_reference(row: Mapping[str, object]) -> bool:
-    return row.get("method") == "ilp" and _exact_reference_reason(row) is None
+def _is_exact_reference(
+    row: Mapping[str, object],
+    *,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
+) -> bool:
+    return row.get("method") == "ilp" and _exact_reference_reason(
+        row, exact_reference_max_tasks=exact_reference_max_tasks
+    ) is None
 
 
 def _primary_reference(protocol: RuntimeProtocol) -> str:
@@ -262,6 +281,12 @@ def validate_analysis_inputs(
     observed_gammas: set[float] = set()
     parameters_by_gamma: dict[float, set[str]] = defaultdict(set)
     parameter_files: set[str] = set()
+    # v3/v4 protocol artifacts predate the explicit policy field.  Keep their
+    # historical 16-task cutoff while allowing v5 to bind the value from its
+    # frozen analysis settings.
+    exact_reference_max_tasks = int(
+        protocol.analysis.get("exact_reference_max_tasks", EXACT_REFERENCE_MAX_TASKS)
+    )
     v5_identity_by_cell: dict[tuple[str, float, int, int], tuple[object, ...]] = {}
     solver_identity_by_method: dict[str, str] = {}
     for row in rows:
@@ -342,11 +367,17 @@ def validate_analysis_inputs(
         repositories[manifest] = repository
 
         if method == "ilp":
-            exact_claim = any(
+            if _as_bool(row.get("solver_is_exact")) and not _is_solver_exact(row):
+                raise ValueError(
+                    "solver exactness claim is invalid for non-optimal/unverified ILP row"
+                )
+            exact_reference_claim = any(
                 _as_bool(row.get(key))
-                for key in ("solver_is_exact", "exact_reference_eligible", "exact_reference_claim")
+                for key in ("exact_reference_eligible", "exact_reference_claim")
             )
-            if exact_claim and not _is_exact_reference(row):
+            if exact_reference_claim and not _is_exact_reference(
+                row, exact_reference_max_tasks=exact_reference_max_tasks
+            ):
                 raise ValueError(
                     "exact-reference claim is invalid for non-optimal/unverified ILP row"
                 )
@@ -424,6 +455,7 @@ def _repository_effects(
     *,
     target: str = "pact",
     require_reference_optimal: bool = False,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
     allow_target_budget_exhausted: bool = False,
     episode_level_reference: bool = False,
 ) -> tuple[dict[str, float], int, int]:
@@ -487,7 +519,9 @@ def _repository_effects(
             continue
         if baseline["termination"] not in {"completed", "converged"}:
             continue
-        if require_reference_optimal and not _is_exact_reference(baseline):
+        if require_reference_optimal and not _is_exact_reference(
+            baseline, exact_reference_max_tasks=exact_reference_max_tasks
+        ):
             continue
         baseline_cost = float(baseline["modeled_social_cost"])
         if baseline_cost == 0:
@@ -531,6 +565,7 @@ def contrast(
     seed: int,
     target: str = "pact",
     require_reference_optimal: bool = False,
+    exact_reference_max_tasks: int = EXACT_REFERENCE_MAX_TASKS,
     allow_target_budget_exhausted: bool = False,
     episode_level_reference: bool = False,
     confidence_level: float = 0.95,
@@ -540,6 +575,7 @@ def contrast(
         reference,
         target=target,
         require_reference_optimal=require_reference_optimal,
+        exact_reference_max_tasks=exact_reference_max_tasks,
         allow_target_budget_exhausted=allow_target_budget_exhausted,
         episode_level_reference=episode_level_reference,
     )
@@ -608,6 +644,9 @@ def analyze(
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
     settings = protocol.analysis
+    exact_reference_max_tasks = int(
+        settings.get("exact_reference_max_tasks", EXACT_REFERENCE_MAX_TASKS)
+    )
     analysis_scope = _normalize_analysis_scope(analysis_scope)
     if cell_plan_family not in {
         "primary_gamma",
@@ -722,6 +761,7 @@ def analyze(
                     "ilp",
                     target=method,
                     require_reference_optimal=True,
+                    exact_reference_max_tasks=exact_reference_max_tasks,
                     episode_level_reference=(
                         protocol.ilp.get("cell_policy") == "one_per_episode"
                     ),
@@ -778,7 +818,9 @@ def analyze(
     exact_exclusions = Counter()
     for row in selected:
         if row.get("method") == "ilp":
-            reason = _exact_reference_reason(row)
+            reason = _exact_reference_reason(
+                row, exact_reference_max_tasks=exact_reference_max_tasks
+            )
             if reason is not None:
                 exact_exclusions[reason] += 1
     analysis_checksum = _analysis_protocol_checksum(
