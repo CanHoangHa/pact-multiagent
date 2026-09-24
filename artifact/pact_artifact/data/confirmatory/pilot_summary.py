@@ -22,7 +22,11 @@ from statistics import NormalDist, mean, stdev
 from typing import Any
 
 from ...coordination import PRIMARY_METHODS
-from ...coordination.protocol import RuntimeProtocol, load_runtime_protocol
+from ...coordination.protocol import (
+    RuntimeProtocol,
+    iter_protocol_cells,
+    load_runtime_protocol,
+)
 from ...coordination.workload import EpisodeManifest
 from ..common import write_json
 from .pilot_gate import DECISION_SCHEMA, SUMMARY_SCHEMA
@@ -148,23 +152,42 @@ def summarize_pilot(
         by_cell[cell][method] = row
         cells_by_episode[episode_id].add(runtime_identity)
 
-    expected_methods = set(PRIMARY_METHODS)
-    for cell, methods in by_cell.items():
-        if set(methods) != expected_methods:
-            raise PilotSummaryError(
-                f"runtime cell {cell} does not contain exactly the frozen primary methods"
-            )
-    if runtime_protocol is not None:
-        expected_runtime_cells = {
-            (runtime_protocol.primary_gamma, seed_slot, repetition_index)
-            for seed_slot in runtime_protocol.seed_slots
-            for repetition_index in range(runtime_protocol.repetitions)
-        }
-        for episode_id, runtime_cells in cells_by_episode.items():
-            if runtime_cells != expected_runtime_cells:
+    if runtime_protocol is None:
+        expected_methods = set(PRIMARY_METHODS)
+        for cell, methods in by_cell.items():
+            if set(methods) != expected_methods:
+                raise PilotSummaryError(
+                    f"runtime cell {cell} does not contain exactly the frozen primary methods"
+                )
+    else:
+        episode_ids = sorted(cells_by_episode)
+        for episode_id in episode_ids:
+            expected_by_runtime_cell: dict[tuple[Any, ...], set[str]] = defaultdict(set)
+            for protocol_cell in iter_protocol_cells(runtime_protocol, episode_id):
+                if (
+                    protocol_cell.method_id in PRIMARY_METHODS
+                    and protocol_cell.gamma == runtime_protocol.primary_gamma
+                ):
+                    expected_by_runtime_cell[
+                        (
+                            protocol_cell.gamma,
+                            protocol_cell.seed_slot,
+                            protocol_cell.repetition_index,
+                        )
+                    ].add(protocol_cell.method_id)
+
+            expected_runtime_cells = set(expected_by_runtime_cell)
+            if cells_by_episode[episode_id] != expected_runtime_cells:
                 raise PilotSummaryError(
                     f"episode {episode_id} does not contain the complete frozen runtime grid"
                 )
+            for runtime_identity, expected_methods in expected_by_runtime_cell.items():
+                cell = (episode_id, *runtime_identity)
+                actual_methods = set(by_cell[cell])
+                if actual_methods != expected_methods:
+                    raise PilotSummaryError(
+                        f"runtime cell {cell} does not match the frozen method cell plan"
+                    )
 
     repository_differences: dict[str, list[float]] = defaultdict(list)
     stochastic_cells: dict[tuple[Any, ...], list[float]] = defaultdict(list)
