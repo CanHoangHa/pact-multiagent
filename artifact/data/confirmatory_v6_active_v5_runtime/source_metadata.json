@@ -1,0 +1,13 @@
+{
+  "eligibility": "active_v5",
+  "evidence_class": "confirmatory",
+  "freeze_status": "FROZEN",
+  "lifecycle": "confirmatory",
+  "manifest_index_schema": "pact.active-v5-manifest-index/v1",
+  "partition": "confirmatory",
+  "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+  "protocol_version": "runtime-confirmatory-v5",
+  "schema": "pact.active-v5-source/v1",
+  "scientific_dataset_lock_sha256": "23c3ea3474e9c0e9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8f",
+  "scientific_dataset_root": "artifact/data/confirmatory_v6_frozen"
+}
