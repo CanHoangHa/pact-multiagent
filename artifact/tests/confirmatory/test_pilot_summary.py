@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pact_artifact.coordination import PRIMARY_METHODS
 from pact_artifact.coordination.protocol import load_runtime_protocol
@@ -159,7 +161,57 @@ def test_summary_pairs_and_validates_the_complete_runtime_grid():
     assert summary["runtime_cells_per_episode"] == 36
 
     rows.pop()
-    with pytest.raises(PilotSummaryError, match="frozen primary methods|runtime grid"):
+    with pytest.raises(
+        PilotSummaryError,
+        match="frozen primary methods|runtime grid|frozen method cell plan",
+    ):
+        summarize_pilot(
+            rows,
+            manifests,
+            decision(),
+            runtime_protocol=protocol,
+            bootstrap_samples=20,
+        )
+
+
+def test_summary_accepts_registered_one_ilp_cell_per_episode():
+    legacy_rows, manifests = pilot_rows()
+    protocol = load_runtime_protocol(
+        Path(__file__).parents[2] / "configs" / "runtime_protocol_v5.yaml"
+    )
+    rows = []
+    for row in legacy_rows:
+        for seed_slot in protocol.seed_slots:
+            for repetition_index in range(protocol.repetitions):
+                if row["method"] == "ilp" and (
+                    seed_slot != protocol.seed_slots[0] or repetition_index != 0
+                ):
+                    continue
+                rows.append(
+                    {
+                        **row,
+                        "gamma": str(protocol.primary_gamma),
+                        "protocol_checksum": protocol.checksum,
+                        "seed_slot": str(seed_slot),
+                        "repetition_index": str(repetition_index),
+                    }
+                )
+
+    summary = summarize_pilot(
+        rows,
+        manifests,
+        decision(),
+        runtime_protocol=protocol,
+        bootstrap_samples=50,
+        bootstrap_seed=11,
+    )
+
+    assert summary["runtime_protocol_checksum"] == protocol.checksum
+    assert summary["runtime_cells_per_episode"] == 36
+
+    missing_ilp = next(index for index, row in enumerate(rows) if row["method"] == "ilp")
+    rows.pop(missing_ilp)
+    with pytest.raises(PilotSummaryError, match="frozen method cell plan"):
         summarize_pilot(
             rows,
             manifests,
