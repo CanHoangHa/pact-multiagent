@@ -24,6 +24,11 @@ và các giao diện hiện có trong `artifact/scripts/run_slice.py` /
 - Mỗi shard có 175,932 cell; tổng registered plan là 703,728 cell.
 - Protocol: `runtime-confirmatory-v5`; image identity trong release:
   `sha256:f37aa8edab4925aed771264713b26a7f49bb35aeca19b907837c83ac7b55395e`.
+- Khi kiểm tra image archive, so sánh identity này với OCI image-manifest digest
+  trong `index.json` và xác minh bytes của manifest blob. `manifest.json.Config`
+  là config digest của image; nó có thể khác manifest digest và không được dùng
+  riêng để kết luận archive sai. Ghi nhận cả hai digest cùng TAR SHA-256 trong
+  dispatch evidence.
 - Cell family: `primary_gamma`; method set và cell identity lấy từ lock, không
   tự dựng lại từ CSV hoặc thay bằng toàn bộ gamma sweep.
 - Preflight, release/lock validation, enumeration và focused tests đã PASS theo
@@ -62,6 +67,13 @@ của nhau.
 2. Chạy lại read-only validation/preflight trên cả bốn shard trong đúng runtime
    image. Yêu cầu zero error, solver identity đúng descriptor, shard membership
    rời nhau và union bằng đúng 3,888 manifest.
+   Với TAR runtime image, chạy
+   `artifact/scripts/verify_runtime_image_archive.py` với
+   `--expected-manifest-digest` lấy từ release descriptor; yêu cầu validator
+   khớp OCI manifest digest, config blob, toàn bộ layer và entry tương ứng trong
+   `manifest.json`. Lưu TAR SHA-256, image-manifest digest và image-config
+   digest. Không đối chiếu `manifest.json.Config` trực tiếp với release image
+   identity.
 3. Kiểm tra `--pilot-gate-report` mà `run_slice.py` đòi hỏi cho manifest
    confirmatory: schema/status đúng; đọc quyết định theo đúng schema thực tế để
    xác nhận cohort/cell plan này được phép chạy; xác minh checksum của decision
