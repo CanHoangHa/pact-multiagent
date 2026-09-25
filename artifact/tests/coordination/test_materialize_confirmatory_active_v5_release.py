@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = REPO_ROOT / "artifact" / "scripts" / "materialize_confirmatory_active_v5_release.py"
+SPEC = importlib.util.spec_from_file_location(
+    "materialize_confirmatory_active_v5_release", SCRIPT
+)
+assert SPEC and SPEC.loader
+module = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(module)
+
+
+def test_configured_repo_root_works_from_shallow_mounted_path(tmp_path: Path) -> None:
+    mounted_script = tmp_path / "tooling.py"
+    shutil.copy2(SCRIPT, mounted_script)
+    environment = dict(os.environ)
+    environment["PACT_REPO_ROOT"] = str(REPO_ROOT)
+
+    completed = subprocess.run(
+        [sys.executable, str(mounted_script), "--help"],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "--release-root-reference" in completed.stdout
+
+
+def _arguments(root: Path) -> argparse.Namespace:
+    return argparse.Namespace(
+        source_root=str(root / "source"),
+        dataset_root=str(root / "dataset"),
+        output_root=str(root / "runtime-r2"),
+        release_root_reference="artifact/data/runtime-r2",
+        runtime_output_root="/outputs",
+        protocol=str(root / "artifact/configs/runtime_protocol_v5.yaml"),
+        parameters=str(root / "artifact/configs/parameters.yaml"),
+        image_digest=f"sha256:{'a' * 64}",
+        bundle_generation_revision="b" * 40,
+        analysis_revision="c" * 40,
+        expected_manifest_count=8,
+        expected_manifests_per_shard=2,
+    )
+
+
+def test_materializes_disjoint_portable_release_without_overwrite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    source = tmp_path / "source"
+    for directory in (source / "archives", source / "runlists"):
+        directory.mkdir(parents=True)
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "artifact/configs").mkdir(parents=True)
+    (tmp_path / "artifact/configs/runtime_protocol_v5.yaml").write_text("protocol")
+    (tmp_path / "artifact/configs/parameters.yaml").write_text("parameters")
+    (tmp_path / "uv.lock").write_text("lock")
+    (source / "manifest_index.jsonl").write_text("index\n")
+    (source / "source_metadata.json").write_text(json.dumps({"schema": "source"}))
+    for shard in module.SHARDS:
+        (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
+        (source / "runlists" / f"shard-{shard}.txt").write_text("rows\n")
+
+    def records(*, shard_path: Path, **_: object) -> list[dict[str, str]]:
+        shard = shard_path.stem.removeprefix("shard-")
+        return [
+            {"manifest_id": f"ep-{shard}-{index}", "path": f"m/{shard}-{index}.json", "sha256": "d" * 64}
+            for index in range(2)
+        ]
+
+    lock_calls: list[dict[str, object]] = []
+
+    def build_lock(**kwargs: object) -> dict[str, object]:
+        lock_calls.append(kwargs)
+        return {
+            "schema": "pact.cell-plan-lock/v2",
+            "lock_checksum": "e" * 64,
+            "manifest_index_sha256": "f" * 64,
+            "cell_plan_checksum": "1" * 64,
+            "cell_count": 362,
+        }
+
+    monkeypatch.setattr(module, "collect_manifest_records", records)
+    monkeypatch.setattr(module, "build_lock", build_lock)
+    monkeypatch.setattr(
+        module,
+        "write_lock",
+        lambda path, payload: Path(path).write_text(json.dumps(payload)),
+    )
+    monkeypatch.setattr(
+        module,
+        "load_runtime_protocol",
+        lambda _: SimpleNamespace(protocol_version="runtime-confirmatory-v5", checksum="2" * 64),
+    )
+    monkeypatch.setattr(
+        module,
+        "build_release_descriptor",
+        lambda **_: {"release_checksum": "3" * 64},
+    )
+    monkeypatch.setattr(module, "validate_release_lock_pair", lambda *_, **__: None)
+    monkeypatch.setattr(
+        module,
+        "contract_json_bytes",
+        lambda payload: json.dumps(payload, sort_keys=True).encode(),
+    )
+
+    arguments = _arguments(tmp_path)
+    summary = module.materialize(arguments)
+
+    output = Path(arguments.output_root)
+    assert summary["manifest_count"] == 8
+    assert summary["release_count"] == 4
+    assert len(lock_calls) == 4
+    assert all(
+        Path(call["output_path"]).as_posix().startswith("/outputs/results/")
+        for call in lock_calls
+    )
+    assert all(call["machine"] == "runtime-r2" for call in lock_calls)
+    assert all("runtime-r2" in str(call["run_id"]) for call in lock_calls)
+    assert all(call["bundle_root"] == tmp_path for call in lock_calls)
+    assert all(call["image_digest"] == arguments.image_digest for call in lock_calls)
+    assert (output / "archives/manifests-shard-01.zip").read_bytes() == b"zip"
+    assert (output / "runlists/shard-04.txt").read_text() == "rows\n"
+    assert (output / "locks/shard-01/cell_plan_lock.json").is_file()
+    assert (output / "releases/shard-04/release.json").is_file()
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        module.materialize(arguments)

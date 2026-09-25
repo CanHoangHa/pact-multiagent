@@ -1,0 +1,272 @@
+"""Materialize a portable four-shard active-v5 confirmatory runtime release.
+
+This entry point must run inside the immutable execution image.  It measures
+the execution environment through ``materialize_cell_plan_lock.build_lock``
+instead of accepting host-derived Python, package, solver, revision, or tree
+identities.  Existing releases are never overwritten.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+from typing import Any, Sequence
+
+
+_CONFIGURED_REPO_ROOT = os.environ.get("PACT_REPO_ROOT")
+REPO_ROOT = (
+    Path(_CONFIGURED_REPO_ROOT).resolve()
+    if _CONFIGURED_REPO_ROOT
+    else Path(__file__).resolve().parents[2]
+)
+ARTIFACT_ROOT = REPO_ROOT / "artifact"
+SCRIPTS_ROOT = ARTIFACT_ROOT / "scripts"
+for import_root in (ARTIFACT_ROOT, SCRIPTS_ROOT):
+    if str(import_root) not in sys.path:
+        sys.path.insert(0, str(import_root))
+
+from materialize_cell_plan_lock import build_lock, collect_manifest_records, write_lock
+from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.release_contract import (
+    build_release_descriptor,
+    contract_json_bytes,
+    normalize_contract_path,
+    validate_release_lock_pair,
+)
+
+
+SHARDS = ("01", "02", "03", "04")
+
+
+def _path(value: str | Path) -> Path:
+    path = Path(value)
+    return path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
+
+
+def _reference(root: str, suffix: str) -> str:
+    return normalize_contract_path(f"{root.rstrip('/')}/{suffix.lstrip('/')}")
+
+
+def _load_object(path: Path, field: str) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read {field} at {path}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"{field} must contain a JSON object")
+    return value
+
+
+def _copy_release_inputs(source_root: Path, destination: Path) -> None:
+    for filename in ("manifest_index.jsonl", "source_metadata.json"):
+        shutil.copy2(source_root / filename, destination / filename)
+    for directory in ("archives", "runlists"):
+        shutil.copytree(source_root / directory, destination / directory)
+
+
+def materialize(args: argparse.Namespace) -> dict[str, Any]:
+    source_root = _path(args.source_root)
+    dataset_root = _path(args.dataset_root)
+    protocol_path = _path(args.protocol)
+    parameters_path = _path(args.parameters)
+    output_root = _path(args.output_root)
+    release_root_reference = normalize_contract_path(
+        args.release_root_reference, "release_root_reference"
+    )
+    image_digest = args.image_digest or os.environ.get("PACT_EXECUTION_IMAGE", "")
+    runtime_output_root = Path(args.runtime_output_root)
+
+    if output_root.exists():
+        raise FileExistsError(f"release output already exists: {output_root}")
+    if not dataset_root.is_dir():
+        raise FileNotFoundError(f"frozen dataset root does not exist: {dataset_root}")
+    for path, field in (
+        (source_root / "manifest_index.jsonl", "manifest index"),
+        (source_root / "source_metadata.json", "source metadata"),
+        (protocol_path, "protocol"),
+        (parameters_path, "parameters"),
+        (REPO_ROOT / "uv.lock", "package lock"),
+    ):
+        if not path.is_file():
+            raise FileNotFoundError(f"{field} does not exist: {path}")
+
+    protocol = load_runtime_protocol(protocol_path)
+    source_metadata = _load_object(source_root / "source_metadata.json", "source metadata")
+    temporary = output_root.with_name(f".{output_root.name}.tmp-{os.getpid()}")
+    if temporary.exists():
+        raise FileExistsError(f"temporary release output already exists: {temporary}")
+    temporary.mkdir(parents=True)
+
+    all_manifest_ids: set[str] = set()
+    releases: list[dict[str, Any]] = []
+    try:
+        (temporary / "locks").mkdir()
+        (temporary / "releases").mkdir()
+        for shard in SHARDS:
+            shard_name = f"shard-{shard}"
+            runlist = source_root / "runlists" / f"{shard_name}.txt"
+            archive = source_root / "archives" / f"manifests-{shard_name}.zip"
+            records = collect_manifest_records(
+                shard_path=runlist,
+                # The authoritative index stores paths relative to the
+                # repository root (artifact/data/...), not relative to the
+                # frozen dataset directory.  Keep that canonical path scope
+                # when reading both extracted manifests and archive members.
+                bundle_root=REPO_ROOT,
+                archive_path=archive,
+            )
+            if len(records) != args.expected_manifests_per_shard:
+                raise ValueError(
+                    f"{shard_name} has {len(records)} manifests; expected "
+                    f"{args.expected_manifests_per_shard}"
+                )
+            manifest_ids = {record["manifest_id"] for record in records}
+            overlap = all_manifest_ids.intersection(manifest_ids)
+            if overlap:
+                raise ValueError(f"confirmatory shards overlap at {sorted(overlap)[0]}")
+            all_manifest_ids.update(manifest_ids)
+
+            release_id = f"confirmatory-active-v5-r2-{shard_name}"
+            release_namespace = f"pact/confirmatory/v6/active-v5-r2/{shard_name}"
+            cell_plan_id = f"confirmatory-active-v5-r2-primary-{shard_name}"
+            run_id = f"confirmatory-v6-active-v5-runtime-r2-{shard_name}-primary"
+            result_path = runtime_output_root / "results" / f"{run_id}.csv"
+            journal_path = Path(f"{result_path}.journal.jsonl")
+
+            lock_dir = temporary / "locks" / shard_name
+            release_dir = temporary / "releases" / shard_name
+            lock_dir.mkdir()
+            release_dir.mkdir()
+            lock_path = lock_dir / "cell_plan_lock.json"
+            release_path = release_dir / "release.json"
+            lock_reference = _reference(
+                release_root_reference, f"locks/{shard_name}/cell_plan_lock.json"
+            )
+            index_reference = _reference(release_root_reference, "manifest_index.jsonl")
+
+            lock = build_lock(
+                shard_path=runlist,
+                bundle_root=REPO_ROOT,
+                archive_path=archive,
+                protocol_path=protocol_path,
+                parameters_path=parameters_path,
+                cell_plan_family="primary_gamma",
+                cell_plan_id=cell_plan_id,
+                release_id=release_id,
+                release_namespace=release_namespace,
+                manifest_index_path=source_root / "manifest_index.jsonl",
+                manifest_index_reference=index_reference,
+                partition="confirmatory",
+                run_id=run_id,
+                machine="runtime-r2",
+                shard=shard_name,
+                output_path=result_path,
+                journal_path=journal_path,
+                image_digest=image_digest,
+                bundle_generation_revision=args.bundle_generation_revision,
+                analysis_revision=args.analysis_revision,
+                package_lock_path=REPO_ROOT / "uv.lock",
+                evidence_class="confirmatory",
+                source_metadata=source_metadata,
+                repo_root=REPO_ROOT,
+            )
+            write_lock(lock_path, lock)
+            release = build_release_descriptor(
+                release_id=release_id,
+                release_namespace=release_namespace,
+                lifecycle="confirmatory",
+                protocol_identity={
+                    "path": "artifact/configs/runtime_protocol_v5.yaml",
+                    "version": protocol.protocol_version,
+                    "sha256": protocol.checksum,
+                },
+                manifest_index_identity={
+                    "path": index_reference,
+                    "sha256": lock["manifest_index_sha256"],
+                },
+                partition="confirmatory",
+                evidence_class="confirmatory",
+                cell_plan_lock_reference={
+                    "path": lock_reference,
+                    "schema": lock["schema"],
+                    "sha256": lock["lock_checksum"],
+                },
+                cell_plan_id=cell_plan_id,
+                cell_plan_family="primary_gamma",
+                cell_plan_checksum=lock["cell_plan_checksum"],
+                result_schema_version="pact.result/v5",
+                protocol_source=protocol_path,
+                source_metadata=source_metadata,
+                deterministic_controls=None,
+                runtime_image_identity={
+                    "status": "immutable_digest",
+                    "identity": image_digest,
+                },
+            )
+            validate_release_lock_pair(release, lock, protocol_source=protocol_path)
+            release_path.write_bytes(contract_json_bytes(release))
+            releases.append(
+                {
+                    "shard": shard_name,
+                    "manifest_count": len(records),
+                    "cell_count": lock["cell_count"],
+                    "run_id": run_id,
+                    "release_checksum": release["release_checksum"],
+                    "lock_checksum": lock["lock_checksum"],
+                    "output": result_path.as_posix(),
+                    "journal": journal_path.as_posix(),
+                }
+            )
+
+        if len(all_manifest_ids) != args.expected_manifest_count:
+            raise ValueError(
+                f"expected {args.expected_manifest_count} disjoint manifests, got "
+                f"{len(all_manifest_ids)}"
+            )
+        _copy_release_inputs(source_root, temporary)
+        temporary.replace(output_root)
+    except BaseException:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
+
+    return {
+        "schema": "pact.active-v5-confirmatory-release-set/v2",
+        "release_root": release_root_reference,
+        "execution_image": image_digest,
+        "execution_revision": os.environ.get("PACT_BUILD_REVISION", ""),
+        "repo_tree_sha256": os.environ.get("PACT_BUILD_TREE_SHA256", ""),
+        "manifest_count": len(all_manifest_ids),
+        "release_count": len(releases),
+        "releases": releases,
+    }
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-root", required=True)
+    parser.add_argument("--dataset-root", required=True)
+    parser.add_argument("--output-root", required=True)
+    parser.add_argument("--release-root-reference", required=True)
+    parser.add_argument("--runtime-output-root", default="/outputs")
+    parser.add_argument("--protocol", default="artifact/configs/runtime_protocol_v5.yaml")
+    parser.add_argument("--parameters", default="artifact/configs/parameters.yaml")
+    parser.add_argument("--image-digest", default=os.environ.get("PACT_EXECUTION_IMAGE", ""))
+    parser.add_argument("--bundle-generation-revision", required=True)
+    parser.add_argument("--analysis-revision", required=True)
+    parser.add_argument("--expected-manifest-count", type=int, default=3888)
+    parser.add_argument("--expected-manifests-per-shard", type=int, default=972)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    summary = materialize(_parser().parse_args(argv))
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
