@@ -409,9 +409,17 @@ def validate_analysis_inputs(
         observed_inference_classes = {
             str(row.get("inference_class", "")) for row in rows
         }
+        # Missing inference_class is tolerated only for historical v5 families.
+        # Both replacement families were introduced with this field in their
+        # release contract, so accepting an empty value would weaken the new
+        # end-to-end identity binding.
+        strict_inference_families = {
+            CORE_ABLATION_FAMILY,
+            LOG_LINEAR_EXPLORATORY_FAMILY,
+        }
         allowed_inference_classes = (
             ({expected_inference_class},)
-            if resolved_family == LOG_LINEAR_EXPLORATORY_FAMILY
+            if resolved_family in strict_inference_families
             else ({expected_inference_class}, {""})
         )
         if observed_inference_classes not in allowed_inference_classes:

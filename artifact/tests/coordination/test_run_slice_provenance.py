@@ -179,7 +179,9 @@ def test_checked_in_pilot_v9_ledger_quarantines_historical_v4_runs(tmp_path):
     )
 
 
-def test_checked_in_ledger_blocks_all_superseded_ablation_r1_shards(tmp_path):
+def test_checked_in_ledger_blocks_all_superseded_ablation_r1_shards_without_flag(
+    tmp_path,
+):
     ledger = REPO_ROOT / "artifact" / "configs" / "supersession_ledger_v5.json"
     records = {
         record["run_id"]: record
@@ -193,11 +195,7 @@ def test_checked_in_ledger_blocks_all_superseded_ablation_r1_shards(tmp_path):
         assert record["resume_eligible"] is False
         with pytest.raises(ValueError, match="blocked by provenance ledger"):
             run_slice._reject_ledger_run(
-                _args(
-                    tmp_path,
-                    run_id=run_id,
-                    provenance_ledger=str(ledger),
-                )
+                _args(tmp_path, run_id=run_id, provenance_ledger=None)
             )
 
 

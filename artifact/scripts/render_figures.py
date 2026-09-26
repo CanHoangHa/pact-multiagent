@@ -16,9 +16,9 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 
 from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
+    log_linear_selection_provenance,
     read_episode_rows,
     validate_analysis_inputs,
-    verify_log_linear_selection,
 )
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     CELL_PLAN_FAMILIES,
@@ -214,17 +214,32 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "log-linear sensitivity figures require --selection-root"
                 )
-            selection_identity = verify_log_linear_selection(
-                rows, args.selection_root
-            )
+            selection = log_linear_selection_provenance(rows, args.selection_root)
+            selection_identity = str(selection["selection_identity_sha256"])
+            selection_lock_checksum = str(selection["selection_lock_checksum"])
             if provenance.get("selection_identity_sha256") != selection_identity:
                 raise ValueError(
                     "selection identity does not match the analysis summary"
+                )
+            if provenance.get("selection_lock_checksum") != selection_lock_checksum:
+                raise ValueError(
+                    "selection lock checksum does not match the analysis summary"
+                )
+            if (
+                summary.get("analysis_classification") != "exploratory"
+                or summary.get("inference_class") != "exploratory_sensitivity"
+                or summary.get("reportable") is not False
+            ):
+                raise ValueError(
+                    "log-linear sensitivity summary must be non-reportable exploratory"
                 )
         elif args.selection_root:
             raise ValueError(
                 "--selection-root is only valid for log-linear sensitivity"
             )
+        else:
+            selection_identity = None
+            selection_lock_checksum = None
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
@@ -239,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=analysis_scope,
             cell_plan_family=cell_plan_family,
+            selection_identity_sha256=selection_identity,
+            selection_lock_checksum=selection_lock_checksum,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:
@@ -274,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
             "evidence_classes": evidence,
             "reportable": bool(summary.get("reportable", evidence == ["confirmatory"])),
             "analysis_scope": analysis_scope,
+            "analysis_classification": summary.get("analysis_classification"),
+            "inference_class": summary.get("inference_class"),
+            "selection_identity_sha256": selection_identity,
+            "selection_lock_checksum": selection_lock_checksum,
             "analysis_protocol_checksum": analysis_checksum,
             "protocol_checksum": provenance.get("protocol_checksum"),
             "method_registry_checksum": provenance.get("method_registry_checksum"),

@@ -100,6 +100,9 @@ from pact_artifact.runtime_environment import (  # noqa: E402
 
 
 ILP_LIFECYCLE_WATCHDOG_GRACE_SECONDS = 2.0
+DEFAULT_PROVENANCE_LEDGER = (
+    REPO_ROOT / "artifact" / "configs" / "supersession_ledger_v5.json"
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -187,7 +190,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--provenance-ledger",
-        help="sidecar lifecycle ledger used to reject superseded runs",
+        default=str(DEFAULT_PROVENANCE_LEDGER),
+        help=(
+            "lifecycle ledger used to reject superseded runs; defaults to the "
+            "checked-in fail-closed v5 ledger"
+        ),
     )
     parser.add_argument(
         "--resource-contract",
@@ -649,9 +656,7 @@ def _ledger_records(path: str | Path):
 
 
 def _reject_ledger_run(args: argparse.Namespace) -> None:
-    ledger = getattr(args, "provenance_ledger", None)
-    if not ledger:
-        return
+    ledger = getattr(args, "provenance_ledger", None) or DEFAULT_PROVENANCE_LEDGER
     for record in _ledger_records(ledger):
         if record.get("run_id") != args.run_id:
             continue

@@ -43,13 +43,17 @@ def test_ablation_summary_renders_only_four_pact_contrasts() -> None:
 
 
 def _ablation_summary(scope: str, methods: tuple[str, ...]) -> dict:
+    exploratory = scope == "LOG_LINEAR_EXPLORATORY"
     return {
         "analysis_scope": scope,
         "analysis_classification": (
-            "exploratory" if scope == "LOG_LINEAR_EXPLORATORY" else "confirmatory"
+            "exploratory" if exploratory else "confirmatory"
+        ),
+        "inference_class": (
+            "exploratory_sensitivity" if exploratory else "confirmatory"
         ),
         "evidence_classes": ["confirmatory"],
-        "reportable": True,
+        "reportable": not exploratory,
         "analysis_protocol_checksum": "a" * 64,
         "provenance": {
             "analysis_protocol_checksum": "a" * 64,
@@ -90,3 +94,5 @@ def test_log_linear_renders_as_exploratory_sensitivity() -> None:
 
     assert "Exploratory sensitivity" in rendered
     assert "pact\\_log\\_linear" in rendered
+    assert "% NON-REPORTABLE EXPLORATORY SENSITIVITY OUTPUT" in rendered
+    assert "NON-CONFIRMATORY SMOKE" not in rendered

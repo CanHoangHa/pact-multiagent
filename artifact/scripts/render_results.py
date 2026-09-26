@@ -56,10 +56,17 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
         raise ValueError("summary is missing analysis_protocol_checksum")
     if provenance.get("analysis_protocol_checksum") != analysis_checksum:
         raise ValueError("summary analysis provenance checksum does not match")
-    if not summary.get("reportable", evidence == ["confirmatory"]):
-        if not allow_nonconfirmatory:
-            raise ValueError("refusing non-reportable analysis summary")
     analysis_scope = str(summary.get("analysis_scope", "ALL")).strip().upper()
+    authorized_exploratory = (
+        analysis_scope == "LOG_LINEAR_EXPLORATORY"
+        and evidence == ["confirmatory"]
+        and summary.get("analysis_classification") == "exploratory"
+        and summary.get("inference_class") == "exploratory_sensitivity"
+        and summary.get("reportable") is False
+    )
+    if not summary.get("reportable", evidence == ["confirmatory"]):
+        if not allow_nonconfirmatory and not authorized_exploratory:
+            raise ValueError("refusing non-reportable analysis summary")
     ablation_scopes = {
         "ABLATION": (
             {
@@ -97,13 +104,17 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
             )
         if (
             analysis_scope == "LOG_LINEAR_EXPLORATORY"
-            and summary.get("analysis_classification") != "exploratory"
+            and not authorized_exploratory
         ):
             raise ValueError(
-                "log-linear sensitivity summary must be labelled exploratory"
+                "log-linear sensitivity summary must be non-reportable exploratory"
             )
-        warning = "" if summary.get("reportable", evidence == ["confirmatory"]) else (
-            "% NON-REPORTABLE NON-CONFIRMATORY SMOKE OUTPUT\n"
+        warning = (
+            "% NON-REPORTABLE EXPLORATORY SENSITIVITY OUTPUT\n"
+            if authorized_exploratory
+            else ""
+            if summary.get("reportable", evidence == ["confirmatory"])
+            else "% NON-REPORTABLE NON-CONFIRMATORY SMOKE OUTPUT\n"
         )
         metadata = (
             f"% analysis_protocol_checksum={analysis_checksum}\n"

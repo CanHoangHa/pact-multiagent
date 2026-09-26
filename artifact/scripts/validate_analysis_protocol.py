@@ -21,7 +21,9 @@ from pact_artifact.analysis import (  # noqa: E402
 )
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     CELL_PLAN_FAMILIES,
+    CONFIRMATORY_INFERENCE_CLASS,
     LOG_LINEAR_EXPLORATORY_FAMILY,
+    family_inference_class,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     DEFAULT_RUNTIME_PROTOCOL_PATH,
@@ -77,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
                 rows, args.selection_root
             )
             selection_identity = str(selection["selection_identity_sha256"])
+            selection_lock_checksum = str(
+                selection["selection_lock_checksum"]
+            )
             selection_coverage = selection["coverage"]
         else:
             if args.selection_root:
@@ -84,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--selection-root is only valid for log-linear sensitivity"
                 )
             selection_identity = None
+            selection_lock_checksum = None
             selection_coverage = None
         validate_analysis_inputs(
             rows,
@@ -91,16 +97,29 @@ def main(argv: list[str] | None = None) -> int:
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=args.analysis_scope,
             cell_plan_family=args.cell_plan_family,
+            selection_identity_sha256=selection_identity,
+            selection_lock_checksum=selection_lock_checksum,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
+        inference_class = family_inference_class(args.cell_plan_family)
         report = {
             "schema_version": "1.0.0",
             "status": "PASS",
-            "reportable": evidence == ["confirmatory"],
+            "reportable": (
+                evidence == ["confirmatory"]
+                and inference_class == CONFIRMATORY_INFERENCE_CLASS
+            ),
             "evidence_classes": evidence,
             "analysis_scope": args.analysis_scope,
             "cell_plan_family": args.cell_plan_family,
+            "analysis_classification": (
+                "exploratory"
+                if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY
+                else "confirmatory"
+            ),
+            "inference_class": inference_class,
             "selection_identity_sha256": selection_identity,
+            "selection_lock_checksum": selection_lock_checksum,
             "selection_coverage": selection_coverage,
             "analysis_protocol_checksum": _analysis_protocol_checksum(
                 protocol, analysis_scope=args.analysis_scope

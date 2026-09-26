@@ -125,6 +125,7 @@ foreach ($Number in 1..4) {
     --release "artifact/data/$ReleaseName/releases/shard-$Shard/release.json" `
     --manifest-list "artifact/data/$ReleaseName/runlists/shard-$Shard.txt" `
     --methods log-linear-sensitivity --parameters artifact/configs/parameters.yaml `
+    --provenance-ledger artifact/configs/supersession_ledger_v5.json `
     --pilot-gate-report /inputs/pilot-v9-gate-decision.json --resume `
     --run-id $RunId --runs-root /outputs/raw `
     --output "/outputs/results/$RunId.csv" `

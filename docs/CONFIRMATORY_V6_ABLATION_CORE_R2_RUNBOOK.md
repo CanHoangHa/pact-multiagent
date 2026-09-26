@@ -174,6 +174,7 @@ docker run --rm --init --platform linux/amd64 --read-only `
   --release "artifact/data/$ReleaseName/releases/shard-$Shard/release.json" `
   --manifest-list "artifact/data/$ReleaseName/runlists/shard-$Shard.txt" `
   --methods ablation-core --parameters artifact/configs/parameters.yaml `
+  --provenance-ledger artifact/configs/supersession_ledger_v5.json `
   --pilot-gate-report /inputs/pilot-v9-gate-decision.json --resume `
   --run-id $RunId --runs-root /outputs/raw `
   --output "/outputs/results/$RunId.csv" `

@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import csv
 from dataclasses import replace
+import hashlib
 import json
 
 import pytest
@@ -21,6 +22,7 @@ from pact_artifact.coordination.protocol import (
 )
 from pact_artifact.coordination.evaluator import exact_reference_exclusion_reason
 import scripts.render_figures as render_figures
+import scripts.render_results as render_results
 import scripts.analyze as analyze_script
 import scripts.reproduce_results as reproduce_results
 import scripts.validate_analysis_protocol as validate_protocol
@@ -101,6 +103,94 @@ def _bind_v5_identity(rows: list[dict[str, str]]) -> None:
     }
     for row in rows:
         row.update(locked_identity)
+
+
+def _write_selection_package(tmp_path, rows: list[dict[str, str]]):
+    selection_root = tmp_path / "selection"
+    selection_root.mkdir()
+    identity = "9" * 64
+    selected = {
+        (row["episode_id"], row["manifest_checksum"]): row for row in rows
+    }
+    manifest_rows = [
+        {
+            "episode_id": episode_id,
+            "manifest_checksum": checksum,
+            "selection_identity_sha256": identity,
+        }
+        for episode_id, checksum in sorted(selected)
+    ]
+    manifest_path = selection_root / "selection_manifest.jsonl"
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in manifest_rows),
+        encoding="utf-8",
+    )
+    repositories = {
+        row["repository"]: 1 for row in selected.values()
+    }
+    report_path = selection_root / "selection_report.json"
+    report_path.write_text(
+        json.dumps(
+            {
+                "selection_identity_sha256": identity,
+                "coverage": {
+                    "repositories": repositories,
+                    "N": {"4": len(selected)},
+                    "interaction_control_class": {"control": len(selected)},
+                },
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    files = []
+    for path in (manifest_path, report_path):
+        files.append(
+            {
+                "path": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+        )
+    lock_path = selection_root / "selection_lock.json"
+    lock_path.write_text(
+        json.dumps(
+            {
+                "schema": "pact.log-linear-selection-lock/v1",
+                "status": "LOCKED_PRE_OUTCOME",
+                "selection_identity_sha256": identity,
+                "files": files,
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    lock_checksum = hashlib.sha256(lock_path.read_bytes()).hexdigest()
+    for row in rows:
+        row["selection_identity_sha256"] = identity
+        row["selection_lock_checksum"] = lock_checksum
+    return selection_root, identity, lock_checksum
+
+
+def _log_linear_rows(protocol) -> list[dict[str, str]]:
+    rows = [
+        row
+        for row in _rows(protocol=protocol)
+        if row["method"] in {"pact", "pact_log_linear"}
+        and int(row["seed_slot"]) in {0, 2, 4}
+        and int(row["repetition_index"]) in {0, 1}
+    ]
+    _bind_v5_identity(rows)
+    for row in rows:
+        row.update(
+            cell_plan_family="log_linear_exploratory",
+            inference_class="exploratory_sensitivity",
+            interaction_density="0.1",
+            task_count="4",
+            normalized_realized_exposure="0.0",
+            activation_count="1",
+            decisions="1",
+        )
+    return rows
 
 
 def test_protocol_settings_are_the_only_analysis_settings():
@@ -311,6 +401,110 @@ def test_validator_accepts_explicit_primary_analysis_scope(tmp_path):
     )
 
 
+def test_log_linear_validator_accepts_locked_selection_package(tmp_path):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+    rows = _log_linear_rows(protocol)
+    selection_root, identity, lock_checksum = _write_selection_package(
+        tmp_path, rows
+    )
+    input_path = tmp_path / "log-linear.csv"
+    with input_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=sorted(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    output_path = tmp_path / "validation.json"
+
+    result = validate_protocol.main(
+        [
+            "--input", str(input_path),
+            "--protocol", protocol_path,
+            "--analysis-scope", "LOG_LINEAR_EXPLORATORY",
+            "--cell-plan-family", "log_linear_exploratory",
+            "--selection-root", str(selection_root),
+            "--output", str(output_path),
+        ]
+    )
+
+    assert result == 0
+    report = json.loads(output_path.read_text(encoding="utf-8"))
+    assert report["reportable"] is False
+    assert report["analysis_classification"] == "exploratory"
+    assert report["inference_class"] == "exploratory_sensitivity"
+    assert report["selection_identity_sha256"] == identity
+    assert report["selection_lock_checksum"] == lock_checksum
+
+
+def test_reproduce_log_linear_exploratory_outputs_summary_table_and_figures(
+    tmp_path, monkeypatch
+):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+    rows = _log_linear_rows(protocol)
+    selection_root, identity, lock_checksum = _write_selection_package(
+        tmp_path, rows
+    )
+    input_path = tmp_path / "log-linear.csv"
+    with input_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=sorted(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    def fake_figure(rows, destination):
+        destination.write_bytes(b"%PDF-1.4\n% focused integration fixture\n")
+
+    monkeypatch.setattr(render_figures, "density_tradeoff", fake_figure)
+    monkeypatch.setattr(render_figures, "scaling", fake_figure)
+    monkeypatch.setattr(
+        render_figures,
+        "optimality_gap",
+        lambda rows, destination, **kwargs: False,
+    )
+
+    def run(arguments: list[str]) -> int:
+        script = arguments[1].replace("\\", "/")
+        if script.endswith("artifact/scripts/analyze.py"):
+            return analyze_script.main(arguments[2:])
+        if script.endswith("artifact/scripts/render_results.py"):
+            return render_results.main(arguments[2:])
+        if script.endswith("artifact/scripts/render_figures.py"):
+            return render_figures.main(arguments[2:])
+        raise AssertionError(f"unexpected reproduction command: {arguments}")
+
+    monkeypatch.setattr(reproduce_results, "_run", run)
+    summary_path = tmp_path / "summary.json"
+    table_path = tmp_path / "results.tex"
+    figures_path = tmp_path / "figures"
+    result = reproduce_results.main(
+        [
+            "--input", str(input_path),
+            "--protocol", protocol_path,
+            "--analysis-scope", "LOG_LINEAR_EXPLORATORY",
+            "--cell-plan-family", "log_linear_exploratory",
+            "--selection-root", str(selection_root),
+            "--summary", str(summary_path),
+            "--table", str(table_path),
+            "--figures", str(figures_path),
+        ]
+    )
+
+    assert result == 0
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["reportable"] is False
+    assert summary["provenance"]["selection_identity_sha256"] == identity
+    assert summary["provenance"]["selection_lock_checksum"] == lock_checksum
+    assert "EXPLORATORY SENSITIVITY OUTPUT" in table_path.read_text(
+        encoding="utf-8"
+    )
+    figure_manifest = json.loads(
+        (figures_path / "figure_manifest.json").read_text(encoding="utf-8")
+    )
+    assert figure_manifest["reportable"] is False
+    assert figure_manifest["inference_class"] == "exploratory_sensitivity"
+    assert (figures_path / "density_tradeoff.pdf").is_file()
+    assert (figures_path / "scaling.pdf").is_file()
+
+
 def test_analysis_uses_registered_primary_reference_from_protocol():
     protocol = _protocol_with_primary_reference("central_greedy")
     result = analyze(_rows(protocol=protocol), protocol=protocol)
@@ -418,6 +612,7 @@ def test_ablation_core_scope_uses_only_three_deterministic_variants():
     _bind_v5_identity(rows)
     for row in rows:
         row["cell_plan_family"] = "primary_ablation_core"
+        row["inference_class"] = "confirmatory"
 
     result = analyze(
         rows,
@@ -438,6 +633,17 @@ def test_ablation_core_scope_uses_only_three_deterministic_variants():
     with pytest.raises(ValueError, match="mixed cell-plan families"):
         validate_analysis_inputs(
             mixed,
+            protocol,
+            analysis_scope="ABLATION_CORE",
+            cell_plan_family="primary_ablation_core",
+        )
+
+    missing_inference = deepcopy(rows)
+    for row in missing_inference:
+        row.pop("inference_class")
+    with pytest.raises(ValueError, match="inference_class"):
+        validate_analysis_inputs(
+            missing_inference,
             protocol,
             analysis_scope="ABLATION_CORE",
             cell_plan_family="primary_ablation_core",
