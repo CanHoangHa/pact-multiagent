@@ -278,12 +278,13 @@ def validate_analysis_inputs(
     if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
         raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
     observed_families = {str(row.get("cell_plan_family", "")) for row in rows}
-    if len(observed_families) != 1:
-        raise ValueError(f"mixed cell-plan families: {sorted(observed_families)}")
-    if cell_plan_family is not None and observed_families != {cell_plan_family}:
-        raise ValueError(
-            "analysis input cell-plan family does not match requested family"
-        )
+    if protocol.protocol_version == "runtime-confirmatory-v5":
+        if len(observed_families) != 1:
+            raise ValueError(f"mixed cell-plan families: {sorted(observed_families)}")
+        if cell_plan_family is not None and observed_families != {cell_plan_family}:
+            raise ValueError(
+                "analysis input cell-plan family does not match requested family"
+            )
 
     versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
     if versions != {protocol.protocol_version}:
