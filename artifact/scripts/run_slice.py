@@ -112,7 +112,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--methods",
         default="independent_choice",
         help=(
-            "comma-separated method names, or the alias 'primary'/'ablations'; "
+            "comma-separated method names, or the alias 'primary'/'ablations'/'ablation-study'; "
             f"available names: {sorted(RUNNABLE_METHODS)}"
         ),
     )
@@ -174,7 +174,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "preregistered_sensitivity"),
+        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
         help="must match the supplied cell-plan lock",
     )
     parser.add_argument(
@@ -431,9 +431,14 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
     if not isinstance(version, str) or not version.strip():
         raise ValueError("cell-plan lock requires a non-empty schema_version")
     family = _required_lock_value(payload, "cell_plan_family", "family")
-    if family not in {"primary_gamma", "preregistered_sensitivity"}:
+    if family not in {
+        "primary_gamma",
+        "primary_ablation",
+        "preregistered_sensitivity",
+    }:
         raise ValueError(
-            "cell_plan_family must be primary_gamma or preregistered_sensitivity"
+            "cell_plan_family must be primary_gamma, primary_ablation, "
+            "or preregistered_sensitivity"
         )
     checksum = _required_lock_value(payload, "cell_plan_checksum")
     if (
@@ -463,8 +468,8 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
         raise ValueError("cell-plan lock gamma_values must be numeric") from error
     if any(not (value == value and abs(value) != float("inf")) for value in normalized_gammas):
         raise ValueError("cell-plan lock gamma_values must be finite")
-    if family == "primary_gamma" and len(normalized_gammas) != 1:
-        raise ValueError("primary_gamma lock must contain exactly one gamma")
+    if family in {"primary_gamma", "primary_ablation"} and len(normalized_gammas) != 1:
+        raise ValueError(f"{family} lock must contain exactly one gamma")
     methods = _required_lock_value(payload, "method_ids", "methods")
     manifests = _required_lock_value(payload, "manifest_ids", "manifests")
     if (
@@ -814,7 +819,10 @@ def iter_execution_plan(args: argparse.Namespace):
             raise ValueError(
                 "parameters file checksum does not match cell-plan lock"
             )
-        if cell_plan_lock["cell_plan_family"] == "primary_gamma":
+        if cell_plan_lock["cell_plan_family"] in {
+            "primary_gamma",
+            "primary_ablation",
+        }:
             expected_parameters = cell_plan_lock.get("parameters_checksum")
             if expected_parameters != parameters.checksum:
                 raise ValueError(
@@ -848,6 +856,8 @@ def iter_execution_plan(args: argparse.Namespace):
             if args.methods == "primary"
             else list(ABLATION_METHODS)
             if args.methods == "ablations"
+            else ["pact", *ABLATION_METHODS]
+            if args.methods == "ablation-study"
             else [name.strip() for name in args.methods.split(",") if name.strip()]
         )
         unknown = [name for name in names if name not in RUNNABLE_METHODS]
@@ -897,6 +907,8 @@ def iter_execution_plan(args: argparse.Namespace):
         if args.methods == "primary"
         else list(ABLATION_METHODS)
         if args.methods == "ablations"
+        else ["pact", *ABLATION_METHODS]
+        if args.methods == "ablation-study"
         else [name.strip() for name in args.methods.split(",") if name.strip()]
     )
     unknown = [name for name in names if name not in RUNNABLE_METHODS]

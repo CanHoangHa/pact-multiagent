@@ -214,7 +214,7 @@ def expected_analysis_methods(
     if scope == "PRIMARY":
         return tuple(protocol.primary_methods)
     if scope == "ABLATION":
-        return tuple(protocol.ablation_methods)
+        return ("pact", *protocol.ablation_methods)
     return (*protocol.primary_methods, *protocol.ablation_methods)
 
 
@@ -242,6 +242,7 @@ def validate_analysis_inputs(
     *,
     allow_nonconfirmatory: bool = False,
     analysis_scope: str = "ALL",
+    cell_plan_family: str | None = None,
 ) -> None:
     """Validate the immutable identity and pairing contract before statistics.
 
@@ -256,6 +257,16 @@ def validate_analysis_inputs(
         raise ValueError("analysis input contains no episode rows")
 
     scope = _normalize_analysis_scope(analysis_scope)
+    if cell_plan_family is not None and cell_plan_family not in {
+        "primary_gamma",
+        "primary_ablation",
+        "preregistered_sensitivity",
+    }:
+        raise ValueError(f"unknown cell_plan_family: {cell_plan_family}")
+    if scope == "ABLATION" and cell_plan_family != "primary_ablation":
+        raise ValueError(
+            "ABLATION analysis requires the primary_ablation cell-plan family"
+        )
     expected_methods = set(expected_analysis_methods(protocol, scope))
     if scope != "ABLATION":
         _primary_reference(protocol)
@@ -266,6 +277,13 @@ def validate_analysis_inputs(
         raise ValueError(f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}")
     if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
         raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
+    observed_families = {str(row.get("cell_plan_family", "")) for row in rows}
+    if len(observed_families) != 1:
+        raise ValueError(f"mixed cell-plan families: {sorted(observed_families)}")
+    if cell_plan_family is not None and observed_families != {cell_plan_family}:
+        raise ValueError(
+            "analysis input cell-plan family does not match requested family"
+        )
 
     versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
     if versions != {protocol.protocol_version}:
@@ -650,9 +668,14 @@ def analyze(
     analysis_scope = _normalize_analysis_scope(analysis_scope)
     if cell_plan_family not in {
         "primary_gamma",
+        "primary_ablation",
         "preregistered_sensitivity",
     }:
         raise ValueError("unknown cell_plan_family")
+    if analysis_scope == "ABLATION" and cell_plan_family != "primary_ablation":
+        raise ValueError(
+            "ABLATION analysis requires the primary_ablation cell-plan family"
+        )
     if cell_plan_family == "preregistered_sensitivity" and gamma is None:
         raise ValueError("sensitivity analysis requires an explicit gamma")
     selected_gamma = protocol.primary_gamma if gamma is None else float(gamma)
@@ -667,12 +690,14 @@ def analyze(
                 "analysis input cell-plan family does not match the requested "
                 "analysis family"
             )
-        if cell_plan_family == "primary_gamma":
+        if cell_plan_family in {"primary_gamma", "primary_ablation"}:
             if selected_gamma != protocol.primary_gamma:
-                raise ValueError("primary analysis must use the primary gamma")
+                raise ValueError(
+                    f"{cell_plan_family} analysis must use the primary gamma"
+                )
             if observed_gammas != {protocol.primary_gamma}:
                 raise ValueError(
-                    "primary analysis input must contain only the primary-gamma "
+                    f"{cell_plan_family} input must contain only the primary-gamma "
                     "cell plan"
                 )
         else:
@@ -714,6 +739,7 @@ def analyze(
             protocol,
             allow_nonconfirmatory=allow_nonconfirmatory,
             analysis_scope=analysis_scope,
+            cell_plan_family=cell_plan_family,
         )
 
     selected = [row for row in rows if float(row["gamma"]) == selected_gamma]
@@ -790,21 +816,20 @@ def analyze(
                 for index, method in enumerate(ABLATION_VARIANTS)
             ]
         else:
-            # An ablation-only input intentionally has no primary PACT reference.
-            # Preserve the output family while reporting coverage, never inventing
-            # a comparison or silently borrowing a primary row.
-            expected_ablations = expected_analysis_methods(protocol, analysis_scope)
             ablations = [
                 {
                     "method": method,
-                    "reference": None,
-                    "analysis_scope": analysis_scope,
-                    "status": "coverage_only_no_primary_reference",
-                    "row_count": sum(
-                        row.get("method") == method for row in selected
-                    ),
+                    **contrast(
+                        selected,
+                        "pact",
+                        target=method,
+                        allow_target_budget_exhausted=method == "pact_log_linear",
+                        bootstrap_samples=bootstrap_samples,
+                        seed=seed + 200 + index,
+                        confidence_level=confidence_level,
+                    ).to_json(),
                 }
-                for method in expected_ablations
+                for index, method in enumerate(ABLATION_VARIANTS)
             ]
     statuses = Counter(
         (row["method"], row["termination"], row.get("solver_status", ""))

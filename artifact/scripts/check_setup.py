@@ -229,14 +229,17 @@ def _validate_cell_plan_lock(
         raise ValueError("cell-plan lock cell_plan_family is required")
     if not isinstance(plan_id, str) or not plan_id.strip():
         raise ValueError("cell-plan lock cell_plan_id is required")
-    if family == "primary_gamma":
+    if family in {"primary_gamma", "primary_ablation"}:
         expected_gammas = (protocol.primary_gamma,)
     elif family == "preregistered_sensitivity":
         expected_gammas = tuple(
             gamma for gamma in protocol.gamma_sweep if gamma != protocol.primary_gamma
         )
     else:
-        raise ValueError("cell-plan lock family must be primary_gamma or preregistered_sensitivity")
+        raise ValueError(
+            "cell-plan lock family must be primary_gamma, primary_ablation, "
+            "or preregistered_sensitivity"
+        )
     if tuple(float(value) for value in gamma_values) != tuple(expected_gammas):
         raise ValueError(
             f"cell-plan gamma mismatch for {family}: lock={gamma_values!r}, "
@@ -307,10 +310,10 @@ def _validate_cell_plan_lock(
 
     if _lock_value(lock, plan, "protocol_checksum") != protocol.checksum:
         raise ValueError("cell-plan protocol checksum mismatch")
-    if family == "primary_gamma":
+    if family in {"primary_gamma", "primary_ablation"}:
         if _lock_value(lock, plan, "parameters_checksum") != parameters.checksum:
             raise ValueError("cell-plan parameters checksum mismatch")
-    else:
+    elif family == "preregistered_sensitivity":
         expected_parameter_checksums = _lock_value(
             lock, plan, "parameters_checksums"
         )
@@ -328,6 +331,9 @@ def _validate_cell_plan_lock(
             raise ValueError(
                 "sensitivity parameters checksums do not match gamma cells"
             )
+    else:
+        if _lock_value(lock, plan, "parameters_checksum") != parameters.checksum:
+            raise ValueError("cell-plan parameters checksum mismatch")
     actual_registry_checksum = method_registry_checksum(protocol)
     if _lock_value(lock, plan, "method_registry_checksum") != actual_registry_checksum:
         raise ValueError("cell-plan method registry checksum mismatch")
@@ -336,6 +342,8 @@ def _validate_cell_plan_lock(
     allowed_methods = (
         frozenset(protocol.primary_methods)
         if family == "primary_gamma"
+        else frozenset(("pact", *protocol.ablation_methods))
+        if family == "primary_ablation"
         else frozenset((*protocol.primary_methods, *protocol.ablation_methods))
     )
     actual_keys = tuple(
@@ -380,7 +388,7 @@ def _validate_cell_plan_lock(
         protocol_checksum=protocol.checksum,
         parameters_checksum=(
             parameters.checksum
-            if family == "primary_gamma"
+            if family in {"primary_gamma", "primary_ablation"}
             else canonical_json_sha256(expected_parameter_checksums)
         ),
         method_registry_checksum=actual_registry_checksum,

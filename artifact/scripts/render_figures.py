@@ -168,6 +168,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=ANALYSIS_SCOPES,
         help="method population matching the analysis summary",
     )
+    parser.add_argument(
+        "--cell-plan-family",
+        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        help="cell-plan family matching the analysis summary",
+    )
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -191,6 +196,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"{args.analysis_scope!r} != {summary_scope!r}"
             )
         analysis_scope = args.analysis_scope or summary_scope
+        summary_family = str(summary.get("cell_plan_family", "primary_gamma"))
+        if args.cell_plan_family is not None and args.cell_plan_family != summary_family:
+            raise ValueError(
+                "requested cell-plan family does not match the analysis summary: "
+                f"{args.cell_plan_family!r} != {summary_family!r}"
+            )
+        cell_plan_family = args.cell_plan_family or summary_family
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
@@ -204,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
             protocol,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=analysis_scope,
+            cell_plan_family=cell_plan_family,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:

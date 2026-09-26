@@ -28,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--figures", default="manuscript/figures/generated")
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument(
+        "--cell-plan-family",
+        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        default="primary_gamma",
+    )
+    parser.add_argument(
         "--analysis-scope",
         choices=("PRIMARY", "ABLATION", "ALL"),
         required=True,
@@ -60,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             str(args.gamma),
             "--analysis-scope",
             args.analysis_scope,
+            "--cell-plan-family",
+            args.cell_plan_family,
             "--bootstrap-samples",
             str(args.bootstrap_samples),
             "--seed",
@@ -91,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         args.protocol,
         "--analysis-scope",
         args.analysis_scope,
+        "--cell-plan-family",
+        args.cell_plan_family,
         "--output-dir",
         args.figures,
     ]

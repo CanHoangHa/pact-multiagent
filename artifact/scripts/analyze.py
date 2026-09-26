@@ -39,6 +39,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--gamma", type=float, default=None)
     parser.add_argument(
+        "--cell-plan-family",
+        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        default="primary_gamma",
+        help="cell-plan family bound to every input row",
+    )
+    parser.add_argument(
         "--analysis-scope",
         choices=("PRIMARY", "ABLATION", "ALL"),
         default="ALL",
@@ -81,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap_samples=args.bootstrap_samples,
             seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
+            cell_plan_family=args.cell_plan_family,
             analysis_scope=args.analysis_scope,
         )
         summary["input_files"] = [

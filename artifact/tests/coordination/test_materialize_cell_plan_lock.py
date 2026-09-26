@@ -190,6 +190,17 @@ def test_manifest_content_changes_bundle_and_cell_plan_inputs(tmp_path: Path):
 
 def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Path):
     primary = materializer.build_lock(**_fixture(tmp_path))
+    ablation_kwargs = _fixture(tmp_path)
+    ablation_kwargs.update(
+        {
+            "cell_plan_family": "primary_ablation",
+            "cell_plan_id": "ablation-nam-shard-02",
+            "run_id": "run-ablation-nam-shard-02-rerun-01",
+            "output_path": tmp_path / "ablation" / "run-ablation-nam-shard-02-rerun-01.jsonl",
+            "journal_path": tmp_path / "ablation" / "run-ablation-nam-shard-02-rerun-01.journal.jsonl",
+        }
+    )
+    ablation = materializer.build_lock(**ablation_kwargs)
     sensitivity_kwargs = _fixture(tmp_path)
     sensitivity_kwargs.update(
         {
@@ -207,6 +218,12 @@ def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Pat
     assert primary["cell_plan"]["gamma_values"] == [1.0]
     assert primary["cell_plan"]["method_ids"] == sorted(protocol.primary_methods)
     assert primary["cell_plan"]["cell_count"] == 2 * 181
+    assert ablation["cell_plan"]["gamma_values"] == [1.0]
+    assert ablation["cell_plan"]["method_ids"] == sorted(
+        {"pact", *protocol.ablation_methods}
+    )
+    assert ablation["cell_plan"]["cell_count"] == 2 * 180
+    assert "parameters_checksums" not in ablation["cell_plan"]
     assert sensitivity["cell_plan"]["gamma_values"] == [0.25, 4.0]
     assert sensitivity["cell_plan"]["method_ids"] == sorted(
         set((*protocol.primary_methods, *protocol.ablation_methods)) - {"ilp"}

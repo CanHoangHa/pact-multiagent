@@ -315,11 +315,12 @@ class RunIdentity:
                 )
             if self.cell_plan_family not in {
                 'primary_gamma',
+                'primary_ablation',
                 'preregistered_sensitivity',
             }:
                 raise ValueError(
-                    'cell_plan_family must be primary_gamma or '
-                    'preregistered_sensitivity'
+                    'cell_plan_family must be primary_gamma, primary_ablation, '
+                    'or preregistered_sensitivity'
                 )
 
     def to_json(self) -> dict[str, Any]:

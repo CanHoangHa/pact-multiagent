@@ -73,8 +73,9 @@ from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa
 SCHEMA = CELL_PLAN_LOCK_V2_SCHEMA
 LOCK_VERSION = 2
 PRIMARY_FAMILY = "primary_gamma"
+ABLATION_FAMILY = "primary_ablation"
 SENSITIVITY_FAMILY = "preregistered_sensitivity"
-FAMILIES = (PRIMARY_FAMILY, SENSITIVITY_FAMILY)
+FAMILIES = (PRIMARY_FAMILY, ABLATION_FAMILY, SENSITIVITY_FAMILY)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -384,7 +385,11 @@ def build_lock(
     journal = _posix_path(journal_path)
     if output == journal:
         raise ValueError("output and journal paths must be distinct")
-    family_token = "primary" if cell_plan_family == PRIMARY_FAMILY else "sensitivity"
+    family_token = {
+        PRIMARY_FAMILY: "primary",
+        ABLATION_FAMILY: "ablation",
+        SENSITIVITY_FAMILY: "sensitivity",
+    }[cell_plan_family]
     _require_binding_token(output, family_token, "output_path")
     _require_binding_token(journal, family_token, "journal_path")
     _require_binding_token(output, run_id, "output_path")
@@ -451,6 +456,9 @@ def build_lock(
     if cell_plan_family == PRIMARY_FAMILY:
         gamma_values = (float(protocol.primary_gamma),)
         method_ids = frozenset(protocol.primary_methods)
+    elif cell_plan_family == ABLATION_FAMILY:
+        gamma_values = (float(protocol.primary_gamma),)
+        method_ids = frozenset(("pact", *protocol.ablation_methods))
     else:
         gamma_values = tuple(
             float(gamma)
@@ -484,7 +492,7 @@ def build_lock(
     }
     parameters_checksum = (
         effective_parameters[f"{float(protocol.primary_gamma):g}"]
-        if cell_plan_family == PRIMARY_FAMILY
+        if cell_plan_family in (PRIMARY_FAMILY, ABLATION_FAMILY)
         else canonical_json_sha256(effective_parameters)
     )
     measured_solver, solver_checksum = _solver_identity(protocol, solver_identity)

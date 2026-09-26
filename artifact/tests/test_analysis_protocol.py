@@ -361,7 +361,7 @@ def test_analysis_scope_primary_requires_only_primary_methods_and_records_proven
         validate_analysis_inputs(primary_rows, protocol, analysis_scope="ALL")
 
 
-def test_analysis_scope_rejects_missing_primary_method_and_accepts_ablation_only():
+def test_analysis_scope_rejects_missing_primary_method_and_requires_pact_reference():
     protocol = load_runtime_protocol()
     rows = _rows(protocol=protocol)
     primary_rows = [
@@ -373,20 +373,37 @@ def test_analysis_scope_rejects_missing_primary_method_and_accepts_ablation_only
     with pytest.raises(ValueError, match="paired method cells"):
         validate_analysis_inputs(missing_primary, protocol, analysis_scope="PRIMARY")
 
-    ablation_rows = [
-        row for row in rows if row["method"] in protocol.ablation_methods
-    ]
-    validate_analysis_inputs(ablation_rows, protocol, analysis_scope="ABLATION")
+    ablation_methods = ("pact", *protocol.ablation_methods)
+    ablation_rows = [row for row in rows if row["method"] in ablation_methods]
+    for row in ablation_rows:
+        row["cell_plan_family"] = "primary_ablation"
+    validate_analysis_inputs(
+        ablation_rows,
+        protocol,
+        analysis_scope="ABLATION",
+        cell_plan_family="primary_ablation",
+    )
     result = analyze(
         ablation_rows,
         protocol=protocol,
         analysis_scope="ABLATION",
+        cell_plan_family="primary_ablation",
     )
     assert result["analysis_scope"] == "ABLATION"
     assert result["primary"]["decision_status"] == "not_applicable_analysis_scope"
     assert {item["method"] for item in result["ablations"]} == set(
         protocol.ablation_methods
     )
+    assert all(item["reference"] == "pact" for item in result["ablations"])
+
+    without_pact = [row for row in ablation_rows if row["method"] != "pact"]
+    with pytest.raises(ValueError, match="paired method cells"):
+        validate_analysis_inputs(
+            without_pact,
+            protocol,
+            analysis_scope="ABLATION",
+            cell_plan_family="primary_ablation",
+        )
 
 
 @pytest.mark.parametrize(

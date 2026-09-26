@@ -79,6 +79,10 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     )
     image_digest = args.image_digest or os.environ.get("PACT_EXECUTION_IMAGE", "")
     runtime_output_root = Path(args.runtime_output_root)
+    scope = getattr(args, "scope", "primary")
+    if scope not in {"primary", "ablation"}:
+        raise ValueError("scope must be primary or ablation")
+    cell_plan_family = "primary_gamma" if scope == "primary" else "primary_ablation"
 
     if output_root.exists():
         raise FileExistsError(f"release output already exists: {output_root}")
@@ -130,10 +134,16 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 raise ValueError(f"confirmatory shards overlap at {sorted(overlap)[0]}")
             all_manifest_ids.update(manifest_ids)
 
-            release_id = f"confirmatory-active-v5-r2-{shard_name}"
-            release_namespace = f"pact/confirmatory/v6/active-v5-r2/{shard_name}"
-            cell_plan_id = f"confirmatory-active-v5-r2-primary-{shard_name}"
-            run_id = f"confirmatory-v6-active-v5-runtime-r2-{shard_name}-primary"
+            if scope == "primary":
+                release_id = f"confirmatory-active-v5-r2-{shard_name}"
+                release_namespace = f"pact/confirmatory/v6/active-v5-r2/{shard_name}"
+                cell_plan_id = f"confirmatory-active-v5-r2-primary-{shard_name}"
+                run_id = f"confirmatory-v6-active-v5-runtime-r2-{shard_name}-primary"
+            else:
+                release_id = f"confirmatory-active-v5-ablation-r1-{shard_name}"
+                release_namespace = f"pact/confirmatory/v6/active-v5-ablation-r1/{shard_name}"
+                cell_plan_id = f"confirmatory-active-v5-ablation-r1-{shard_name}"
+                run_id = f"confirmatory-v6-active-v5-ablation-r1-{shard_name}"
             result_path = runtime_output_root / "results" / f"{run_id}.csv"
             journal_path = Path(f"{result_path}.journal.jsonl")
 
@@ -154,7 +164,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 archive_path=archive,
                 protocol_path=protocol_path,
                 parameters_path=parameters_path,
-                cell_plan_family="primary_gamma",
+                cell_plan_family=cell_plan_family,
                 cell_plan_id=cell_plan_id,
                 release_id=release_id,
                 release_namespace=release_namespace,
@@ -196,7 +206,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                     "sha256": lock["lock_checksum"],
                 },
                 cell_plan_id=cell_plan_id,
-                cell_plan_family="primary_gamma",
+                cell_plan_family=cell_plan_family,
                 cell_plan_checksum=lock["cell_plan_checksum"],
                 result_schema_version="pact.result/v5",
                 protocol_source=protocol_path,
@@ -247,6 +257,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scope", choices=("primary", "ablation"), default="primary")
     parser.add_argument("--source-root", required=True)
     parser.add_argument("--dataset-root", required=True)
     parser.add_argument("--output-root", required=True)

@@ -39,6 +39,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="ALL",
         help="method population to validate",
     )
+    parser.add_argument(
+        "--cell-plan-family",
+        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        default="primary_gamma",
+        help="cell-plan family bound to every input row",
+    )
     parser.add_argument("--output", help="optional validation report JSON")
     parser.add_argument(
         "--allow-nonconfirmatory",
@@ -58,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             protocol,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=args.analysis_scope,
+            cell_plan_family=args.cell_plan_family,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         report = {
@@ -66,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
             "reportable": evidence == ["confirmatory"],
             "evidence_classes": evidence,
             "analysis_scope": args.analysis_scope,
+            "cell_plan_family": args.cell_plan_family,
             "analysis_protocol_checksum": _analysis_protocol_checksum(
                 protocol, analysis_scope=args.analysis_scope
             ),
