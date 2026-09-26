@@ -2,11 +2,13 @@
 
 ## Status
 
-`ACCEPTED_FOR_IMPLEMENTATION`
+`IMPLEMENTED_PENDING_OPERATOR_GATES`
 
-Implementation authorization was provided after the advisor directed the team
-to retain and rescope log-linear rather than drop it. Canonical release remains
-gated on independent review and preflight.
+Source implementation and focused tests are complete. Canonical release remains
+gated on the operator-run Python 3.12 Docker suite, real 3,888-manifest
+selection, two release materializations, eight preflights, immutable image and
+handoff checksums, and independent review. No benchmark was dispatched by this
+implementation task.
 
 This plan implements the advisor's direction to retain `pact_log_linear`, reduce
 its empirical scope, and assign the bounded run to one operator.  No canonical
