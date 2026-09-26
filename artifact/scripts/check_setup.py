@@ -23,6 +23,11 @@ from pact_artifact.coordination import (  # noqa: E402
     RQ3_METHODS,
     load_parameters,
 )
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    SCALAR_PARAMETER_FAMILIES,
+    family_semantics,
+)
 from pact_artifact.coordination.methods.ilp import (  # noqa: E402
     approved_solver_identity,
     measured_solver_identity,
@@ -229,17 +234,10 @@ def _validate_cell_plan_lock(
         raise ValueError("cell-plan lock cell_plan_family is required")
     if not isinstance(plan_id, str) or not plan_id.strip():
         raise ValueError("cell-plan lock cell_plan_id is required")
-    if family in {"primary_gamma", "primary_ablation"}:
-        expected_gammas = (protocol.primary_gamma,)
-    elif family == "preregistered_sensitivity":
-        expected_gammas = tuple(
-            gamma for gamma in protocol.gamma_sweep if gamma != protocol.primary_gamma
-        )
-    else:
-        raise ValueError(
-            "cell-plan lock family must be primary_gamma, primary_ablation, "
-            "or preregistered_sensitivity"
-        )
+    if family not in CELL_PLAN_FAMILIES:
+        raise ValueError(f"cell-plan lock family must be one of {CELL_PLAN_FAMILIES}")
+    semantics = family_semantics(protocol, family)
+    expected_gammas = semantics.gamma_values
     if tuple(float(value) for value in gamma_values) != tuple(expected_gammas):
         raise ValueError(
             f"cell-plan gamma mismatch for {family}: lock={gamma_values!r}, "
@@ -310,7 +308,7 @@ def _validate_cell_plan_lock(
 
     if _lock_value(lock, plan, "protocol_checksum") != protocol.checksum:
         raise ValueError("cell-plan protocol checksum mismatch")
-    if family in {"primary_gamma", "primary_ablation"}:
+    if family in SCALAR_PARAMETER_FAMILIES:
         if _lock_value(lock, plan, "parameters_checksum") != parameters.checksum:
             raise ValueError("cell-plan parameters checksum mismatch")
     elif family == "preregistered_sensitivity":
@@ -338,14 +336,6 @@ def _validate_cell_plan_lock(
     if _lock_value(lock, plan, "method_registry_checksum") != actual_registry_checksum:
         raise ValueError("cell-plan method registry checksum mismatch")
 
-    allowed_gammas = {float(value) for value in gamma_values}
-    allowed_methods = (
-        frozenset(protocol.primary_methods)
-        if family == "primary_gamma"
-        else frozenset(("pact", *protocol.ablation_methods))
-        if family == "primary_ablation"
-        else frozenset((*protocol.primary_methods, *protocol.ablation_methods))
-    )
     actual_keys = tuple(
         CellKey(
             manifest_id=cell.episode_id,
@@ -356,7 +346,7 @@ def _validate_cell_plan_lock(
         )
         for record in manifest_records
         for cell in iter_protocol_cells(protocol, str(record["episode_id"]))
-        if float(cell.gamma) in allowed_gammas and cell.method_id in allowed_methods
+        if semantics.includes(cell)
     )
     reject_duplicate_cell_keys(actual_keys)
     try:
@@ -388,7 +378,7 @@ def _validate_cell_plan_lock(
         protocol_checksum=protocol.checksum,
         parameters_checksum=(
             parameters.checksum
-            if family in {"primary_gamma", "primary_ablation"}
+            if family in SCALAR_PARAMETER_FAMILIES
             else canonical_json_sha256(expected_parameter_checksums)
         ),
         method_registry_checksum=actual_registry_checksum,

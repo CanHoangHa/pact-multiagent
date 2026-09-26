@@ -23,6 +23,8 @@ from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
+from .cell_plan_families import CELL_PLAN_FAMILIES, SINGLE_GAMMA_FAMILIES
+
 from .protocol import RuntimeProtocol, load_runtime_protocol, require_approved_runtime_protocol
 from .provenance import (
     CellKey,
@@ -164,11 +166,7 @@ def _validate_partition_evidence(partition: Any, evidence_class: Any) -> tuple[s
 
 def _validate_cell_family(value: Any) -> str:
     value = _text(value, "cell_plan_family")
-    if value not in (
-        "primary_gamma",
-        "primary_ablation",
-        "preregistered_sensitivity",
-    ):
+    if value not in CELL_PLAN_FAMILIES:
         raise ValueError("cell_plan_family is unknown")
     return value
 
@@ -626,7 +624,7 @@ def build_cell_plan_lock_v2(
     keys = reject_duplicate_cell_keys(tuple(cell_keys))
     family = _validate_cell_family(cell_plan_family)
     gamma_values = {key.gamma for key in keys}
-    if family in {"primary_gamma", "primary_ablation"} and len(gamma_values) != 1:
+    if family in SINGLE_GAMMA_FAMILIES and len(gamma_values) != 1:
         raise ValueError(f"{family} must contain exactly one gamma")
     provenance = _json_mapping(cell_plan_provenance, "cell_plan_provenance")
     from .release_index import validate_active_v5_source_metadata

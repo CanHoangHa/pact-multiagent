@@ -201,6 +201,36 @@ def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Pat
         }
     )
     ablation = materializer.build_lock(**ablation_kwargs)
+    core_kwargs = _fixture(tmp_path)
+    core_kwargs.update(
+        {
+            "cell_plan_family": "primary_ablation_core",
+            "cell_plan_id": "ablation-core-nam-shard-02",
+            "run_id": "run-ablation-core-nam-shard-02-rerun-01",
+            "output_path": tmp_path
+            / "ablation-core"
+            / "run-ablation-core-nam-shard-02-rerun-01.jsonl",
+            "journal_path": tmp_path
+            / "ablation-core"
+            / "run-ablation-core-nam-shard-02-rerun-01.journal.jsonl",
+        }
+    )
+    core = materializer.build_lock(**core_kwargs)
+    log_linear_kwargs = _fixture(tmp_path)
+    log_linear_kwargs.update(
+        {
+            "cell_plan_family": "log_linear_exploratory",
+            "cell_plan_id": "log-linear-sensitivity-nam-shard-02",
+            "run_id": "run-log-linear-sensitivity-nam-shard-02-rerun-01",
+            "output_path": tmp_path
+            / "log-linear-sensitivity"
+            / "run-log-linear-sensitivity-nam-shard-02-rerun-01.jsonl",
+            "journal_path": tmp_path
+            / "log-linear-sensitivity"
+            / "run-log-linear-sensitivity-nam-shard-02-rerun-01.journal.jsonl",
+        }
+    )
+    log_linear = materializer.build_lock(**log_linear_kwargs)
     sensitivity_kwargs = _fixture(tmp_path)
     sensitivity_kwargs.update(
         {
@@ -224,6 +254,21 @@ def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Pat
     )
     assert ablation["cell_plan"]["cell_count"] == 2 * 180
     assert "parameters_checksums" not in ablation["cell_plan"]
+    assert core["cell_plan"]["method_ids"] == sorted(
+        {
+            "pact",
+            "pact_no_prices",
+            "pact_congestion_only",
+            "pact_conflict_only",
+        }
+    )
+    assert core["cell_plan"]["seed_slots"] == [0, 1, 2, 3, 4, 5]
+    assert core["cell_plan"]["repetitions"] == [0, 1, 2, 3, 4, 5]
+    assert core["cell_plan"]["cell_count"] == 2 * 4 * 6 * 6
+    assert log_linear["cell_plan"]["method_ids"] == ["pact", "pact_log_linear"]
+    assert log_linear["cell_plan"]["seed_slots"] == [0, 2, 4]
+    assert log_linear["cell_plan"]["repetitions"] == [0, 1]
+    assert log_linear["cell_plan"]["cell_count"] == 2 * 2 * 3 * 2
     assert sensitivity["cell_plan"]["gamma_values"] == [0.25, 4.0]
     assert sensitivity["cell_plan"]["method_ids"] == sorted(
         set((*protocol.primary_methods, *protocol.ablation_methods)) - {"ilp"}

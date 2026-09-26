@@ -18,6 +18,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from ..cell_plan_families import CELL_PLAN_FAMILIES
+
 #: Canonical resource identifiers, owned by the workload codec.  Repeated here as a
 #: validation rule so a trace cannot carry an ad-hoc resource spelling.
 REPO_RESOURCE_RE = re.compile(r"^repo:.+@w\d+$")
@@ -313,14 +315,9 @@ class RunIdentity:
                     'trace schema 2.0.0 requires identity fields '
                     f'{sorted(set(missing))}'
                 )
-            if self.cell_plan_family not in {
-                'primary_gamma',
-                'primary_ablation',
-                'preregistered_sensitivity',
-            }:
+            if self.cell_plan_family not in CELL_PLAN_FAMILIES:
                 raise ValueError(
-                    'cell_plan_family must be primary_gamma, primary_ablation, '
-                    'or preregistered_sensitivity'
+                    f'cell_plan_family must be one of {CELL_PLAN_FAMILIES}'
                 )
 
     def to_json(self) -> dict[str, Any]:

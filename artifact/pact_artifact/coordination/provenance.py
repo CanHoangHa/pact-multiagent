@@ -13,6 +13,7 @@ import json
 import math
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from .cell_plan_families import CELL_PLAN_FAMILIES, SINGLE_GAMMA_FAMILIES
 from .protocol import EXACT_REFERENCE_MAX_TASKS
 
 EvidenceClass = Literal["pilot", "confirmatory"]
@@ -21,6 +22,8 @@ AnalysisEligibility = Literal["eligible", "audit_only"]
 CellPlanFamily = Literal[
     "primary_gamma",
     "primary_ablation",
+    "primary_ablation_core",
+    "log_linear_exploratory",
     "preregistered_sensitivity",
 ]
 AdaptationStatus = Literal["keep", "increase", "insufficient"]
@@ -205,7 +208,7 @@ class CellPlanLock:
         _choice(
             self.cell_plan_family,
             "cell_plan_family",
-            ("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+            CELL_PLAN_FAMILIES,
         )
         provided_checksum = _checksum(
             self.cell_plan_checksum, "cell_plan_checksum"
@@ -216,7 +219,7 @@ class CellPlanLock:
         normalized = tuple(_finite_positive(gamma, "gamma", allow_zero=True) for gamma in self.gamma_values)
         if len(set(normalized)) != len(normalized):
             raise ValueError("gamma_values must be unique")
-        if self.cell_plan_family in {"primary_gamma", "primary_ablation"} and len(normalized) != 1:
+        if self.cell_plan_family in SINGLE_GAMMA_FAMILIES and len(normalized) != 1:
             raise ValueError(f"{self.cell_plan_family} must contain exactly one gamma")
         for field in (
             "bundle_checksum",

@@ -49,6 +49,13 @@ from pact_artifact.coordination import (  # noqa: E402
     load_parameters,
     rows_to_csv,
 )
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    CORE_ABLATION_METHODS,
+    LOG_LINEAR_EXPLORATORY_METHODS,
+    SCALAR_PARAMETER_FAMILIES,
+    SINGLE_GAMMA_FAMILIES,
+)
 from pact_artifact.coordination.protocol import (  # noqa: E402
     iter_protocol_cells,
     load_runtime_protocol,
@@ -112,7 +119,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--methods",
         default="independent_choice",
         help=(
-            "comma-separated method names, or the alias 'primary'/'ablations'/'ablation-study'; "
+            "comma-separated method names, or a registered method-set alias; "
             f"available names: {sorted(RUNNABLE_METHODS)}"
         ),
     )
@@ -174,7 +181,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         help="must match the supplied cell-plan lock",
     )
     parser.add_argument(
@@ -202,6 +209,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.release and args.compatibility:
         parser.error("active release execution cannot use legacy compatibility mode")
     return args
+
+
+def _resolve_method_names(value: str) -> list[str]:
+    aliases = {
+        "primary": list(PRIMARY_METHODS),
+        "ablations": list(ABLATION_METHODS),
+        "ablation-study": ["pact", *ABLATION_METHODS],
+        "ablation-core": list(CORE_ABLATION_METHODS),
+        "log-linear-sensitivity": list(LOG_LINEAR_EXPLORATORY_METHODS),
+    }
+    return aliases.get(
+        value, [name.strip() for name in value.split(",") if name.strip()]
+    )
 
 
 def _resource_contract(args: argparse.Namespace) -> ResourceContract | None:
@@ -431,15 +451,8 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
     if not isinstance(version, str) or not version.strip():
         raise ValueError("cell-plan lock requires a non-empty schema_version")
     family = _required_lock_value(payload, "cell_plan_family", "family")
-    if family not in {
-        "primary_gamma",
-        "primary_ablation",
-        "preregistered_sensitivity",
-    }:
-        raise ValueError(
-            "cell_plan_family must be primary_gamma, primary_ablation, "
-            "or preregistered_sensitivity"
-        )
+    if family not in CELL_PLAN_FAMILIES:
+        raise ValueError(f"cell_plan_family must be one of {CELL_PLAN_FAMILIES}")
     checksum = _required_lock_value(payload, "cell_plan_checksum")
     if (
         not isinstance(checksum, str)
@@ -468,7 +481,7 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
         raise ValueError("cell-plan lock gamma_values must be numeric") from error
     if any(not (value == value and abs(value) != float("inf")) for value in normalized_gammas):
         raise ValueError("cell-plan lock gamma_values must be finite")
-    if family in {"primary_gamma", "primary_ablation"} and len(normalized_gammas) != 1:
+    if family in SINGLE_GAMMA_FAMILIES and len(normalized_gammas) != 1:
         raise ValueError(f"{family} lock must contain exactly one gamma")
     methods = _required_lock_value(payload, "method_ids", "methods")
     manifests = _required_lock_value(payload, "manifest_ids", "manifests")
@@ -819,10 +832,7 @@ def iter_execution_plan(args: argparse.Namespace):
             raise ValueError(
                 "parameters file checksum does not match cell-plan lock"
             )
-        if cell_plan_lock["cell_plan_family"] in {
-            "primary_gamma",
-            "primary_ablation",
-        }:
+        if cell_plan_lock["cell_plan_family"] in SCALAR_PARAMETER_FAMILIES:
             expected_parameters = cell_plan_lock.get("parameters_checksum")
             if expected_parameters != parameters.checksum:
                 raise ValueError(
@@ -851,15 +861,7 @@ def iter_execution_plan(args: argparse.Namespace):
                 raise ValueError(
                     "legacy-manifest compatibility is historical smoke only"
                 )
-        names = (
-            list(PRIMARY_METHODS)
-            if args.methods == "primary"
-            else list(ABLATION_METHODS)
-            if args.methods == "ablations"
-            else ["pact", *ABLATION_METHODS]
-            if args.methods == "ablation-study"
-            else [name.strip() for name in args.methods.split(",") if name.strip()]
-        )
+        names = _resolve_method_names(args.methods)
         unknown = [name for name in names if name not in RUNNABLE_METHODS]
         if unknown:
             raise ValueError(f"unknown methods {unknown}")
@@ -902,15 +904,7 @@ def iter_execution_plan(args: argparse.Namespace):
         ):
             raise ValueError("gamma does not match cell-plan lock")
         gamma_values = (args.gamma,)
-    names = (
-        list(PRIMARY_METHODS)
-        if args.methods == "primary"
-        else list(ABLATION_METHODS)
-        if args.methods == "ablations"
-        else ["pact", *ABLATION_METHODS]
-        if args.methods == "ablation-study"
-        else [name.strip() for name in args.methods.split(",") if name.strip()]
-    )
+    names = _resolve_method_names(args.methods)
     unknown = [name for name in names if name not in RUNNABLE_METHODS]
     if unknown:
         raise ValueError(f"unknown methods {unknown}")
