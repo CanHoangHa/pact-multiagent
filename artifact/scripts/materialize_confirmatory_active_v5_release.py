@@ -172,7 +172,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 manifest_index_reference=index_reference,
                 partition="confirmatory",
                 run_id=run_id,
-                machine="runtime-r2",
+                machine="runtime-r2" if scope == "primary" else "ablation-r1",
                 shard=shard_name,
                 output_path=result_path,
                 journal_path=journal_path,

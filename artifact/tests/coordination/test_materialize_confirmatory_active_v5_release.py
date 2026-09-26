@@ -141,3 +141,81 @@ def test_materializes_disjoint_portable_release_without_overwrite(
 
     with pytest.raises(FileExistsError, match="already exists"):
         module.materialize(arguments)
+
+
+def test_materializes_ablation_scope_with_matching_run_machine_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    source = tmp_path / "source"
+    for directory in (source / "archives", source / "runlists"):
+        directory.mkdir(parents=True)
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "artifact/configs").mkdir(parents=True)
+    (tmp_path / "artifact/configs/runtime_protocol_v5.yaml").write_text("protocol")
+    (tmp_path / "artifact/configs/parameters.yaml").write_text("parameters")
+    (tmp_path / "uv.lock").write_text("lock")
+    (source / "manifest_index.jsonl").write_text("index\n")
+    (source / "source_metadata.json").write_text(json.dumps({"schema": "source"}))
+    for shard in module.SHARDS:
+        (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
+        (source / "runlists" / f"shard-{shard}.txt").write_text("rows\n")
+
+    monkeypatch.setattr(
+        module,
+        "collect_manifest_records",
+        lambda *, shard_path, **_: [
+            {
+                "manifest_id": f"ep-{Path(shard_path).stem}-{index}",
+                "path": f"m/{Path(shard_path).stem}-{index}.json",
+                "sha256": "d" * 64,
+            }
+            for index in range(2)
+        ],
+    )
+    lock_calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        module,
+        "build_lock",
+        lambda **kwargs: lock_calls.append(kwargs)
+        or {
+            "schema": "pact.cell-plan-lock/v2",
+            "lock_checksum": "e" * 64,
+            "manifest_index_sha256": "f" * 64,
+            "cell_plan_checksum": "1" * 64,
+            "cell_count": 360,
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "write_lock",
+        lambda path, payload: Path(path).write_text(json.dumps(payload)),
+    )
+    monkeypatch.setattr(
+        module,
+        "load_runtime_protocol",
+        lambda _: SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="2" * 64
+        ),
+    )
+    monkeypatch.setattr(
+        module, "build_release_descriptor", lambda **_: {"release_checksum": "3" * 64}
+    )
+    monkeypatch.setattr(module, "validate_release_lock_pair", lambda *_, **__: None)
+    monkeypatch.setattr(
+        module,
+        "contract_json_bytes",
+        lambda payload: json.dumps(payload).encode(),
+    )
+
+    arguments = _arguments(tmp_path)
+    arguments.scope = "ablation"
+    arguments.output_root = str(tmp_path / "runtime-ablation")
+    arguments.release_root_reference = "artifact/data/runtime-ablation"
+    module.materialize(arguments)
+
+    assert len(lock_calls) == 4
+    assert {call["cell_plan_family"] for call in lock_calls} == {"primary_ablation"}
+    assert {call["machine"] for call in lock_calls} == {"ablation-r1"}
+    assert all("runtime-r2" not in str(call["run_id"]) for call in lock_calls)
+    assert all("ablation-r1" in str(call["run_id"]) for call in lock_calls)
