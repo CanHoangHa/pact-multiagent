@@ -186,11 +186,17 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     releases: list[dict[str, Any]] = []
     implementation_inventory_checksums: set[str] = set()
     try:
+        _copy_release_inputs(
+            source_root,
+            runlists_root,
+            temporary,
+            selection_root=selection_root,
+        )
         (temporary / "locks").mkdir()
         (temporary / "releases").mkdir()
         for shard in SHARDS:
             shard_name = f"shard-{shard}"
-            runlist = runlists_root / f"{shard_name}.txt"
+            runlist = temporary / "runlists" / f"{shard_name}.txt"
             archive = source_root / "archives" / f"manifests-{shard_name}.zip"
             records = collect_manifest_records(
                 shard_path=runlist,
@@ -356,12 +362,6 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError(
                 "release shards do not share one method implementation inventory"
             )
-        _copy_release_inputs(
-            source_root,
-            runlists_root,
-            temporary,
-            selection_root=selection_root,
-        )
         summary = {
             "schema": "pact.active-v5-confirmatory-release-set/v2",
             "release_root": release_root_reference,

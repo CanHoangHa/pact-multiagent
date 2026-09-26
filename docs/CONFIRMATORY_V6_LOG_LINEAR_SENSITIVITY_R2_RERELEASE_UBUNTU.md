@@ -118,6 +118,10 @@ printf '%s\n' "$PACT_IMAGE_INDEX_DIGEST" > "$PACT_STAGE/image-index-digest.txt"
 The materializer verifies and copies the existing selection package. It must
 create new r2 release IDs and must not rewrite r1.
 
+If an older image failed here with `selected manifest ... path mismatch`, do
+not edit the locked selection. Rebuild Steps 3–4 from the current source; the
+materializer must validate the runlists from their copied release location.
+
 ```bash
 docker run --rm --platform linux/amd64 --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=512m \
