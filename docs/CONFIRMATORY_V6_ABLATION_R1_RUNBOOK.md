@@ -60,8 +60,15 @@ $RuntimeBuildArgs = @(
 docker @RuntimeBuildArgs
 if ($LASTEXITCODE -ne 0) { throw "ablation runtime image build failed" }
 
-$ImageId = docker image inspect $ImageTag --format '{{.Id}}'
-if ($ImageId -notmatch '^sha256:[0-9a-f]{64}$') { throw "invalid image ID" }
+$ImageIndexDigest = docker image inspect $ImageTag --format '{{.Id}}'
+$IdentityTar = Join-Path $env:TEMP "pact-ablation-r1-image-identity.tar"
+docker image save --output $IdentityTar $ImageTag
+if ($LASTEXITCODE -ne 0) { throw "image identity export failed" }
+$ArchiveManifest = tar -xOf $IdentityTar manifest.json | ConvertFrom-Json
+$ImageId = "sha256:$([IO.Path]::GetFileName($ArchiveManifest[0].Config))"
+Remove-Item $IdentityTar
+if ($ImageId -notmatch '^sha256:[0-9a-f]{64}$') { throw "invalid config image ID" }
+if ($ImageIndexDigest -notmatch '^sha256:[0-9a-f]{64}$') { throw "invalid index digest" }
 ~~~
 
 Do not assign this image to the primary tag
@@ -181,6 +188,8 @@ $Handoff = [ordered]@{
   execution_revision = $Source.execution_revision
   repo_tree_sha256 = $Source.repo_tree_sha256
   image_id = $ImageId
+  image_index_digest = $ImageIndexDigest
+  image_tag = $ImageTag
   image_tar = (Split-Path $ImageTar -Leaf)
   image_tar_sha256 = (Get-FileHash $ImageTar -Algorithm SHA256).Hash.ToLower()
   release_zip = (Split-Path $ReleaseZip -Leaf)
@@ -216,10 +225,14 @@ artifact/data/confirmatory_v6_frozen dataset used for primary-r2.
 $Handoff = Get-Content confirmatory-v6-ablation-r1-handoff.json -Raw | ConvertFrom-Json
 if ((Get-FileHash $Handoff.image_tar -Algorithm SHA256).Hash.ToLower() -ne $Handoff.image_tar_sha256) { throw "image TAR checksum mismatch" }
 if ((Get-FileHash $Handoff.release_zip -Algorithm SHA256).Hash.ToLower() -ne $Handoff.release_zip_sha256) { throw "release ZIP checksum mismatch" }
+$ArchiveManifest = tar -xOf $Handoff.image_tar manifest.json | ConvertFrom-Json
+$ArchiveImageId = "sha256:$([IO.Path]::GetFileName($ArchiveManifest[0].Config))"
+if ($ArchiveImageId -ne $Handoff.image_id) { throw "TAR config image ID mismatch" }
 
 docker image load --input $Handoff.image_tar
-$LoadedImage = $Handoff.image_id
-if ((docker image inspect $LoadedImage --format '{{.Id}}') -ne $LoadedImage) { throw "loaded image ID mismatch" }
+$LoadedImage = $Handoff.image_tag
+$ObservedImageId = docker image inspect $LoadedImage --format '{{.Id}}'
+if ($ObservedImageId -notin @($Handoff.image_id, $Handoff.image_index_digest)) { throw "loaded image ID mismatch" }
 
 $ReleaseName = "confirmatory_v6_active_v5_ablation_r1"
 $ReleaseRoot = Join-Path artifact/data $ReleaseName
@@ -241,7 +254,7 @@ $Log = Join-Path $RunRoot "stderr-and-progress.log"
 $RunArgs = @(
   "run", "--rm", "--platform", "linux/amd64", "--read-only",
   "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m",
-  "--env", "PACT_EXECUTION_IMAGE=$LoadedImage",
+  "--env", "PACT_EXECUTION_IMAGE=$($Handoff.image_id)",
   "--volume", "$($DataRoot):/workspace/artifact/data:ro",
   "--volume", "$($RunRoot.FullName):/outputs:rw",
   $LoadedImage, "artifact/scripts/run_slice.py",
