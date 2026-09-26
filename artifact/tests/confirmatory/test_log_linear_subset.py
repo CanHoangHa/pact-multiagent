@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pact_artifact.analysis import verify_log_linear_selection
 from pact_artifact.data.confirmatory.log_linear_subset import (
     LogLinearSelectionError,
     allocate_stratum_quotas,
@@ -143,7 +144,19 @@ def test_materializer_is_atomic_and_tamper_evident(tmp_path: Path) -> None:
         )
     )
     assert result["selected_manifests"] == 16
-    assert verify_selection_package(output)["status"] == "LOCKED_PRE_OUTCOME"
+    lock = verify_selection_package(output)
+    assert lock["status"] == "LOCKED_PRE_OUTCOME"
+    selected_rows = [
+        json.loads(line)
+        for line in (output / "selection_manifest.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert verify_log_linear_selection(selected_rows, output) == lock[
+        "selection_identity_sha256"
+    ]
+    with pytest.raises(ValueError, match="do not match"):
+        verify_log_linear_selection(selected_rows[:-1], output)
     selected_runlist = output / "runlists" / "shard-01.txt"
     selected_runlist.write_bytes(selected_runlist.read_bytes() + b"#tamper\n")
     with pytest.raises(LogLinearSelectionError, match="mismatch"):

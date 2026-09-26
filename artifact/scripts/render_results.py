@@ -60,14 +60,32 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
         if not allow_nonconfirmatory:
             raise ValueError("refusing non-reportable analysis summary")
     analysis_scope = str(summary.get("analysis_scope", "ALL")).strip().upper()
-    if analysis_scope == "ABLATION":
+    ablation_scopes = {
+        "ABLATION": (
+            {
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+                "pact_log_linear",
+            },
+            "RQ3: relative cost difference versus deterministic PACT",
+        ),
+        "ABLATION_CORE": (
+            {
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+            },
+            "RQ3 core: relative cost difference versus deterministic PACT",
+        ),
+        "LOG_LINEAR_EXPLORATORY": (
+            {"pact_log_linear"},
+            "Exploratory sensitivity: log-linear versus deterministic PACT",
+        ),
+    }
+    if analysis_scope in ablation_scopes:
         items = summary.get("ablations", [])
-        expected = {
-            "pact_no_prices",
-            "pact_congestion_only",
-            "pact_conflict_only",
-            "pact_log_linear",
-        }
+        expected, title = ablation_scopes[analysis_scope]
         observed = {
             str(item.get("method", ""))
             for item in items
@@ -75,7 +93,14 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
         }
         if observed != expected or len(items) != len(expected):
             raise ValueError(
-                "ABLATION summary must contain exactly four PACT contrasts"
+                f"{analysis_scope} summary has the wrong PACT contrasts"
+            )
+        if (
+            analysis_scope == "LOG_LINEAR_EXPLORATORY"
+            and summary.get("analysis_classification") != "exploratory"
+        ):
+            raise ValueError(
+                "log-linear sensitivity summary must be labelled exploratory"
             )
         warning = "" if summary.get("reportable", evidence == ["confirmatory"]) else (
             "% NON-REPORTABLE NON-CONFIRMATORY SMOKE OUTPUT\n"
@@ -97,7 +122,7 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
             + metadata
             + sources
             + _effect_table(
-                "RQ3: relative cost difference versus deterministic PACT",
+                title,
                 "Relative difference",
                 items,
             )

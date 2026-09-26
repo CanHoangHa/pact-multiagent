@@ -17,6 +17,11 @@ from pact_artifact.analysis import (  # noqa: E402
     _analysis_protocol_checksum,
     read_episode_rows,
     validate_analysis_inputs,
+    verify_log_linear_selection,
+)
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     DEFAULT_RUNTIME_PROTOCOL_PATH,
@@ -41,11 +46,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         default="primary_gamma",
         help="cell-plan family bound to every input row",
     )
     parser.add_argument("--output", help="optional validation report JSON")
+    parser.add_argument(
+        "--selection-root",
+        help="locked pre-outcome selection package; required for log-linear sensitivity",
+    )
     parser.add_argument(
         "--allow-nonconfirmatory",
         action="store_true",
@@ -59,6 +68,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
+        if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if not args.selection_root:
+                raise ValueError(
+                    "log-linear sensitivity validation requires --selection-root"
+                )
+            selection_identity = verify_log_linear_selection(
+                rows, args.selection_root
+            )
+        else:
+            if args.selection_root:
+                raise ValueError(
+                    "--selection-root is only valid for log-linear sensitivity"
+                )
+            selection_identity = None
         validate_analysis_inputs(
             rows,
             protocol,
@@ -74,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
             "evidence_classes": evidence,
             "analysis_scope": args.analysis_scope,
             "cell_plan_family": args.cell_plan_family,
+            "selection_identity_sha256": selection_identity,
             "analysis_protocol_checksum": _analysis_protocol_checksum(
                 protocol, analysis_scope=args.analysis_scope
             ),

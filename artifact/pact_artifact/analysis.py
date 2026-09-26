@@ -13,6 +13,18 @@ from pathlib import Path
 from statistics import fmean
 from typing import Iterable, Mapping, Sequence
 
+from .coordination.cell_plan_families import (
+    CELL_PLAN_FAMILIES,
+    CORE_ABLATION_FAMILY,
+    CORE_ABLATION_METHODS,
+    LEGACY_ABLATION_FAMILY,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
+    LOG_LINEAR_EXPLORATORY_METHODS,
+    PRIMARY_FAMILY,
+    SCALAR_PARAMETER_FAMILIES,
+    SENSITIVITY_FAMILY,
+    family_semantics,
+)
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
     EXACT_REFERENCE_MAX_TASKS,
@@ -22,6 +34,7 @@ from .coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
+from .data.confirmatory.log_linear_subset import verify_selection_package
 
 
 SECONDARY_REFERENCES = (
@@ -45,7 +58,18 @@ ABLATION_VARIANTS = (
 )
 
 ALL_ANALYSIS_METHODS = (*SECONDARY_REFERENCES, "independent_choice", "pact", "ilp", *ABLATION_VARIANTS)
-ANALYSIS_SCOPES = ("PRIMARY", "ABLATION", "ALL")
+ANALYSIS_SCOPES = (
+    "PRIMARY",
+    "ABLATION",
+    "ABLATION_CORE",
+    "LOG_LINEAR_EXPLORATORY",
+    "ALL",
+)
+_ABLATION_SCOPE_FAMILIES = {
+    "ABLATION": LEGACY_ABLATION_FAMILY,
+    "ABLATION_CORE": CORE_ABLATION_FAMILY,
+    "LOG_LINEAR_EXPLORATORY": LOG_LINEAR_EXPLORATORY_FAMILY,
+}
 _IDENTITY_COLUMNS = (
     "runtime_protocol_version",
     "protocol_checksum",
@@ -109,6 +133,44 @@ def read_episode_rows(paths: Iterable[str | Path]) -> list[dict[str, str]]:
     if missing:
         raise ValueError(f"episode rows are missing required columns {sorted(missing)}")
     return rows
+
+
+def verify_log_linear_selection(
+    rows: Sequence[Mapping[str, str]], selection_root: str | Path
+) -> str:
+    """Verify that exploratory rows cover exactly one locked manifest subset."""
+
+    root = Path(selection_root)
+    lock = verify_selection_package(root)
+    expected: set[tuple[str, str]] = set()
+    manifest_path = root / "selection_manifest.jsonl"
+    for line_number, line in enumerate(
+        manifest_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        identity = (
+            str(item.get("episode_id", "")),
+            str(item.get("manifest_checksum", "")),
+        )
+        if not all(identity) or identity in expected:
+            raise ValueError(
+                f"selection manifest has invalid identity at line {line_number}"
+            )
+        expected.add(identity)
+    observed = {
+        (str(row.get("episode_id", "")), str(row.get("manifest_checksum", "")))
+        for row in rows
+    }
+    if expected != observed:
+        raise ValueError(
+            "analysis rows do not match the locked log-linear manifest selection"
+        )
+    identity = str(lock.get("selection_identity_sha256", ""))
+    if len(identity) != 64:
+        raise ValueError("selection lock lacks selection_identity_sha256")
+    return identity
 
 
 def _as_bool(value: object) -> bool:
@@ -215,6 +277,10 @@ def expected_analysis_methods(
         return tuple(protocol.primary_methods)
     if scope == "ABLATION":
         return ("pact", *protocol.ablation_methods)
+    if scope == "ABLATION_CORE":
+        return CORE_ABLATION_METHODS
+    if scope == "LOG_LINEAR_EXPLORATORY":
+        return LOG_LINEAR_EXPLORATORY_METHODS
     return (*protocol.primary_methods, *protocol.ablation_methods)
 
 
@@ -257,19 +323,24 @@ def validate_analysis_inputs(
         raise ValueError("analysis input contains no episode rows")
 
     scope = _normalize_analysis_scope(analysis_scope)
-    if cell_plan_family is not None and cell_plan_family not in {
-        "primary_gamma",
-        "primary_ablation",
-        "preregistered_sensitivity",
-    }:
+    if cell_plan_family is not None and cell_plan_family not in CELL_PLAN_FAMILIES:
         raise ValueError(f"unknown cell_plan_family: {cell_plan_family}")
-    if scope == "ABLATION" and cell_plan_family != "primary_ablation":
+    required_family = _ABLATION_SCOPE_FAMILIES.get(scope)
+    if required_family is not None and cell_plan_family != required_family:
         raise ValueError(
-            "ABLATION analysis requires the primary_ablation cell-plan family"
+            f"{scope} analysis requires the {required_family} cell-plan family"
         )
     expected_methods = set(expected_analysis_methods(protocol, scope))
-    if scope != "ABLATION":
+    if scope not in _ABLATION_SCOPE_FAMILIES:
         _primary_reference(protocol)
+    semantics = (
+        family_semantics(protocol, cell_plan_family)
+        if (
+            cell_plan_family is not None
+            and protocol.protocol_version == "runtime-confirmatory-v5"
+        )
+        else None
+    )
     expected_registry = method_registry_checksum(protocol)
     observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
     observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
@@ -358,6 +429,14 @@ def validate_analysis_inputs(
             raise ValueError(f"seed_slot is not registered: {seed_slot}")
         if not 0 <= repetition_index < protocol.repetitions:
             raise ValueError(f"repetition_index is not registered: {repetition_index}")
+        if semantics is not None and (
+            gamma not in semantics.gamma_values
+            or seed_slot not in semantics.seed_slots
+            or repetition_index not in semantics.repetitions
+        ):
+            raise ValueError(
+                "analysis row is outside the requested cell-plan family semantics"
+            )
         manifest = str(row.get("manifest_checksum", ""))
         if not manifest:
             raise ValueError("analysis rows require manifest_checksum")
@@ -420,6 +499,8 @@ def validate_analysis_inputs(
     expected_by_cell: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
     for manifest in repositories:
         for protocol_cell in iter_protocol_cells(protocol, manifest):
+            if semantics is not None and not semantics.includes(protocol_cell):
+                continue
             if protocol_cell.gamma not in observed_gammas:
                 continue
             if protocol_cell.method_id not in expected_methods:
@@ -657,8 +738,9 @@ def analyze(
     bootstrap_samples: int | None = None,
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
-    cell_plan_family: str = "primary_gamma",
+    cell_plan_family: str = PRIMARY_FAMILY,
     analysis_scope: str = "ALL",
+    selection_identity_sha256: str | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
@@ -667,18 +749,23 @@ def analyze(
         settings.get("exact_reference_max_tasks", EXACT_REFERENCE_MAX_TASKS)
     )
     analysis_scope = _normalize_analysis_scope(analysis_scope)
-    if cell_plan_family not in {
-        "primary_gamma",
-        "primary_ablation",
-        "preregistered_sensitivity",
-    }:
+    if cell_plan_family not in CELL_PLAN_FAMILIES:
         raise ValueError("unknown cell_plan_family")
-    if analysis_scope == "ABLATION" and cell_plan_family != "primary_ablation":
+    required_family = _ABLATION_SCOPE_FAMILIES.get(analysis_scope)
+    if required_family is not None and cell_plan_family != required_family:
         raise ValueError(
-            "ABLATION analysis requires the primary_ablation cell-plan family"
+            f"{analysis_scope} analysis requires the {required_family} cell-plan family"
         )
-    if cell_plan_family == "preregistered_sensitivity" and gamma is None:
+    if cell_plan_family == SENSITIVITY_FAMILY and gamma is None:
         raise ValueError("sensitivity analysis requires an explicit gamma")
+    if analysis_scope == "LOG_LINEAR_EXPLORATORY" and not selection_identity_sha256:
+        raise ValueError(
+            "LOG_LINEAR_EXPLORATORY analysis requires a verified selection identity"
+        )
+    if analysis_scope != "LOG_LINEAR_EXPLORATORY" and selection_identity_sha256:
+        raise ValueError(
+            "selection identity is only valid for LOG_LINEAR_EXPLORATORY analysis"
+        )
     selected_gamma = protocol.primary_gamma if gamma is None else float(gamma)
     protocol.validate_gamma(selected_gamma)
     if protocol.protocol_version == "runtime-confirmatory-v5":
@@ -691,7 +778,7 @@ def analyze(
                 "analysis input cell-plan family does not match the requested "
                 "analysis family"
             )
-        if cell_plan_family in {"primary_gamma", "primary_ablation"}:
+        if cell_plan_family in SCALAR_PARAMETER_FAMILIES:
             if selected_gamma != protocol.primary_gamma:
                 raise ValueError(
                     f"{cell_plan_family} analysis must use the primary gamma"
@@ -754,7 +841,9 @@ def analyze(
         )
 
     primary_reference = (
-        _primary_reference(protocol) if analysis_scope != "ABLATION" else None
+        None
+        if analysis_scope in _ABLATION_SCOPE_FAMILIES
+        else _primary_reference(protocol)
     )
     primary = None
     secondary: list[Contrast] = []
@@ -799,39 +888,28 @@ def analyze(
             }
             for index, method in enumerate(OPTIMALITY_METHODS)
         ]
-    if analysis_scope in {"ABLATION", "ALL"}:
-        if analysis_scope == "ALL":
-            ablations = [
-                {
-                    "method": method,
-                    **contrast(
-                        selected,
-                        "pact",
-                        target=method,
-                        allow_target_budget_exhausted=method == "pact_log_linear",
-                        bootstrap_samples=bootstrap_samples,
-                        seed=seed + 200 + index,
-                        confidence_level=confidence_level,
-                    ).to_json(),
-                }
-                for index, method in enumerate(ABLATION_VARIANTS)
-            ]
-        else:
-            ablations = [
-                {
-                    "method": method,
-                    **contrast(
-                        selected,
-                        "pact",
-                        target=method,
-                        allow_target_budget_exhausted=method == "pact_log_linear",
-                        bootstrap_samples=bootstrap_samples,
-                        seed=seed + 200 + index,
-                        confidence_level=confidence_level,
-                    ).to_json(),
-                }
-                for index, method in enumerate(ABLATION_VARIANTS)
-            ]
+    variants_by_scope = {
+        "ABLATION": ABLATION_VARIANTS,
+        "ABLATION_CORE": CORE_ABLATION_METHODS[1:],
+        "LOG_LINEAR_EXPLORATORY": LOG_LINEAR_EXPLORATORY_METHODS[1:],
+        "ALL": ABLATION_VARIANTS,
+    }
+    variants = variants_by_scope.get(analysis_scope, ())
+    ablations = [
+        {
+            "method": method,
+            **contrast(
+                selected,
+                "pact",
+                target=method,
+                allow_target_budget_exhausted=method == "pact_log_linear",
+                bootstrap_samples=bootstrap_samples,
+                seed=seed + 200 + index,
+                confidence_level=confidence_level,
+            ).to_json(),
+        }
+        for index, method in enumerate(variants)
+    ]
     statuses = Counter(
         (row["method"], row["termination"], row.get("solver_status", ""))
         for row in selected
@@ -879,6 +957,11 @@ def analyze(
         "reportable": reportable,
         "analysis_protocol_checksum": analysis_checksum,
         "analysis_scope": analysis_scope,
+        "analysis_classification": (
+            "exploratory"
+            if analysis_scope == "LOG_LINEAR_EXPLORATORY"
+            else "confirmatory"
+        ),
         "gamma": selected_gamma,
         "cell_plan_family": cell_plan_family,
         "bootstrap": {
@@ -901,13 +984,14 @@ def analyze(
             "manifest_checksums": manifest_checksums,
             "unit": settings["unit"],
             "identity_bound": identity_bound,
+            "selection_identity_sha256": selection_identity_sha256,
         },
         "primary": {
             **({} if primary is None else primary.to_json()),
             "smallest_effect_of_interest": -0.10,
             "decision_status": (
                 "not_applicable_analysis_scope"
-                if analysis_scope == "ABLATION"
+                if analysis_scope in _ABLATION_SCOPE_FAMILIES
                 else
                 "evaluated"
                 if confirmatory_ready

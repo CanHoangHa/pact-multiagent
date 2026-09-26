@@ -406,6 +406,94 @@ def test_analysis_scope_rejects_missing_primary_method_and_requires_pact_referen
         )
 
 
+def test_ablation_core_scope_uses_only_three_deterministic_variants():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    methods = {
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only",
+    }
+    rows = [row for row in _rows(protocol=protocol) if row["method"] in methods]
+    _bind_v5_identity(rows)
+    for row in rows:
+        row["cell_plan_family"] = "primary_ablation_core"
+
+    result = analyze(
+        rows,
+        protocol=protocol,
+        analysis_scope="ABLATION_CORE",
+        cell_plan_family="primary_ablation_core",
+    )
+
+    assert result["analysis_classification"] == "confirmatory"
+    assert result["primary"]["decision_status"] == "not_applicable_analysis_scope"
+    assert {item["method"] for item in result["ablations"]} == methods - {"pact"}
+    assert result["provenance"]["selection_identity_sha256"] is None
+
+    mixed = deepcopy(rows)
+    mixed[-1]["cell_plan_family"] = "log_linear_exploratory"
+    with pytest.raises(ValueError, match="mixed cell-plan families"):
+        validate_analysis_inputs(
+            mixed,
+            protocol,
+            analysis_scope="ABLATION_CORE",
+            cell_plan_family="primary_ablation_core",
+        )
+
+
+def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = [
+        row
+        for row in _rows(protocol=protocol)
+        if row["method"] in {"pact", "pact_log_linear"}
+        and int(row["seed_slot"]) in {0, 2, 4}
+        and int(row["repetition_index"]) in {0, 1}
+    ]
+    _bind_v5_identity(rows)
+    for row in rows:
+        row["cell_plan_family"] = "log_linear_exploratory"
+
+    result = analyze(
+        rows,
+        protocol=protocol,
+        analysis_scope="LOG_LINEAR_EXPLORATORY",
+        cell_plan_family="log_linear_exploratory",
+        selection_identity_sha256="9" * 64,
+    )
+
+    assert result["analysis_classification"] == "exploratory"
+    assert result["provenance"]["selection_identity_sha256"] == "9" * 64
+    assert [item["method"] for item in result["ablations"]] == [
+        "pact_log_linear"
+    ]
+    with pytest.raises(ValueError, match="selection identity"):
+        analyze(
+            rows,
+            protocol=protocol,
+            analysis_scope="LOG_LINEAR_EXPLORATORY",
+            cell_plan_family="log_linear_exploratory",
+        )
+
+    invalid = deepcopy(rows)
+    extra = next(
+        row
+        for row in _rows(protocol=protocol)
+        if row["method"] == "pact" and row["seed_slot"] == "1"
+    )
+    _bind_v5_identity([extra])
+    extra["cell_plan_family"] = "log_linear_exploratory"
+    invalid.append(extra)
+    with pytest.raises(ValueError, match="outside the requested cell-plan"):
+        validate_analysis_inputs(
+            invalid,
+            protocol,
+            analysis_scope="LOG_LINEAR_EXPLORATORY",
+            cell_plan_family="log_linear_exploratory",
+        )
+
+
 @pytest.mark.parametrize(
     "field",
     ("protocol_checksum", "parameters_checksum", "method_registry_checksum"),

@@ -18,6 +18,11 @@ from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
     read_episode_rows,
     validate_analysis_inputs,
+    verify_log_linear_selection,
+)
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
 )
 from pact_artifact.coordination.evaluator import (  # noqa: E402
     is_exact_reference_eligible,
@@ -170,9 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         help="cell-plan family matching the analysis summary",
     )
+    parser.add_argument("--selection-root")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -203,6 +209,22 @@ def main(argv: list[str] | None = None) -> int:
                 f"{args.cell_plan_family!r} != {summary_family!r}"
             )
         cell_plan_family = args.cell_plan_family or summary_family
+        if cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if not args.selection_root:
+                raise ValueError(
+                    "log-linear sensitivity figures require --selection-root"
+                )
+            selection_identity = verify_log_linear_selection(
+                rows, args.selection_root
+            )
+            if provenance.get("selection_identity_sha256") != selection_identity:
+                raise ValueError(
+                    "selection identity does not match the analysis summary"
+                )
+        elif args.selection_root:
+            raise ValueError(
+                "--selection-root is only valid for log-linear sensitivity"
+            )
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
