@@ -5,7 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pact_artifact.analysis import verify_log_linear_selection
+from pact_artifact.analysis import (
+    log_linear_selection_provenance,
+    verify_log_linear_selection,
+)
 from pact_artifact.data.confirmatory.log_linear_subset import (
     LogLinearSelectionError,
     allocate_stratum_quotas,
@@ -155,6 +158,11 @@ def test_materializer_is_atomic_and_tamper_evident(tmp_path: Path) -> None:
     assert verify_log_linear_selection(selected_rows, output) == lock[
         "selection_identity_sha256"
     ]
+    provenance = log_linear_selection_provenance(selected_rows, output)
+    assert provenance["coverage"]["repositories"] == {
+        "repo-0": 8,
+        "repo-1": 8,
+    }
     with pytest.raises(ValueError, match="do not match"):
         verify_log_linear_selection(selected_rows[:-1], output)
     selected_runlist = output / "runlists" / "shard-01.txt"

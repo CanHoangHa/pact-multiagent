@@ -15,9 +15,9 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
     _analysis_protocol_checksum,
+    log_linear_selection_provenance,
     read_episode_rows,
     validate_analysis_inputs,
-    verify_log_linear_selection,
 )
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     CELL_PLAN_FAMILIES,
@@ -73,15 +73,18 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "log-linear sensitivity validation requires --selection-root"
                 )
-            selection_identity = verify_log_linear_selection(
+            selection = log_linear_selection_provenance(
                 rows, args.selection_root
             )
+            selection_identity = str(selection["selection_identity_sha256"])
+            selection_coverage = selection["coverage"]
         else:
             if args.selection_root:
                 raise ValueError(
                     "--selection-root is only valid for log-linear sensitivity"
                 )
             selection_identity = None
+            selection_coverage = None
         validate_analysis_inputs(
             rows,
             protocol,
@@ -98,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             "analysis_scope": args.analysis_scope,
             "cell_plan_family": args.cell_plan_family,
             "selection_identity_sha256": selection_identity,
+            "selection_coverage": selection_coverage,
             "analysis_protocol_checksum": _analysis_protocol_checksum(
                 protocol, analysis_scope=args.analysis_scope
             ),

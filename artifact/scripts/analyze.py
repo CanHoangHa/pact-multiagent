@@ -16,8 +16,8 @@ from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
     adjusted_robustness_model,
     analyze,
+    log_linear_selection_provenance,
     read_episode_rows,
-    verify_log_linear_selection,
     write_summary,
 )
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
@@ -95,15 +95,18 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "log-linear sensitivity analysis requires --selection-root"
                 )
-            selection_identity = verify_log_linear_selection(
+            selection = log_linear_selection_provenance(
                 rows, args.selection_root
             )
+            selection_identity = str(selection["selection_identity_sha256"])
+            selection_coverage = selection["coverage"]
         else:
             if args.selection_root:
                 raise ValueError(
                     "--selection-root is only valid for log-linear sensitivity"
                 )
             selection_identity = None
+            selection_coverage = None
         summary = analyze(
             rows,
             protocol=protocol,
@@ -114,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             cell_plan_family=args.cell_plan_family,
             analysis_scope=args.analysis_scope,
             selection_identity_sha256=selection_identity,
+            selection_coverage=selection_coverage,
         )
         summary["input_files"] = [
             {

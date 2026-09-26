@@ -461,10 +461,19 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
         analysis_scope="LOG_LINEAR_EXPLORATORY",
         cell_plan_family="log_linear_exploratory",
         selection_identity_sha256="9" * 64,
+        selection_coverage={
+            "repositories": {"repo-a": 1, "repo-b": 1},
+            "N": {"4": 2},
+            "interaction_control_class": {"control": 2},
+        },
     )
 
     assert result["analysis_classification"] == "exploratory"
     assert result["provenance"]["selection_identity_sha256"] == "9" * 64
+    assert result["selection_coverage"]["repositories"] == {
+        "repo-a": 1,
+        "repo-b": 1,
+    }
     assert [item["method"] for item in result["ablations"]] == [
         "pact_log_linear"
     ]

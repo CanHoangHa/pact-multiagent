@@ -110,6 +110,7 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
             f"% protocol_checksum={provenance.get('protocol_checksum', '--')}\n"
             f"% method_registry_checksum={provenance.get('method_registry_checksum', '--')}\n"
             f"% parameters_checksums={json.dumps(provenance.get('parameters_checksums', []), sort_keys=True)}\n"
+            f"% selection_coverage={json.dumps(summary.get('selection_coverage'), sort_keys=True)}\n"
             f"% exclusions={json.dumps(summary.get('exclusions', {}), sort_keys=True)}\n"
         )
         sources = "".join(

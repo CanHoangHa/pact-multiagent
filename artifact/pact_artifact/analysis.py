@@ -173,6 +173,35 @@ def verify_log_linear_selection(
     return identity
 
 
+def log_linear_selection_provenance(
+    rows: Sequence[Mapping[str, str]], selection_root: str | Path
+) -> dict[str, object]:
+    """Return checksum-bound selection identity and frozen coverage metadata."""
+
+    root = Path(selection_root)
+    identity = verify_log_linear_selection(rows, root)
+    try:
+        report = json.loads(
+            (root / "selection_report.json").read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("cannot read the locked selection report") from error
+    if not isinstance(report, dict):
+        raise ValueError("selection report must contain an object")
+    if report.get("selection_identity_sha256") != identity:
+        raise ValueError("selection report identity does not match selection lock")
+    coverage = report.get("coverage")
+    required = {"repositories", "N", "interaction_control_class"}
+    if not isinstance(coverage, dict) or set(coverage) != required:
+        raise ValueError("selection report coverage is incomplete")
+    if not all(isinstance(coverage[key], dict) for key in required):
+        raise ValueError("selection report coverage maps are invalid")
+    return {
+        "selection_identity_sha256": identity,
+        "coverage": coverage,
+    }
+
+
 def _as_bool(value: object) -> bool:
     if isinstance(value, bool):
         return value
@@ -741,6 +770,7 @@ def analyze(
     cell_plan_family: str = PRIMARY_FAMILY,
     analysis_scope: str = "ALL",
     selection_identity_sha256: str | None = None,
+    selection_coverage: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
@@ -762,9 +792,17 @@ def analyze(
         raise ValueError(
             "LOG_LINEAR_EXPLORATORY analysis requires a verified selection identity"
         )
+    if analysis_scope == "LOG_LINEAR_EXPLORATORY" and not selection_coverage:
+        raise ValueError(
+            "LOG_LINEAR_EXPLORATORY analysis requires locked selection coverage"
+        )
     if analysis_scope != "LOG_LINEAR_EXPLORATORY" and selection_identity_sha256:
         raise ValueError(
             "selection identity is only valid for LOG_LINEAR_EXPLORATORY analysis"
+        )
+    if analysis_scope != "LOG_LINEAR_EXPLORATORY" and selection_coverage:
+        raise ValueError(
+            "selection coverage is only valid for LOG_LINEAR_EXPLORATORY analysis"
         )
     selected_gamma = protocol.primary_gamma if gamma is None else float(gamma)
     protocol.validate_gamma(selected_gamma)
@@ -964,6 +1002,9 @@ def analyze(
         ),
         "gamma": selected_gamma,
         "cell_plan_family": cell_plan_family,
+        "selection_coverage": (
+            dict(selection_coverage) if selection_coverage is not None else None
+        ),
         "bootstrap": {
             "unit": settings["unit"],
             "samples": bootstrap_samples,
