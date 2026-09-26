@@ -161,7 +161,11 @@ test "$(sha256sum "$PACT_SELECTION_ROOT/selection_lock.json" | cut -d' ' -f1)" =
 ## 6. Preflight all four r2 shards
 
 ```bash
-mkdir "$PACT_RELEASE_ROOT/operator-preflight"
+set -euo pipefail
+
+sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0755 \
+  "$PACT_RELEASE_ROOT/operator-preflight"
+test -w "$PACT_RELEASE_ROOT/operator-preflight"
 
 for PACT_SHARD in 01 02 03 04; do
   PACT_REPORT="$PACT_RELEASE_ROOT/operator-preflight/shard-$PACT_SHARD.json"
