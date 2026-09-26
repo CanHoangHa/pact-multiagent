@@ -233,6 +233,102 @@ def test_v3_nonprimary_gamma_does_not_repeat_ilp(monkeypatch, tmp_path):
     assert len(plan) == 5 * 6 * 6
 
 
+def test_ablation_study_alias_selects_exact_registered_methods(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: _Protocol())
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma: SimpleNamespace(file_checksum="c" * 64),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(**kwargs),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+
+    plan = run_slice.build_execution_plan(
+        run_slice.parse_args(_args(tmp_path, "--methods", "ablation-study"))
+    )
+
+    assert [item[2] for item in plan] == [
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only",
+        "pact_log_linear",
+    ]
+    assert "ilp" not in {item[2] for item in plan}
+
+
+def test_locked_plan_rejects_requested_method_outside_lock(monkeypatch, tmp_path):
+    manifest = _Manifest("episode")
+    episode = SimpleNamespace(manifest=manifest)
+    protocol = _Protocol()
+    methods = [
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only",
+        "pact_log_linear",
+    ]
+    lock = {
+        "schema_version": "pact.cell-plan-lock/v2",
+        "cell_plan_family": "primary_ablation",
+        "gamma_values": [1.0],
+        "protocol_checksum": protocol.checksum,
+        "method_registry_checksum": "r" * 64,
+        "parameters_file_checksum": "f" * 64,
+        "parameters_checksum": "p" * 64,
+        "method_ids": methods,
+        "cell_keys": [
+            {
+                "manifest_id": "episode",
+                "method_id": method,
+                "gamma": 1.0,
+                "seed_slot": 0,
+                "repetition_index": 0,
+            }
+            for method in methods
+        ],
+    }
+    monkeypatch.setattr(run_slice.EpisodeManifest, "from_path", lambda path: manifest)
+    monkeypatch.setattr(run_slice, "load_runtime_protocol", lambda path: protocol)
+    monkeypatch.setattr(run_slice, "_load_cell_plan_lock", lambda args: lock)
+    monkeypatch.setattr(run_slice, "method_registry_checksum", lambda protocol: "r" * 64)
+    monkeypatch.setattr(
+        run_slice,
+        "load_parameters",
+        lambda path, gamma=None: SimpleNamespace(
+            file_checksum="f" * 64,
+            checksum="p" * 64,
+            gamma=1.0,
+        ),
+    )
+    monkeypatch.setattr(
+        run_slice.RuntimeRunSpec,
+        "from_protocol",
+        lambda protocol, **kwargs: SimpleNamespace(**kwargs),
+    )
+    monkeypatch.setattr(run_slice, "adapt", lambda manifest, parameters, runtime_spec: episode)
+    requested = ",".join([*methods, "central_greedy"])
+    args = run_slice.parse_args(
+        _args(
+            tmp_path,
+            "--methods",
+            requested,
+            "--cell-plan-lock",
+            str(tmp_path / "lock.json"),
+        )
+    )
+
+    with pytest.raises(ValueError, match="methods do not match cell-plan lock"):
+        run_slice.build_execution_plan(args)
+
+
 def test_v5_plan_rejects_parameter_gamma_mismatch_under_cell_plan_lock(
     monkeypatch, tmp_path
 ):

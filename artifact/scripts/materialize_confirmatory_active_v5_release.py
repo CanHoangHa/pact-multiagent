@@ -79,7 +79,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     )
     image_digest = args.image_digest or os.environ.get("PACT_EXECUTION_IMAGE", "")
     runtime_output_root = Path(args.runtime_output_root)
-    scope = getattr(args, "scope", "primary")
+    scope = args.scope
     if scope not in {"primary", "ablation"}:
         raise ValueError("scope must be primary or ablation")
     cell_plan_family = "primary_gamma" if scope == "primary" else "primary_ablation"
@@ -257,7 +257,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", choices=("primary", "ablation"), default="primary")
+    parser.add_argument("--scope", choices=("primary", "ablation"), required=True)
     parser.add_argument("--source-root", required=True)
     parser.add_argument("--dataset-root", required=True)
     parser.add_argument("--output-root", required=True)

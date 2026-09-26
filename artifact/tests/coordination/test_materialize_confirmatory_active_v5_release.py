@@ -43,6 +43,7 @@ def test_configured_repo_root_works_from_shallow_mounted_path(tmp_path: Path) ->
 
 def _arguments(root: Path) -> argparse.Namespace:
     return argparse.Namespace(
+        scope="primary",
         source_root=str(root / "source"),
         dataset_root=str(root / "dataset"),
         output_root=str(root / "runtime-r2"),
@@ -56,6 +57,28 @@ def _arguments(root: Path) -> argparse.Namespace:
         expected_manifest_count=8,
         expected_manifests_per_shard=2,
     )
+
+
+def test_cli_requires_explicit_scope() -> None:
+    with pytest.raises(SystemExit) as error:
+        module._parser().parse_args(
+            [
+                "--source-root",
+                "source",
+                "--dataset-root",
+                "dataset",
+                "--output-root",
+                "output",
+                "--release-root-reference",
+                "artifact/data/output",
+                "--bundle-generation-revision",
+                "b" * 40,
+                "--analysis-revision",
+                "c" * 40,
+            ]
+        )
+
+    assert error.value.code == 2
 
 
 def test_materializes_disjoint_portable_release_without_overwrite(
@@ -161,17 +184,25 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
         (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
         (source / "runlists" / f"shard-{shard}.txt").write_text("rows\n")
 
+    manifests_by_shard: dict[str, set[str]] = {}
+
+    def records(*, shard_path: Path, **_: object) -> list[dict[str, str]]:
+        shard = Path(shard_path).stem
+        manifest_ids = {f"ep-{shard}-{index:04d}" for index in range(972)}
+        manifests_by_shard[shard] = manifest_ids
+        return [
+            {
+                "manifest_id": manifest_id,
+                "path": f"m/{manifest_id}.json",
+                "sha256": "d" * 64,
+            }
+            for manifest_id in sorted(manifest_ids)
+        ]
+
     monkeypatch.setattr(
         module,
         "collect_manifest_records",
-        lambda *, shard_path, **_: [
-            {
-                "manifest_id": f"ep-{Path(shard_path).stem}-{index}",
-                "path": f"m/{Path(shard_path).stem}-{index}.json",
-                "sha256": "d" * 64,
-            }
-            for index in range(2)
-        ],
+        records,
     )
     lock_calls: list[dict[str, object]] = []
     monkeypatch.setattr(
@@ -183,7 +214,7 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
             "lock_checksum": "e" * 64,
             "manifest_index_sha256": "f" * 64,
             "cell_plan_checksum": "1" * 64,
-            "cell_count": 360,
+            "cell_count": 174_960,
         },
     )
     monkeypatch.setattr(
@@ -212,10 +243,23 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
     arguments.scope = "ablation"
     arguments.output_root = str(tmp_path / "runtime-ablation")
     arguments.release_root_reference = "artifact/data/runtime-ablation"
-    module.materialize(arguments)
+    arguments.expected_manifest_count = 3_888
+    arguments.expected_manifests_per_shard = 972
+    summary = module.materialize(arguments)
 
     assert len(lock_calls) == 4
     assert {call["cell_plan_family"] for call in lock_calls} == {"primary_ablation"}
     assert {call["machine"] for call in lock_calls} == {"ablation-r1"}
     assert all("runtime-r2" not in str(call["run_id"]) for call in lock_calls)
     assert all("ablation-r1" in str(call["run_id"]) for call in lock_calls)
+    assert summary["manifest_count"] == 3_888
+    assert sum(release["cell_count"] for release in summary["releases"]) == 699_840
+    assert {release["manifest_count"] for release in summary["releases"]} == {972}
+    assert {release["cell_count"] for release in summary["releases"]} == {174_960}
+    shard_sets = list(manifests_by_shard.values())
+    assert len(set().union(*shard_sets)) == 3_888
+    assert all(
+        left.isdisjoint(right)
+        for index, left in enumerate(shard_sets)
+        for right in shard_sets[index + 1 :]
+    )

@@ -914,6 +914,11 @@ def iter_execution_plan(args: argparse.Namespace):
     unknown = [name for name in names if name not in RUNNABLE_METHODS]
     if unknown:
         raise ValueError(f"unknown methods {unknown}")
+    locked_method_ids = (
+        cell_plan_lock.get("method_ids") if cell_plan_lock is not None else None
+    )
+    if locked_method_ids is not None and set(names) != set(locked_method_ids):
+        raise ValueError("methods do not match cell-plan lock")
     seen_manifest_ids = set()
     runs_root = Path(args.runs_root).resolve()
     selected_names = set(names)
