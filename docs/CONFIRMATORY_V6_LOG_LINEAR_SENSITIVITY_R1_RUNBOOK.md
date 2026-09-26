@@ -27,7 +27,7 @@ docker run --rm --platform linux/amd64 --read-only `
   --tmpfs /tmp:rw,noexec,nosuid,size=512m `
   --volume "$($DataRoot):/workspace/artifact/data:rw" `
   $ImageTag artifact/scripts/materialize_log_linear_subset.py `
-  --manifest-index artifact/data/confirmatory_v6_frozen/manifest_index.jsonl `
+  --manifest-index artifact/data/confirmatory_v6_active_v5_runtime_r2/manifest_index.jsonl `
   --runlists-root artifact/data/confirmatory_v6_active_v5_runtime_r2/runlists `
   --output-root "artifact/data/$SelectionName" `
   --selector-revision $Source.execution_revision
@@ -135,4 +135,8 @@ foreach ($Number in 1..4) {
 
 The final analysis must use scope `LOG_LINEAR_EXPLORATORY`, family
 `log_linear_exploratory`, and the copied selection package. It must not merge
-raw rows from primary-r2, core-r2, or ablation-r1.
+raw rows from primary-r2, core-r2, or ablation-r1. Every release, lock, trace,
+CSV row and analysis JSON must carry `inference_class=exploratory_sensitivity`
+plus the selection identity and selection-lock checksum. The resulting summary
+must have `reportable=false` even though its source evidence class is
+`confirmatory`.

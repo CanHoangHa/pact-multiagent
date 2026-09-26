@@ -34,6 +34,7 @@ from pact_artifact.coordination.cell_plan_families import (
     CORE_ABLATION_FAMILY,
     LOG_LINEAR_EXPLORATORY_FAMILY,
     PRIMARY_FAMILY,
+    family_inference_class,
 )
 from pact_artifact.coordination.protocol import load_runtime_protocol
 from pact_artifact.coordination.release_contract import (
@@ -123,6 +124,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
         },
     }[scope]
     cell_plan_family = str(scope_config["family"])
+    inference_class = family_inference_class(cell_plan_family)
 
     selection_root: Path | None = None
     selection_binding: dict[str, Any] | None = None
@@ -173,6 +175,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
 
     all_manifest_ids: set[str] = set()
     releases: list[dict[str, Any]] = []
+    implementation_inventory_checksums: set[str] = set()
     try:
         (temporary / "locks").mkdir()
         (temporary / "releases").mkdir()
@@ -307,8 +310,15 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                     "status": "immutable_digest",
                     "identity": image_digest,
                 },
+                inference_class=inference_class,
             )
             validate_release_lock_pair(release, lock, protocol_source=protocol_path)
+            implementation_inventory_checksums.add(
+                str(
+                    lock["cell_plan"]["provenance"]
+                    ["method_implementation_inventory_checksum"]
+                )
+            )
             release_path.write_bytes(contract_json_bytes(release))
             releases.append(
                 {
@@ -329,6 +339,10 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 f"expected {expected_manifest_count} disjoint manifests, got "
                 f"{len(all_manifest_ids)}"
             )
+        if len(implementation_inventory_checksums) != 1:
+            raise ValueError(
+                "release shards do not share one method implementation inventory"
+            )
         _copy_release_inputs(
             source_root,
             runlists_root,
@@ -342,7 +356,11 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             "execution_revision": os.environ.get("PACT_BUILD_REVISION", ""),
             "repo_tree_sha256": os.environ.get("PACT_BUILD_TREE_SHA256", ""),
             "manifest_count": len(all_manifest_ids),
+            "inference_class": inference_class,
             "release_count": len(releases),
+            "method_implementation_inventory_checksum": next(
+                iter(implementation_inventory_checksums)
+            ),
             "releases": releases,
         }
         if selection_binding is not None:

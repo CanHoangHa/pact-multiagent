@@ -45,7 +45,7 @@ def test_golden_vertical_slice_runs_active_path_through_primary_analysis():
         pythonpath = os.environ.get("PYTHONPATH", "")
         subprocess_env = {
             **os.environ,
-            "PYTHONPATH": ":".join(
+            "PYTHONPATH": os.pathsep.join(
                 item for item in (str(REPO_ROOT / "artifact"), pythonpath) if item
             ),
         }

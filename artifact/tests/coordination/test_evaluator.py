@@ -366,6 +366,7 @@ def test_evaluate_trace_applies_v5_exact_reference_limit_to_episode_row(tmp_path
         python_implementation="cpython",
         python_version="3.14.4",
         solver_identity_checksum="4" * 64,
+        inference_class="confirmatory",
     )
     trace_path = tmp_path / "events-v5.jsonl"
     with JsonlTraceWriter(trace_path, identity=identity) as sink:
@@ -409,5 +410,8 @@ def test_evaluate_trace_applies_v5_exact_reference_limit_to_episode_row(tmp_path
         )
 
     row = evaluate_trace(trace_path, episode)
+    assert row.inference_class == "confirmatory"
+    assert row.selection_identity_sha256 == ""
+    assert row.selection_lock_checksum == ""
 
     assert row.exact_reference_exclusion_reason == "budgeted_n_gt_16_not_exact"

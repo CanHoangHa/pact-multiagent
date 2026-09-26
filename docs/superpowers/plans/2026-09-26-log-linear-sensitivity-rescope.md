@@ -308,6 +308,9 @@ Add two non-mixing analysis scopes:
 - require exactly PACT plus the three deterministic price variants;
 - require one `primary_ablation_core` identity;
 - emit exactly three paired contrasts against PACT;
+- define each effect as `(variant_cost - pact_cost) / pact_cost`, so positive
+  values favor PACT and negative values favor the variant;
+- apply Holm adjustment across the three core contrasts;
 - keep the frozen repository aggregation, missing-data rule, bootstrap count,
   bootstrap seed, and confidence level.
 
@@ -318,7 +321,17 @@ Add two non-mixing analysis scopes:
 - emit one paired contrast on the selected manifests;
 - report coverage by repository, N, and interaction-control class;
 - label every table/JSON/figure as exploratory;
+- bind `inference_class=exploratory_sensitivity` and the selection identity to
+  the release, lock, execution context, trace, result row, and analysis;
+- set `reportable=false`; `evidence_class=confirmatory` describes the frozen
+  input source and does not promote this sensitivity to confirmatory inference;
 - do not emit a confirmatory decision or merge raw rows with another family.
+
+For both scopes, compute paired cell effects only when both method rows are
+valid. Average cell effects within manifest and then within repository; the
+bootstrap resamples repositories. Do not impute missing costs or manufacture
+solver/objective values. A protocol-authorized `pact_log_linear`
+budget-exhausted row is an observed fixed-budget result, not missing data.
 
 Update `analysis.py`, `analyze.py`, `validate_analysis_protocol.py`,
 `reproduce_results.py`, and `render_results.py` only as needed for these exact

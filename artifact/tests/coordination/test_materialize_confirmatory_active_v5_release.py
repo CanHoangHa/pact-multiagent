@@ -115,6 +115,11 @@ def test_materializes_disjoint_portable_release_without_overwrite(
             "manifest_index_sha256": "f" * 64,
             "cell_plan_checksum": "1" * 64,
             "cell_count": 362,
+            "cell_plan": {
+                "provenance": {
+                    "method_implementation_inventory_checksum": "4" * 64,
+                }
+            },
         }
 
     monkeypatch.setattr(module, "collect_manifest_records", records)
@@ -215,6 +220,11 @@ def test_materializes_ablation_core_scope_with_matching_run_machine_binding(
             "manifest_index_sha256": "f" * 64,
             "cell_plan_checksum": "1" * 64,
             "cell_count": 139_968,
+                "cell_plan": {
+                    "provenance": {
+                        "method_implementation_inventory_checksum": "4" * 64,
+                    }
+                },
         },
     )
     monkeypatch.setattr(
@@ -322,6 +332,11 @@ def test_materializes_locked_log_linear_sensitivity_scope(
             "manifest_index_sha256": "f" * 64,
             "cell_plan_checksum": "1" * 64,
             "cell_count": 2_916,
+                "cell_plan": {
+                    "provenance": {
+                        "method_implementation_inventory_checksum": "4" * 64,
+                    }
+                },
         },
     )
     monkeypatch.setattr(

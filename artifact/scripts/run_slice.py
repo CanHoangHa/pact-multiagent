@@ -55,6 +55,7 @@ from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     LOG_LINEAR_EXPLORATORY_METHODS,
     SCALAR_PARAMETER_FAMILIES,
     SINGLE_GAMMA_FAMILIES,
+    family_inference_class,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     iter_protocol_cells,
@@ -273,6 +274,8 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
         result.setdefault("release_namespace", release.get("namespace"))
         result.setdefault("partition", release.get("manifest_partition"))
         result.setdefault("evidence_class", release.get("evidence_class"))
+    if "inference_class" in lock:
+        result.setdefault("inference_class", lock.get("inference_class"))
     if isinstance(protocol, Mapping):
         result.setdefault("protocol_version", protocol.get("version"))
         result.setdefault("protocol_checksum", protocol.get("sha256"))
@@ -291,6 +294,10 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
         ):
             if target not in result and source in plan:
                 result[target] = plan[source]
+        result.setdefault(
+            "inference_class",
+            family_inference_class(str(plan.get("cell_plan_family", ""))),
+        )
         if include_cell_projection and "gamma_values" not in result:
             result["gamma_values"] = sorted(
                 {float(item["gamma"]) for item in plan.get("cell_keys", [])}
@@ -326,6 +333,13 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
                 result[field] = provenance[field]
         if "repo_tree_checksum" not in result and "repo_tree_sha256" in result:
             result["repo_tree_checksum"] = result["repo_tree_sha256"]
+        selection = provenance.get("selection_identity")
+        if isinstance(selection, Mapping):
+            result.setdefault(
+                "selection_identity_sha256",
+                selection.get("selection_identity_sha256"),
+            )
+            result.setdefault("selection_lock_checksum", selection.get("sha256"))
     runtime_image = lock.get("runtime_image")
     if (
         isinstance(runtime_image, Mapping)
@@ -557,6 +571,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "manifest_index_sha256",
                 "partition",
                 "evidence_class",
+                "inference_class",
                 "protocol_version",
                 "protocol_checksum",
                 "parameters_checksum",
@@ -574,6 +589,8 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "python_implementation",
                 "python_version",
                 "solver_identity_checksum",
+                "selection_identity_sha256",
+                "selection_lock_checksum",
             )
             if field in lock
         },
@@ -722,6 +739,9 @@ def _validate_trace_lock_identity(first, lock: dict) -> None:
         "python_implementation",
         "python_version",
         "solver_identity_checksum",
+        "inference_class",
+        "selection_identity_sha256",
+        "selection_lock_checksum",
     ):
         if field in lock:
             expected[field] = lock[field]
@@ -1203,6 +1223,7 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
         "python_implementation",
         "python_version",
         "solver_identity_checksum",
+        "inference_class",
     )
     missing = [
         field
@@ -1220,9 +1241,22 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
             "version": cell_plan_lock["python_version"],
         }
     )
+    optional_fields = (
+        "selection_identity_sha256",
+        "selection_lock_checksum",
+    )
+    environment = {field: str(cell_plan_lock[field]) for field in environment_fields}
+    environment.update(
+        {
+            field: str(cell_plan_lock[field])
+            for field in optional_fields
+            if isinstance(cell_plan_lock.get(field), str)
+            and cell_plan_lock[field].strip()
+        }
+    )
     return (
         str(cell_plan_lock["trace_schema_version"]),
-        {field: str(cell_plan_lock[field]) for field in environment_fields},
+        environment,
     )
 
 

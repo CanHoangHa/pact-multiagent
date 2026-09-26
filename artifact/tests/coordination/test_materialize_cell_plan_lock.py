@@ -190,6 +190,25 @@ def test_manifest_content_changes_bundle_and_cell_plan_inputs(tmp_path: Path):
 
 def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Path):
     primary = materializer.build_lock(**_fixture(tmp_path))
+    implementation_inventory = primary["cell_plan"]["provenance"][
+        "method_implementation_inventory"
+    ]
+    assert [item["method_id"] for item in implementation_inventory] == list(
+        materializer.PACT_IMPLEMENTATION_METHODS
+    )
+    assert len(
+        {item["implementation_sha256"] for item in implementation_inventory}
+    ) == 5
+    assert len(
+        primary["cell_plan"]["provenance"]
+        ["method_implementation_inventory_checksum"]
+    ) == 64
+    tampered_inventory = json.loads(json.dumps(primary))
+    tampered_inventory["cell_plan"]["provenance"][
+        "method_implementation_inventory"
+    ][0]["sources"][0]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="implementation inventory identity"):
+        validate_cell_plan_lock_v2(tampered_inventory)
     ablation_kwargs = _fixture(tmp_path)
     ablation_kwargs.update(
         {
@@ -228,6 +247,11 @@ def test_family_gamma_separation_and_effective_parameter_checksums(tmp_path: Pat
             "journal_path": tmp_path
             / "log-linear-sensitivity"
             / "run-log-linear-sensitivity-nam-shard-02-rerun-01.journal.jsonl",
+            "selection_identity": {
+                "path": "selection/selection_lock.json",
+                "sha256": "8" * 64,
+                "selection_identity_sha256": "9" * 64,
+            },
         }
     )
     log_linear = materializer.build_lock(**log_linear_kwargs)

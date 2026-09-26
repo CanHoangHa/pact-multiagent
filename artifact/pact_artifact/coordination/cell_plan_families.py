@@ -30,6 +30,12 @@ CORE_ABLATION_METHODS = (
 LOG_LINEAR_EXPLORATORY_METHODS = ("pact", "pact_log_linear")
 LOG_LINEAR_EXPLORATORY_SEED_SLOTS = (0, 2, 4)
 LOG_LINEAR_EXPLORATORY_REPETITIONS = (0, 1)
+CONFIRMATORY_INFERENCE_CLASS = "confirmatory"
+EXPLORATORY_INFERENCE_CLASS = "exploratory_sensitivity"
+INFERENCE_CLASSES = (
+    CONFIRMATORY_INFERENCE_CLASS,
+    EXPLORATORY_INFERENCE_CLASS,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +59,25 @@ def family_semantics(protocol: Any, family: str) -> CellPlanSemantics:
 
     if family not in CELL_PLAN_FAMILIES:
         raise ValueError(f"cell_plan_family must be one of {CELL_PLAN_FAMILIES}")
-    slots = tuple(int(value) for value in protocol.seed_slots)
-    repetitions = tuple(range(int(protocol.repetitions)))
+    protocol_version = str(getattr(protocol, "protocol_version", ""))
+    legacy_defaults_allowed = protocol_version in {
+        "runtime-confirmatory-v1",
+        "runtime-confirmatory-v2",
+        "runtime-confirmatory-v3",
+        "runtime-confirmatory-v4",
+    }
+    if not hasattr(protocol, "seed_slots") and not legacy_defaults_allowed:
+        raise ValueError("runtime protocol lacks registered seed slots")
+    if not hasattr(protocol, "repetitions") and not legacy_defaults_allowed:
+        raise ValueError("runtime protocol lacks registered repetitions")
+    registered_slots = tuple(
+        int(value) for value in getattr(protocol, "seed_slots", range(6))
+    )
+    registered_repetitions = tuple(
+        range(int(getattr(protocol, "repetitions", 6)))
+    )
+    slots = registered_slots
+    repetitions = registered_repetitions
     if family == PRIMARY_FAMILY:
         methods = tuple(protocol.primary_methods)
         gammas = (float(protocol.primary_gamma),)
@@ -82,9 +105,9 @@ def family_semantics(protocol: Any, family: str) -> CellPlanSemantics:
     registered = {*protocol.primary_methods, *protocol.ablation_methods}
     if not methods or not set(methods).issubset(registered):
         raise ValueError(f"{family} contains an unregistered method")
-    if not set(slots).issubset(set(protocol.seed_slots)):
+    if not set(slots).issubset(set(registered_slots)):
         raise ValueError(f"{family} contains an unregistered seed slot")
-    if not set(repetitions).issubset(set(range(int(protocol.repetitions)))):
+    if not set(repetitions).issubset(set(registered_repetitions)):
         raise ValueError(f"{family} contains an unregistered repetition")
     return CellPlanSemantics(gammas, methods, slots, repetitions)
 
@@ -99,10 +122,23 @@ def family_path_token(family: str) -> str:
     }[family]
 
 
+def family_inference_class(family: str) -> str:
+    if family not in CELL_PLAN_FAMILIES:
+        raise ValueError(f"cell_plan_family must be one of {CELL_PLAN_FAMILIES}")
+    return (
+        EXPLORATORY_INFERENCE_CLASS
+        if family == LOG_LINEAR_EXPLORATORY_FAMILY
+        else CONFIRMATORY_INFERENCE_CLASS
+    )
+
+
 __all__ = [
     "CELL_PLAN_FAMILIES",
     "CORE_ABLATION_FAMILY",
     "CORE_ABLATION_METHODS",
+    "CONFIRMATORY_INFERENCE_CLASS",
+    "EXPLORATORY_INFERENCE_CLASS",
+    "INFERENCE_CLASSES",
     "LEGACY_ABLATION_FAMILY",
     "LOG_LINEAR_EXPLORATORY_FAMILY",
     "LOG_LINEAR_EXPLORATORY_METHODS",
@@ -114,5 +150,6 @@ __all__ = [
     "SINGLE_GAMMA_FAMILIES",
     "CellPlanSemantics",
     "family_path_token",
+    "family_inference_class",
     "family_semantics",
 ]

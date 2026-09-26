@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,6 +32,32 @@ def _row(index: int, *, repository: str, n: int, interaction: str) -> dict[str, 
     }
 
 
+def _write_production_manifest(
+    root: Path, row: dict[str, object]
+) -> dict[str, object]:
+    relative = Path(str(row["manifest_path"]))
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "episode_id": row["episode_id"],
+        "repository": row["repository_id"],
+        "notes": {
+            "overlap": {"N": row["N"]},
+            "interaction_control_class": row["interaction_control_class"],
+        },
+    }
+    data = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    path.write_bytes(data)
+    checksum = hashlib.sha256(data).hexdigest()
+    return {
+        "manifest_id": row["episode_id"],
+        "sha256": checksum,
+        "path": relative.as_posix(),
+        "evidence_class": "confirmatory",
+        "partition": "confirmatory",
+    }
+
+
 def test_largest_remainder_is_exact_and_retains_each_stratum() -> None:
     counts = {("a", 4, "x"): 7, ("b", 8, "y"): 2, ("c", 16, "z"): 3}
     quotas = allocate_stratum_quotas(counts, 6)
@@ -55,6 +82,31 @@ def test_selector_rejects_outcome_fields(tmp_path: Path) -> None:
     path = tmp_path / "index.jsonl"
     path.write_text(json.dumps(row) + "\n", encoding="utf-8")
     with pytest.raises(LogLinearSelectionError, match="outcome/runtime"):
+        load_manifest_index(path)
+
+
+def test_production_index_schema_is_enriched_from_verified_manifest(
+    tmp_path: Path,
+) -> None:
+    expected = _row(1, repository="repo", n=32, interaction="collision-control")
+    index_row = _write_production_manifest(tmp_path, expected)
+    path = tmp_path / "index.jsonl"
+    path.write_text(json.dumps(index_row) + "\n", encoding="utf-8")
+
+    assert load_manifest_index(path) == [
+        {
+            "episode_id": expected["episode_id"],
+            "manifest_checksum": index_row["sha256"],
+            "manifest_path": index_row["path"],
+            "repository_id": "repo",
+            "N": 32,
+            "interaction_control_class": "collision-control",
+        }
+    ]
+
+    manifest = tmp_path / str(index_row["path"])
+    manifest.write_bytes(manifest.read_bytes() + b" ")
+    with pytest.raises(LogLinearSelectionError, match="checksum mismatch"):
         load_manifest_index(path)
 
 
@@ -130,8 +182,9 @@ def test_materializer_is_atomic_and_tamper_evident(tmp_path: Path) -> None:
             "".join(f"../../frozen/{row['manifest_path']}\n" for row in shard_rows),
             encoding="utf-8",
         )
+    production_rows = [_write_production_manifest(tmp_path, row) for row in rows]
     index.write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in production_rows),
         encoding="utf-8",
     )
     output = tmp_path / "selection"
@@ -163,6 +216,23 @@ def test_materializer_is_atomic_and_tamper_evident(tmp_path: Path) -> None:
         "repo-0": 8,
         "repo-1": 8,
     }
+    result_rows = [
+        {
+            **row,
+            "method": "pact",
+            "selection_identity_sha256": provenance[
+                "selection_identity_sha256"
+            ],
+            "selection_lock_checksum": provenance["selection_lock_checksum"],
+        }
+        for row in selected_rows
+    ]
+    assert verify_log_linear_selection(result_rows, output) == lock[
+        "selection_identity_sha256"
+    ]
+    result_rows[0]["selection_lock_checksum"] = "0" * 64
+    with pytest.raises(ValueError, match="selection lock checksum"):
+        verify_log_linear_selection(result_rows, output)
     with pytest.raises(ValueError, match="do not match"):
         verify_log_linear_selection(selected_rows[:-1], output)
     selected_runlist = output / "runlists" / "shard-01.txt"

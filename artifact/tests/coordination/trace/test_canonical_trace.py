@@ -74,6 +74,8 @@ def event(**overrides) -> CanonicalEvent:
         },
     )
     values.update(overrides)
+    if values["schema_version"] == TRACE_SCHEMA_VERSION:
+        values.setdefault("inference_class", "confirmatory")
     return CanonicalEvent(**values)
 
 

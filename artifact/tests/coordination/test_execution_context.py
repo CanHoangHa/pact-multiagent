@@ -200,6 +200,7 @@ def test_forged_context_surviving_pickle_is_rejected(monkeypatch, tmp_path):
         ("lock_checksum", "0" * 64, "lock"),
         ("partition", "confirmatory", "partition"),
         ("evidence_class", "confirmatory", "evidence"),
+        ("inference_class", "exploratory_sensitivity", "inference"),
         ("cell_plan_id", "other-plan", "cell"),
         ("cell_plan_checksum", "0" * 64, "cell"),
         ("authorized_manifest_ids", ("other-manifest",), "manifest"),
@@ -374,6 +375,22 @@ def test_valid_evidence_payload_round_trips_canonical_cells(monkeypatch, tmp_pat
 
     assert restored.authorized_cells == context.authorized_cells
     assert restored.to_payload() == payload
+
+
+def test_selection_identity_round_trips_in_execution_evidence(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    exploratory = dataclasses.replace(
+        context,
+        inference_class="exploratory_sensitivity",
+        selection_identity_sha256="8" * 64,
+        selection_lock_checksum="9" * 64,
+    )
+
+    restored = VerifiedExecutionContext.from_payload(exploratory.to_payload())
+
+    assert restored.inference_class == "exploratory_sensitivity"
+    assert restored.selection_identity_sha256 == "8" * 64
+    assert restored.selection_lock_checksum == "9" * 64
 
 
 @pytest.mark.parametrize(

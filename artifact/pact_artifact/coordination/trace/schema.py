@@ -18,7 +18,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from ..cell_plan_families import CELL_PLAN_FAMILIES
+from ..cell_plan_families import (
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
+    family_inference_class,
+)
 
 #: Canonical resource identifiers, owned by the workload codec.  Repeated here as a
 #: validation rule so a trace cannot carry an ad-hoc resource spelling.
@@ -70,6 +74,7 @@ TRACE_ENVIRONMENT_FIELDS = (
     'package_set_checksum',
     'python_version',
     'solver_identity_checksum',
+    'inference_class',
 )
 ACTIVE_RUNTIME_ENVIRONMENT_FIELDS = (*TRACE_ENVIRONMENT_FIELDS, 'python_implementation')
 
@@ -172,6 +177,9 @@ class RunIdentity:
     python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    inference_class: str = ''
+    selection_identity_sha256: str = ''
+    selection_lock_checksum: str = ''
     # Snapshot-backed active-v5 traces carry release/lock provenance so an
     # orphan trace can be safely adopted after a crash before journal append.
     release_id: str = ''
@@ -281,6 +289,8 @@ class RunIdentity:
             'package_set_checksum',
             'solver_identity_checksum',
             'resource_contract_identity',
+            'selection_identity_sha256',
+            'selection_lock_checksum',
         ):
             value = getattr(self, field_name)
             if value and not _SHA256_RE.fullmatch(value):
@@ -319,6 +329,23 @@ class RunIdentity:
                 raise ValueError(
                     f'cell_plan_family must be one of {CELL_PLAN_FAMILIES}'
                 )
+            expected_inference = family_inference_class(self.cell_plan_family)
+            if self.inference_class != expected_inference:
+                raise ValueError(
+                    'inference_class does not match cell_plan_family'
+                )
+            selection_bound = bool(
+                self.selection_identity_sha256 and self.selection_lock_checksum
+            )
+            if self.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+                if not selection_bound:
+                    raise ValueError(
+                        'log-linear trace identity requires selection identity'
+                    )
+            elif self.selection_identity_sha256 or self.selection_lock_checksum:
+                raise ValueError(
+                    'selection identity is only valid for log-linear traces'
+                )
 
     def to_json(self) -> dict[str, Any]:
         payload = {
@@ -346,6 +373,8 @@ class RunIdentity:
                     **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
                     'python_implementation': self.python_implementation,
                     'resource_contract_identity': self.resource_contract_identity,
+                    'selection_identity_sha256': self.selection_identity_sha256,
+                    'selection_lock_checksum': self.selection_lock_checksum,
                 }
             )
             if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:

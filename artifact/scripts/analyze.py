@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
                 rows, args.selection_root
             )
             selection_identity = str(selection["selection_identity_sha256"])
+            selection_lock_checksum = str(selection["selection_lock_checksum"])
             selection_coverage = selection["coverage"]
         else:
             if args.selection_root:
@@ -106,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--selection-root is only valid for log-linear sensitivity"
                 )
             selection_identity = None
+            selection_lock_checksum = None
             selection_coverage = None
         summary = analyze(
             rows,
@@ -117,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             cell_plan_family=args.cell_plan_family,
             analysis_scope=args.analysis_scope,
             selection_identity_sha256=selection_identity,
+            selection_lock_checksum=selection_lock_checksum,
             selection_coverage=selection_coverage,
         )
         summary["input_files"] = [

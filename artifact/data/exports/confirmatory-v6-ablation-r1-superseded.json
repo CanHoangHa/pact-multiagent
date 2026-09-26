@@ -1,7 +1,16 @@
 {
-  "schema": "pact.superseded-artifact/v1",
-  "status": "SUPERSEDED_INCOMPLETE_NOT_FOR_ANALYSIS",
+  "schema": "pact.superseded-artifact/v2",
+  "artifact_status": "superseded",
+  "analysis_eligibility": "audit_only",
+  "resume_eligible": false,
   "artifact": "confirmatory_v6_active_v5_ablation_r1",
+  "supersession_ledger": "artifact/configs/supersession_ledger_v5.json",
+  "run_ids": [
+    "confirmatory-v6-active-v5-ablation-r1-shard-01",
+    "confirmatory-v6-active-v5-ablation-r1-shard-02",
+    "confirmatory-v6-active-v5-ablation-r1-shard-03",
+    "confirmatory-v6-active-v5-ablation-r1-shard-04"
+  ],
   "execution_revision": "8f3521129a294eec875dc6554bbef6f19996995b",
   "runbook_revision": "87f37cd2962f11452d78618243f931b5fe03178b",
   "execution_image": "sha256:bedbd2a17a69c8a92705b5266fc4a7cbae1b2181edd327b4b053930b21575e39",

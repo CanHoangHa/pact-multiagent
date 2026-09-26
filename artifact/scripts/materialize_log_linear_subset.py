@@ -48,7 +48,7 @@ def materialize(args: argparse.Namespace) -> dict[str, object]:
     if not args.selector_revision:
         raise ValueError("selector revision must be non-empty")
 
-    index_rows = load_manifest_index(manifest_index)
+    index_rows = load_manifest_index(manifest_index, repo_root=REPO_ROOT)
     source_runlists = {
         shard: runlists_root / f"shard-{shard}.txt" for shard in SHARDS
     }
@@ -192,7 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--manifest-index",
-        default="artifact/data/confirmatory_v6_frozen/manifest_index.jsonl",
+        default=(
+            "artifact/data/confirmatory_v6_active_v5_runtime_r2/"
+            "manifest_index.jsonl"
+        ),
     )
     parser.add_argument(
         "--runlists-root",

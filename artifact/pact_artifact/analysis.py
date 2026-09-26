@@ -15,6 +15,7 @@ from typing import Iterable, Mapping, Sequence
 
 from .coordination.cell_plan_families import (
     CELL_PLAN_FAMILIES,
+    CONFIRMATORY_INFERENCE_CLASS,
     CORE_ABLATION_FAMILY,
     CORE_ABLATION_METHODS,
     LEGACY_ABLATION_FAMILY,
@@ -23,6 +24,7 @@ from .coordination.cell_plan_families import (
     PRIMARY_FAMILY,
     SCALAR_PARAMETER_FAMILIES,
     SENSITIVITY_FAMILY,
+    family_inference_class,
     family_semantics,
 )
 from .coordination.parameters import load_parameters
@@ -170,6 +172,24 @@ def verify_log_linear_selection(
     identity = str(lock.get("selection_identity_sha256", ""))
     if len(identity) != 64:
         raise ValueError("selection lock lacks selection_identity_sha256")
+    lock_checksum = hashlib.sha256(
+        (root / "selection_lock.json").read_bytes()
+    ).hexdigest()
+    if any("method" in row for row in rows):
+        row_identities = {
+            str(row.get("selection_identity_sha256", "")) for row in rows
+        }
+        row_lock_checksums = {
+            str(row.get("selection_lock_checksum", "")) for row in rows
+        }
+        if row_identities != {identity}:
+            raise ValueError(
+                "analysis rows are not bound to the locked selection identity"
+            )
+        if row_lock_checksums != {lock_checksum}:
+            raise ValueError(
+                "analysis rows are not bound to the selection lock checksum"
+            )
     return identity
 
 
@@ -198,6 +218,9 @@ def log_linear_selection_provenance(
         raise ValueError("selection report coverage maps are invalid")
     return {
         "selection_identity_sha256": identity,
+        "selection_lock_checksum": hashlib.sha256(
+            (root / "selection_lock.json").read_bytes()
+        ).hexdigest(),
         "coverage": coverage,
     }
 
@@ -338,6 +361,8 @@ def validate_analysis_inputs(
     allow_nonconfirmatory: bool = False,
     analysis_scope: str = "ALL",
     cell_plan_family: str | None = None,
+    selection_identity_sha256: str | None = None,
+    selection_lock_checksum: str | None = None,
 ) -> None:
     """Validate the immutable identity and pairing contract before statistics.
 
@@ -362,14 +387,6 @@ def validate_analysis_inputs(
     expected_methods = set(expected_analysis_methods(protocol, scope))
     if scope not in _ABLATION_SCOPE_FAMILIES:
         _primary_reference(protocol)
-    semantics = (
-        family_semantics(protocol, cell_plan_family)
-        if (
-            cell_plan_family is not None
-            and protocol.protocol_version == "runtime-confirmatory-v5"
-        )
-        else None
-    )
     expected_registry = method_registry_checksum(protocol)
     observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
     observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
@@ -378,6 +395,7 @@ def validate_analysis_inputs(
     if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
         raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
     observed_families = {str(row.get("cell_plan_family", "")) for row in rows}
+    resolved_family = cell_plan_family
     if protocol.protocol_version == "runtime-confirmatory-v5":
         if len(observed_families) != 1:
             raise ValueError(f"mixed cell-plan families: {sorted(observed_families)}")
@@ -385,6 +403,62 @@ def validate_analysis_inputs(
             raise ValueError(
                 "analysis input cell-plan family does not match requested family"
             )
+        if resolved_family is None:
+            resolved_family = next(iter(observed_families))
+        expected_inference_class = family_inference_class(resolved_family)
+        observed_inference_classes = {
+            str(row.get("inference_class", "")) for row in rows
+        }
+        allowed_inference_classes = (
+            ({expected_inference_class},)
+            if resolved_family == LOG_LINEAR_EXPLORATORY_FAMILY
+            else ({expected_inference_class}, {""})
+        )
+        if observed_inference_classes not in allowed_inference_classes:
+            raise ValueError(
+                "analysis rows have mixed or mismatched inference_class: "
+                f"expected {expected_inference_class!r}, observed "
+                f"{sorted(observed_inference_classes)}"
+            )
+        if resolved_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if not selection_identity_sha256 or not selection_lock_checksum:
+                raise ValueError(
+                    "log-linear analysis requires the locked selection identity "
+                    "and lock checksum"
+                )
+            row_selection_identities = {
+                str(row.get("selection_identity_sha256", "")) for row in rows
+            }
+            row_selection_locks = {
+                str(row.get("selection_lock_checksum", "")) for row in rows
+            }
+            if row_selection_identities != {selection_identity_sha256}:
+                raise ValueError(
+                    "analysis rows do not carry the requested selection identity"
+                )
+            if row_selection_locks != {selection_lock_checksum}:
+                raise ValueError(
+                    "analysis rows do not carry the requested selection lock checksum"
+                )
+        elif any(
+            str(row.get(field, ""))
+            for row in rows
+            for field in (
+                "selection_identity_sha256",
+                "selection_lock_checksum",
+            )
+        ):
+            raise ValueError(
+                "selection identity fields are only valid for log-linear analysis"
+            )
+    semantics = (
+        family_semantics(protocol, cell_plan_family)
+        if (
+            cell_plan_family is not None
+            and protocol.protocol_version == "runtime-confirmatory-v5"
+        )
+        else None
+    )
 
     versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
     if versions != {protocol.protocol_version}:
@@ -744,19 +818,26 @@ def contrast(
 
 def _holm(contrasts: Sequence[Contrast]) -> list[Contrast]:
     ordered = sorted(
-        (item for item in contrasts if item.bootstrap_p_two_sided is not None),
-        key=lambda item: float(item.bootstrap_p_two_sided),
+        (
+            (index, item)
+            for index, item in enumerate(contrasts)
+            if item.bootstrap_p_two_sided is not None
+        ),
+        key=lambda indexed: float(indexed[1].bootstrap_p_two_sided),
     )
-    adjusted: dict[str, float] = {}
+    adjusted: dict[int, float] = {}
     running = 0.0
-    for rank, item in enumerate(ordered):
+    for rank, (index, item) in enumerate(ordered):
         candidate = min(
             1.0,
             (len(ordered) - rank) * float(item.bootstrap_p_two_sided),
         )
         running = max(running, candidate)
-        adjusted[item.reference] = running
-    return [replace(item, holm_adjusted_p=adjusted.get(item.reference)) for item in contrasts]
+        adjusted[index] = running
+    return [
+        replace(item, holm_adjusted_p=adjusted.get(index))
+        for index, item in enumerate(contrasts)
+    ]
 
 
 def analyze(
@@ -770,6 +851,7 @@ def analyze(
     cell_plan_family: str = PRIMARY_FAMILY,
     analysis_scope: str = "ALL",
     selection_identity_sha256: str | None = None,
+    selection_lock_checksum: str | None = None,
     selection_coverage: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
@@ -792,11 +874,17 @@ def analyze(
         raise ValueError(
             "LOG_LINEAR_EXPLORATORY analysis requires a verified selection identity"
         )
+    if analysis_scope == "LOG_LINEAR_EXPLORATORY" and not selection_lock_checksum:
+        raise ValueError(
+            "LOG_LINEAR_EXPLORATORY analysis requires a verified selection lock"
+        )
     if analysis_scope == "LOG_LINEAR_EXPLORATORY" and not selection_coverage:
         raise ValueError(
             "LOG_LINEAR_EXPLORATORY analysis requires locked selection coverage"
         )
-    if analysis_scope != "LOG_LINEAR_EXPLORATORY" and selection_identity_sha256:
+    if analysis_scope != "LOG_LINEAR_EXPLORATORY" and (
+        selection_identity_sha256 or selection_lock_checksum
+    ):
         raise ValueError(
             "selection identity is only valid for LOG_LINEAR_EXPLORATORY analysis"
         )
@@ -866,6 +954,8 @@ def analyze(
             allow_nonconfirmatory=allow_nonconfirmatory,
             analysis_scope=analysis_scope,
             cell_plan_family=cell_plan_family,
+            selection_identity_sha256=selection_identity_sha256,
+            selection_lock_checksum=selection_lock_checksum,
         )
 
     selected = [row for row in rows if float(row["gamma"]) == selected_gamma]
@@ -933,10 +1023,8 @@ def analyze(
         "ALL": ABLATION_VARIANTS,
     }
     variants = variants_by_scope.get(analysis_scope, ())
-    ablations = [
-        {
-            "method": method,
-            **contrast(
+    ablation_contrasts = [
+        contrast(
                 selected,
                 "pact",
                 target=method,
@@ -944,16 +1032,23 @@ def analyze(
                 bootstrap_samples=bootstrap_samples,
                 seed=seed + 200 + index,
                 confidence_level=confidence_level,
-            ).to_json(),
-        }
+            )
         for index, method in enumerate(variants)
+    ]
+    if analysis_scope == "ABLATION_CORE":
+        ablation_contrasts = _holm(ablation_contrasts)
+    ablations = [
+        {"method": method, **item.to_json()}
+        for method, item in zip(variants, ablation_contrasts)
     ]
     statuses = Counter(
         (row["method"], row["termination"], row.get("solver_status", ""))
         for row in selected
     )
+    inference_class = family_inference_class(cell_plan_family)
     confirmatory_ready = (
         evidence == ["confirmatory"]
+        and inference_class == CONFIRMATORY_INFERENCE_CLASS
         and primary is not None
         and primary.repository_count >= 20
     )
@@ -988,8 +1083,11 @@ def analyze(
             if row.get("parameters_file_checksum")
         }
     )
-    reportable = evidence == ["confirmatory"]
-    return {
+    reportable = (
+        evidence == ["confirmatory"]
+        and inference_class == CONFIRMATORY_INFERENCE_CLASS
+    )
+    report: dict[str, object] = {
         "schema_version": "1.0.0",
         "evidence_classes": evidence,
         "reportable": reportable,
@@ -1065,6 +1163,30 @@ def analyze(
             for (method, termination, solver_status), count in sorted(statuses.items())
         ],
     }
+    if analysis_scope in {"ABLATION_CORE", "LOG_LINEAR_EXPLORATORY"}:
+        report["inference_class"] = inference_class
+        report["estimand"] = {
+            "name": "repository_mean_paired_relative_cost_difference",
+            "formula": "(variant_cost - pact_cost) / pact_cost",
+            "direction": {
+                "positive": "variant has higher modeled social cost; favors pact",
+                "negative": "variant has lower modeled social cost; favors variant",
+            },
+            "aggregation": (
+                "paired cell effects are averaged within manifest, then within "
+                "repository; uncertainty bootstraps repositories"
+            ),
+            "missingness": (
+                "complete valid paired cells only; no imputation or synthetic "
+                "costs; protocol-authorized pact_log_linear budget exhaustion is "
+                "retained as an observed result"
+            ),
+        }
+    if analysis_scope == "LOG_LINEAR_EXPLORATORY":
+        provenance = report["provenance"]
+        assert isinstance(provenance, dict)
+        provenance["selection_lock_checksum"] = selection_lock_checksum
+    return report
 
 
 def adjusted_robustness_model(

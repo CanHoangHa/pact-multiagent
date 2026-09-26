@@ -42,6 +42,9 @@ EPISODE_COLUMNS = (
     "cell_plan_id",
     "cell_plan_family",
     "cell_plan_checksum",
+    "inference_class",
+    "selection_identity_sha256",
+    "selection_lock_checksum",
     "bundle_checksum",
     "manifest_list_checksum",
     "bundle_generation_revision",
@@ -142,6 +145,9 @@ class EpisodeRow:
     cell_plan_id: str | None
     cell_plan_family: str | None
     cell_plan_checksum: str | None
+    inference_class: str | None
+    selection_identity_sha256: str | None
+    selection_lock_checksum: str | None
     bundle_checksum: str | None
     manifest_list_checksum: str | None
     bundle_generation_revision: str | None
@@ -563,6 +569,11 @@ def evaluate_trace(path: str | Path, episode: AdaptedEpisode) -> EpisodeRow:
         cell_plan_id=getattr(first, 'cell_plan_id', None),
         cell_plan_family=getattr(first, 'cell_plan_family', None),
         cell_plan_checksum=getattr(first, 'cell_plan_checksum', None),
+        inference_class=getattr(first, 'inference_class', None),
+        selection_identity_sha256=getattr(
+            first, 'selection_identity_sha256', None
+        ),
+        selection_lock_checksum=getattr(first, 'selection_lock_checksum', None),
         bundle_checksum=getattr(first, 'bundle_checksum', None),
         manifest_list_checksum=getattr(first, 'manifest_list_checksum', None),
         bundle_generation_revision=getattr(

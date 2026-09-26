@@ -121,7 +121,38 @@ $PreflightRoot = New-Item -ItemType Directory -Force (Join-Path $ReleaseRoot 'pr
 Do not dispatch until all four reports have `errors: []` and independent review
 accepts the image, release locks and handoff checksums.
 
-## 5. Operator execution after approval
+## 5. ETA and disk readiness gate
+
+Before dispatch, each assigned machine must provide a measured sample from the
+same image and storage path. Use at least 1,000 cells. The gate projects one
+139,968-cell shard with a 25% disk safety factor, retains 40 GiB free, and
+rejects a projected runtime above 36 hours. The complete release bound by the
+report is 559,872 cells.
+
+```powershell
+$Shard = '01'
+$RunId = "confirmatory-v6-active-v5-ablation-core-r2-shard-$Shard"
+$SampleCells = 1000       # replace with measured value
+$SampleSeconds = 1        # replace with measured elapsed seconds
+$SampleBytes = 1          # replace with measured output-byte growth
+$FreeBytes = (Get-PSDrive -Name C).Free  # use the actual output volume
+$ReserveBytes = 40GB
+$Readiness = Join-Path $PreflightRoot "readiness-shard-$Shard.json"
+
+python artifact/scripts/check_dispatch_readiness.py `
+  --release-set (Join-Path $ReleaseRoot 'release_set.json') `
+  --run-id $RunId `
+  --sample-cells $SampleCells --sample-seconds $SampleSeconds `
+  --sample-bytes $SampleBytes --free-bytes $FreeBytes `
+  --reserve-bytes $ReserveBytes --max-hours 36 `
+  --disk-safety-factor 1.25 --output $Readiness
+if ($LASTEXITCODE -ne 0) { throw "dispatch readiness failed: shard-$Shard" }
+```
+
+Do not use the placeholder sample values above. All four operator reports must
+say `status: PASS`; retain them with the preflight reports.
+
+## 6. Operator execution after approval
 
 Assign one shard per operator. Use an empty output root and the exact lock-bound
 run ID. Example for shard 01:

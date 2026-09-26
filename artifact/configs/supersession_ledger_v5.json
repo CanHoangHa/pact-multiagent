@@ -90,6 +90,54 @@
       "analysis_eligibility": "audit_only",
       "resume_eligible": false,
       "reason": "Trace identity predates schema 2.0 and the execution revision changed."
+    },
+    {
+      "run_id": "confirmatory-v6-active-v5-ablation-r1-shard-01",
+      "protocol_version": "runtime-confirmatory-v5",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The approved log-linear feasibility rescope superseded the five-method full-grid ablation-r1 release. Partial output is retained as audit evidence only and must not be resumed or imported into replacement releases.",
+      "superseded_by": [
+        "confirmatory_v6_active_v5_ablation_core_r2",
+        "confirmatory_v6_active_v5_log_linear_sensitivity_r1"
+      ]
+    },
+    {
+      "run_id": "confirmatory-v6-active-v5-ablation-r1-shard-02",
+      "protocol_version": "runtime-confirmatory-v5",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The approved log-linear feasibility rescope superseded the five-method full-grid ablation-r1 release. Partial output is retained as audit evidence only and must not be resumed or imported into replacement releases.",
+      "superseded_by": [
+        "confirmatory_v6_active_v5_ablation_core_r2",
+        "confirmatory_v6_active_v5_log_linear_sensitivity_r1"
+      ]
+    },
+    {
+      "run_id": "confirmatory-v6-active-v5-ablation-r1-shard-03",
+      "protocol_version": "runtime-confirmatory-v5",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The approved log-linear feasibility rescope superseded the five-method full-grid ablation-r1 release. Partial output is retained as audit evidence only and must not be resumed or imported into replacement releases.",
+      "superseded_by": [
+        "confirmatory_v6_active_v5_ablation_core_r2",
+        "confirmatory_v6_active_v5_log_linear_sensitivity_r1"
+      ]
+    },
+    {
+      "run_id": "confirmatory-v6-active-v5-ablation-r1-shard-04",
+      "protocol_version": "runtime-confirmatory-v5",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The approved log-linear feasibility rescope superseded the five-method full-grid ablation-r1 release. Partial output is retained as audit evidence only and must not be resumed or imported into replacement releases.",
+      "superseded_by": [
+        "confirmatory_v6_active_v5_ablation_core_r2",
+        "confirmatory_v6_active_v5_log_linear_sensitivity_r1"
+      ]
     }
   ]
 }

@@ -429,7 +429,9 @@ def test_ablation_core_scope_uses_only_three_deterministic_variants():
     assert result["analysis_classification"] == "confirmatory"
     assert result["primary"]["decision_status"] == "not_applicable_analysis_scope"
     assert {item["method"] for item in result["ablations"]} == methods - {"pact"}
+    assert all(item["holm_adjusted_p"] is not None for item in result["ablations"])
     assert result["provenance"]["selection_identity_sha256"] is None
+    assert result["estimand"]["formula"] == "(variant_cost - pact_cost) / pact_cost"
 
     mixed = deepcopy(rows)
     mixed[-1]["cell_plan_family"] = "log_linear_exploratory"
@@ -454,6 +456,9 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
     _bind_v5_identity(rows)
     for row in rows:
         row["cell_plan_family"] = "log_linear_exploratory"
+        row["inference_class"] = "exploratory_sensitivity"
+        row["selection_identity_sha256"] = "9" * 64
+        row["selection_lock_checksum"] = "8" * 64
 
     result = analyze(
         rows,
@@ -461,6 +466,7 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
         analysis_scope="LOG_LINEAR_EXPLORATORY",
         cell_plan_family="log_linear_exploratory",
         selection_identity_sha256="9" * 64,
+        selection_lock_checksum="8" * 64,
         selection_coverage={
             "repositories": {"repo-a": 1, "repo-b": 1},
             "N": {"4": 2},
@@ -469,7 +475,10 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
     )
 
     assert result["analysis_classification"] == "exploratory"
+    assert result["inference_class"] == "exploratory_sensitivity"
+    assert result["reportable"] is False
     assert result["provenance"]["selection_identity_sha256"] == "9" * 64
+    assert result["provenance"]["selection_lock_checksum"] == "8" * 64
     assert result["selection_coverage"]["repositories"] == {
         "repo-a": 1,
         "repo-b": 1,
@@ -493,6 +502,9 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
     )
     _bind_v5_identity([extra])
     extra["cell_plan_family"] = "log_linear_exploratory"
+    extra["inference_class"] = "exploratory_sensitivity"
+    extra["selection_identity_sha256"] = "9" * 64
+    extra["selection_lock_checksum"] = "8" * 64
     invalid.append(extra)
     with pytest.raises(ValueError, match="outside the requested cell-plan"):
         validate_analysis_inputs(
@@ -500,6 +512,8 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
             protocol,
             analysis_scope="LOG_LINEAR_EXPLORATORY",
             cell_plan_family="log_linear_exploratory",
+            selection_identity_sha256="9" * 64,
+            selection_lock_checksum="8" * 64,
         )
 
 

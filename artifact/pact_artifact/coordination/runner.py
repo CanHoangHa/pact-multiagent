@@ -279,6 +279,16 @@ class AllocationRunner:
             )
             for field_name in environment_fields
         }
+        for field_name in (
+            'selection_identity_sha256',
+            'selection_lock_checksum',
+        ):
+            value = self.environment_identity.get(
+                field_name,
+                os.environ.get('PACT_' + field_name.upper(), ''),
+            )
+            if value:
+                environment[field_name] = value
         if self.trace_schema_version != TRACE_SCHEMA_VERSION:
             environment = {
                 field_name: '' for field_name in TRACE_ENVIRONMENT_FIELDS

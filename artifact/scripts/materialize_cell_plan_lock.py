@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import inspect
 from importlib import metadata as package_metadata
 import json
 import os
@@ -43,6 +44,8 @@ from pact_artifact.coordination.methods.ilp import (  # noqa: E402
     solver_identity_checksum,
     validate_solver_protocol,
 )
+from pact_artifact.coordination.methods import RUNNABLE_METHODS  # noqa: E402
+from pact_artifact.game import PactEngine, PactRunConfig  # noqa: E402
 from pact_artifact.coordination.protocol import (  # noqa: E402
     approved_solver_profile,
     iter_protocol_cells,
@@ -80,6 +83,13 @@ from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa
 SCHEMA = CELL_PLAN_LOCK_V2_SCHEMA
 LOCK_VERSION = 2
 FAMILIES = CELL_PLAN_FAMILIES
+PACT_IMPLEMENTATION_METHODS = (
+    "pact",
+    "pact_no_prices",
+    "pact_congestion_only",
+    "pact_conflict_only",
+    "pact_log_linear",
+)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -93,6 +103,51 @@ def sha256_file(path: str | Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def method_implementation_inventory(repo_root: str | Path) -> dict[str, Any]:
+    """Hash executable PACT/ablation source bytes and bind each factory identity."""
+
+    root = Path(repo_root).resolve()
+    engine_sources = (PactEngine, PactRunConfig)
+    records: list[dict[str, Any]] = []
+    for method_id in PACT_IMPLEMENTATION_METHODS:
+        factory = RUNNABLE_METHODS[method_id]
+        source_paths: dict[str, Path] = {}
+        for source_type in (factory, *engine_sources):
+            raw_path = inspect.getsourcefile(source_type)
+            if raw_path is None:
+                raise ValueError(
+                    f"cannot locate implementation source for {source_type!r}"
+                )
+            source = Path(raw_path).resolve()
+            try:
+                relative = source.relative_to(root).as_posix()
+            except ValueError as error:
+                raise ValueError(
+                    f"implementation source escapes repository: {source}"
+                ) from error
+            source_paths[relative] = source
+        sources = [
+            {"path": relative, "sha256": sha256_file(source)}
+            for relative, source in sorted(source_paths.items())
+        ]
+        descriptor = {
+            "method_id": method_id,
+            "factory": f"{factory.__module__}.{factory.__qualname__}",
+            "sources": sources,
+        }
+        records.append(
+            {
+                **descriptor,
+                "implementation_sha256": canonical_json_sha256(descriptor),
+            }
+        )
+    return {
+        "schema": "pact.method-implementation-inventory/v1",
+        "methods": records,
+        "inventory_sha256": canonical_json_sha256(records),
+    }
 
 
 def _posix_path(value: str | Path) -> str:
@@ -574,6 +629,13 @@ def build_lock(
         "solver_identity_checksum": environment["solver_identity_checksum"],
         "source_metadata": source_metadata,
     }
+    implementation_inventory = method_implementation_inventory(repo_root)
+    contract_provenance["method_implementation_inventory"] = (
+        implementation_inventory["methods"]
+    )
+    contract_provenance["method_implementation_inventory_checksum"] = (
+        implementation_inventory["inventory_sha256"]
+    )
     if selection_identity is not None:
         contract_provenance["selection_identity"] = dict(selection_identity)
     payload = build_cell_plan_lock_v2(

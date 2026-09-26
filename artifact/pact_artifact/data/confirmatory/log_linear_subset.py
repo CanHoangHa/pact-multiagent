@@ -14,16 +14,11 @@ SELECTION_MANIFEST_SCHEMA = "pact.log-linear-selection-manifest/v1"
 SELECTION_REPORT_SCHEMA = "pact.log-linear-selection-report/v1"
 SELECTION_LOCK_SCHEMA = "pact.log-linear-selection-lock/v1"
 SHARDS = ("01", "02", "03", "04")
-REQUIRED_FIELDS = frozenset(
-    {
-        "episode_id",
-        "manifest_checksum",
-        "manifest_path",
-        "repository_id",
-        "N",
-        "interaction_control_class",
-    }
-)
+IDENTITY_FIELD_ALIASES = {
+    "episode_id": ("episode_id", "manifest_id"),
+    "manifest_checksum": ("manifest_checksum", "sha256"),
+    "manifest_path": ("manifest_path", "path"),
+}
 PROHIBITED_FIELDS = frozenset(
     {
         "method",
@@ -70,36 +65,139 @@ def _is_sha256(value: Any) -> bool:
     return value == value.lower()
 
 
-def _normalize_index_row(raw: Mapping[str, Any], *, line_number: int) -> dict[str, Any]:
-    missing = REQUIRED_FIELDS.difference(raw)
-    if missing:
+def _aliased_value(
+    raw: Mapping[str, Any], canonical: str, *, line_number: int
+) -> Any:
+    aliases = IDENTITY_FIELD_ALIASES[canonical]
+    present = [name for name in aliases if name in raw]
+    if not present:
         raise LogLinearSelectionError(
-            f"manifest index line {line_number} lacks {sorted(missing)}"
+            f"manifest index line {line_number} lacks {list(aliases)}"
         )
+    values = {str(raw[name]) for name in present}
+    if len(values) != 1:
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} has conflicting {canonical} aliases"
+        )
+    return raw[present[0]]
+
+
+def _resolve_manifest_path(
+    index_path: Path, raw_path: str, *, repo_root: str | Path | None
+) -> Path:
+    candidate = Path(raw_path)
+    if candidate.is_absolute():
+        return candidate.resolve()
+    candidates: list[Path] = []
+    if repo_root is not None:
+        candidates.append(Path(repo_root).resolve() / candidate)
+    candidates.append(index_path.parent / candidate)
+    if candidate.parts and candidate.parts[0] == "artifact":
+        for parent in index_path.resolve().parents:
+            if (parent / "artifact").is_dir():
+                candidates.append(parent / candidate)
+                break
+    existing = sorted({path.resolve() for path in candidates if path.is_file()})
+    if len(existing) != 1:
+        raise LogLinearSelectionError(
+            f"manifest path does not resolve uniquely: {raw_path}"
+        )
+    return existing[0]
+
+
+def _manifest_strata(
+    manifest_path: Path,
+    *,
+    expected_checksum: str,
+    expected_episode_id: str,
+    line_number: int,
+) -> tuple[str, int, str]:
+    actual_checksum = sha256_file(manifest_path)
+    if actual_checksum != expected_checksum:
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} checksum mismatch before strata read"
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} references an unreadable manifest"
+        ) from error
+    if not isinstance(manifest, dict):
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} references a non-object manifest"
+        )
+    if str(manifest.get("episode_id", "")) != expected_episode_id:
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} episode identity disagrees with manifest"
+        )
+    notes = manifest.get("notes")
+    overlap = notes.get("overlap") if isinstance(notes, dict) else None
+    repository_id = str(manifest.get("repository", ""))
+    task_count = overlap.get("N") if isinstance(overlap, dict) else None
+    interaction_class = (
+        str(notes.get("interaction_control_class", ""))
+        if isinstance(notes, dict)
+        else ""
+    )
+    if (
+        not repository_id
+        or isinstance(task_count, bool)
+        or not isinstance(task_count, int)
+        or task_count <= 0
+        or not interaction_class
+    ):
+        raise LogLinearSelectionError(
+            f"manifest index line {line_number} has incomplete production strata"
+        )
+    return repository_id, task_count, interaction_class
+
+
+def _normalize_index_row(
+    raw: Mapping[str, Any],
+    *,
+    line_number: int,
+    index_path: Path,
+    repo_root: str | Path | None,
+) -> dict[str, Any]:
     forbidden = PROHIBITED_FIELDS.intersection(raw)
     if forbidden:
         raise LogLinearSelectionError(
             "selection input contains outcome/runtime fields: "
             f"{sorted(forbidden)}"
         )
-    episode_id = str(raw["episode_id"])
-    checksum = str(raw["manifest_checksum"])
-    manifest_path = str(raw["manifest_path"]).replace("\\", "/").lstrip("./")
-    repository_id = str(raw["repository_id"])
-    interaction_class = str(raw["interaction_control_class"])
-    task_count = raw["N"]
-    if isinstance(task_count, bool) or not isinstance(task_count, int) or task_count <= 0:
-        raise LogLinearSelectionError(f"manifest index line {line_number} has invalid N")
+    episode_id = str(_aliased_value(raw, "episode_id", line_number=line_number))
+    checksum = str(
+        _aliased_value(raw, "manifest_checksum", line_number=line_number)
+    )
+    manifest_path = str(
+        _aliased_value(raw, "manifest_path", line_number=line_number)
+    ).replace("\\", "/")
     if (
         not episode_id
         or not manifest_path
-        or not repository_id
-        or not interaction_class
         or not _is_sha256(checksum)
     ):
         raise LogLinearSelectionError(
             f"manifest index line {line_number} has invalid selection identity"
         )
+    resolved = _resolve_manifest_path(index_path, manifest_path, repo_root=repo_root)
+    repository_id, task_count, interaction_class = _manifest_strata(
+        resolved,
+        expected_checksum=checksum,
+        expected_episode_id=episode_id,
+        line_number=line_number,
+    )
+    supplied_strata = {
+        "repository_id": repository_id,
+        "N": task_count,
+        "interaction_control_class": interaction_class,
+    }
+    for field, derived in supplied_strata.items():
+        if field in raw and raw[field] != derived:
+            raise LogLinearSelectionError(
+                f"manifest index line {line_number} {field} disagrees with manifest"
+            )
     return {
         "episode_id": episode_id,
         "manifest_checksum": checksum,
@@ -110,7 +208,9 @@ def _normalize_index_row(raw: Mapping[str, Any], *, line_number: int) -> dict[st
     }
 
 
-def load_manifest_index(path: str | Path) -> list[dict[str, Any]]:
+def load_manifest_index(
+    path: str | Path, *, repo_root: str | Path | None = None
+) -> list[dict[str, Any]]:
     source = Path(path)
     rows: list[dict[str, Any]] = []
     for line_number, line in enumerate(
@@ -128,7 +228,14 @@ def load_manifest_index(path: str | Path) -> list[dict[str, Any]]:
             raise LogLinearSelectionError(
                 f"manifest index line {line_number} is not an object"
             )
-        rows.append(_normalize_index_row(raw, line_number=line_number))
+        rows.append(
+            _normalize_index_row(
+                raw,
+                line_number=line_number,
+                index_path=source,
+                repo_root=repo_root,
+            )
+        )
     if not rows:
         raise LogLinearSelectionError("manifest index is empty")
     episodes = [row["episode_id"] for row in rows]
@@ -264,7 +371,10 @@ def _resolve_runlist_rows(
         matches = [
             row
             for suffix, row in by_suffix.items()
-            if entry == suffix or entry.endswith("/" + suffix)
+            if entry == suffix
+            or entry.endswith("/" + suffix)
+            or suffix.endswith("/" + entry.lstrip("./"))
+            or Path(entry).name == Path(suffix).name
         ]
         if len(matches) != 1:
             raise LogLinearSelectionError(
