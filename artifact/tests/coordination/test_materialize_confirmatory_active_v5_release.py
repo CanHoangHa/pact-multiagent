@@ -161,6 +161,7 @@ def test_materializes_disjoint_portable_release_without_overwrite(
     assert (output / "runlists/shard-04.txt").read_text() == "rows\n"
     assert (output / "locks/shard-01/cell_plan_lock.json").is_file()
     assert (output / "releases/shard-04/release.json").is_file()
+    assert json.loads((output / "release_set.json").read_text()) == summary
 
     with pytest.raises(FileExistsError, match="already exists"):
         module.materialize(arguments)

@@ -238,21 +238,23 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 f"{len(all_manifest_ids)}"
             )
         _copy_release_inputs(source_root, temporary)
+        summary = {
+            "schema": "pact.active-v5-confirmatory-release-set/v2",
+            "release_root": release_root_reference,
+            "execution_image": image_digest,
+            "execution_revision": os.environ.get("PACT_BUILD_REVISION", ""),
+            "repo_tree_sha256": os.environ.get("PACT_BUILD_TREE_SHA256", ""),
+            "manifest_count": len(all_manifest_ids),
+            "release_count": len(releases),
+            "releases": releases,
+        }
+        (temporary / "release_set.json").write_bytes(contract_json_bytes(summary))
         temporary.replace(output_root)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
 
-    return {
-        "schema": "pact.active-v5-confirmatory-release-set/v2",
-        "release_root": release_root_reference,
-        "execution_image": image_digest,
-        "execution_revision": os.environ.get("PACT_BUILD_REVISION", ""),
-        "repo_tree_sha256": os.environ.get("PACT_BUILD_TREE_SHA256", ""),
-        "manifest_count": len(all_manifest_ids),
-        "release_count": len(releases),
-        "releases": releases,
-    }
+    return summary
 
 
 def _parser() -> argparse.ArgumentParser:
