@@ -103,6 +103,15 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError(
             "scope must be primary, ablation-core, or log-linear-sensitivity"
         )
+    sensitivity_release_revision = getattr(
+        args, "sensitivity_release_revision", "r1"
+    )
+    if sensitivity_release_revision not in {"r1", "r2"}:
+        raise ValueError("sensitivity release revision must be r1 or r2")
+    if scope != "log-linear-sensitivity" and sensitivity_release_revision != "r1":
+        raise ValueError(
+            "sensitivity release revision is valid only for log-linear-sensitivity"
+        )
     scope_config = {
         "primary": {
             "family": PRIMARY_FAMILY,
@@ -118,7 +127,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
         },
         "log-linear-sensitivity": {
             "family": LOG_LINEAR_EXPLORATORY_FAMILY,
-            "machine": "log-linear-sensitivity-r1",
+            "machine": f"log-linear-sensitivity-{sensitivity_release_revision}",
             "manifests_per_shard": 243,
             "manifest_count": 972,
         },
@@ -222,19 +231,23 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 )
             else:
                 release_id = (
-                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
                 release_namespace = (
-                    "pact/confirmatory/v6/active-v5-log-linear-sensitivity-r1/"
+                    "pact/confirmatory/v6/active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}/"
                     f"{shard_name}"
                 )
                 cell_plan_id = (
-                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
                 run_id = (
-                    "confirmatory-v6-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-v6-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
             result_path = runtime_output_root / "results" / f"{run_id}.csv"
@@ -392,6 +405,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--bundle-generation-revision", required=True)
     parser.add_argument("--analysis-revision", required=True)
     parser.add_argument("--selection-root")
+    parser.add_argument(
+        "--sensitivity-release-revision",
+        choices=("r1", "r2"),
+        default="r1",
+    )
     return parser
 
 

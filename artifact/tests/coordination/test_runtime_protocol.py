@@ -451,6 +451,27 @@ def test_runner_accepts_the_checked_in_runtime_protocol_v4():
     assert runner.runtime_spec.solver_config["process_time_limit_seconds"] == 6.0
 
 
+def test_runner_accepts_exploratory_selection_provenance():
+    manifest = make_manifest()
+    spec = runtime_spec(manifest)
+    episode = adapt(manifest, load_parameters(), runtime_spec=spec)
+
+    runner = AllocationRunner(
+        episode,
+        run_id="exploratory-selection",
+        runtime_spec=spec,
+        environment_identity={
+            "selection_identity_sha256": "8" * 64,
+            "selection_lock_checksum": "9" * 64,
+        },
+    )
+
+    assert runner.environment_identity == {
+        "selection_identity_sha256": "8" * 64,
+        "selection_lock_checksum": "9" * 64,
+    }
+
+
 def test_adapter_requires_explicit_runtime_spec():
     with pytest.raises(TypeError, match="runtime_spec is required"):
         adapt(make_manifest(), load_parameters())

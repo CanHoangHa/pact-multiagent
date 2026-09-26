@@ -178,7 +178,11 @@ class AllocationRunner:
         supplied_environment = dict(environment_identity or {})
         unknown_environment = set(supplied_environment) - set(
             ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
-        ) - {"resource_contract_identity"}
+        ) - {
+            "resource_contract_identity",
+            "selection_identity_sha256",
+            "selection_lock_checksum",
+        }
         if unknown_environment:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'

@@ -1,5 +1,10 @@
 # Confirmatory v6 log-linear exploratory sensitivity r1 runbook
 
+> **SUPERSEDED — DO NOT DISPATCH OR RESUME.** The r1 image rejects its locked
+> selection provenance before the first cell. Use
+> `CONFIRMATORY_V6_LOG_LINEAR_SENSITIVITY_R2_RERELEASE_UBUNTU.md` to build and
+> review the corrective r2 release.
+
 This runbook selects a locked pre-outcome 25% manifest subset and creates a
 separate exploratory release containing only `pact` and `pact_log_linear`.
 It is not a confirmatory RQ3 release. Commands are PowerShell commands run from
