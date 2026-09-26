@@ -54,8 +54,7 @@ def _arguments(root: Path) -> argparse.Namespace:
         image_digest=f"sha256:{'a' * 64}",
         bundle_generation_revision="b" * 40,
         analysis_revision="c" * 40,
-        expected_manifest_count=8,
-        expected_manifests_per_shard=2,
+        selection_root=None,
     )
 
 
@@ -103,7 +102,7 @@ def test_materializes_disjoint_portable_release_without_overwrite(
         shard = shard_path.stem.removeprefix("shard-")
         return [
             {"manifest_id": f"ep-{shard}-{index}", "path": f"m/{shard}-{index}.json", "sha256": "d" * 64}
-            for index in range(2)
+            for index in range(972)
         ]
 
     lock_calls: list[dict[str, object]] = []
@@ -146,7 +145,7 @@ def test_materializes_disjoint_portable_release_without_overwrite(
     summary = module.materialize(arguments)
 
     output = Path(arguments.output_root)
-    assert summary["manifest_count"] == 8
+    assert summary["manifest_count"] == 3_888
     assert summary["release_count"] == 4
     assert len(lock_calls) == 4
     assert all(
@@ -167,7 +166,7 @@ def test_materializes_disjoint_portable_release_without_overwrite(
         module.materialize(arguments)
 
 
-def test_materializes_ablation_scope_with_matching_run_machine_binding(
+def test_materializes_ablation_core_scope_with_matching_run_machine_binding(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
@@ -215,7 +214,7 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
             "lock_checksum": "e" * 64,
             "manifest_index_sha256": "f" * 64,
             "cell_plan_checksum": "1" * 64,
-            "cell_count": 174_960,
+            "cell_count": 139_968,
         },
     )
     monkeypatch.setattr(
@@ -241,22 +240,22 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
     )
 
     arguments = _arguments(tmp_path)
-    arguments.scope = "ablation"
-    arguments.output_root = str(tmp_path / "runtime-ablation")
-    arguments.release_root_reference = "artifact/data/runtime-ablation"
-    arguments.expected_manifest_count = 3_888
-    arguments.expected_manifests_per_shard = 972
+    arguments.scope = "ablation-core"
+    arguments.output_root = str(tmp_path / "runtime-ablation-core")
+    arguments.release_root_reference = "artifact/data/runtime-ablation-core"
     summary = module.materialize(arguments)
 
     assert len(lock_calls) == 4
-    assert {call["cell_plan_family"] for call in lock_calls} == {"primary_ablation"}
-    assert {call["machine"] for call in lock_calls} == {"ablation-r1"}
+    assert {call["cell_plan_family"] for call in lock_calls} == {
+        "primary_ablation_core"
+    }
+    assert {call["machine"] for call in lock_calls} == {"ablation-core-r2"}
     assert all("runtime-r2" not in str(call["run_id"]) for call in lock_calls)
-    assert all("ablation-r1" in str(call["run_id"]) for call in lock_calls)
+    assert all("ablation-core-r2" in str(call["run_id"]) for call in lock_calls)
     assert summary["manifest_count"] == 3_888
-    assert sum(release["cell_count"] for release in summary["releases"]) == 699_840
+    assert sum(release["cell_count"] for release in summary["releases"]) == 559_872
     assert {release["manifest_count"] for release in summary["releases"]} == {972}
-    assert {release["cell_count"] for release in summary["releases"]} == {174_960}
+    assert {release["cell_count"] for release in summary["releases"]} == {139_968}
     shard_sets = list(manifests_by_shard.values())
     assert len(set().union(*shard_sets)) == 3_888
     assert all(
@@ -264,3 +263,107 @@ def test_materializes_ablation_scope_with_matching_run_machine_binding(
         for index, left in enumerate(shard_sets)
         for right in shard_sets[index + 1 :]
     )
+
+
+def test_materializes_locked_log_linear_sensitivity_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    source = tmp_path / "source"
+    selection = tmp_path / "selection"
+    for directory in (
+        source / "archives",
+        source / "runlists",
+        selection / "runlists",
+    ):
+        directory.mkdir(parents=True)
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "artifact/configs").mkdir(parents=True)
+    (tmp_path / "artifact/configs/runtime_protocol_v5.yaml").write_text("protocol")
+    (tmp_path / "artifact/configs/parameters.yaml").write_text("parameters")
+    (tmp_path / "uv.lock").write_text("lock")
+    (source / "manifest_index.jsonl").write_text("index\n")
+    (source / "source_metadata.json").write_text(json.dumps({"schema": "source"}))
+    (selection / "selection_lock.json").write_text("locked-selection\n")
+    (selection / "selection_report.json").write_text("report\n")
+    for shard in module.SHARDS:
+        (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
+        (source / "runlists" / f"shard-{shard}.txt").write_text("full\n")
+        (selection / "runlists" / f"shard-{shard}.txt").write_text("selected\n")
+
+    def records(*, shard_path: Path, **_: object) -> list[dict[str, str]]:
+        shard = Path(shard_path).stem
+        return [
+            {
+                "manifest_id": f"ep-{shard}-{index:04d}",
+                "path": f"m/{shard}-{index:04d}.json",
+                "sha256": "d" * 64,
+            }
+            for index in range(243)
+        ]
+
+    lock_calls: list[dict[str, object]] = []
+    monkeypatch.setattr(module, "collect_manifest_records", records)
+    monkeypatch.setattr(
+        module,
+        "verify_selection_package",
+        lambda _: {
+            "selection_namespace": module.SELECTION_NAMESPACE,
+            "selection_identity_sha256": "9" * 64,
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "build_lock",
+        lambda **kwargs: lock_calls.append(kwargs)
+        or {
+            "schema": "pact.cell-plan-lock/v2",
+            "lock_checksum": "e" * 64,
+            "manifest_index_sha256": "f" * 64,
+            "cell_plan_checksum": "1" * 64,
+            "cell_count": 2_916,
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "write_lock",
+        lambda path, payload: Path(path).write_text(json.dumps(payload)),
+    )
+    monkeypatch.setattr(
+        module,
+        "load_runtime_protocol",
+        lambda _: SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5", checksum="2" * 64
+        ),
+    )
+    monkeypatch.setattr(
+        module, "build_release_descriptor", lambda **_: {"release_checksum": "3" * 64}
+    )
+    monkeypatch.setattr(module, "validate_release_lock_pair", lambda *_, **__: None)
+    monkeypatch.setattr(
+        module,
+        "contract_json_bytes",
+        lambda payload: json.dumps(payload).encode(),
+    )
+
+    arguments = _arguments(tmp_path)
+    arguments.scope = "log-linear-sensitivity"
+    arguments.selection_root = str(selection)
+    arguments.output_root = str(tmp_path / "runtime-log-linear")
+    arguments.release_root_reference = "artifact/data/runtime-log-linear"
+    summary = module.materialize(arguments)
+
+    assert summary["manifest_count"] == 972
+    assert {release["manifest_count"] for release in summary["releases"]} == {243}
+    assert {release["cell_count"] for release in summary["releases"]} == {2_916}
+    assert {call["cell_plan_family"] for call in lock_calls} == {
+        "log_linear_exploratory"
+    }
+    assert {call["machine"] for call in lock_calls} == {
+        "log-linear-sensitivity-r1"
+    }
+    assert all(call["selection_identity"] for call in lock_calls)
+    assert summary["selection"]["selection_identity_sha256"] == "9" * 64
+    assert (
+        Path(arguments.output_root) / "selection" / "selection_lock.json"
+    ).is_file()

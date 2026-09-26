@@ -30,12 +30,22 @@ for import_root in (ARTIFACT_ROOT, SCRIPTS_ROOT):
         sys.path.insert(0, str(import_root))
 
 from materialize_cell_plan_lock import build_lock, collect_manifest_records, write_lock
+from pact_artifact.coordination.cell_plan_families import (
+    CORE_ABLATION_FAMILY,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
+    PRIMARY_FAMILY,
+)
 from pact_artifact.coordination.protocol import load_runtime_protocol
 from pact_artifact.coordination.release_contract import (
     build_release_descriptor,
     contract_json_bytes,
     normalize_contract_path,
     validate_release_lock_pair,
+)
+from pact_artifact.data.confirmatory.log_linear_subset import (
+    SELECTION_NAMESPACE,
+    sha256_file,
+    verify_selection_package,
 )
 
 
@@ -61,11 +71,19 @@ def _load_object(path: Path, field: str) -> dict[str, Any]:
     return value
 
 
-def _copy_release_inputs(source_root: Path, destination: Path) -> None:
+def _copy_release_inputs(
+    source_root: Path,
+    runlists_root: Path,
+    destination: Path,
+    *,
+    selection_root: Path | None,
+) -> None:
     for filename in ("manifest_index.jsonl", "source_metadata.json"):
         shutil.copy2(source_root / filename, destination / filename)
-    for directory in ("archives", "runlists"):
-        shutil.copytree(source_root / directory, destination / directory)
+    shutil.copytree(source_root / "archives", destination / "archives")
+    shutil.copytree(runlists_root, destination / "runlists")
+    if selection_root is not None:
+        shutil.copytree(selection_root, destination / "selection")
 
 
 def materialize(args: argparse.Namespace) -> dict[str, Any]:
@@ -80,9 +98,57 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     image_digest = args.image_digest or os.environ.get("PACT_EXECUTION_IMAGE", "")
     runtime_output_root = Path(args.runtime_output_root)
     scope = args.scope
-    if scope not in {"primary", "ablation"}:
-        raise ValueError("scope must be primary or ablation")
-    cell_plan_family = "primary_gamma" if scope == "primary" else "primary_ablation"
+    if scope not in {"primary", "ablation-core", "log-linear-sensitivity"}:
+        raise ValueError(
+            "scope must be primary, ablation-core, or log-linear-sensitivity"
+        )
+    scope_config = {
+        "primary": {
+            "family": PRIMARY_FAMILY,
+            "machine": "runtime-r2",
+            "manifests_per_shard": 972,
+            "manifest_count": 3888,
+        },
+        "ablation-core": {
+            "family": CORE_ABLATION_FAMILY,
+            "machine": "ablation-core-r2",
+            "manifests_per_shard": 972,
+            "manifest_count": 3888,
+        },
+        "log-linear-sensitivity": {
+            "family": LOG_LINEAR_EXPLORATORY_FAMILY,
+            "machine": "log-linear-sensitivity-r1",
+            "manifests_per_shard": 243,
+            "manifest_count": 972,
+        },
+    }[scope]
+    cell_plan_family = str(scope_config["family"])
+
+    selection_root: Path | None = None
+    selection_binding: dict[str, Any] | None = None
+    if scope == "log-linear-sensitivity":
+        if not args.selection_root:
+            raise ValueError("log-linear-sensitivity requires --selection-root")
+        selection_root = _path(args.selection_root)
+        selection_lock = verify_selection_package(selection_root)
+        if selection_lock.get("selection_namespace") != SELECTION_NAMESPACE:
+            raise ValueError("selection package namespace is not canonical")
+        selection_binding = {
+            "path": _reference(
+                release_root_reference, "selection/selection_lock.json"
+            ),
+            "sha256": sha256_file(selection_root / "selection_lock.json"),
+            "selection_identity_sha256": selection_lock[
+                "selection_identity_sha256"
+            ],
+        }
+    elif args.selection_root:
+        raise ValueError("--selection-root is valid only for log-linear-sensitivity")
+    runlists_root = (
+        selection_root / "runlists"
+        if selection_root is not None
+        else source_root / "runlists"
+    )
 
     if output_root.exists():
         raise FileExistsError(f"release output already exists: {output_root}")
@@ -112,7 +178,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
         (temporary / "releases").mkdir()
         for shard in SHARDS:
             shard_name = f"shard-{shard}"
-            runlist = source_root / "runlists" / f"{shard_name}.txt"
+            runlist = runlists_root / f"{shard_name}.txt"
             archive = source_root / "archives" / f"manifests-{shard_name}.zip"
             records = collect_manifest_records(
                 shard_path=runlist,
@@ -123,10 +189,11 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 bundle_root=REPO_ROOT,
                 archive_path=archive,
             )
-            if len(records) != args.expected_manifests_per_shard:
+            expected_per_shard = int(scope_config["manifests_per_shard"])
+            if len(records) != expected_per_shard:
                 raise ValueError(
                     f"{shard_name} has {len(records)} manifests; expected "
-                    f"{args.expected_manifests_per_shard}"
+                    f"{expected_per_shard}"
                 )
             manifest_ids = {record["manifest_id"] for record in records}
             overlap = all_manifest_ids.intersection(manifest_ids)
@@ -139,11 +206,34 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 release_namespace = f"pact/confirmatory/v6/active-v5-r2/{shard_name}"
                 cell_plan_id = f"confirmatory-active-v5-r2-primary-{shard_name}"
                 run_id = f"confirmatory-v6-active-v5-runtime-r2-{shard_name}-primary"
+            elif scope == "ablation-core":
+                release_id = f"confirmatory-active-v5-ablation-core-r2-{shard_name}"
+                release_namespace = (
+                    f"pact/confirmatory/v6/active-v5-ablation-core-r2/{shard_name}"
+                )
+                cell_plan_id = (
+                    f"confirmatory-active-v5-ablation-core-r2-{shard_name}"
+                )
+                run_id = (
+                    f"confirmatory-v6-active-v5-ablation-core-r2-{shard_name}"
+                )
             else:
-                release_id = f"confirmatory-active-v5-ablation-r1-{shard_name}"
-                release_namespace = f"pact/confirmatory/v6/active-v5-ablation-r1/{shard_name}"
-                cell_plan_id = f"confirmatory-active-v5-ablation-r1-{shard_name}"
-                run_id = f"confirmatory-v6-active-v5-ablation-r1-{shard_name}"
+                release_id = (
+                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    f"{shard_name}"
+                )
+                release_namespace = (
+                    "pact/confirmatory/v6/active-v5-log-linear-sensitivity-r1/"
+                    f"{shard_name}"
+                )
+                cell_plan_id = (
+                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    f"{shard_name}"
+                )
+                run_id = (
+                    "confirmatory-v6-active-v5-log-linear-sensitivity-r1-"
+                    f"{shard_name}"
+                )
             result_path = runtime_output_root / "results" / f"{run_id}.csv"
             journal_path = Path(f"{result_path}.journal.jsonl")
 
@@ -172,7 +262,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 manifest_index_reference=index_reference,
                 partition="confirmatory",
                 run_id=run_id,
-                machine="runtime-r2" if scope == "primary" else "ablation-r1",
+                machine=str(scope_config["machine"]),
                 shard=shard_name,
                 output_path=result_path,
                 journal_path=journal_path,
@@ -183,6 +273,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 evidence_class="confirmatory",
                 source_metadata=source_metadata,
                 repo_root=REPO_ROOT,
+                selection_identity=selection_binding,
             )
             write_lock(lock_path, lock)
             release = build_release_descriptor(
@@ -232,12 +323,18 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 }
             )
 
-        if len(all_manifest_ids) != args.expected_manifest_count:
+        expected_manifest_count = int(scope_config["manifest_count"])
+        if len(all_manifest_ids) != expected_manifest_count:
             raise ValueError(
-                f"expected {args.expected_manifest_count} disjoint manifests, got "
+                f"expected {expected_manifest_count} disjoint manifests, got "
                 f"{len(all_manifest_ids)}"
             )
-        _copy_release_inputs(source_root, temporary)
+        _copy_release_inputs(
+            source_root,
+            runlists_root,
+            temporary,
+            selection_root=selection_root,
+        )
         summary = {
             "schema": "pact.active-v5-confirmatory-release-set/v2",
             "release_root": release_root_reference,
@@ -248,6 +345,8 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             "release_count": len(releases),
             "releases": releases,
         }
+        if selection_binding is not None:
+            summary["selection"] = selection_binding
         (temporary / "release_set.json").write_bytes(contract_json_bytes(summary))
         temporary.replace(output_root)
     except BaseException:
@@ -259,7 +358,11 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", choices=("primary", "ablation"), required=True)
+    parser.add_argument(
+        "--scope",
+        choices=("primary", "ablation-core", "log-linear-sensitivity"),
+        required=True,
+    )
     parser.add_argument("--source-root", required=True)
     parser.add_argument("--dataset-root", required=True)
     parser.add_argument("--output-root", required=True)
@@ -270,8 +373,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--image-digest", default=os.environ.get("PACT_EXECUTION_IMAGE", ""))
     parser.add_argument("--bundle-generation-revision", required=True)
     parser.add_argument("--analysis-revision", required=True)
-    parser.add_argument("--expected-manifest-count", type=int, default=3888)
-    parser.add_argument("--expected-manifests-per-shard", type=int, default=972)
+    parser.add_argument("--selection-root")
     return parser
 
 
