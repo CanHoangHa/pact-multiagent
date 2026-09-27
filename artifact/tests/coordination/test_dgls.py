@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from array import array
+from dataclasses import replace
 
 import pytest
 
@@ -27,6 +28,7 @@ def test_frozen_config_and_yaml_hash():
     config = DGLSConfig.from_yaml("artifact/configs/methods/dgls.yaml")
     assert config == DGLSConfig()
     assert len(config.config_hash) == 64
+    assert replace(config, max_rounds=63).config_hash != config.config_hash
 
 
 def test_static_factorization_matches_common_objective(episode):
