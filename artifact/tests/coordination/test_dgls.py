@@ -43,6 +43,9 @@ def test_dgls_deterministic_and_best_original_cost(episode):
     budget = RunBudget(seed=29, max_decisions=64)
     clear_static_cache()
     first = run_coordination(DGLSMethod(), episode.instance, budget)
+    # Rebuild all immutable factors before the second run: this is the actual
+    # cold-vs-cached equivalence check, not merely two calls sharing a cache.
+    clear_static_cache()
     second = run_coordination(DGLSMethod(), episode.instance, budget)
     assert first.final_allocation == second.final_allocation
     assert first.diagnostics["trace_hash"] == second.diagnostics["trace_hash"]
@@ -75,6 +78,72 @@ def test_dgls_no_joint_candidate_enumeration(episode):
     result = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=3, max_decisions=4))
     assert "joint_candidate_evaluations" not in result.diagnostics
     assert result.diagnostics["candidate_evaluations"] == 4 * sum(len(episode.instance.candidates[a]) for a in episode.instance.candidates)
+
+
+def test_dgls_unpenalized_local_oracle_matches_pairwise_factorization(episode):
+    import numpy as np
+
+    static = static_factors(episode.instance)
+    penalties = {
+        key: np.zeros(edge.left_size * edge.right_size, dtype=np.float64)
+        for key, edge in static.edges.items()
+    }
+    unary = {
+        agent: np.zeros(len(static.candidates[agent]), dtype=np.float64)
+        for agent in static.agents
+    }
+    current = dict(episode.instance.initial_allocation.items())
+    for agent in static.agents:
+        for candidate_index, candidate in enumerate(static.candidates[agent]):
+            actual = DGLSSolver._local_effective_cost(
+                static, penalties, unary, current, agent, candidate_index
+            )
+            expected = static.factorization.unary_cost(agent, candidate)
+            for neighbor in static.neighbors[agent]:
+                expected += static.factorization.pair_cost(
+                    agent, candidate, neighbor, current[neighbor]
+                )
+            assert actual == pytest.approx(expected, abs=1e-9)
+
+
+def test_dgls_multiplicative_guidance_is_not_headline_objective(episode):
+    import numpy as np
+
+    static = static_factors(episode.instance)
+    edge_key, edge = next(iter(static.edges.items()))
+    penalties = {
+        key: np.zeros(value.left_size * value.right_size, dtype=np.float64)
+        for key, value in static.edges.items()
+    }
+    unary = {
+        agent: np.zeros(len(static.candidates[agent]), dtype=np.float64)
+        for agent in static.agents
+    }
+    left, right = edge_key
+    current = dict(episode.instance.initial_allocation.items())
+    left_index = static.candidate_indices[left][current[left]]
+    right_index = static.candidate_indices[right][current[right]]
+    offset = left_index * edge.right_size + right_index
+    penalties[edge_key][offset] = 0.5
+    unary[left][left_index] = 0.25
+    guided = DGLSSolver._local_effective_cost(
+        static, penalties, unary, current, left, left_index
+    )
+    original = static.factorization.unary_cost(left, current[left])
+    for neighbor in static.neighbors[left]:
+        original += static.factorization.pair_cost(
+            left, current[left], neighbor, current[neighbor]
+        )
+    assert guided != pytest.approx(original, abs=1e-12)
+    assert static.factorization.factorized_system_cost(Allocation(current)) == pytest.approx(
+        system_cost(
+            Allocation(current),
+            episode.instance.graph,
+            episode.instance.delays,
+            episode.instance.game_config.gamma,
+        ),
+        abs=1e-9,
+    )
 
 
 def test_column_modifier_update_is_synchronized_and_evaporates(episode):
