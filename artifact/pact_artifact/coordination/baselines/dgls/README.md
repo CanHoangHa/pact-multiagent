@@ -7,7 +7,7 @@ Constraint Optimization,” AAAI 2026, DOI `10.1609/aaai.v40i35.40179`.
 
 The public behavioural reference is
 `https://github.com/ycdeng-ntu/DGLS`, inspected at commit
-`0c4bc46f715d735e1b52f48538ae45220e515938`.  No explicit reuse licence was found
+`0c4bc46f715d735e1b52f48538ae45220e515938` (accessed 2026-09-27).  No explicit reuse licence was found
 in that repository.  Its source is not copied, imported, or vendored here.
 
 The implementation reuses only PACT’s already-validated pairwise factorization
