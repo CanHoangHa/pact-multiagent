@@ -43,6 +43,7 @@ from .methods import (
     PactLogLinear,
     PactNoPrices,
     ALNSMethod,
+    DGLSMethod,
 )
 from .parameters import Parameters, load_parameters
 from .runner import (
@@ -141,6 +142,7 @@ __all__ = [
     "PactConflictOnly",
     "PactLogLinear",
     "ALNSMethod",
+    "DGLSMethod",
     "Parameters",
     "RunOutcome",
     "TraceAlreadyExists",

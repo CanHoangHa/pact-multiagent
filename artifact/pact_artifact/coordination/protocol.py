@@ -635,6 +635,7 @@ def extension_method_registry_checksum(
 
     source_package_by_method = {
         "alns": "pact_artifact.coordination.baselines.alns",
+        "dgls": "pact_artifact.coordination.baselines.dgls",
     }
     registry = []
     for method_name, factory in EXTENSION_METHODS.items():
@@ -646,7 +647,7 @@ def extension_method_registry_checksum(
             raise ValueError(
                 f"no source package mapping for extension method: {method_name}"
             ) from error
-        for suffix in ("config", "solver", "operators", "state", "factorization"):
+        for suffix in ("config", "solver", "operators", "state", "factorization", "penalties", "messages"):
             try:
                 source_modules.append(importlib.import_module(f"{baseline_package}.{suffix}"))
             except ModuleNotFoundError:

@@ -14,6 +14,7 @@ from .fixed_order_greedy import FixedOrderGreedy
 from .ilp import IlpMethod, SolverReport, SolverUnavailable, enumerate_optimum
 from .independent_choice import IndependentChoice
 from .alns import ALNSMethod
+from .dgls import DGLSMethod
 
 #: Registry the runner scripts resolve method names through.  A method is usable by the
 #: harness only once it appears here, so a half-wired method cannot silently produce a
@@ -58,6 +59,7 @@ RQ3_METHODS = (*ABLATION_METHODS[:3], "pact", ABLATION_METHODS[3])
 # the frozen confirmatory protocol.  The extension runner uses this additive family.
 EXTENSION_METHODS = {
     "alns": ALNSMethod,
+    "dgls": DGLSMethod,
 }
 EXTENSION_METHOD_IDS = tuple(EXTENSION_METHODS)
 
@@ -107,6 +109,7 @@ __all__ = [
     "PactConflictOnly",
     "PactLogLinear",
     "ALNSMethod",
+    "DGLSMethod",
     "SolverReport",
     "SolverUnavailable",
     "enumerate_optimum",

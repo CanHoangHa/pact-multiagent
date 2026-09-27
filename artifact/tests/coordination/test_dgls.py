@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from array import array
+
+import pytest
+
+from pact_artifact.coordination import adapt_legacy, load_parameters, run_coordination
+from pact_artifact.coordination.baselines.dgls import (
+    DGLSConfig,
+    DGLSSolver,
+    clear_static_cache,
+    static_factors,
+)
+from pact_artifact.coordination.contracts import RunBudget
+from pact_artifact.coordination.methods.dgls import DGLSMethod
+from pact_artifact.game import Allocation, system_cost
+
+from .test_methods import make_manifest
+
+
+@pytest.fixture
+def episode():
+    return adapt_legacy(make_manifest(task_count=4, workspaces=2, workers=3), load_parameters("artifact/configs/parameters.yaml"))
+
+
+def test_frozen_config_and_yaml_hash():
+    config = DGLSConfig.from_yaml("artifact/configs/methods/dgls.yaml")
+    assert config == DGLSConfig()
+    assert len(config.config_hash) == 64
+
+
+def test_static_factorization_matches_common_objective(episode):
+    static = static_factors(episode.instance)
+    for allocation in [episode.instance.initial_allocation]:
+        assert static.factorization.factorized_system_cost(allocation) == pytest.approx(
+            system_cost(allocation, episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma),
+            abs=1e-9,
+        )
+    assert static.cache_key == static_factors(episode.instance).cache_key
+
+
+def test_dgls_deterministic_and_best_original_cost(episode):
+    budget = RunBudget(seed=29, max_decisions=64)
+    first = run_coordination(DGLSMethod(), episode.instance, budget)
+    second = run_coordination(DGLSMethod(), episode.instance, budget)
+    assert first.final_allocation == second.final_allocation
+    assert first.diagnostics["trace_hash"] == second.diagnostics["trace_hash"]
+    assert first.diagnostics["best_cost"] <= first.diagnostics["initial_cost"] + 1e-9
+    assert first.diagnostics["termination_reason"] == "ROUND_LIMIT"
+
+
+def test_dgls_candidate_count_and_logical_message_accounting(episode):
+    result = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=1, max_decisions=3))
+    expected_candidates = sum(len(values) for values in episode.instance.candidates.values()) * 3
+    assert result.diagnostics["candidate_evaluations"] == expected_candidates
+    assert result.diagnostics["logical_messages"] == (
+        result.diagnostics["value_messages"]
+        + result.diagnostics["gain_messages"]
+        + result.diagnostics["sync_messages"]
+    )
+
+
+def test_dgls_cache_is_mutable_state_isolated(episode):
+    clear_static_cache()
+    first = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=1, max_decisions=8))
+    second = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=2, max_decisions=8))
+    repeat = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=1, max_decisions=8))
+    assert first.diagnostics["static_cache_key"] == second.diagnostics["static_cache_key"]
+    assert first.final_allocation == repeat.final_allocation
+    assert first.diagnostics["trace_hash"] == repeat.diagnostics["trace_hash"]
+
+
+def test_dgls_no_joint_candidate_enumeration(episode):
+    result = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=3, max_decisions=4))
+    assert "joint_candidate_evaluations" not in result.diagnostics
+    assert result.diagnostics["candidate_evaluations"] == 4 * sum(len(episode.instance.candidates[a]) for a in episode.instance.candidates)
+
+
+def test_column_modifier_update_is_synchronized_and_evaporates(episode):
+    static = static_factors(episode.instance)
+    edge_key, edge = next(iter(static.edges.items()))
+    penalties = {
+        key: array("d", [0.0]) * (value.left_size * value.right_size)
+        for key, value in static.edges.items()
+    }
+    unary = {agent: array("d", [0.0]) * len(static.candidates[agent]) for agent in static.agents}
+    current = dict(episode.instance.initial_allocation.items())
+    ledger = {"modifier_updates": 0}
+    left, right = edge_key
+    DGLSSolver._update_modifiers(
+        static, penalties, unary, current, {(left, right), (right, left)}, DGLSConfig(), ledger
+    )
+    left_index = static.candidate_indices[left][current[left]]
+    right_index = static.candidate_indices[right][current[right]]
+    values = penalties[edge_key]
+    overlap = left_index * edge.right_size + right_index
+    column_sum = sum(values[row * edge.right_size + right_index] for row in range(edge.left_size))
+    row_sum = sum(values[left_index * edge.right_size + column] for column in range(edge.right_size))
+    assert column_sum + row_sum - values[overlap] == pytest.approx(
+        edge.left_size + edge.right_size - 1
+    )
+    DGLSSolver._update_modifiers(static, penalties, unary, current, set(), DGLSConfig(), ledger)
+    assert values[overlap] == pytest.approx(0.5)

@@ -1,4 +1,4 @@
-"""Run PACT and ALNS on one unchanged manifest set into a new output root.
+"""Run additive established baselines on one unchanged manifest set into a new output root.
 
 With ``--release`` the active release and manifest set are revalidated before the
 extension run.  Extension cells are deliberately written outside the frozen cell
@@ -31,6 +31,9 @@ from pact_artifact.coordination import (  # noqa: E402
     validate_extension_output_root,
 )
 from pact_artifact.coordination.baselines.alns import ALNSConfig  # noqa: E402
+from pact_artifact.coordination.baselines.dgls import DGLSConfig  # noqa: E402
+from pact_artifact.coordination.baselines.dgls import clear_static_cache  # noqa: E402
+from pact_artifact.coordination.methods.dgls import DGLSMethod  # noqa: E402
 from pact_artifact.coordination.execution_context import (  # noqa: E402
     canonical_worker_runner_identity,
     create_verified_execution_context,
@@ -53,6 +56,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--methods", default="pact,alns")
     parser.add_argument("--alns-config", default="artifact/configs/methods/alns.yaml")
+    parser.add_argument("--dgls-config", default="artifact/configs/methods/dgls.yaml")
     parser.add_argument("--seed-slot", type=int, default=0)
     parser.add_argument("--repetition-index", type=int, default=0)
     return parser.parse_args()
@@ -97,9 +101,11 @@ def main() -> int:
         if installed_alns is not None and installed_alns != "7.0.0":
             dependency_error = f"ALNS extension requires alns==7.0.0, found {installed_alns}"
     alns_config = ALNSConfig.from_yaml(args.alns_config)
+    dgls_config = DGLSConfig.from_yaml(args.dgls_config)
     factories = {
         "pact": PactMethod,
         "alns": lambda: ALNSMethod(config=alns_config),
+        "dgls": lambda: DGLSMethod(config=dgls_config),
     }
     unknown = sorted(set(names) - set(factories))
     if unknown:
@@ -146,6 +152,7 @@ def main() -> int:
         source_revision = "unknown"
     config_identity = {
         "alns": {"hash": alns_config.config_hash, "path": str(Path(args.alns_config))},
+        "dgls": {"hash": dgls_config.config_hash, "path": str(Path(args.dgls_config))},
     }
     run_identity = {
         "protocol_checksum": protocol.checksum,
@@ -160,6 +167,9 @@ def main() -> int:
         "python_implementation": platform.python_implementation(),
         "execution_image": os.environ.get("PACT_EXECUTION_IMAGE", "unknown"),
         "alns_version": installed_alns,
+        "dgls_reference_repository": "https://github.com/ycdeng-ntu/DGLS",
+        "dgls_reference_commit": "0c4bc46f715d735e1b52f48538ae45220e515938",
+        "dgls_license_finding": "no explicit reuse license found; clean-room implementation",
     }
     metadata_path = output_root / "extension-metadata.json"
     if metadata_path.exists():
@@ -186,6 +196,7 @@ def main() -> int:
         ],
         "method_configs": {
             "alns": {**alns_config.to_json(), "config_hash": alns_config.config_hash},
+            "dgls": {**dgls_config.to_json(), "config_hash": dgls_config.config_hash},
         },
         "manifest_paths": manifest_paths,
         "manifest_identities": manifest_identities,
@@ -214,43 +225,48 @@ def main() -> int:
     try:
         for raw in manifest_paths:
             manifest = EpisodeManifest.from_path(raw)
-            for gamma, seed_slot, repetition_index in cell_controls:
-                for method_id in names:
-                    parameters = load_parameters(parameters_path, gamma=gamma)
-                    episode = extension_episode(
-                        manifest, parameters, protocol, method_id=method_id,
-                        seed_slot=seed_slot, repetition_index=repetition_index,
-                        solver_config=(
-                            {"method_config_hash": alns_config.config_hash}
-                            if method_id == "alns"
-                            else None
-                        ),
-                    )
-                    trace_path = extension_output_path(
-                        output_root, manifest.episode_id, method_id,
-                        gamma=gamma, seed_slot=seed_slot, repetition_index=repetition_index,
-                    )
-                    runner = AllocationRunner(
-                        episode,
-                        run_id=(f"extension-{manifest.episode_id}-{method_id}-"
-                                f"gamma-{gamma:g}-slot-{seed_slot}-rep-{repetition_index}"),
-                        runtime_spec=episode.runtime_spec,
-                        allow_confirmatory=True,
-                        execution_snapshot=execution_snapshot,
-                        trace_schema_version=runner_trace_schema,
-                        environment_identity=runner_environment,
-                    )
-                    outcome = runner.run(factories[method_id](), trace_path)
-                    row = evaluate_trace(outcome.trace_path, episode)
-                    summaries.append({
-                        "method": method_id, "episode_id": manifest.episode_id,
-                        "gamma": gamma, "seed_slot": seed_slot,
-                        "repetition_index": repetition_index, "trace": str(trace_path),
-                        "modeled_social_cost": row.modeled_social_cost,
-                        "termination": outcome.termination, "decisions": outcome.decisions,
-                    })
-                    metadata["summaries"] = summaries
-                    write_metadata()
+            try:
+                for gamma, seed_slot, repetition_index in cell_controls:
+                    for method_id in names:
+                        parameters = load_parameters(parameters_path, gamma=gamma)
+                        episode = extension_episode(
+                            manifest, parameters, protocol, method_id=method_id,
+                            seed_slot=seed_slot, repetition_index=repetition_index,
+                            solver_config=(
+                                {"method_config_hash": (alns_config.config_hash if method_id == "alns" else dgls_config.config_hash)}
+                                if method_id in {"alns", "dgls"}
+                                else None
+                            ),
+                        )
+                        trace_path = extension_output_path(
+                            output_root, manifest.episode_id, method_id,
+                            gamma=gamma, seed_slot=seed_slot, repetition_index=repetition_index,
+                        )
+                        runner = AllocationRunner(
+                            episode,
+                            run_id=(f"extension-{manifest.episode_id}-{method_id}-"
+                                    f"gamma-{gamma:g}-slot-{seed_slot}-rep-{repetition_index}"),
+                            runtime_spec=episode.runtime_spec,
+                            allow_confirmatory=True,
+                            execution_snapshot=execution_snapshot,
+                            trace_schema_version=runner_trace_schema,
+                            environment_identity=runner_environment,
+                        )
+                        outcome = runner.run(factories[method_id](), trace_path)
+                        row = evaluate_trace(outcome.trace_path, episode)
+                        summaries.append({
+                            "method": method_id, "episode_id": manifest.episode_id,
+                            "gamma": gamma, "seed_slot": seed_slot,
+                            "repetition_index": repetition_index, "trace": str(trace_path),
+                            "modeled_social_cost": row.modeled_social_cost,
+                            "termination": outcome.termination, "decisions": outcome.decisions,
+                        })
+                        metadata["summaries"] = summaries
+                        write_metadata()
+            finally:
+                # Static DGLS factors are shared only by cells of this manifest;
+                # no unbounded cross-manifest residency is allowed.
+                clear_static_cache()
     except Exception as error:
         metadata["status"] = "failed"
         metadata["error"] = {"type": type(error).__name__, "message": str(error)}
