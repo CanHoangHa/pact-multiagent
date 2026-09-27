@@ -1064,6 +1064,8 @@ analysis = [
 ]
 baselines = [
     { name = "alns" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 data = [
     { name = "duckdb" },
@@ -1088,6 +1090,7 @@ requires-dist = [
     { name = "hypothesis", marker = "extra == 'test'", specifier = ">=6,<7" },
     { name = "matplotlib", marker = "extra == 'analysis'", specifier = ">=3.8" },
     { name = "numpy", marker = "extra == 'analysis'", specifier = ">=1.26" },
+    { name = "numpy", marker = "extra == 'baselines'", specifier = ">=1.26" },
     { name = "pact-multiagent", extras = ["analysis"], marker = "extra == 'all'" },
     { name = "pact-multiagent", extras = ["baselines"], marker = "extra == 'all'" },
     { name = "pact-multiagent", extras = ["data"], marker = "extra == 'all'" },
