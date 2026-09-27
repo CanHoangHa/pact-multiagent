@@ -204,14 +204,18 @@ class MGM2Solver:
                         evaluated_moves = tuple(
                             replace(
                                 move,
-                                joint_gain=factor.joint_gain_from_unilateral(
+                                # Keep the production/reference path on the
+                                # canonical factor sum.  The algebraically
+                                # equivalent cached-unilateral reducer is
+                                # useful as an offline optimization oracle,
+                                # but its different floating-point reduction
+                                # order can change exact MGM-2 tie outcomes.
+                                joint_gain=factor.joint_gain(
                                     allocation,
                                     offer.offerer,
                                     move.offerer_value,
                                     receiver,
                                     move.receiver_value,
-                                    cached_unilateral(offer.offerer, move.offerer_value),
-                                    cached_unilateral(receiver, move.receiver_value),
                                 ),
                             )
                             for move in offer.moves
@@ -462,14 +466,12 @@ class MGM2Solver:
                             receiver_index = factor.candidate_index(
                                 receiver, move.receiver_value
                             )
-                            joint_gain = factor.joint_gain_from_unilateral(
+                            joint_gain = factor.joint_gain(
                                 allocation,
                                 offer.offerer,
                                 move.offerer_value,
                                 receiver,
                                 move.receiver_value,
-                                cached_unilateral(offer.offerer, move.offerer_value),
-                                cached_unilateral(receiver, move.receiver_value),
                             )
                             ledger.record_joint_candidate()
                             evaluated = replace(move, joint_gain=joint_gain)
