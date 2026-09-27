@@ -34,6 +34,7 @@ from .contracts import (
     CoordinationResult,
     DecisionKind,
     RunBudget,
+    TerminationReason,
     validate_coordination_result,
 )
 from .trace import JsonlTraceWriter, RunIdentity, counting_clock
@@ -46,6 +47,7 @@ from .trace.schema import (
 from .runtime import RuntimeRunSpec, activation_order_checksum
 from .resource_contract import ResourceContract
 from .methods.ilp import cbc_seed_pair
+from .methods import EXTENSION_METHOD_IDS
 from .confirmatory_guard import DEFAULT_CONFIRMATORY_INDEX, assert_execution_allowed
 from .execution_context import (
     ExecutionPlanSnapshot,
@@ -245,7 +247,9 @@ class AllocationRunner:
             episode_id=self.episode.manifest.episode_id,
             task_ids=tuple(self.episode.manifest.demands()),
         )
-        protocol.validate_method(self.runtime_spec.method_id)
+        from .methods import EXTENSION_METHODS
+        if self.runtime_spec.method_id not in EXTENSION_METHODS:
+            protocol.validate_method(self.runtime_spec.method_id)
         protocol.validate_gamma(self.runtime_spec.gamma)
         protocol._validate_slot(self.runtime_spec.seed_slot)
         if self.runtime_spec.repetition_index not in range(protocol.repetitions):
@@ -263,9 +267,19 @@ class AllocationRunner:
         registry_checksum = ''
         loaded_protocol = self.runtime_spec.loaded_protocol
         if loaded_protocol is not None:
-            from .protocol import method_registry_checksum
+            from .methods import EXTENSION_METHODS
+            from .protocol import extension_method_registry_checksum, method_registry_checksum
 
-            registry_checksum = method_registry_checksum(loaded_protocol)
+            if method_name in EXTENSION_METHODS:
+                registry_checksum = extension_method_registry_checksum(
+                    loaded_protocol,
+                    bound_method_id=method_name,
+                    method_config_hash=self.runtime_spec.solver_config.get(
+                        "method_config_hash"
+                    ),
+                )
+            else:
+                registry_checksum = method_registry_checksum(loaded_protocol)
 
         environment_fields = (
             ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
@@ -342,14 +356,38 @@ class AllocationRunner:
                 self.runtime_spec.seed_slot,
                 self.runtime_spec.repetition_index,
             )
-            canonical_manifest = verify_execution_cell(
-                self.execution_snapshot,
-                expected_cell=expected_cell,
-                expected_manifest=self.episode.manifest,
-                runtime_spec=self.runtime_spec,
-                parameters=self.episode.parameters,
-                expected_manifest_file_checksum=self.episode.manifest_file_checksum,
-            )
+            if (
+                self.runtime_spec.method_id in EXTENSION_METHOD_IDS
+                and expected_cell not in self.execution_snapshot.cell_set
+            ):
+                # Established-baseline extension cells are intentionally outside
+                # the frozen primary/ablation cell lock.  They still consume the
+                # release-verified manifest and parameters from the same snapshot;
+                # only their method identity is additive.
+                authorization = self.execution_snapshot.manifest_authorizations.get(
+                    expected_cell.manifest_id
+                )
+                if authorization is None:
+                    raise ValueError(
+                        "extension execution manifest is absent from verified snapshot"
+                    )
+                if self.episode.manifest.checksum() != authorization.content_checksum:
+                    raise ValueError("extension manifest checksum changed after preflight")
+                if (
+                    self.episode.manifest_file_checksum is not None
+                    and self.episode.manifest_file_checksum != authorization.file_checksum
+                ):
+                    raise ValueError("extension manifest file checksum changed after preflight")
+                canonical_manifest = authorization.manifest
+            else:
+                canonical_manifest = verify_execution_cell(
+                    self.execution_snapshot,
+                    expected_cell=expected_cell,
+                    expected_manifest=self.episode.manifest,
+                    runtime_spec=self.runtime_spec,
+                    parameters=self.episode.parameters,
+                    expected_manifest_file_checksum=self.episode.manifest_file_checksum,
+                )
             self.episode = adapt(
                 canonical_manifest,
                 self.episode.parameters,
@@ -423,6 +461,19 @@ class AllocationRunner:
         except Exception as error:
             self._write_failure_trace(destination, identity, error)
             raise
+
+        if (
+            result.termination is TerminationReason.UNAVAILABLE
+            and method.name in EXTENSION_METHOD_IDS
+        ):
+            # A required extension backend must never become a successful trace
+            # containing the initial allocation.  The batch journal records the
+            # exception and downstream aggregation has no completed episode to
+            # mistake for a baseline result.
+            raise RuntimeError(
+                f"required extension method {method.name!r} is unavailable: "
+                f"{result.diagnostics.get('unavailable_reason', 'unknown reason')}"
+            )
 
         validate_coordination_result(instance, budget, result)
         self._preflight_transcript(result)

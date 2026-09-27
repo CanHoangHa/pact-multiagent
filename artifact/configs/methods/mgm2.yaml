@@ -1,0 +1,13 @@
+method:
+  name: mgm2
+  family: established_baseline_secondary
+
+mgm2:
+  offer_probability: 0.5
+  max_cycles: 32
+  no_change_cycles: 8
+  tie_tolerance: 0.000000000001
+  tie_policy: smallest_participant_v1
+  evaluation_budget_policy: cycle_limit_candidate_diagnostic_v1
+  message_accounting: point_to_point_logical_messages_v1
+  initialization: canonical_initial_allocation

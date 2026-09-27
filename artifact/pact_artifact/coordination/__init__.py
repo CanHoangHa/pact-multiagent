@@ -25,6 +25,8 @@ from .evaluator import (
 from .methods import (
     ABLATIONS,
     ABLATION_METHODS,
+    EXTENSION_METHODS,
+    EXTENSION_METHOD_IDS,
     METHODS,
     PRIMARY_METHODS,
     RQ3_METHODS,
@@ -40,6 +42,8 @@ from .methods import (
     PactCongestionOnly,
     PactLogLinear,
     PactNoPrices,
+    ALNSMethod,
+    MGM2Method,
 )
 from .parameters import Parameters, load_parameters
 from .runner import (
@@ -47,6 +51,12 @@ from .runner import (
     RunOutcome,
     TraceAlreadyExists,
     TranscriptInconsistency,
+)
+from .extension import (
+    extension_episode,
+    extension_method_names,
+    extension_output_path,
+    validate_extension_output_root,
 )
 from .execution_context import (
     ActiveReleaseBinding,
@@ -107,6 +117,8 @@ __all__ = [
     "PRIMARY_METHODS",
     "RQ3_METHODS",
     "ABLATION_METHODS",
+    "EXTENSION_METHODS",
+    "EXTENSION_METHOD_IDS",
     "AdaptedEpisode",
     "AllocationRunner",
     "ExecutionPlanSnapshot",
@@ -129,6 +141,8 @@ __all__ = [
     "PactCongestionOnly",
     "PactConflictOnly",
     "PactLogLinear",
+    "ALNSMethod",
+    "MGM2Method",
     "Parameters",
     "RunOutcome",
     "TraceAlreadyExists",
@@ -182,4 +196,8 @@ __all__ = [
     "run_coordination",
     "validate_transcript",
     "validate_coordination_result",
+    "extension_episode",
+    "extension_method_names",
+    "extension_output_path",
+    "validate_extension_output_root",
 ]

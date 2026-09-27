@@ -492,7 +492,10 @@ class RuntimeProtocol:
     ) -> int:
         self._validate_slot(seed_slot)
         if method_id is not None:
-            self.validate_method(method_id)
+            if method_id not in self.primary_methods + self.ablation_methods:
+                from .methods import EXTENSION_METHODS
+                if method_id not in EXTENSION_METHODS:
+                    self.validate_method(method_id)
         if repetition_index is not None:
             self._validate_repetition(repetition_index)
             purpose = f"{purpose}/repetition/{repetition_index}"
@@ -513,7 +516,10 @@ class RuntimeProtocol:
     ) -> int:
         """Derive the method stream seed for one distinct repetition cell."""
 
-        self.validate_method(method_id)
+        if method_id not in self.primary_methods + self.ablation_methods:
+            from .methods import EXTENSION_METHODS
+            if method_id not in EXTENSION_METHODS:
+                self.validate_method(method_id)
         self._validate_repetition(repetition_index)
         return self.seed_for(
             episode_id,
@@ -607,6 +613,85 @@ def method_registry_checksum(protocol: RuntimeProtocol) -> str:
         "runnable_methods": registry,
     }
     return hashlib.sha256(_canonical_json(payload)).hexdigest()
+
+
+def extension_method_registry_checksum(
+    protocol: RuntimeProtocol, *, method_config_hash: str | None = None,
+    bound_method_id: str | None = None,
+) -> str:
+    """Hash the extension execution identity without changing frozen v5.
+
+    Module/class names alone are not a source identity: an edited operator can
+    retain both names.  Include the loaded source bytes, method config hash and
+    optional framework distribution identity in this additive checksum.
+    """
+
+    if not isinstance(protocol, RuntimeProtocol):
+        raise TypeError("protocol must be a RuntimeProtocol")
+    from .methods import EXTENSION_METHODS
+
+    import importlib
+    from importlib import metadata as package_metadata
+
+    registry = []
+    for method_name, factory in EXTENSION_METHODS.items():
+        module = importlib.import_module(factory.__module__)
+        source_modules = [module]
+        baseline_package = (
+            "pact_artifact.coordination.baselines.alns"
+            if method_name == "alns"
+            else "pact_artifact.coordination.baselines.mgm2"
+        )
+        for suffix in ("config", "solver", "operators", "state", "factorization"):
+            try:
+                source_modules.append(importlib.import_module(f"{baseline_package}.{suffix}"))
+            except ModuleNotFoundError:
+                continue
+        # Both adapters depend on the shared ledger/evaluator bridge.  Include
+        # it in the extension identity so a change to budget accounting or the
+        # canonical objective wiring cannot retain an old registry checksum.
+        source_modules.append(
+            importlib.import_module("pact_artifact.coordination.baselines.common")
+        )
+        source_hashes = {}
+        repo_root = Path(__file__).resolve().parents[3]
+        for source_module in source_modules:
+            source_path = Path(source_module.__file__).resolve()
+            try:
+                source_name = str(source_path.relative_to(repo_root))
+            except ValueError:
+                source_name = source_path.name
+            source_hashes[source_name] = hashlib.sha256(source_path.read_bytes()).hexdigest()
+        instance = factory()
+        config_hash = getattr(getattr(instance, "config", None), "config_hash", "")
+        # The runtime spec may carry the actual YAML-bound hash.  Use it for
+        # the method being identified while retaining defaults for the other
+        # additive family member.
+        if bound_method_id == method_name and method_config_hash:
+            config_hash = method_config_hash
+        registry.append({
+            "method_id": method_name,
+            "module": factory.__module__,
+            "qualname": factory.__qualname__,
+            "source_sha256": source_hashes,
+            "config_hash": config_hash,
+            "alns_version": package_metadata.version("alns") if method_name == "alns" and _package_available("alns") else None,
+        })
+    payload = {
+        "base_protocol_checksum": protocol.checksum,
+        "extension_methods": registry,
+    }
+    return hashlib.sha256(_canonical_json(payload)).hexdigest()
+
+
+def _package_available(name: str) -> bool:
+    from importlib import metadata as package_metadata
+
+    try:
+        package_metadata.version(name)
+    except package_metadata.PackageNotFoundError:
+        return False
+    return True
 
 
 def iter_protocol_cells(

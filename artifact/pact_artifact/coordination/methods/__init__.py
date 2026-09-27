@@ -13,6 +13,8 @@ from .conflict_aware_greedy import ConflictAwareGreedy
 from .fixed_order_greedy import FixedOrderGreedy
 from .ilp import IlpMethod, SolverReport, SolverUnavailable, enumerate_optimum
 from .independent_choice import IndependentChoice
+from .alns import ALNSMethod
+from .mgm2 import MGM2Method
 
 #: Registry the runner scripts resolve method names through.  A method is usable by the
 #: harness only once it appears here, so a half-wired method cannot silently produce a
@@ -53,6 +55,14 @@ ABLATION_METHODS = (
 
 RQ3_METHODS = (*ABLATION_METHODS[:3], "pact", ABLATION_METHODS[3])
 
+# These are deliberately not appended to RUNNABLE_METHODS.  That registry is part of
+# the frozen confirmatory protocol.  The extension runner uses this additive family.
+EXTENSION_METHODS = {
+    "alns": ALNSMethod,
+    "mgm2": MGM2Method,
+}
+EXTENSION_METHOD_IDS = tuple(EXTENSION_METHODS)
+
 
 def validate_method_registry(protocol) -> None:
     """Validate the executable registry against a loaded runtime protocol."""
@@ -84,6 +94,8 @@ __all__ = [
     "PRIMARY_METHODS",
     "ABLATION_METHODS",
     "RQ3_METHODS",
+    "EXTENSION_METHODS",
+    "EXTENSION_METHOD_IDS",
     "validate_method_registry",
     "CentralGreedy",
     "ConflictAwareGreedy",
@@ -96,6 +108,8 @@ __all__ = [
     "PactCongestionOnly",
     "PactConflictOnly",
     "PactLogLinear",
+    "ALNSMethod",
+    "MGM2Method",
     "SolverReport",
     "SolverUnavailable",
     "enumerate_optimum",

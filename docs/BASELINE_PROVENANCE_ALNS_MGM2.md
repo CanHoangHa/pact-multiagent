@@ -1,0 +1,46 @@
+# Established-baseline provenance
+
+These methods are additive secondary-family extensions. They do not alter the frozen
+runtime-confirmatory-v5 primary/ablation method registry, candidate construction,
+PACT, or the common evaluator.
+
+## ALNS
+
+The solver uses the public `alns==7.0.0` Python framework (MIT license), released by
+Niels Wouda and Leon Lan. The framework supplies the ALNS loop, simulated-annealing
+acceptance, roulette-wheel operator selection, and iteration statistics. PACT owns the
+complete-allocation state adapter, random/congestion/conflict destroy operators,
+greedy/regret-2 repair operators, objective wiring, and trace integration.
+
+Reference: Wouda and Lan, “ALNS: A Python implementation of the adaptive large
+neighbourhood search metaheuristic”, JOSS 8(81), 5028 (2023),
+<https://doi.org/10.21105/joss.05028>.
+
+The exact package version is recorded in `pyproject.toml` and must be captured by the
+extension run's package lock/environment metadata. This is an instantiation using the
+published framework, not an official ALNS implementation for PACT.
+
+The checked-in ALNS cooling factor (0.89817) is derived to reach approximately the
+configured 0.001 end temperature over the 64-iteration horizon; it is a semantic
+schedule setting, not a value tuned on confirmatory outcomes.
+
+## MGM-2
+
+MGM-2 is a local in-process reimplementation of the published five-cycle protocol:
+value, offer, accept/reject, gain, and confirm/deconfirm, followed by the value update.
+The pairwise factorization is PACT-owned and is tested against `system_cost`.
+
+Reference: Pearce and Tambe, “Solving Multiagent Networks using Distributed
+Constraint Optimization”, AI Magazine 29(4), 2008; the MGM-2 discussion describes
+the five communication cycles and coordinated two-agent moves.
+
+The public Orange-OpenSource pyDCOP repository was inspected as a DCOP implementation
+reference, but it is not vendored and is not claimed to be author-official MGM-2 code:
+<https://github.com/Orange-OpenSource/pyDcop>.
+
+For MGM-2, ``decisions`` means completed synchronous cycles.  Unilateral and joint
+candidate-gain evaluations are reported separately as diagnostics; a joint domain is
+never truncated halfway through because a shared generic evaluation counter was
+exhausted.  These unlike counters must not be described as equal computational effort.
+Logical-message diagnostics use point-to-point equivalent deliveries, with payload
+units kept separate from message counts.

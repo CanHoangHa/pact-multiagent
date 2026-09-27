@@ -1,0 +1,559 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import random
+import sys
+from dataclasses import replace
+
+import pytest
+
+from pact_artifact.coordination import AllocationRunner, adapt_legacy, run_coordination
+from pact_artifact.coordination.baselines.alns import ALNSState
+from pact_artifact.coordination.baselines.alns import ALNSConfig
+from pact_artifact.coordination.baselines.alns.operators import (
+    conflict_hotspot_removal,
+    congestion_hotspot_removal,
+    greedy_insertion,
+    _insertion_cost,
+    _removal_contribution,
+    random_removal,
+    regret_2_insertion,
+    removal_count,
+)
+from pact_artifact.coordination.baselines.common import EvaluationLedger
+from pact_artifact.coordination.baselines.mgm2 import MGM2Config, MGM2Solver, PairwiseFactorization
+from pact_artifact.coordination.baselines.mgm2.solver import _Group, MGM2Solver as _SolverImpl
+from pact_artifact.coordination.contracts import CoordinationResult, RunBudget, TerminationReason
+from pact_artifact.coordination.methods import EXTENSION_METHODS, IndependentChoice
+from pact_artifact.coordination.methods.mgm2 import MGM2Method
+from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH, load_parameters
+from pact_artifact.coordination.trace import read_trace
+from pact_artifact.game import Allocation, system_cost
+
+from .test_methods import make_manifest
+
+
+@pytest.fixture
+def parameters():
+    return load_parameters(DEFAULT_PARAMETERS_PATH)
+
+
+@pytest.fixture
+def episode(parameters):
+    return adapt_legacy(make_manifest(task_count=5, workspaces=2, workers=3), parameters)
+
+
+def test_extension_registry_is_additive_and_frozen_registry_is_unchanged():
+    assert tuple(EXTENSION_METHODS) == ("alns", "mgm2")
+    assert IndependentChoice().name == "independent_choice"
+
+
+def test_factorization_identity_random_allocations(episode):
+    instance = episode.instance
+    factor = PairwiseFactorization(instance)
+    rng = random.Random(20260927)
+    for _ in range(50):
+        allocation = Allocation(
+            {
+                agent: rng.choice(instance.candidates[agent].bundles)
+                for agent in sorted(instance.candidates)
+            }
+        )
+        expected = system_cost(
+            allocation, instance.graph, instance.delays, instance.game_config.gamma
+        )
+        assert factor.factorized_system_cost(allocation) == pytest.approx(expected, abs=1e-9)
+
+
+def test_mgm2_rejects_non_affine_registered_delays(episode):
+    class NonAffineDelays:
+        def delay(self, resource, occupancy):
+            return float(occupancy * occupancy + 1)
+
+    with pytest.raises(ValueError, match="affine"):
+        PairwiseFactorization(replace(episode.instance, delays=NonAffineDelays()))
+
+
+def test_unilateral_and_bilateral_gains_match_full_objective(episode):
+    instance = episode.instance
+    factor = PairwiseFactorization(instance)
+    rng = random.Random(17)
+    for _ in range(25):
+        allocation = Allocation(
+            {
+                agent: rng.choice(instance.candidates[agent].bundles)
+                for agent in sorted(instance.candidates)
+            }
+        )
+        old = system_cost(allocation, instance.graph, instance.delays, instance.game_config.gamma)
+        agent = rng.choice(sorted(instance.candidates))
+        candidate = rng.choice(instance.candidates[agent].bundles)
+        expected = old - system_cost(
+            allocation.with_bundle(agent, candidate),
+            instance.graph,
+            instance.delays,
+            instance.game_config.gamma,
+        )
+        assert factor.unilateral_gain(allocation, agent, candidate) == pytest.approx(expected, abs=1e-9)
+
+        left, right = sorted(instance.candidates)[:2]
+        left_candidate = rng.choice(instance.candidates[left].bundles)
+        right_candidate = rng.choice(instance.candidates[right].bundles)
+        joint = allocation.with_bundle(left, left_candidate).with_bundle(right, right_candidate)
+        expected_joint = old - system_cost(
+            joint, instance.graph, instance.delays, instance.game_config.gamma
+        )
+        assert factor.joint_gain(
+            allocation, left, left_candidate, right, right_candidate
+        ) == pytest.approx(expected_joint, abs=1e-9)
+        assert factor.joint_gain_from_unilateral(
+            allocation,
+            left,
+            left_candidate,
+            right,
+            right_candidate,
+            factor.unilateral_gain(allocation, left, left_candidate),
+            factor.unilateral_gain(allocation, right, right_candidate),
+        ) == pytest.approx(expected_joint, abs=1e-9)
+
+
+def test_indexed_pair_table_matches_reference_gain_on_random_moves(episode):
+    instance = episode.instance
+    factor = PairwiseFactorization(instance)
+    rng = random.Random(20260927)
+    for _ in range(50):
+        allocation = Allocation(
+            {
+                agent: rng.choice(instance.candidates[agent].bundles)
+                for agent in sorted(instance.candidates)
+            }
+        )
+        left, right = sorted(instance.candidates)[:2]
+        left_candidate = rng.choice(instance.candidates[left].bundles)
+        right_candidate = rng.choice(instance.candidates[right].bundles)
+        left_gain = factor.unilateral_gain(allocation, left, left_candidate)
+        right_gain = factor.unilateral_gain(allocation, right, right_candidate)
+        reference = factor.joint_gain(
+            allocation, left, left_candidate, right, right_candidate
+        )
+        indexed = factor.joint_gain_from_table(
+            allocation,
+            left,
+            left_candidate,
+            right,
+            right_candidate,
+            left_gain,
+            right_gain,
+        )
+        assert indexed == pytest.approx(reference, abs=1e-9)
+
+
+def test_dense_index_order_is_candidate_set_order(episode):
+    factor = PairwiseFactorization(episode.instance)
+    for agent in sorted(episode.instance.candidates):
+        bundles = episode.instance.candidates[agent].bundles
+        assert [factor.candidate_index(agent, bundle) for bundle in bundles] == list(
+            range(len(bundles))
+        )
+
+
+def test_bilateral_gain_counts_the_direct_pair_factor_once(parameters):
+    episode = adapt_legacy(make_manifest(task_count=2, workspaces=2, workers=3), parameters)
+    instance = episode.instance
+    factor = PairwiseFactorization(instance)
+    left, right = sorted(instance.candidates)
+    old = instance.initial_allocation
+    left_candidate = instance.candidates[left].bundles[-1]
+    right_candidate = instance.candidates[right].bundles[-1]
+    expected = (
+        factor.unary_cost(left, old.bundle_of(left))
+        - factor.unary_cost(left, left_candidate)
+        + factor.unary_cost(right, old.bundle_of(right))
+        - factor.unary_cost(right, right_candidate)
+        + factor.pair_cost(left, old.bundle_of(left), right, old.bundle_of(right))
+        - factor.pair_cost(left, left_candidate, right, right_candidate)
+    )
+    assert factor.joint_gain(
+        old, left, left_candidate, right, right_candidate
+    ) == pytest.approx(expected, abs=1e-9)
+
+
+def test_mgm2_is_deterministic_and_does_not_increase_common_cost(episode):
+    instance = episode.instance
+    budget = RunBudget(seed=20260927, max_decisions=4000)
+    first = run_coordination(MGM2Method(MGM2Config(max_cycles=12)), instance, budget)
+    second = run_coordination(MGM2Method(MGM2Config(max_cycles=12)), instance, budget)
+    assert first.final_allocation == second.final_allocation
+    for key, value in first.diagnostics.items():
+        if key != "runtime_ms":
+            assert second.diagnostics[key] == value
+    initial = system_cost(
+        instance.initial_allocation, instance.graph, instance.delays, instance.game_config.gamma
+    )
+    final = system_cost(
+        first.final_allocation, instance.graph, instance.delays, instance.game_config.gamma
+    )
+    assert final <= initial + 1e-9
+    assert first.diagnostics["logical_messages"] >= first.diagnostics["rounds"]
+
+
+@pytest.mark.parametrize(
+    "destroy",
+    [random_removal, congestion_hotspot_removal, conflict_hotspot_removal],
+)
+@pytest.mark.parametrize("repair", [greedy_insertion, regret_2_insertion])
+def test_alns_destroy_repair_restores_complete_feasible_state(episode, destroy, repair):
+    instance = episode.instance
+    state = ALNSState(
+        instance=instance,
+        bundles=dict(instance.initial_allocation.items()),
+        ledger=EvaluationLedger(),
+    )
+    destroyed = destroy(state, random.Random(11), fraction=0.4)
+    repaired = repair(destroyed, random.Random(11))
+    assert not repaired.removed
+    assert set(repaired.bundles) == set(instance.candidates)
+    assert all(repaired.bundles[agent] in instance.candidates[agent] for agent in instance.candidates)
+
+
+def test_alns_solver_reproducible_when_optional_framework_is_installed(episode):
+    pytest.importorskip("alns")
+    from pact_artifact.coordination.methods.alns import ALNSMethod
+
+    budget = RunBudget(seed=17, max_decisions=4)
+    first = run_coordination(ALNSMethod(), episode.instance, budget)
+    second = run_coordination(ALNSMethod(), episode.instance, budget)
+    assert first.final_allocation == second.final_allocation
+    for key, value in first.diagnostics.items():
+        if key != "runtime_ms":
+            assert second.diagnostics[key] == value
+    assert first.diagnostics["best_cost"] <= first.diagnostics["initial_cost"] + 1e-9
+    assert first.diagnostics["evaluation_count"] <= budget.max_decisions
+    assert first.decisions == first.diagnostics["evaluation_count"]
+
+
+def test_alns_initialization_is_the_canonical_instance_allocation(episode):
+    state = ALNSState(
+        instance=episode.instance,
+        bundles=dict(episode.instance.initial_allocation.items()),
+        ledger=EvaluationLedger(),
+    )
+    assert state.to_allocation() == episode.instance.initial_allocation
+
+
+def test_alns_insertion_score_preserves_the_trial_candidate(episode):
+    """A removed task's trial candidate must survive temporary completion."""
+
+    state = ALNSState(
+        instance=episode.instance,
+        bundles=dict(episode.instance.initial_allocation.items()),
+        ledger=EvaluationLedger(),
+    )
+    destroyed = random_removal(state, random.Random(1), fraction=0.4)
+    target = destroyed.removed[0]
+    partial = dict(destroyed.bundles)
+    candidates = tuple(episode.instance.candidates[target])
+    scores = [
+        _insertion_cost(destroyed, partial, target, candidate)
+        for candidate in candidates
+    ]
+
+    # The fixture has genuinely different canonical costs for these placements.  The
+    # audited implementation overwrote every trial with the first candidate and made
+    # all entries equal.
+    assert len(set(scores)) > 1
+
+
+def test_mgm2_receiver_selects_the_best_of_multiple_offers(episode):
+    """A receiver must compare incoming offers by joint gain, not task-id alone."""
+
+    result = MGM2Solver(
+        MGM2Config(max_cycles=1, no_change_cycles=None)
+    ).run(episode.instance, RunBudget(seed=0, max_decisions=10000))
+    committed = {
+        record.task_id
+        for record in result.transcript
+        if record.kind.value == "committed"
+    }
+
+    # With seed 0, task-1 receives offers from task-2 and task-3.  The latter has the
+    # larger positive joint gain under the canonical objective and must be selected.
+    assert {"task-1", "task-3"}.issubset(committed)
+    assert "task-2" not in committed
+
+
+def test_mgm2_offer_payload_excludes_offerers_without_local_improvement(episode):
+    result = MGM2Solver(MGM2Config(max_cycles=1, no_change_cycles=None)).run(
+        episode.instance, RunBudget(seed=0, max_decisions=10000)
+    )
+    offer_records = [
+        record for record in result.transcript if str(record.detail.get("phase", "")).startswith("offer")
+    ]
+    assert offer_records
+    assert all(record.detail.get("offerer_gain", 0.0) > 1e-12 for record in offer_records)
+    assert any(record.detail.get("joint_gain", 0.0) > 0.0 for record in offer_records)
+
+
+def test_mgm2_no_change_limit_is_not_convergence(episode):
+    result = MGM2Solver(
+        MGM2Config(offer_probability=0.0, max_cycles=30, no_change_cycles=1)
+    ).run(episode.instance, RunBudget(seed=17, max_decisions=10000))
+
+    assert result.termination is not TerminationReason.CONVERGED
+    assert any(
+        record.detail.get("unilateral_gain", 0.0) > 1e-12
+        for record in result.transcript
+        if record.detail.get("phase") == "gain"
+    )
+
+
+def test_alns_insertion_scores_match_independent_completion_oracle(episode):
+    state = ALNSState(
+        instance=episode.instance,
+        bundles=dict(episode.instance.initial_allocation.items()),
+        ledger=EvaluationLedger(),
+    )
+    destroyed = random_removal(state, random.Random(4), fraction=0.4)
+    partial = dict(destroyed.bundles)
+    for target in destroyed.removed:
+        for candidate in episode.instance.candidates[target]:
+            trial = dict(partial)
+            trial[target] = candidate
+            for other in destroyed.removed:
+                trial.setdefault(other, episode.instance.candidates[other].bundles[0])
+            expected = system_cost(
+                Allocation(trial), episode.instance.graph, episode.instance.delays,
+                episode.instance.game_config.gamma,
+            )
+            assert _insertion_cost(destroyed, partial, target, candidate) == pytest.approx(expected)
+
+
+def test_alns_regret_recomputes_after_each_insertion(episode):
+    state = ALNSState(
+        instance=episode.instance,
+        bundles=dict(episode.instance.initial_allocation.items()),
+        ledger=EvaluationLedger(),
+    )
+    destroyed = random_removal(state, random.Random(4), fraction=0.4)
+    repaired = regret_2_insertion(destroyed, random.Random(0))
+    # Independent sequential oracle: score each remaining candidate against the
+    # current partial assignment on every insertion, not just once at destruction.
+    current = dict(destroyed.bundles)
+    remaining = list(destroyed.removed)
+    while remaining:
+        options = {}
+        for agent in remaining:
+            values = []
+            for candidate in episode.instance.candidates[agent]:
+                trial = dict(current)
+                trial[agent] = candidate
+                for other in remaining:
+                    trial.setdefault(other, episode.instance.candidates[other].bundles[0])
+                values.append((system_cost(Allocation(trial), episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma), candidate))
+            values.sort(key=lambda item: (item[0], item[1].sort_key))
+            options[agent] = values
+        chosen = min(
+            remaining,
+            key=lambda agent: (
+                -(options[agent][1][0] - options[agent][0][0]) if len(options[agent]) > 1 else float("-inf"),
+                options[agent][0][0], agent.value,
+            ),
+        )
+        current[chosen] = options[chosen][0][1]
+        remaining.remove(chosen)
+    assert repaired.bundles == current
+
+
+def test_alns_destroy_rounding_is_explicit_and_n1_safe(episode):
+    state = ALNSState(episode.instance, dict(episode.instance.initial_allocation.items()), EvaluationLedger())
+    assert removal_count(state, 0.01) == 1
+    assert removal_count(state, 0.5) == 3  # ceil(2.5), not banker-rounding to 2
+    assert removal_count(state, 1.0) == len(episode.instance.candidates)
+
+
+def test_congestion_hotspot_is_current_removal_contribution(episode):
+    state = ALNSState(episode.instance, dict(episode.instance.initial_allocation.items()), EvaluationLedger())
+    allocation = state.to_allocation()
+    from pact_artifact.game import occupancy
+
+    loads = {resource.value: count for resource, count in occupancy(allocation).items()}
+    agent = sorted(state.bundles)[0]
+    bundle = state.bundles[agent]
+    expected = 0.0
+    for resource in bundle:
+        n = loads[resource.value]
+        expected += n * episode.instance.delays.delay(resource, n)
+        if n > 1:
+            expected -= (n - 1) * episode.instance.delays.delay(resource, n - 1)
+    assert _removal_contribution(episode.instance, bundle, loads) == pytest.approx(expected)
+
+
+def test_alns_budget_interruption_returns_coherent_best_state(episode):
+    pytest.importorskip("alns")
+    from pact_artifact.coordination.methods.alns import ALNSMethod
+
+    result = ALNSMethod().run(episode.instance, RunBudget(seed=0, max_decisions=10))
+    actual = system_cost(result.final_allocation, episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma)
+    assert result.termination is TerminationReason.BUDGET_EXHAUSTED
+    assert result.diagnostics["best_cost"] < result.diagnostics["initial_cost"]
+    assert actual == pytest.approx(result.diagnostics["best_cost"])
+
+
+def test_alns_one_task_and_one_candidate_repair(parameters):
+    episode = adapt_legacy(make_manifest(task_count=1, workspaces=1, workers=1), parameters)
+    state = ALNSState(episode.instance, dict(episode.instance.initial_allocation.items()), EvaluationLedger())
+    destroyed = random_removal(state, random.Random(1), fraction=0.01)
+    repaired = greedy_insertion(destroyed, random.Random(1))
+    assert not repaired.removed
+    assert set(repaired.bundles) == set(episode.instance.candidates)
+
+
+def test_mgm2_tied_conflicting_groups_have_one_deterministic_winner():
+    from pact_artifact.game import AgentId, Bundle
+
+    a, b, c, d = (AgentId(value) for value in ("a", "b", "c", "d"))
+    left = _Group(frozenset((a, b)), 1.0, "bilateral", ((a, Bundle()), (b, Bundle())))
+    right = _Group(frozenset((c, d)), 1.0, "bilateral", ((c, Bundle()), (d, Bundle())))
+    neighbors = {a: (c,), b: (c,), c: (a, b), d: ()}
+    groups = [left, right]
+    assert all(_SolverImpl._participant_permits(left, p, groups, neighbors) for p in left.participants)
+    assert not all(_SolverImpl._participant_permits(right, p, groups, neighbors) for p in right.participants)
+
+
+def test_mgm2_guard_rejection_does_not_count_commits(episode, monkeypatch):
+    import pact_artifact.coordination.baselines.mgm2.solver as solver_module
+
+    initial = episode.instance.initial_allocation
+
+    def guarded_cost(instance, allocation, ledger=None):
+        return 0.0 if allocation == initial else 1.0
+
+    monkeypatch.setattr(solver_module, "evaluate", guarded_cost)
+    result = MGM2Solver(MGM2Config(offer_probability=0.0, max_cycles=1, no_change_cycles=None)).run(
+        episode.instance, RunBudget(seed=0, max_decisions=10)
+    )
+    assert result.final_allocation == initial
+    assert result.diagnostics["committed_unilateral_moves"] == 0
+    assert result.diagnostics["committed_bilateral_moves"] == 0
+
+
+def test_mgm2_message_accounting_is_explicit_point_to_point(episode):
+    result = MGM2Solver(MGM2Config(max_cycles=1, no_change_cycles=None)).run(
+        episode.instance, RunBudget(seed=0, max_decisions=10000)
+    )
+    assert result.diagnostics["message_accounting"] == "point_to_point_logical_messages_v1"
+    assert result.diagnostics["value_messages"] == 2 * result.diagnostics["graph_edges"]
+    assert result.diagnostics["gain_messages"] == result.diagnostics["value_messages"]
+    assert result.diagnostics["confirm_deconfirm_messages"] == 2 * result.diagnostics["accepted_pair_formations"]
+    assert result.diagnostics["payload_accounting"] == "offer_value_pair_alternatives_v1"
+    assert result.diagnostics["offer_payload_units"] >= result.diagnostics["offer_count"]
+
+
+def test_extension_yaml_is_the_solver_configuration():
+    root = __import__("pathlib").Path(__file__).parents[3]
+    alns = ALNSConfig.from_yaml(root / "artifact" / "configs" / "methods" / "alns.yaml")
+    mgm2 = MGM2Config.from_yaml(root / "artifact" / "configs" / "methods" / "mgm2.yaml")
+    assert alns.cooling == pytest.approx(0.89817)
+    assert mgm2.tie_tolerance == pytest.approx(1e-12)
+    assert len(alns.config_hash) == 64
+    assert len(mgm2.config_hash) == 64
+
+
+def test_extension_trace_carries_config_hash_and_decision_unit(episode, tmp_path):
+    pytest.importorskip("alns")
+    from pact_artifact.coordination.methods.alns import ALNSMethod
+
+    outcome = AllocationRunner(episode, run_id="alns-provenance").run(
+        ALNSMethod(), tmp_path / "alns.jsonl"
+    )
+    terminal = [
+        event for event in read_trace(outcome.trace_path)
+        if event.event_type in {"method_converged", "method_terminated"}
+    ][-1]
+    assert terminal.metadata["method_config_hash"] == ALNSConfig().config_hash
+    assert terminal.metadata["decision_unit"] == "objective_evaluations"
+
+
+def test_extension_trace_reconstructs_best_so_far_trajectory(episode, tmp_path):
+    pytest.importorskip("alns")
+    from pact_artifact.coordination.methods.alns import ALNSMethod
+
+    outcome = AllocationRunner(episode, run_id="alns-trajectory").run(
+        ALNSMethod(), tmp_path / "alns.jsonl"
+    )
+    checkpoints = [
+        event
+        for event in read_trace(outcome.trace_path)
+        if event.event_type == "candidate_scored"
+        and event.metadata.get("phase") == "best_so_far"
+    ]
+    assert checkpoints
+    evaluation_indices = [event.metadata["evaluation_count"] for event in checkpoints]
+    assert evaluation_indices == sorted(evaluation_indices)
+    assert all("best_cost" in event.metadata for event in checkpoints)
+
+
+def test_extension_output_root_rejects_frozen_results(tmp_path):
+    from pact_artifact.coordination.extension import validate_extension_output_root
+
+    repo_root = __import__("pathlib").Path(__file__).parents[3]
+    with pytest.raises(ValueError, match="protected"):
+        validate_extension_output_root(repo_root / "artifact" / "results" / "extensions", repo_root=repo_root)
+    assert validate_extension_output_root(tmp_path / "extensions", repo_root=repo_root) == (tmp_path / "extensions").resolve()
+
+
+def test_unavailable_extension_is_not_written_as_completed(episode, tmp_path):
+    class MissingALNS:
+        name = "alns"
+
+        def run(self, instance, budget):
+            return CoordinationResult(
+                final_allocation=instance.initial_allocation,
+                decisions=0,
+                termination=TerminationReason.UNAVAILABLE,
+                diagnostics={"unavailable_reason": "test missing backend"},
+            )
+
+    destination = tmp_path / "missing.jsonl"
+    with pytest.raises(RuntimeError, match="required extension method"):
+        AllocationRunner(episode, run_id="missing-alns").run(MissingALNS(), destination)
+    assert not destination.exists()
+
+
+def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, monkeypatch):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    script_path = root / "artifact" / "scripts" / "run_extension_baselines.py"
+    spec = importlib.util.spec_from_file_location("extension_runner_under_test", script_path)
+    assert spec is not None and spec.loader is not None
+    extension_runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(extension_runner)
+
+    manifest_path = tmp_path / "episode.json"
+    make_manifest(task_count=2, workspaces=2, workers=2).to_path(manifest_path)
+    manifest_list = tmp_path / "manifests.txt"
+    manifest_list.write_text(f"{manifest_path}\n", encoding="utf-8")
+    output_root = tmp_path / "extension-run"
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("synthetic mid-batch failure")
+
+    monkeypatch.setattr(extension_runner.AllocationRunner, "run", crash)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_extension_baselines.py",
+            "--manifest-list",
+            str(manifest_list),
+            "--output-root",
+            str(output_root),
+            "--methods",
+            "pact",
+        ],
+    )
+    with pytest.raises(RuntimeError, match="synthetic mid-batch failure"):
+        extension_runner.main()
+    metadata = json.loads((output_root / "extension-metadata.json").read_text())
+    assert metadata["status"] == "failed"
+    assert metadata["error"]["type"] == "RuntimeError"

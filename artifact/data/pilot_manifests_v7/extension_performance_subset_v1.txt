@@ -1,0 +1,14 @@
+# Deterministic non-confirmatory engineering subset of registered pilot-v7.
+# Selection is metadata-only: representative N, interaction-control, and domain strata.
+artifact/data/pilot_manifests_v7/manifests/ep-385dee702d5ef63a34434d8a.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-073914f530607a1ba59b542e.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-f4fd7a9bad279d51d90c62f1.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-fe8ee1503fd4278faa514972.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-ff6cdead4af44d510e556580.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-ffe8058a872308ed7126160c.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-fe27df4854ace9bc42dad055.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-f11e35e626bd9898b409a970.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-eb3f8a681ee6148e1009119b.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-fb7f55e9d7c30bf3e3e20262.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-03866454b19dc4ee85665e37.json.gz
+artifact/data/pilot_manifests_v7/manifests/ep-f410340d793c0fde143667d8.json.gz
