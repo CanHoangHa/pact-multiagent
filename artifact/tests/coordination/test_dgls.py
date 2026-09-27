@@ -41,6 +41,7 @@ def test_static_factorization_matches_common_objective(episode):
 
 def test_dgls_deterministic_and_best_original_cost(episode):
     budget = RunBudget(seed=29, max_decisions=64)
+    clear_static_cache()
     first = run_coordination(DGLSMethod(), episode.instance, budget)
     second = run_coordination(DGLSMethod(), episode.instance, budget)
     assert first.final_allocation == second.final_allocation
