@@ -121,6 +121,91 @@ $PreflightRoot = New-Item -ItemType Directory -Force (Join-Path $ReleaseRoot 'pr
 Do not dispatch until all four reports have `errors: []` and independent review
 accepts the image, release locks and handoff checksums.
 
+## 4A. Optional ALNS confirmatory extension kit
+
+ALNS is an additive extension and is **not** part of the primary or
+ablation-core registry. MGM-2 remains deferred. The prebuilt ALNS image is a
+local transfer artifact; it does not contain the confirmatory dataset. Keep its
+outputs in a separate root and do not merge them into the ablation release.
+
+The handoff image was built from commit `d976a1e5fe5847c2393d1988331b09aac99ef070`:
+
+```text
+Image tag:       pact-multiagent:extension-alns
+Image ID:        sha256:bc1a3330d2a408382d5c6fcf48f1dd6b9929a858d6766e9777f33c028196eea4
+Image archive:   artifact/docker/pact-multiagent-extension-alns-d976a1e.tar
+Archive SHA-256: 67e407958c507b14d15c33f5b17b8f9f4cd78f5b0bdaf31ce14b0a1a270869ac
+Target:          linux/amd64
+ALNS package:    alns==7.0.0
+```
+
+Load and verify the archive before an extension run. Do not rebuild or retag
+this image while the run is in progress:
+
+```powershell
+$AlnsImageTag = 'pact-multiagent:extension-alns'
+$AlnsImageId = 'sha256:bc1a3330d2a408382d5c6fcf48f1dd6b9929a858d6766e9777f33c028196eea4'
+$AlnsImageTar = (Resolve-Path 'artifact/docker/pact-multiagent-extension-alns-d976a1e.tar').Path
+$ObservedTarSha256 = (Get-FileHash $AlnsImageTar -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($ObservedTarSha256 -ne '67e407958c507b14d15c33f5b17b8f9f4cd78f5b0bdaf31ce14b0a1a270869ac') {
+  throw 'ALNS image archive checksum mismatch'
+}
+
+$ObservedImageId = docker image inspect $AlnsImageTag --format '{{.Id}}' 2>$null
+if ($ObservedImageId -ne $AlnsImageId) {
+  docker load --input $AlnsImageTar
+  if ($LASTEXITCODE -ne 0) { throw 'ALNS image load failed' }
+}
+if ((docker image inspect $AlnsImageTag --format '{{.Id}}') -ne $AlnsImageId) {
+  throw 'ALNS image ID mismatch after load'
+}
+```
+
+The extension reuses the frozen manifests already used by primary and
+ablation. The source release is
+`artifact/data/confirmatory_v6_active_v5_runtime_r2`, and its scientific frozen
+dataset lock is:
+
+```text
+Dataset root:       artifact/data/confirmatory_v6_frozen
+freeze_lock SHA-256: 23c3ea3474e9c0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8
+manifest_index SHA:  c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec
+```
+
+Run one shard at a time with an empty, dedicated output root. The working
+directory is intentional: runlist entries are relative to the frozen dataset,
+while the other paths are absolute inside the container.
+
+```powershell
+$Shard = '02'                    # use 01, 02, 03 or 04
+$DataRoot = (Resolve-Path 'artifact/data').Path
+$AlnsOutputRoot = "C:\pact-confirmatory\alns-extension\shard-$Shard"
+New-Item -ItemType Directory -Force $AlnsOutputRoot | Out-Null
+if (@(Get-ChildItem -Force $AlnsOutputRoot).Count -ne 0) {
+  throw 'ALNS extension output root must be empty for a new batch'
+}
+
+docker run --rm --init --platform linux/amd64 --read-only `
+  --tmpfs /tmp:rw,noexec,nosuid,size=512m `
+  --env "PACT_EXECUTION_IMAGE=$AlnsImageId" `
+  --volume "$($DataRoot):/workspace/artifact/data:ro" `
+  --volume "$($AlnsOutputRoot):/outputs/alns-results:rw" `
+  --workdir /workspace/artifact/data/confirmatory_v6_active_v5_runtime_r2/runlists `
+  $AlnsImageTag /workspace/artifact/scripts/run_extension_baselines.py `
+  --release "/workspace/artifact/data/confirmatory_v6_active_v5_runtime_r2/releases/shard-$Shard/release.json" `
+  --manifest-list "shard-$Shard.txt" `
+  --parameters /workspace/artifact/configs/parameters.yaml `
+  --protocol /workspace/artifact/configs/runtime_protocol.yaml `
+  --alns-config /workspace/artifact/configs/methods/alns.yaml `
+  --methods pact,alns `
+  --output-root /outputs/alns-results
+if ($LASTEXITCODE -ne 0) { throw "ALNS extension failed: shard-$Shard" }
+```
+
+The resulting `extension-metadata.json` and JSONL traces are extension evidence
+only. Preserve the image ID, archive checksum, shard, output inventory and
+metadata together; do not report ALNS as a primary or ablation-core result.
+
 ## 5. ETA and disk readiness gate
 
 Before dispatch, each assigned machine must provide a measured sample from the
