@@ -45,7 +45,7 @@ def episode(parameters):
 
 
 def test_extension_registry_is_additive_and_frozen_registry_is_unchanged():
-    assert tuple(EXTENSION_METHODS) == ("alns", "mgm2")
+    assert tuple(EXTENSION_METHODS) == ("alns",)
     assert IndependentChoice().name == "independent_choice"
 
 

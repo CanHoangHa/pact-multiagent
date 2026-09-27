@@ -1,8 +1,9 @@
 # Established-baseline provenance
 
-These methods are additive secondary-family extensions. They do not alter the frozen
-runtime-confirmatory-v5 primary/ablation method registry, candidate construction,
-PACT, or the common evaluator.
+ALNS is the active additive secondary-family extension. MGM-2 is retained as reviewed
+implementation material but is deferred and is not an active baseline or extension
+run. Neither path alters the frozen runtime-confirmatory-v5 primary/ablation method
+registry, candidate construction, PACT, or the common evaluator.
 
 ## ALNS
 
@@ -24,7 +25,11 @@ The checked-in ALNS cooling factor (0.89817) is derived to reach approximately t
 configured 0.001 end temperature over the 64-iteration horizon; it is a semantic
 schedule setting, not a value tuned on confirmatory outcomes.
 
-## MGM-2
+## Deferred MGM-2
+
+MGM-2 is deferred from the baseline set. Its implementation and configuration remain
+available for a later, separately approved extension; no MGM-2 results should be
+generated or reported under the current baseline protocol.
 
 MGM-2 is a local in-process reimplementation of the published five-cycle protocol:
 value, offer, accept/reject, gain, and confirm/deconfirm, followed by the value update.

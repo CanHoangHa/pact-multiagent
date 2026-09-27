@@ -43,7 +43,6 @@ from .methods import (
     PactLogLinear,
     PactNoPrices,
     ALNSMethod,
-    MGM2Method,
 )
 from .parameters import Parameters, load_parameters
 from .runner import (
@@ -142,7 +141,6 @@ __all__ = [
     "PactConflictOnly",
     "PactLogLinear",
     "ALNSMethod",
-    "MGM2Method",
     "Parameters",
     "RunOutcome",
     "TraceAlreadyExists",

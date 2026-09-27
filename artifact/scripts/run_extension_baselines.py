@@ -1,4 +1,4 @@
-"""Run PACT, ALNS, and MGM-2 on one unchanged manifest set into a new output root.
+"""Run PACT and ALNS on one unchanged manifest set into a new output root.
 
 With ``--release`` the active release and manifest set are revalidated before the
 extension run.  Extension cells are deliberately written outside the frozen cell
@@ -23,7 +23,6 @@ sys.path.insert(0, str(ROOT / "artifact"))
 from pact_artifact.coordination import (  # noqa: E402
     ALNSMethod,
     AllocationRunner,
-    MGM2Method,
     PactMethod,
     evaluate_trace,
     extension_episode,
@@ -32,7 +31,6 @@ from pact_artifact.coordination import (  # noqa: E402
     validate_extension_output_root,
 )
 from pact_artifact.coordination.baselines.alns import ALNSConfig  # noqa: E402
-from pact_artifact.coordination.baselines.mgm2 import MGM2Config  # noqa: E402
 from pact_artifact.coordination.execution_context import (  # noqa: E402
     canonical_worker_runner_identity,
     create_verified_execution_context,
@@ -53,9 +51,8 @@ def parse_args() -> argparse.Namespace:
         "--release",
         help="active release descriptor; required for runtime-confirmatory-v5",
     )
-    parser.add_argument("--methods", default="pact,alns,mgm2")
+    parser.add_argument("--methods", default="pact,alns")
     parser.add_argument("--alns-config", default="artifact/configs/methods/alns.yaml")
-    parser.add_argument("--mgm2-config", default="artifact/configs/methods/mgm2.yaml")
     parser.add_argument("--seed-slot", type=int, default=0)
     parser.add_argument("--repetition-index", type=int, default=0)
     return parser.parse_args()
@@ -100,11 +97,9 @@ def main() -> int:
         if installed_alns is not None and installed_alns != "7.0.0":
             dependency_error = f"ALNS extension requires alns==7.0.0, found {installed_alns}"
     alns_config = ALNSConfig.from_yaml(args.alns_config)
-    mgm2_config = MGM2Config.from_yaml(args.mgm2_config)
     factories = {
         "pact": PactMethod,
         "alns": lambda: ALNSMethod(config=alns_config),
-        "mgm2": lambda: MGM2Method(config=mgm2_config),
     }
     unknown = sorted(set(names) - set(factories))
     if unknown:
@@ -151,7 +146,6 @@ def main() -> int:
         source_revision = "unknown"
     config_identity = {
         "alns": {"hash": alns_config.config_hash, "path": str(Path(args.alns_config))},
-        "mgm2": {"hash": mgm2_config.config_hash, "path": str(Path(args.mgm2_config))},
     }
     run_identity = {
         "protocol_checksum": protocol.checksum,
@@ -180,7 +174,7 @@ def main() -> int:
 
     summaries = []
     metadata = {
-        "schema": "pact.established-baseline-extension/v2",
+        "schema": "pact.established-baseline-extension/v3",
         "status": "running",
         "run_identity": run_identity,
         "protocol_version": protocol.protocol_version,
@@ -192,7 +186,6 @@ def main() -> int:
         ],
         "method_configs": {
             "alns": {**alns_config.to_json(), "config_hash": alns_config.config_hash},
-            "mgm2": {**mgm2_config.to_json(), "config_hash": mgm2_config.config_hash},
         },
         "manifest_paths": manifest_paths,
         "manifest_identities": manifest_identities,
@@ -230,8 +223,6 @@ def main() -> int:
                         solver_config=(
                             {"method_config_hash": alns_config.config_hash}
                             if method_id == "alns"
-                            else {"method_config_hash": mgm2_config.config_hash}
-                            if method_id == "mgm2"
                             else None
                         ),
                     )

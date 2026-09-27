@@ -633,15 +633,19 @@ def extension_method_registry_checksum(
     import importlib
     from importlib import metadata as package_metadata
 
+    source_package_by_method = {
+        "alns": "pact_artifact.coordination.baselines.alns",
+    }
     registry = []
     for method_name, factory in EXTENSION_METHODS.items():
         module = importlib.import_module(factory.__module__)
         source_modules = [module]
-        baseline_package = (
-            "pact_artifact.coordination.baselines.alns"
-            if method_name == "alns"
-            else "pact_artifact.coordination.baselines.mgm2"
-        )
+        try:
+            baseline_package = source_package_by_method[method_name]
+        except KeyError as error:
+            raise ValueError(
+                f"no source package mapping for extension method: {method_name}"
+            ) from error
         for suffix in ("config", "solver", "operators", "state", "factorization"):
             try:
                 source_modules.append(importlib.import_module(f"{baseline_package}.{suffix}"))

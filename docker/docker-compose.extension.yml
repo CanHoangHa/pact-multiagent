@@ -4,4 +4,4 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.benchmark
       target: extension
-    image: pact-multiagent:extension-alns-mgm2
+    image: pact-multiagent:extension-alns

@@ -1,6 +1,6 @@
 method:
   name: mgm2
-  family: established_baseline_secondary
+  family: deferred_baseline
 
 mgm2:
   offer_probability: 0.5
