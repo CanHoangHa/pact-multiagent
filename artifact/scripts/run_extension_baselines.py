@@ -8,6 +8,7 @@ plan; the primary/ablation registry and its lock are never modified.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import fields
 import hashlib
 import importlib.metadata
@@ -17,6 +18,11 @@ import os
 import sys
 from uuid import uuid4
 from pathlib import Path
+
+try:  # The confirmatory runner executes inside the pinned Linux image.
+    import fcntl
+except ImportError:  # pragma: no cover - importability for non-POSIX tooling
+    fcntl = None
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "artifact"))
@@ -52,6 +58,13 @@ from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E
 from pact_artifact.coordination.workload.manifest import EpisodeManifest  # noqa: E402
 
 
+FROZEN_EXTENSION_CONFIG_HASHES = {
+    "alns": "0d35d9ae7e06126cde47e9b41888edde9f1639163386885cfa822a33a79a2616",
+    "dgls": "be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64",
+}
+_BATCH_LOCK_NAME = ".extension-batch.lock"
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--manifest-list", required=True)
@@ -68,6 +81,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed-slot", type=int, default=0)
     parser.add_argument("--repetition-index", type=int, default=0)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--stop-after-cells",
+        type=int,
+        help=(
+            "readiness-only bound; stop successfully after this many durable cells "
+            "and resume the same batch later without this option"
+        ),
+    )
     return parser.parse_args()
 
 
@@ -121,6 +142,34 @@ def _append_journal(path: Path, record: dict[str, object]) -> None:
         os.fsync(stream.fileno())
 
 
+@contextmanager
+def _exclusive_batch_lock(output_root: Path):
+    """Hold a non-blocking single-writer lock for one extension output root."""
+
+    if fcntl is None:
+        raise SystemExit("extension batch locking requires the pinned POSIX runtime")
+    lock_path = output_root / _BATCH_LOCK_NAME
+    stream = lock_path.open("a+", encoding="utf-8")
+    try:
+        try:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise SystemExit(
+                f"extension output root already has an active writer: {output_root}"
+            ) from error
+        stream.seek(0)
+        stream.truncate()
+        stream.write(json.dumps({"pid": os.getpid()}, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+        yield
+    finally:
+        try:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        finally:
+            stream.close()
+
+
 def _validate_completed_trace(path: Path, runner: AllocationRunner, episode, expected_hash: str | None) -> dict[str, object]:
     if not path.is_file():
         raise ValueError(f"completed extension trace is missing: {path}")
@@ -168,6 +217,15 @@ def _validate_completed_trace(path: Path, runner: AllocationRunner, episode, exp
 
 def main() -> int:
     args = parse_args()
+    if args.stop_after_cells is not None and args.stop_after_cells < 1:
+        raise SystemExit("--stop-after-cells must be positive")
+    output_root = validate_extension_output_root(args.output_root, repo_root=ROOT)
+    output_root.mkdir(parents=True, exist_ok=True)
+    with _exclusive_batch_lock(output_root):
+        return _main_locked(args, output_root)
+
+
+def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
     release_binding = None
     execution_evidence = None
     execution_snapshot = None
@@ -193,7 +251,6 @@ def main() -> int:
     if protocol.protocol_version == "runtime-confirmatory-v5" and release_binding is None:
         raise SystemExit("runtime-confirmatory-v5 requires --release")
     parameters_path = Path(args.parameters)
-    output_root = validate_extension_output_root(args.output_root, repo_root=ROOT)
     names = tuple(name.strip() for name in args.methods.split(",") if name.strip())
     if not names or len(names) != len(set(names)):
         raise SystemExit("extension methods must be nonempty and unique")
@@ -216,6 +273,18 @@ def main() -> int:
     unknown = sorted(set(names) - set(factories))
     if unknown:
         raise SystemExit(f"unknown extension methods: {unknown}")
+    if release_binding is not None:
+        observed_config_hashes = {
+            "alns": alns_config.config_hash,
+            "dgls": dgls_config.config_hash,
+        }
+        for method_id in set(names) & set(FROZEN_EXTENSION_CONFIG_HASHES):
+            expected_hash = FROZEN_EXTENSION_CONFIG_HASHES[method_id]
+            if observed_config_hashes[method_id] != expected_hash:
+                raise SystemExit(
+                    f"confirmatory {method_id} config hash is not frozen: "
+                    f"expected {expected_hash}, found {observed_config_hashes[method_id]}"
+                )
 
     manifest_paths = [
         raw.strip()
@@ -294,6 +363,7 @@ def main() -> int:
     }
     metadata_path = output_root / "extension-metadata.json"
     journal_path = output_root / "extension-cells.journal.jsonl"
+    readiness_sample_path = output_root / "extension-readiness-sample.json"
     if metadata_path.exists():
         if not args.resume:
             raise SystemExit("existing extension batch requires --resume")
@@ -302,10 +372,17 @@ def main() -> int:
             raise SystemExit("existing extension batch uses an incompatible metadata schema")
         if existing.get("run_identity") != run_identity:
             raise SystemExit("existing extension batch has incompatible scientific identity")
-    elif any(output_root.iterdir()) if output_root.exists() else False:
+    elif any(path.name != _BATCH_LOCK_NAME for path in output_root.iterdir()):
         raise SystemExit("extension output root must be empty for a new batch")
 
     completed = _read_journal(journal_path)
+    if (
+        args.stop_after_cells is not None
+        and len(completed) > args.stop_after_cells
+    ):
+        raise SystemExit(
+            "--stop-after-cells is below the batch's durable completed-cell count"
+        )
     expected_keys = {
         (episode_id, method_id, gamma, seed_slot, repetition_index)
         for episode_id in manifest_ids
@@ -341,13 +418,41 @@ def main() -> int:
         "journal": journal_path.name,
         "expected_cells": expected_count,
         "completed_cells": len(completed),
+        "stop_after_cells": args.stop_after_cells,
     }
-    output_root.mkdir(parents=True, exist_ok=True)
 
     def write_metadata() -> None:
         temporary = metadata_path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         temporary.replace(metadata_path)
+
+    def finish_readiness_sample() -> int:
+        metadata["status"] = "readiness_sample_completed"
+        metadata["completed_cells"] = len(completed)
+        write_metadata()
+        readiness_sample = {
+            "schema": "pact.established-baseline-readiness-sample/v1",
+            "status": "completed",
+            "completed_cells": len(completed),
+            "expected_cells": expected_count,
+            "stop_after_cells": args.stop_after_cells,
+            "journal": journal_path.name,
+            "journal_sha256": _sha256_file(journal_path),
+            "run_identity_sha256": canonical_json_sha256(run_identity),
+        }
+        temporary = readiness_sample_path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(readiness_sample, sort_keys=True, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(readiness_sample_path)
+        print(json.dumps({
+            "status": metadata["status"],
+            "completed_cells": len(completed),
+            "expected_cells": expected_count,
+            "readiness_sample": readiness_sample_path.name,
+        }, sort_keys=True))
+        return 0
 
     write_metadata()
     if dependency_error is not None:
@@ -357,6 +462,7 @@ def main() -> int:
         raise SystemExit(dependency_error)
 
     try:
+        validated_prior_cells = 0
         for raw in manifest_paths:
             manifest = EpisodeManifest.from_path(raw)
             try:
@@ -399,6 +505,12 @@ def main() -> int:
                             for field in ("modeled_social_cost", "termination", "decisions"):
                                 if prior.get(field) != validated[field]:
                                     raise ValueError(f"extension journal summary mismatch for {field}: {key}")
+                            validated_prior_cells += 1
+                            if (
+                                args.stop_after_cells is not None
+                                and validated_prior_cells >= args.stop_after_cells
+                            ):
+                                return finish_readiness_sample()
                             continue
                         if trace_path.exists():
                             # A crash after the durable trace but before journal append
@@ -419,6 +531,11 @@ def main() -> int:
                         }
                         _append_journal(journal_path, record)
                         completed[key] = record
+                        if (
+                            args.stop_after_cells is not None
+                            and len(completed) >= args.stop_after_cells
+                        ):
+                            return finish_readiness_sample()
             finally:
                 # Static DGLS factors are shared only by cells of this manifest;
                 # no unbounded cross-manifest residency is allowed.

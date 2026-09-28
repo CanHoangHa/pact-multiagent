@@ -424,6 +424,21 @@ class AllocationRunner:
                     and self.episode.manifest_file_checksum != authorization.file_checksum
                 ):
                     raise ValueError("extension manifest file checksum changed after preflight")
+                if self.runtime_spec.protocol_version != self.execution_snapshot.protocol_version:
+                    raise ValueError("extension execution protocol version mismatch")
+                if self.runtime_spec.protocol_checksum != self.execution_snapshot.protocol_checksum:
+                    raise ValueError("extension execution protocol checksum mismatch")
+                parameter_authorization = self.execution_snapshot.parameter_authorizations.get(
+                    float(expected_cell.gamma)
+                )
+                if parameter_authorization is None:
+                    raise ValueError(
+                        "extension execution lacks locked parameter authorization"
+                    )
+                if self.episode.parameters.file_checksum != parameter_authorization.file_checksum:
+                    raise ValueError("extension parameter file checksum mismatch")
+                if self.episode.parameters.checksum != parameter_authorization.effective_checksum:
+                    raise ValueError("extension effective parameter checksum mismatch")
                 canonical_manifest = authorization.manifest
             else:
                 canonical_manifest = verify_execution_cell(

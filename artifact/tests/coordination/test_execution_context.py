@@ -25,6 +25,7 @@ from pact_artifact.coordination.execution_context import (
     verify_execution_cell,
     verify_execution_boundary,
 )
+from pact_artifact.coordination.extension import extension_episode
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.provenance import CellKey, canonical_json_sha256
 from pact_artifact.coordination.protocol import load_runtime_protocol
@@ -794,6 +795,53 @@ def test_active_release_load_to_verified_context_integration(
     assert extension_event.package_set_checksum == extension.package_set_sha256
     assert extension_event.release_checksum == first_event.release_checksum
     assert extension_event.lock_checksum == first_event.lock_checksum
+
+    original_parameters = load_parameters()
+    bad_delay_classes = dict(original_parameters.delay_classes)
+    changed_class = next(iter(sorted(bad_delay_classes)))
+    bad_delay_classes[changed_class] = dataclasses.replace(
+        bad_delay_classes[changed_class],
+        alpha=bad_delay_classes[changed_class].alpha + 1.0,
+    )
+    bad_parameters = dataclasses.replace(
+        original_parameters, delay_classes=bad_delay_classes
+    )
+    bad_extension_episode = extension_episode(
+        manifest,
+        bad_parameters,
+        protocol,
+        method_id="alns",
+        seed_slot=0,
+        repetition_index=0,
+        solver_config={"method_config_hash": "f" * 64},
+    )
+
+    class ExtensionMethod:
+        name = "alns"
+
+        def __init__(self):
+            self.called = False
+
+        def run(self, instance, budget):
+            self.called = True
+            raise AssertionError("extension execution must not begin")
+
+    bad_method = ExtensionMethod()
+    bad_parameter_runner = AllocationRunner(
+        bad_extension_episode,
+        run_id="extension-bad-parameters",
+        runtime_spec=bad_extension_episode.runtime_spec,
+        allow_confirmatory=True,
+        trace_schema_version=schema,
+        environment_identity=environment,
+        execution_snapshot=snapshot,
+        extension_identity=extension,
+    )
+    with pytest.raises(ValueError, match="extension effective parameter checksum mismatch"):
+        bad_parameter_runner.run(
+            bad_method, tmp_path / "extension-bad-parameters.jsonl"
+        )
+    assert bad_method.called is False
 
     monkeypatch.setenv("PACT_EXECUTION_IMAGE", "sha256:" + "f" * 64)
     with pytest.raises(ValueError, match="image_id does not match"):

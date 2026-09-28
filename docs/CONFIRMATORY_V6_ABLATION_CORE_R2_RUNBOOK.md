@@ -232,6 +232,12 @@ The sidecar and TAR above must travel together. The archive-manifest hash is
 the SHA-256 of the TAR's top-level `manifest.json`; the immutable runtime image
 identity is the `image_id` field.
 
+The `4324534` image predates the parameter-authorization, single-writer, and
+bounded-readiness changes in the runner. It is therefore also superseded for a
+new dispatch. Commit these changes, build a new immutable extension image from
+that commit, and record a replacement sidecar before running the readiness gate
+below. Do not reuse either the `4324534` tag or its sidecar for the replacement.
+
 The combined kit must be accepted only when the archive, loaded image and
 source metadata agree:
 
@@ -303,6 +309,24 @@ For a restart, remove the empty-root check above and add `--resume` to the
 runner arguments. Keep the same image ID, dataset, configs, runlist and output
 root. A scientific-identity mismatch or a corrupted completed trace is a hard
 error requiring investigation, not a signal to overwrite evidence.
+
+Before full dispatch, run the same command against the intended shard and
+storage with `--stop-after-cells 1000`. A successful bounded run records
+`status: readiness_sample_completed` after exactly 1,000 durable journal
+records. Rerun the identical bounded command with `--resume` to validate all
+1,000 trace checksums and identities without executing another cell. Measure
+elapsed time, output growth, and free space from this run. Only after the
+readiness report passes should the operator rerun with `--resume` and without
+`--stop-after-cells` to complete the shard. The bound is operational only and
+is deliberately excluded from the scientific run identity. Preserve
+`extension-readiness-sample.json`; it binds the durable journal hash and run
+identity and is not overwritten by the later full resume.
+
+The runner holds `.extension-batch.lock` for its entire process lifetime. An
+active second writer for the same output root is a hard error; never remove the
+lock file to bypass this check. The file may remain after a stopped process,
+but the OS lock is released automatically and a normal `--resume` reacquires
+it.
 
 The resulting `extension-metadata.json` and JSONL traces are extension evidence
 only. Preserve the image ID, archive checksum, source revision/tree hash, lock

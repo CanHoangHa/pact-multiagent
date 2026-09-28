@@ -642,3 +642,89 @@ def test_extension_batch_uses_baked_revision_without_git(tmp_path, monkeypatch):
     identity = json.loads((output_root / "extension-metadata.json").read_text())["run_identity"]
     assert identity["source_revision"] == "a" * 40
     assert identity["repo_tree_sha256"] == "b" * 64
+
+
+def test_extension_batch_rejects_a_concurrent_writer(tmp_path):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_lock_under_test",
+        root / "artifact" / "scripts" / "run_extension_baselines.py",
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    output_root = tmp_path / "extension-run"
+    output_root.mkdir()
+    with script._exclusive_batch_lock(output_root):
+        with pytest.raises(SystemExit, match="active writer"):
+            with script._exclusive_batch_lock(output_root):
+                raise AssertionError("second writer acquired the batch lock")
+
+
+def test_extension_readiness_sample_resumes_into_the_same_batch(tmp_path, monkeypatch):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_sample_under_test",
+        root / "artifact" / "scripts" / "run_extension_baselines.py",
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    manifest_paths = []
+    for index in range(2):
+        manifest_path = tmp_path / f"episode-{index}.json"
+        manifest = replace(
+            make_manifest(task_count=2, workspaces=2, workers=2),
+            episode_id=f"sample-{index}",
+        )
+        manifest.to_path(manifest_path)
+        manifest_paths.append(manifest_path)
+    manifest_list = tmp_path / "manifests.txt"
+    manifest_list.write_text(
+        "".join(f"{path}\n" for path in manifest_paths), encoding="utf-8"
+    )
+    output_root = tmp_path / "extension-run"
+    argv = [
+        "run_extension_baselines.py",
+        "--manifest-list", str(manifest_list),
+        "--output-root", str(output_root),
+        "--methods", "pact",
+        "--stop-after-cells", "1",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert script.main() == 0
+    sampled = json.loads((output_root / "extension-metadata.json").read_text())
+    assert sampled["status"] == "readiness_sample_completed"
+    assert sampled["completed_cells"] == 1
+    assert sampled["expected_cells"] == 2
+    readiness_path = output_root / "extension-readiness-sample.json"
+    readiness = json.loads(readiness_path.read_text())
+    assert readiness["completed_cells"] == 1
+    assert readiness["journal_sha256"] == script._sha256_file(
+        output_root / sampled["journal"]
+    )
+
+    original_run = script.AllocationRunner.run
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("bounded sample validation executed another cell")
+
+    monkeypatch.setattr(script.AllocationRunner, "run", should_not_run)
+    monkeypatch.setattr(sys, "argv", [*argv, "--resume"])
+    assert script.main() == 0
+    assert (output_root / sampled["journal"]).read_text().count("\n") == 1
+
+    monkeypatch.setattr(script.AllocationRunner, "run", original_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [item for item in argv[:-2]] + ["--resume"],
+    )
+    assert script.main() == 0
+    completed = json.loads((output_root / "extension-metadata.json").read_text())
+    assert completed["status"] == "completed"
+    assert completed["completed_cells"] == completed["expected_cells"] == 2
+    journal = output_root / completed["journal"]
+    assert journal.read_text().count("\n") == 2
+    assert json.loads(readiness_path.read_text())["completed_cells"] == 1
