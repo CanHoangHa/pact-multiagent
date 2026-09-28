@@ -25,6 +25,21 @@ The checked-in ALNS cooling factor (0.89817) is derived to reach approximately t
 configured 0.001 end temperature over the 64-iteration horizon; it is a semantic
 schedule setting, not a value tuned on confirmatory outcomes.
 
+## DGLS
+
+DGLS is the second active additive secondary-family extension. It is an
+independent clean-room implementation of Yanchen Deng, Xinrun Wang, and Bo An,
+“GDBA Revisited: Unleashing the Power of Guided Local Search for Distributed
+Constraint Optimization,” AAAI 2026, DOI `10.1609/aaai.v40i35.40179`.
+
+The public behavioural reference is
+<https://github.com/ycdeng-ntu/DGLS> at commit
+`0c4bc46f715d735e1b52f48538ae45220e515938` (accessed 2026-09-27). No explicit
+reuse licence was found; the reference source is not copied, imported, or
+vendored. DGLS reuses only PACT’s validated pairwise factorization API. Its
+multiplicative modifiers guide search; headline costs are recomputed from the
+best original-cost allocation by the common evaluator.
+
 ## Deferred MGM-2
 
 MGM-2 is deferred from the baseline set. Its implementation and configuration remain
