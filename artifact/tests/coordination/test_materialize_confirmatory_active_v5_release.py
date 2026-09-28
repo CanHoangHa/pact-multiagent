@@ -409,6 +409,7 @@ def test_materializes_locked_established_baseline_exploratory_scope(
             {
                 "status": "SELECTED_PRE_OUTCOME",
                 "policy": {
+                    "algorithm": "stratified_minimum_one_largest_remainder_sha256_v1",
                     "outcome_fields_forbidden": True,
                     "strata": [
                         "source_shard",
@@ -457,6 +458,14 @@ def test_materializes_locked_established_baseline_exploratory_scope(
             "selection_namespace": module.SELECTION_NAMESPACE,
             "selection_identity_sha256": "9" * 64,
         },
+    )
+    monkeypatch.setattr(
+        module, "ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256", "9" * 64
+    )
+    monkeypatch.setattr(
+        module,
+        "ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256",
+        module.sha256_file(selection / "selection_lock.json"),
     )
     lock_calls: list[dict[str, object]] = []
     monkeypatch.setattr(
@@ -529,3 +538,41 @@ def test_materializes_locked_established_baseline_exploratory_scope(
         ("pact", "alns", "dgls")
     }
     assert {contract["expected_cell_count"] for contract in contracts} == {4_374}
+
+
+def test_established_baseline_selector_rejects_noncanonical_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selection = tmp_path / "selection"
+    source = tmp_path / "source"
+    selection.mkdir()
+    source.mkdir()
+    (selection / "selection_lock.json").write_text("{}\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        module, "ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256", "a" * 64
+    )
+    monkeypatch.setattr(
+        module,
+        "ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256",
+        module.sha256_file(selection / "selection_lock.json"),
+    )
+    with pytest.raises(ValueError, match="selector identity is not canonical"):
+        module._verify_established_baseline_selector(
+            selection,
+            source,
+            {"selection_identity_sha256": "b" * 64},
+        )
+
+    monkeypatch.setattr(
+        module, "ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256", "b" * 64
+    )
+    monkeypatch.setattr(
+        module, "ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256", "c" * 64
+    )
+    with pytest.raises(ValueError, match="selector lock is not canonical"):
+        module._verify_established_baseline_selector(
+            selection,
+            source,
+            {"selection_identity_sha256": "b" * 64},
+        )

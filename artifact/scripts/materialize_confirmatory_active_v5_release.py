@@ -41,6 +41,8 @@ from pact_artifact.coordination.extension_contract import (
     ESTABLISHED_BASELINE_EXTENSION_CONFIG_HASHES,
     ESTABLISHED_BASELINE_EXTENSION_REPETITIONS,
     ESTABLISHED_BASELINE_EXTENSION_SEED_SLOTS,
+    ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256,
+    ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256,
     build_established_baseline_extension_contract,
 )
 from pact_artifact.coordination.protocol import (
@@ -100,8 +102,20 @@ def _copy_release_inputs(
 
 
 def _verify_established_baseline_selector(
-    selection_root: Path, source_root: Path
+    selection_root: Path,
+    source_root: Path,
+    selection_lock: dict[str, Any],
 ) -> None:
+    if (
+        selection_lock.get("selection_identity_sha256")
+        != ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256
+    ):
+        raise ValueError("established-baseline selector identity is not canonical")
+    if (
+        sha256_file(selection_root / "selection_lock.json")
+        != ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256
+    ):
+        raise ValueError("established-baseline selector lock is not canonical")
     report = _load_object(
         selection_root / "selection_report.json", "selection report"
     )
@@ -112,6 +126,8 @@ def _verify_established_baseline_selector(
         raise ValueError("established-baseline selector was not frozen pre-outcome")
     if not isinstance(policy, dict) or policy.get("outcome_fields_forbidden") is not True:
         raise ValueError("established-baseline selector is not outcome-independent")
+    if policy.get("algorithm") != "stratified_minimum_one_largest_remainder_sha256_v1":
+        raise ValueError("established-baseline selector algorithm is not frozen")
     if policy.get("strata") != [
         "source_shard",
         "repository_id",
@@ -208,7 +224,9 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             ],
         }
         if scope == "established-baseline-exploratory":
-            _verify_established_baseline_selector(selection_root, source_root)
+            _verify_established_baseline_selector(
+                selection_root, source_root, selection_lock
+            )
     elif args.selection_root:
         raise ValueError("--selection-root is valid only for selected exploratory scopes")
     runlists_root = (
