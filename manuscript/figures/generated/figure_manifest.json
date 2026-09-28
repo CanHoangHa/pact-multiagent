@@ -1,0 +1,45 @@
+{
+  "analysis_protocol_checksum": "fa57e8af86087d6033b7915fbd5f466ff37518c9de9250f06331ab2b988f0f64",
+  "analysis_scope": "PRIMARY",
+  "evidence_classes": [
+    "confirmatory"
+  ],
+  "exclusions": {
+    "exact_reference": {
+      "budgeted_n_gt_16_not_exact": 529,
+      "timeout_incumbent_not_exact": 46,
+      "timeout_without_verified_incumbent": 398
+    },
+    "nonconfirmatory_smoke": 0
+  },
+  "generated": [
+    "density_tradeoff.pdf",
+    "scaling.pdf",
+    "optimality_gap.pdf"
+  ],
+  "inputs": [
+    {
+      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv",
+      "sha256": "55ee0ea4e412edcd900f58a44556689642b827c3f33ca14af16d79b4733bb5c8"
+    },
+    {
+      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv",
+      "sha256": "f8bc343eae9c2843d490799de317dad14b3a565aa33c8164faf1adc7ccaae770"
+    },
+    {
+      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv",
+      "sha256": "2fd9ebfc95a606593ce8ef3789b54659dc643247c40eab0261b3bcdde430a138"
+    },
+    {
+      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv",
+      "sha256": "c49cb736ce9ed0ac59acbecb99eef780d00c417b0f20ddb05a3020d6bc86fd8c"
+    }
+  ],
+  "method_registry_checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
+  "parameters_checksums": [
+    "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74"
+  ],
+  "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+  "reportable": true,
+  "schema_version": "1.0.0"
+}

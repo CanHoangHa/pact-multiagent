@@ -23,7 +23,7 @@
 % Draft builds remain readable. A submission build must fail closed if a required
 % empirical artifact or unresolved scientific decision is still missing.
 % Build the submission gate with:
-%   pdflatex "\\def\\submissionbuild{1}\\input{main.tex}"
+%   pdflatex "\\def\\submissionbuild{1}\\input{main_revised_2.tex}"
 \newif\ifpactsubmission
 \ifdefined\submissionbuild
   \pactsubmissiontrue
@@ -69,6 +69,19 @@
   }%
 }
 
+\newcommand{\generatedgraphic}[2]{%
+  \IfFileExists{#1}{%
+    \includegraphics[width=\linewidth]{#1}%
+  }{%
+    \ifpactsubmission
+      \PackageError{PACT manuscript}{Missing required figure #1}{%
+        Generate or restore this figure before submission.}%
+    \else
+      \fbox{\parbox{.9\linewidth}{\centering\small #2 Figure pending.}}%
+    \fi
+  }%
+}
+
 \tikzset{
   pactbox/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, minimum height=7mm},
   pactarrow/.style={-{Latex[length=2mm]}, thick}
@@ -77,7 +90,7 @@
 % Result sentence used by the abstract. The generated file should redefine
 % \abstractresult to a single evidence-backed sentence and contain no hand-entered
 % value that does not descend from the confirmatory analysis pipeline.
-\newcommand{\abstractresult}{Confirmatory results are pending; this pre-results draft reports no measured effect, ranking, interval, or finding.}
+\newcommand{\abstractresult}{Partial confirmatory outputs are available below; this draft still awaits a renderer-backed abstract result sentence.}
 \IfFileExists{generated/abstract_result.tex}{%
   \input{generated/abstract_result.tex}%
 }{%
@@ -140,7 +153,7 @@ than interpreting it as a calibrated probability of future merge failure.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{generated/figure_1.png}
+\generatedgraphic{figures/generated/figure_1.png}{PACT system-overview}
 \caption{PACT system overview and boundary. Given a set of concurrent software tasks
 with required files and candidate placements, PACT uses a potential-game-based
 coordination mechanism in which each task iteratively updates its placement based on
@@ -378,7 +391,7 @@ contribute occupancy cost but no repository-interaction edge.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{generated/figure_2.png}
+\generatedgraphic{figures/generated/figure_2.png}{PACT motivating-example}
 \caption{Motivating example of PACT's placement mechanism. (a) Without coordination,
 tasks independently choose locally cheapest placements, resulting in high workspace
 occupancy and high pair exposure between $T_1$ and $T_2$. (b) PACT uses congestion and
@@ -704,8 +717,8 @@ The study separates development evidence from confirmatory evidence. Pilot,
 diagnostic, builder-smoke, and audit-only executions may validate code and resource
 budgets but do not populate paper findings. All reported numerical results must descend
 from preregistered confirmatory traces and be rendered into the manuscript by the
-analysis pipeline. The current pre-results draft therefore contains no numerical
-finding.
+analysis pipeline. Available confirmatory tables and figures are rendered below;
+analyses that have not yet been generated remain explicit placeholders.
 
 The placement experiment intentionally uses oracle reference footprints to identify the
 mechanism under fixed demand. This is not presented as an online footprint estimator;
@@ -833,9 +846,10 @@ generated from eligible confirmatory traces rather than transcribed manually~\ci
 \label{sec:results}
 % =============================================================================
 
-Confirmatory results are pending. This section is intentionally finding-led but contains
-no projected value, ranking, or conclusion. Submission mode fails if any required
-confirmatory artifact below is absent.
+Available confirmatory tables and figures are rendered from the validated analysis
+pipeline below. Missing workload, finding-summary, and sensitivity artifacts remain
+explicit placeholders. Submission mode fails if any required confirmatory artifact is
+absent.
 
 \subsection{Workload and evidence coverage}
 
@@ -845,6 +859,8 @@ coverage. This context is reported before method effects so readers can assess t
 amount of genuine placement choice and exact-reference coverage.
 
 \generatedinput{generated/workload_table.tex}{Workload and evidence-coverage table.}
+\generatedinput{generated/primary_results.tex}{Primary and exact-reference result tables.}
+\generatedinput{generated/statistics_summary.tex}{Statistical decision summary.}
 
 \subsection{RQ1: Coordination effectiveness}
 
@@ -853,8 +869,8 @@ amount of genuine placement choice and exact-reference coverage.
 condition.}
 \generatedfigure{figures/generated/primary_effect.pdf}{Repository-level and aggregate
 paired effects of PACT on modeled allocation cost relative to Independent Choice.}{fig:primary-effect}{}
-\generatedfigure{figures/generated/density_tradeoff.pdf}{Congestion and normalized pair
-exposure across continuous interaction density.}{fig:density}{}
+\generatedfigure{figures/generated/density_tradeoff.pdf}{Modeled social cost and normalized
+pair exposure across continuous interaction density.}{fig:density}{}
 
 \subsection{RQ2: Solution quality and effort}
 
@@ -868,6 +884,7 @@ on eligible instances; time-limited incumbents are not shown as optima.}{fig:opt
 \generatedinput{generated/rq3_finding.tex}{RQ3 finding block: no-price,
 congestion-only, interaction-only, and log-linear contrasts with uncertainty and a
 mechanism interpretation bounded by the measured components.}
+\generatedinput{generated/ablation_results.tex}{Ablation result table.}
 \generatedfigure{figures/generated/ablation.pdf}{Ablation effects for the two prices and
 response rule.}{fig:ablation}{}
 
@@ -876,8 +893,8 @@ response rule.}{fig:ablation}{}
 \generatedinput{generated/rq4_finding.tex}{RQ4 finding block: scaling, topology,
 capacity, activation order, repository heterogeneity, gamma sensitivity, and the
 strongest null/negative boundary condition.}
-\generatedfigure{figures/generated/scaling.pdf}{Allocation quality and computational
-effort as task count increases.}{fig:scaling}{}
+\generatedfigure{figures/generated/scaling.pdf}{Decision count, activation count, and
+convergence rate as task count increases.}{fig:scaling}{}
 
 % =============================================================================
 \section{Discussion}

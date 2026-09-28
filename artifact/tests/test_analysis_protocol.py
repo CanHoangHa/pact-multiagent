@@ -693,8 +693,30 @@ def test_render_combines_core_and_log_linear_summaries():
 
     rendered = render_results.render_ablation_summaries([core, log_linear])
 
-    assert rendered.count("pact\\_") == 4
-    assert "pact\\_log\\_linear" in rendered
+    assert rendered.count("PACT ") == 4
+    assert "PACT log-linear" in rendered
+    assert "\\label{tab:ablation-results}" in rendered
+
+
+def test_rendered_primary_tables_are_numbered_and_omit_empty_ablation():
+    protocol = load_runtime_protocol()
+    summary = analyze(
+        [row for row in _rows() if row["method"] in protocol.primary_methods],
+        protocol=protocol,
+        analysis_scope="PRIMARY",
+    )
+
+    rendered = render_results.render(summary)
+
+    assert rendered.count("\\begin{table*}[t]") == 2
+    assert "\\label{tab:primary-results}" in rendered
+    assert "\\label{tab:optimality-results}" in rendered
+    assert "Independent Choice" in rendered
+    assert "Test result" in rendered
+    assert "Independent Choice & " in rendered
+    assert "& $p=" in rendered
+    assert "Holm $p=" in rendered
+    assert "RQ3: relative cost difference" not in rendered
 
 
 def test_pact_reference_validator_rejects_cross_release_metric_drift(tmp_path):
