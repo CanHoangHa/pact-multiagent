@@ -209,17 +209,17 @@ $BaselineArchiveSha256 = (Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash
 ```
 
 The fixed kit built on 2026-09-28 is recorded in
-`artifact/docker/extension-baselines-fixed-4db040e.image.json`:
+`artifact/docker/extension-baselines-4324534.image.json`:
 
 ```text
-Image tag:       pact-multiagent:extension-baselines-fixed-4db040e
-Image ID:        sha256:8fecb6af8c2563db8043be922c6f2f3ca0819e6bbcccb34a5973c4d9fcea1a7a
-Archive manifest SHA-256: sha256:eed32ba7209b792b97640cbc11ebcd9cc01326a6af1942103e2c6aaea2b9c3b4
-Image archive:   artifact/docker/pact-multiagent-extension-baselines-fixed-4db040e.tar
-Archive SHA-256: 275a25ba8da428d6892e9887ce9b517b9ec3806a9d0bb19bf76ee170f2fd018b
-Archive size:    1,242,714,112 bytes
-Source revision: 4db040e57a5b8bc65d1c8898dd192a526b8ab4d5
-Tree SHA-256:    caf6d670522670db98294392bba14afa1564c7b6d124b15e843c35959312c8a2
+Image tag:       pact-multiagent:extension-baselines-4324534
+Image ID:        sha256:6ca3d0503a4de1a51cf2caa7dda53b205e94a103007686965bfcdea568201ff9
+Archive manifest SHA-256: sha256:46e0aa82ab807e2085f0df9319d1a5a2b160186470c0be1c392b27254732e4c7
+Image archive:   artifact/docker/pact-multiagent-extension-baselines-4324534.tar
+Archive SHA-256: e85e9a224ce68daf65729de472d5749ebf634d60a02ebb599edf642d2faed489
+Archive size:    1,242,712,576 bytes
+Source revision: 4324534265b03fb2668717dfbf2d00d7fc986743
+Tree SHA-256:    1a4f0b11b2a91dd0d3c8bb95a774d8ea9cce3ceb495e385235a68a538da63dcf
 Target:          linux/amd64
 Packages:        alns==7.0.0, numpy==2.5.3, highspy==1.15.1, pulp==3.2.1
 Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875
@@ -236,7 +236,7 @@ The combined kit must be accepted only when the archive, loaded image and
 source metadata agree:
 
 ```powershell
-$Handoff = Get-Content "artifact/docker/extension-baselines-fixed-4db040e.image.json" | ConvertFrom-Json
+$Handoff = Get-Content "artifact/docker/extension-baselines-4324534.image.json" | ConvertFrom-Json
 $BaselineImageTag = $Handoff.image_tag
 $BaselineImageTar = $Handoff.image_archive
 $ExpectedImageId = $Handoff.image_id
