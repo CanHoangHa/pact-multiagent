@@ -123,6 +123,28 @@ def _validate_locked_extension_contract(
     return contract
 
 
+def _release_metadata(release_binding, execution_evidence) -> dict[str, object] | None:
+    """Build metadata from the validated release and its execution evidence."""
+
+    if release_binding is None:
+        return None
+    return {
+        "path": str(release_binding.release_path),
+        "release_id": release_binding.release.payload["release_id"],
+        "release_checksum": release_binding.release.checksum,
+        "execution_evidence_plan_checksum": execution_evidence.plan_checksum,
+        # VerifiedExecutionContext intentionally does not duplicate the family.
+        # validate_release_lock_pair already binds this validated release field
+        # to the cell-plan lock, so the release descriptor is authoritative here.
+        "cell_plan_family": release_binding.release.payload["cell_plan_family"],
+        "inference_class": execution_evidence.inference_class,
+        "selection_identity_sha256": (
+            execution_evidence.selection_identity_sha256
+        ),
+        "selection_lock_checksum": execution_evidence.selection_lock_checksum,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--manifest-list", required=True)
@@ -518,18 +540,7 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
         },
         "manifest_paths": manifest_paths,
         "manifest_identities": manifest_identities,
-        "release": None if release_binding is None else {
-            "path": str(release_binding.release_path),
-            "release_id": release_binding.release.payload["release_id"],
-            "release_checksum": release_binding.release.checksum,
-            "execution_evidence_plan_checksum": execution_evidence.plan_checksum,
-            "cell_plan_family": execution_evidence.cell_plan_family,
-            "inference_class": execution_evidence.inference_class,
-            "selection_identity_sha256": (
-                execution_evidence.selection_identity_sha256
-            ),
-            "selection_lock_checksum": execution_evidence.selection_lock_checksum,
-        },
+        "release": _release_metadata(release_binding, execution_evidence),
         "extension_contract": extension_contract,
         "journal": journal_path.name,
         "expected_cells": expected_count,

@@ -75,6 +75,11 @@ _EVENT_TYPE = {
     DecisionKind.REJECTED: "placement_rejected",
 }
 
+_OPTIONAL_SELECTION_ENVIRONMENT_FIELDS = (
+    "selection_identity_sha256",
+    "selection_lock_checksum",
+)
+
 
 class TraceAlreadyExists(FileExistsError):
     """Raised when a run would land on top of existing canonical evidence."""
@@ -210,7 +215,9 @@ class AllocationRunner:
         supplied_environment = dict(environment_identity or {})
         unknown_environment = set(supplied_environment) - set(
             ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
-        ) - {"resource_contract_identity"}
+        ) - {"resource_contract_identity"} - set(
+            _OPTIONAL_SELECTION_ENVIRONMENT_FIELDS
+        )
         if unknown_environment:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'
@@ -339,10 +346,7 @@ class AllocationRunner:
             )
             for field_name in environment_fields
         }
-        for field_name in (
-            'selection_identity_sha256',
-            'selection_lock_checksum',
-        ):
+        for field_name in _OPTIONAL_SELECTION_ENVIRONMENT_FIELDS:
             value = self.environment_identity.get(
                 field_name,
                 os.environ.get('PACT_' + field_name.upper(), ''),

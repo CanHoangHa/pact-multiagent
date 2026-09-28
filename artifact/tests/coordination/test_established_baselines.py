@@ -5,6 +5,7 @@ import json
 import random
 import sys
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -32,7 +33,8 @@ from pact_artifact.coordination.methods import EXTENSION_METHODS, IndependentCho
 from pact_artifact.coordination.methods.mgm2 import MGM2Method
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH, load_parameters
 from pact_artifact.coordination.protocol import load_runtime_protocol
-from pact_artifact.coordination.trace import read_trace
+from pact_artifact.coordination.trace import RunIdentity, read_trace
+from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION
 from pact_artifact.game import Allocation, CandidateSet, system_cost
 
 from .test_methods import make_manifest
@@ -626,6 +628,91 @@ def test_exploratory_extension_fails_closed_against_release_contract(monkeypatch
             config_hashes={"alns": "x", "dgls": "y"},
             manifest_count=243,
         )
+
+
+def test_extension_release_metadata_uses_validated_release_family():
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_release_metadata",
+        root / "artifact" / "scripts" / "run_extension_baselines.py",
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    release_binding = SimpleNamespace(
+        release_path=root / "release.json",
+        release=SimpleNamespace(
+            payload={
+                "release_id": "release-1",
+                "cell_plan_family": "established_baseline_exploratory",
+            },
+            checksum="a" * 64,
+        ),
+    )
+    execution_evidence = SimpleNamespace(
+        plan_checksum="b" * 64,
+        inference_class="exploratory_sensitivity",
+        selection_identity_sha256="c" * 64,
+        selection_lock_checksum="d" * 64,
+    )
+
+    metadata = script._release_metadata(release_binding, execution_evidence)
+
+    assert metadata is not None
+    assert metadata["cell_plan_family"] == "established_baseline_exploratory"
+    assert metadata["inference_class"] == "exploratory_sensitivity"
+    assert metadata["selection_identity_sha256"] == "c" * 64
+
+
+def test_established_baseline_trace_and_runner_accept_selector_identity(episode):
+    selection_environment = {
+        "selection_identity_sha256": "8" * 64,
+        "selection_lock_checksum": "9" * 64,
+    }
+    runner = AllocationRunner(
+        episode,
+        run_id="selection-bound-extension",
+        environment_identity=selection_environment,
+    )
+    assert runner.environment_identity == selection_environment
+
+    identity = RunIdentity(
+        run_id="selection-bound-extension",
+        episode_id="episode-1",
+        method="pact",
+        seed=1,
+        manifest_checksum="0" * 64,
+        parameters_checksum="1" * 64,
+        seed_namespace="confirmatory-v6",
+        seed_slot=0,
+        activation_order_checksum="2" * 64,
+        runtime_protocol_version="runtime-confirmatory-v5",
+        protocol_checksum="3" * 64,
+        repetition_index=0,
+        construction_seed=1,
+        construction_activation_order_checksum="4" * 64,
+        trace_schema_version=TRACE_SCHEMA_VERSION,
+        method_registry_checksum="5" * 64,
+        cell_plan_id="established-baseline-exploratory-r1",
+        cell_plan_family="established_baseline_exploratory",
+        cell_plan_checksum="6" * 64,
+        bundle_checksum="7" * 64,
+        manifest_list_checksum="a" * 64,
+        bundle_generation_revision="revision-1",
+        execution_revision="b" * 40,
+        repo_tree_checksum="c" * 64,
+        analysis_revision="revision-1",
+        execution_image="sha256:" + "d" * 64,
+        package_lock_checksum="e" * 64,
+        package_set_checksum="f" * 64,
+        python_implementation="CPython",
+        python_version="3.12.14",
+        solver_identity_checksum="0" * 64,
+        inference_class="exploratory_sensitivity",
+        **selection_environment,
+    )
+    assert identity.selection_identity_sha256 == "8" * 64
 
 
 def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, monkeypatch):
