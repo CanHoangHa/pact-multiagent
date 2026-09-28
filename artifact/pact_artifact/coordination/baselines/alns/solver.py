@@ -14,7 +14,7 @@ from ...contracts import (
     TerminationReason,
 )
 from ...workload.demand import action_id_for_resources
-from ..common import EvaluationBudgetExceeded, EvaluationLedger, evaluate
+from ..common import EvaluationLedger, close, evaluate
 from .config import ALNSConfig
 from .operators import (
     DESTROY_OPERATORS,
@@ -46,7 +46,10 @@ class ALNSSolver:
                 termination=TerminationReason.UNAVAILABLE,
                 diagnostics={
                     "method_config_hash": self.config.config_hash,
-                    "decision_unit": "objective_evaluations",
+                    "decision_unit": "completed_iterations",
+                    "iterations": 0,
+                    "candidate_evaluations": 0,
+                    "full_objective_evaluations": 0,
                     "unavailable_reason": "install the optional 'baselines' extra (alns==7.0.0)"
                 },
             )
@@ -59,15 +62,19 @@ class ALNSSolver:
                 termination=TerminationReason.BUDGET_EXHAUSTED,
                 diagnostics={
                     "method_config_hash": self.config.config_hash,
-                    "decision_unit": "objective_evaluations",
+                    "decision_unit": "completed_iterations",
                     "objective_evaluations": 0,
+                    "full_objective_evaluations": 0,
                     "candidate_evaluations": 0,
                     "evaluation_count": 0,
                     "iterations": 0,
                     "runtime_ms": (time.perf_counter() - started) * 1000.0,
                 },
             )
-        ledger = EvaluationLedger(max_objective_evaluations=budget.max_decisions)
+        # Candidate scoring is incremental and must not consume the iteration
+        # budget.  The canonical evaluator remains the acceptance/final-cost
+        # authority and is counted separately by the ledger.
+        ledger = EvaluationLedger()
         initial = ALNSState(
             instance=instance,
             bundles=dict(instance.initial_allocation.items()),
@@ -78,9 +85,8 @@ class ALNSSolver:
         counts = {"accepted_worsening": 0, "accepted_improving": 0, "rejected": 0, "best": 0}
         best_cost = initial_cost
         # Keep the incumbent allocation and its scalar cost together.  The
-        # framework can be interrupted by our exact objective-evaluation budget
-        # between callbacks; falling back to ``initial`` in that case used to
-        # return an allocation that did not attain ``best_cost``.
+        # framework owns the iteration loop, while this adapter keeps the
+        # incumbent coherent for the independent canonical-cost check below.
         best_state = initial.copy()
         completed_iterations = 0
 
@@ -123,7 +129,8 @@ class ALNSSolver:
             config.cooling,
             method="exponential",
         )
-        stop = MaxIterations(min(config.max_iterations, budget.max_decisions))
+        target_iterations = min(config.max_iterations, budget.max_decisions)
+        stop = MaxIterations(target_iterations)
 
         def record_best(state: ALNSState, rng, **kwargs) -> None:
             del rng, kwargs
@@ -165,44 +172,43 @@ class ALNSSolver:
         alns.on_better(record_better)
         alns.on_accept(record_accept)
         alns.on_reject(record_reject)
-        exhausted_evaluation_budget = False
-        try:
-            result = alns.iterate(
-                initial,
-                select,
-                accept,
-                stop,
-                fraction=config.destroy_fraction,
-            )
-            # ``result.best_state`` is a framework-owned state.  Copy it so a
-            # later framework mutation cannot invalidate the returned incumbent.
-            best_state = result.best_state.copy()
-            best_cost = best_state.objective()
-        except EvaluationBudgetExceeded:
-            exhausted_evaluation_budget = True
-            # Preserve the coherent incumbent captured by ``record_best``.
-            # It is valid even when interruption occurs during a later repair.
-            pass
+        result = alns.iterate(
+            initial,
+            select,
+            accept,
+            stop,
+            fraction=config.destroy_fraction,
+        )
+        # ``result.best_state`` is a framework-owned state.  Copy it so a
+        # later framework mutation cannot invalidate the returned incumbent.
+        best_state = result.best_state.copy()
+        best_cost = best_state.objective()
         final = best_state.to_allocation()
-        final_cost = best_cost
-        iterations = (
-            len(result.statistics.objectives) - 1
-            if not exhausted_evaluation_budget
-            else completed_iterations
+        # Recompute the returned incumbent independently.  This deliberately
+        # calls the canonical evaluator instead of trusting the framework's
+        # cached objective value.
+        final_cost = evaluate(instance, final, ledger)
+        if not close(final_cost, best_cost):
+            raise AssertionError(
+                "ALNS canonical final cost disagrees with the framework incumbent"
+            )
+        iterations = max(
+            completed_iterations,
+            len(result.statistics.objectives) - 1,
         )
         termination = (
             TerminationReason.BUDGET_EXHAUSTED
-            if exhausted_evaluation_budget
-            or iterations >= min(config.max_iterations, budget.max_decisions)
+            if target_iterations < config.max_iterations
             else TerminationReason.COMPLETED
         )
         diagnostics = {
             "method_config_hash": config.config_hash,
-            "decision_unit": "objective_evaluations",
+            "decision_unit": "completed_iterations",
             "initial_cost": initial_cost,
             "final_cost": final_cost,
             "best_cost": best_cost,
             "objective_evaluations": ledger.objective_evaluations,
+            "full_objective_evaluations": ledger.objective_evaluations,
             "candidate_evaluations": ledger.candidate_evaluations,
             "evaluation_count": ledger.objective_evaluations,
             "iterations": iterations,
@@ -223,7 +229,7 @@ class ALNSSolver:
         }
         return CoordinationResult(
             final_allocation=final,
-            decisions=ledger.objective_evaluations,
+            decisions=iterations,
             termination=termination,
             diagnostics=diagnostics,
             transcript=tuple(records),

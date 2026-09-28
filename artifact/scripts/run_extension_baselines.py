@@ -59,10 +59,23 @@ from pact_artifact.coordination.workload.manifest import EpisodeManifest  # noqa
 
 
 FROZEN_EXTENSION_CONFIG_HASHES = {
-    "alns": "0d35d9ae7e06126cde47e9b41888edde9f1639163386885cfa822a33a79a2616",
+    "alns": "b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd",
     "dgls": "be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64",
 }
+CONFIRMATORY_EXTENSION_METHODS = ("pact", "alns", "dgls")
 _BATCH_LOCK_NAME = ".extension-batch.lock"
+
+
+def _validate_method_selection(
+    names: tuple[str, ...], *, confirmatory: bool
+) -> None:
+    if not names or len(names) != len(set(names)):
+        raise SystemExit("extension methods must be nonempty and unique")
+    if confirmatory and names != CONFIRMATORY_EXTENSION_METHODS:
+        raise SystemExit(
+            "active confirmatory extension requires methods exactly "
+            "pact,alns,dgls in that order"
+        )
 
 
 def parse_args() -> argparse.Namespace:
@@ -252,8 +265,7 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
         raise SystemExit("runtime-confirmatory-v5 requires --release")
     parameters_path = Path(args.parameters)
     names = tuple(name.strip() for name in args.methods.split(",") if name.strip())
-    if not names or len(names) != len(set(names)):
-        raise SystemExit("extension methods must be nonempty and unique")
+    _validate_method_selection(names, confirmatory=release_binding is not None)
     dependency_error = None
     installed_alns = None
     if "alns" in names:

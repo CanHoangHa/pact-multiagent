@@ -26,6 +26,9 @@ class ALNSConfig:
     repair_operators: tuple[str, ...] = ("greedy_insertion", "regret_2_insertion")
     max_iterations: int = 64
     tie_policy: str = "placement_sort_key_v1"
+    budget_policy: str = "completed_iterations_v1"
+    repair_scoring: str = "exact_partial_incremental_marginal_v1"
+    full_objective_policy: str = "canonical_complete_allocation_v1"
     provenance: str = "alns 7.0.0 framework; PACT state/operators are local"
 
     def __post_init__(self) -> None:
@@ -49,6 +52,10 @@ class ALNSConfig:
             raise ValueError("max_iterations must be positive")
         if not isinstance(self.tie_policy, str) or not self.tie_policy.strip():
             raise ValueError("tie_policy must be a non-empty string")
+        for name in ("budget_policy", "repair_scoring", "full_objective_policy"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "ALNSConfig":
@@ -67,6 +74,9 @@ class ALNSConfig:
             repair_operators=tuple(str(value) for value in values["repair_operators"]),
             max_iterations=int(values["max_iterations"]),
             tie_policy=str(values.get("tie_policy", "placement_sort_key_v1")),
+            budget_policy=str(values.get("budget_policy", "completed_iterations_v1")),
+            repair_scoring=str(values.get("repair_scoring", "exact_partial_incremental_marginal_v1")),
+            full_objective_policy=str(values.get("full_objective_policy", "canonical_complete_allocation_v1")),
         )
 
     def to_json(self) -> dict[str, object]:
@@ -81,6 +91,9 @@ class ALNSConfig:
             "repair_operators": list(self.repair_operators),
             "max_iterations": self.max_iterations,
             "tie_policy": self.tie_policy,
+            "budget_policy": self.budget_policy,
+            "repair_scoring": self.repair_scoring,
+            "full_objective_policy": self.full_objective_policy,
         }
 
     @property

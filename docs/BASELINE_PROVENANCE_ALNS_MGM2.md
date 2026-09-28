@@ -22,8 +22,11 @@ extension run's package lock/environment metadata. This is an instantiation usin
 published framework, not an official ALNS implementation for PACT.
 
 The checked-in ALNS cooling factor (0.89817) is derived to reach approximately the
-configured 0.001 end temperature over the 64-iteration horizon; it is a semantic
-schedule setting, not a value tuned on confirmatory outcomes.
+configured 0.001 end temperature over the 64 completed-iteration horizon; it is a
+semantic schedule setting, not a value tuned on confirmatory outcomes. Repair uses
+exact incremental marginal scoring on the currently assigned partial allocation.
+Candidate scores, completed iterations and canonical full-objective evaluations are
+reported separately; they are not interchangeable effort units with DGLS rounds.
 
 ## DGLS
 

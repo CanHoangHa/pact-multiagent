@@ -66,6 +66,22 @@ def test_dgls_candidate_count_and_logical_message_accounting(episode):
     )
 
 
+def test_dgls_unary_only_updates_are_local_messages(episode):
+    unary_only = adapt_legacy(
+        make_manifest(task_count=1, workspaces=2, workers=1),
+        load_parameters("artifact/configs/parameters.yaml"),
+    )
+    result = run_coordination(
+        DGLSMethod(), unary_only.instance, RunBudget(seed=1, max_decisions=4)
+    )
+    assert result.diagnostics["graph_edges"] == 0
+    assert result.diagnostics["sync_messages"] == 0
+    assert result.diagnostics["logical_messages"] == (
+        result.diagnostics["value_messages"]
+        + result.diagnostics["gain_messages"]
+    )
+
+
 def test_dgls_cache_is_mutable_state_isolated(episode):
     clear_static_cache()
     first = run_coordination(DGLSMethod(), episode.instance, RunBudget(seed=1, max_decisions=8))

@@ -5,9 +5,8 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from ....game import AgentId, Allocation, Bundle, occupancy, pair_conflict
+from ....game import AgentId, Bundle, occupancy, pair_conflict
 from ...contracts import CoordinationInstance
-from ..common import evaluate
 from .state import ALNSState
 
 
@@ -101,23 +100,31 @@ def conflict_hotspot_removal(state: ALNSState, rng, *, fraction: float) -> ALNSS
     return _partial(state, ordered[: removal_count(state, fraction)], "conflict_hotspot_removal")
 
 
-def _complete_with(state: ALNSState, assignments: dict[AgentId, Bundle]) -> Allocation:
-    completed = dict(assignments)
-    for agent in state.removed:
-        # ``assignments`` contains the trial value for the candidate currently
-        # being scored.  Only unresolved tasks may be completed temporarily;
-        # overwriting an existing key makes every insertion candidate score as
-        # though it were the first candidate in the domain.
-        if agent not in completed:
-            completed[agent] = state.instance.candidates[agent].bundles[0]
-    return Allocation(completed)
+def _insertion_marginal(
+    state: ALNSState,
+    assignments: dict[AgentId, Bundle],
+    agent: AgentId,
+    candidate: Bundle,
+) -> float:
+    """Return the exact objective increment for one partial-state insertion.
 
+    Only already assigned tasks participate in the marginal.  In particular,
+    this function never completes unresolved tasks with an arbitrary candidate.
+    """
 
-def _insertion_cost(state: ALNSState, assignments: dict[AgentId, Bundle], agent: AgentId, candidate: Bundle) -> float:
     state.ledger.record_candidate()
-    assignments = dict(assignments)
-    assignments[agent] = candidate
-    return evaluate(state.instance, _complete_with(state, assignments), state.ledger)
+    factorization = state.factorization
+    assert factorization is not None
+    return math.fsum(
+        [
+            factorization.unary_cost(agent, candidate),
+            *(
+                factorization.pair_cost(agent, candidate, other, bundle)
+                for other, bundle in sorted(assignments.items())
+                if other != agent
+            ),
+        ]
+    )
 
 
 def greedy_insertion(state: ALNSState, rng, **kwargs) -> ALNSState:
@@ -129,7 +136,7 @@ def greedy_insertion(state: ALNSState, rng, **kwargs) -> ALNSState:
         scored = [
             (candidate_cost, candidate)
             for candidate in state.instance.candidates[agent]
-            for candidate_cost in (_insertion_cost(state, current, agent, candidate),)
+            for candidate_cost in (_insertion_marginal(state, current, agent, candidate),)
         ]
         _, chosen = min(scored, key=lambda item: (item[0], tuple(resource.value for resource in item[1])))
         current[agent] = chosen
@@ -148,7 +155,7 @@ def regret_2_insertion(state: ALNSState, rng, **kwargs) -> ALNSState:
             options[agent] = sorted(
                 [
                     (
-                        _insertion_cost(state, current, agent, candidate),
+                        _insertion_marginal(state, current, agent, candidate),
                         candidate,
                     )
                     for candidate in state.instance.candidates[agent]

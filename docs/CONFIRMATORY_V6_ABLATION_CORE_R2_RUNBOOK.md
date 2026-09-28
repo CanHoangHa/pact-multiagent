@@ -129,6 +129,19 @@ The extension image is a local transfer artifact; it does not contain the
 confirmatory dataset. Keep extension outputs in a separate root and never merge
 them into the ablation release.
 
+The replacement ALNS implementation completes 64 iterations in a production
+cell. Repair scores each insertion with exact incremental marginal cost on the
+currently assigned partial allocation; it does not place unresolved tasks into
+their first candidate. Acceptance and final-incumbent checks use the canonical
+evaluator on complete allocations. Traces report completed iterations,
+candidate evaluations and full-objective evaluations as separate counters.
+These counters are diagnostics with different units and must not be treated as
+equivalent effort to DGLS rounds or candidate evaluations.
+
+An active confirmatory invocation must pass exactly `--methods pact,alns,dgls`
+in that order. Subsets, additions and reordered tuples are development-only
+uses and are rejected when `--release` is supplied.
+
 The existing ALNS-only handoff is **not** a valid combined kit: it was built
 from `d976a1e5fe5847c2393d1988331b09aac99ef070`, whereas DGLS was added later
 (`d6a2ebe1d1a95ef58c3a69373d310dcded6b9cd6`). It may be used only for an ALNS-
@@ -193,7 +206,7 @@ $BaselineArchiveSha256 = (Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash
     dockerfile_sha256 = (Get-FileHash docker/Dockerfile.benchmark -Algorithm SHA256).Hash.ToLowerInvariant()
     alns_config_file_sha256 = (Get-FileHash artifact/configs/methods/alns.yaml -Algorithm SHA256).Hash.ToLowerInvariant()
     dgls_config_file_sha256 = (Get-FileHash artifact/configs/methods/dgls.yaml -Algorithm SHA256).Hash.ToLowerInvariant()
-    alns_config_hash = '0d35d9ae7e06126cde47e9b41888edde9f1639163386885cfa822a33a79a2616'
+    alns_config_hash = 'b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd'
     dgls_config_hash = 'be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64'
     freeze_lock_sha256 = '23c3ea3474e9c0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8'
     manifest_index_sha256 = 'c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec'
@@ -266,7 +279,8 @@ if ((Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash.ToLowerInvariant() -
   throw 'baseline extension archive checksum mismatch'
 }
 docker load --input $BaselineImageTar
-if ((docker image inspect $BaselineImageTag --format '{{.Id}}') -ne $ExpectedImageId) {
+$BaselineImageId = docker image inspect $BaselineImageTag --format '{{.Id}}'
+if ($BaselineImageId -ne $ExpectedImageId) {
   throw 'baseline extension image ID mismatch after load'
 }
 ```
@@ -385,7 +399,7 @@ must be set to the image ID inspected from the loaded image; a tag alone is
 not sufficient provenance.
 
 The frozen semantic config hashes for the checked-in controls are
-`ALNS=0d35d9ae7e06126cde47e9b41888edde9f1639163386885cfa822a33a79a2616` and
+`ALNS=b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd` and
 `DGLS=be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64`.
 The DGLS reference is the clean-room reference at commit
 `0c4bc46f715d735e1b52f48538ae45220e515938`; no explicit reuse licence was

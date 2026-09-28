@@ -106,7 +106,10 @@ class DGLSSolver:
                     transcript.append(self._indexed(self._commit(agent, candidate, gains[agent], round_index), transcript))
             selections = self._select_violations(static, state_before, qlm_agents, rng, ledger)
             self._update_modifiers(static, penalties, unary_penalties, state_before, selections, config, ledger)
-            messages["sync"] += len(selections)
+            # Unary selections update local modifier state and do not send an
+            # INCREMENT message.  Only binary selections represent a
+            # point-to-point synchronization delivery.
+            messages["sync"] += sum(left != right for left, right in selections)
             current = next_current
             current_cost = static.factorization.factorized_system_cost(Allocation(current))
             if current_cost < best_cost - 1e-12:

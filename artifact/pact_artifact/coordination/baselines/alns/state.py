@@ -11,6 +11,7 @@ except ImportError:  # pragma: no cover - exercised only without the optional ex
 from ....game import AgentId, Allocation, Bundle
 from ...contracts import CoordinationInstance
 from ..common import EvaluationLedger, evaluate
+from ..mgm2.factorization import PairwiseFactorization
 
 
 @dataclass
@@ -25,6 +26,11 @@ class ALNSState(FrameworkState):
     iteration: int = 0
     destroy_operator: str = ""
     repair_operator: str = ""
+    factorization: PairwiseFactorization | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.factorization is None:
+            object.__setattr__(self, "factorization", PairwiseFactorization(self.instance))
 
     def objective(self) -> float:
         if self.removed:
@@ -48,6 +54,7 @@ class ALNSState(FrameworkState):
             iteration=self.iteration,
             destroy_operator=self.destroy_operator,
             repair_operator=self.repair_operator,
+            factorization=self.factorization,
         )
 
     def with_partial(
@@ -63,5 +70,5 @@ class ALNSState(FrameworkState):
             removed=removed,
             iteration=self.iteration,
             destroy_operator=operator,
+            factorization=self.factorization,
         )
-

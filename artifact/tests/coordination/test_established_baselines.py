@@ -15,7 +15,7 @@ from pact_artifact.coordination.baselines.alns.operators import (
     conflict_hotspot_removal,
     congestion_hotspot_removal,
     greedy_insertion,
-    _insertion_cost,
+    _insertion_marginal,
     _removal_contribution,
     random_removal,
     regret_2_insertion,
@@ -29,7 +29,7 @@ from pact_artifact.coordination.methods import EXTENSION_METHODS, IndependentCho
 from pact_artifact.coordination.methods.mgm2 import MGM2Method
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH, load_parameters
 from pact_artifact.coordination.trace import read_trace
-from pact_artifact.game import Allocation, system_cost
+from pact_artifact.game import Allocation, CandidateSet, system_cost
 
 from .test_methods import make_manifest
 
@@ -229,8 +229,21 @@ def test_alns_solver_reproducible_when_optional_framework_is_installed(episode):
         if key != "runtime_ms":
             assert second.diagnostics[key] == value
     assert first.diagnostics["best_cost"] <= first.diagnostics["initial_cost"] + 1e-9
-    assert first.diagnostics["evaluation_count"] <= budget.max_decisions
-    assert first.decisions == first.diagnostics["evaluation_count"]
+    assert first.diagnostics["iterations"] == budget.max_decisions
+    assert first.decisions == budget.max_decisions
+    assert first.diagnostics["candidate_evaluations"] > first.diagnostics["full_objective_evaluations"]
+
+
+def test_alns_completes_64_iterations_when_budget_allows(episode):
+    pytest.importorskip("alns")
+    from pact_artifact.coordination.methods.alns import ALNSMethod
+
+    result = ALNSMethod().run(episode.instance, RunBudget(seed=17, max_decisions=64))
+    assert result.decisions == 64
+    assert result.diagnostics["iterations"] == 64
+    assert result.termination is TerminationReason.COMPLETED
+    assert result.diagnostics["decision_unit"] == "completed_iterations"
+    assert result.diagnostics["full_objective_evaluations"] > 0
 
 
 def test_alns_initialization_is_the_canonical_instance_allocation(episode):
@@ -242,8 +255,8 @@ def test_alns_initialization_is_the_canonical_instance_allocation(episode):
     assert state.to_allocation() == episode.instance.initial_allocation
 
 
-def test_alns_insertion_score_preserves_the_trial_candidate(episode):
-    """A removed task's trial candidate must survive temporary completion."""
+def test_alns_insertion_marginal_depends_only_on_assigned_tasks(episode):
+    """Unassigned candidate order cannot affect an insertion marginal."""
 
     state = ALNSState(
         instance=episode.instance,
@@ -255,14 +268,34 @@ def test_alns_insertion_score_preserves_the_trial_candidate(episode):
     partial = dict(destroyed.bundles)
     candidates = tuple(episode.instance.candidates[target])
     scores = [
-        _insertion_cost(destroyed, partial, target, candidate)
+        _insertion_marginal(destroyed, partial, target, candidate)
         for candidate in candidates
     ]
-
-    # The fixture has genuinely different canonical costs for these placements.  The
-    # audited implementation overwrote every trial with the first candidate and made
-    # all entries equal.
     assert len(set(scores)) > 1
+
+    unresolved = destroyed.removed[1]
+    reordered = object.__new__(CandidateSet)
+    object.__setattr__(
+        reordered,
+        "bundles",
+        tuple(reversed(tuple(episode.instance.candidates[unresolved]))),
+    )
+    candidates_by_agent = dict(destroyed.instance.candidates)
+    candidates_by_agent[unresolved] = reordered
+    reordered_instance = replace(destroyed.instance, candidates=candidates_by_agent)
+    reordered_state = ALNSState(
+        reordered_instance,
+        dict(destroyed.bundles),
+        EvaluationLedger(),
+        removed=destroyed.removed,
+        destroy_operator=destroyed.destroy_operator,
+        factorization=destroyed.factorization,
+    )
+    reordered_scores = [
+        _insertion_marginal(reordered_state, partial, target, candidate)
+        for candidate in candidates
+    ]
+    assert reordered_scores == pytest.approx(scores)
 
 
 def test_mgm2_receiver_selects_the_best_of_multiple_offers(episode):
@@ -308,7 +341,7 @@ def test_mgm2_no_change_limit_is_not_convergence(episode):
     )
 
 
-def test_alns_insertion_scores_match_independent_completion_oracle(episode):
+def test_alns_insertion_marginals_match_partial_objective_oracle(episode):
     state = ALNSState(
         instance=episode.instance,
         bundles=dict(episode.instance.initial_allocation.items()),
@@ -316,17 +349,19 @@ def test_alns_insertion_scores_match_independent_completion_oracle(episode):
     )
     destroyed = random_removal(state, random.Random(4), fraction=0.4)
     partial = dict(destroyed.bundles)
+    before = system_cost(
+        Allocation(partial), episode.instance.graph, episode.instance.delays,
+        episode.instance.game_config.gamma,
+    )
     for target in destroyed.removed:
         for candidate in episode.instance.candidates[target]:
             trial = dict(partial)
             trial[target] = candidate
-            for other in destroyed.removed:
-                trial.setdefault(other, episode.instance.candidates[other].bundles[0])
             expected = system_cost(
                 Allocation(trial), episode.instance.graph, episode.instance.delays,
                 episode.instance.game_config.gamma,
             )
-            assert _insertion_cost(destroyed, partial, target, candidate) == pytest.approx(expected)
+            assert _insertion_marginal(destroyed, partial, target, candidate) == pytest.approx(expected - before)
 
 
 def test_alns_regret_recomputes_after_each_insertion(episode):
@@ -348,9 +383,7 @@ def test_alns_regret_recomputes_after_each_insertion(episode):
             for candidate in episode.instance.candidates[agent]:
                 trial = dict(current)
                 trial[agent] = candidate
-                for other in remaining:
-                    trial.setdefault(other, episode.instance.candidates[other].bundles[0])
-                values.append((system_cost(Allocation(trial), episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma), candidate))
+                values.append((system_cost(Allocation(trial), episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma) - system_cost(Allocation(current), episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma), candidate))
             values.sort(key=lambda item: (item[0], item[1].sort_key))
             options[agent] = values
         chosen = min(
@@ -396,6 +429,8 @@ def test_alns_budget_interruption_returns_coherent_best_state(episode):
     result = ALNSMethod().run(episode.instance, RunBudget(seed=0, max_decisions=10))
     actual = system_cost(result.final_allocation, episode.instance.graph, episode.instance.delays, episode.instance.game_config.gamma)
     assert result.termination is TerminationReason.BUDGET_EXHAUSTED
+    assert result.decisions == 10
+    assert result.diagnostics["decision_unit"] == "completed_iterations"
     assert result.diagnostics["best_cost"] < result.diagnostics["initial_cost"]
     assert actual == pytest.approx(result.diagnostics["best_cost"])
 
@@ -472,7 +507,7 @@ def test_extension_trace_carries_config_hash_and_decision_unit(episode, tmp_path
         if event.event_type in {"method_converged", "method_terminated"}
     ][-1]
     assert terminal.metadata["method_config_hash"] == ALNSConfig().config_hash
-    assert terminal.metadata["decision_unit"] == "objective_evaluations"
+    assert terminal.metadata["decision_unit"] == "completed_iterations"
 
 
 def test_extension_trace_reconstructs_best_so_far_trajectory(episode, tmp_path):
@@ -519,6 +554,29 @@ def test_unavailable_extension_is_not_written_as_completed(episode, tmp_path):
     with pytest.raises(RuntimeError, match="required extension method"):
         AllocationRunner(episode, run_id="missing-alns").run(MissingALNS(), destination)
     assert not destination.exists()
+
+
+def test_confirmatory_extension_requires_exact_ordered_method_tuple():
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_method_gate", root / "artifact" / "scripts" / "run_extension_baselines.py"
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    for names in (
+        ("pact", "alns"),
+        ("pact", "dgls"),
+        ("pact", "alns", "dgls", "mgm2"),
+        ("pact", "alns", "alns", "dgls"),
+        ("dgls", "alns", "pact"),
+    ):
+        with pytest.raises(SystemExit):
+            script._validate_method_selection(names, confirmatory=True)
+    script._validate_method_selection(
+        ("pact", "alns", "dgls"), confirmatory=True
+    )
 
 
 def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, monkeypatch):
