@@ -382,3 +382,147 @@ def test_materializes_locked_log_linear_sensitivity_scope(
     assert (
         Path(arguments.output_root) / "selection" / "selection_lock.json"
     ).is_file()
+
+
+def test_materializes_locked_established_baseline_exploratory_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    source = tmp_path / "source"
+    selection = tmp_path / "selection"
+    for directory in (
+        source / "archives",
+        source / "runlists",
+        selection / "runlists",
+    ):
+        directory.mkdir(parents=True)
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "artifact/configs").mkdir(parents=True)
+    (tmp_path / "artifact/configs/runtime_protocol_v5.yaml").write_text("protocol")
+    (tmp_path / "artifact/configs/parameters.yaml").write_text("parameters")
+    (tmp_path / "uv.lock").write_text("lock")
+    (source / "manifest_index.jsonl").write_text("index\n")
+    (source / "source_metadata.json").write_text(json.dumps({"schema": "source"}))
+    (selection / "selection_lock.json").write_text("locked-selection\n")
+    (selection / "selection_report.json").write_text(
+        json.dumps(
+            {
+                "status": "SELECTED_PRE_OUTCOME",
+                "policy": {
+                    "outcome_fields_forbidden": True,
+                    "strata": [
+                        "source_shard",
+                        "repository_id",
+                        "N",
+                        "interaction_control_class",
+                    ],
+                    "seed_slots": [0, 2, 4],
+                    "repetitions": [0, 1],
+                },
+                "counts": {
+                    "selected_manifests": 972,
+                    "selected_by_shard": {
+                        f"shard-{shard}": 243 for shard in module.SHARDS
+                    },
+                },
+                "source": {
+                    "manifest_index_sha256": module.sha256_file(
+                        source / "manifest_index.jsonl"
+                    )
+                },
+            }
+        )
+    )
+    for shard in module.SHARDS:
+        (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
+        (source / "runlists" / f"shard-{shard}.txt").write_text("full\n")
+        (selection / "runlists" / f"shard-{shard}.txt").write_text("selected\n")
+
+    monkeypatch.setattr(
+        module,
+        "collect_manifest_records",
+        lambda *, shard_path, **_: [
+            {
+                "manifest_id": f"ep-{Path(shard_path).stem}-{index:04d}",
+                "path": f"m/{Path(shard_path).stem}-{index:04d}.json",
+                "sha256": "d" * 64,
+            }
+            for index in range(243)
+        ],
+    )
+    monkeypatch.setattr(
+        module,
+        "verify_selection_package",
+        lambda _: {
+            "selection_namespace": module.SELECTION_NAMESPACE,
+            "selection_identity_sha256": "9" * 64,
+        },
+    )
+    lock_calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        module,
+        "build_lock",
+        lambda **kwargs: lock_calls.append(kwargs)
+        or {
+            "schema": "pact.cell-plan-lock/v2",
+            "lock_checksum": "e" * 64,
+            "manifest_index_sha256": "f" * 64,
+            "cell_plan_checksum": "1" * 64,
+            "cell_count": 1_458,
+            "cell_plan": {
+                "provenance": {
+                    "method_implementation_inventory_checksum": "4" * 64,
+                }
+            },
+        },
+    )
+    monkeypatch.setattr(
+        module, "write_lock", lambda path, payload: Path(path).write_text("{}")
+    )
+    monkeypatch.setattr(
+        module,
+        "load_runtime_protocol",
+        lambda _: SimpleNamespace(
+            protocol_version="runtime-confirmatory-v5",
+            checksum="2" * 64,
+            primary_gamma=1.0,
+        ),
+    )
+    monkeypatch.setattr(
+        module, "extension_method_registry_checksum", lambda *_, **__: "8" * 64
+    )
+    monkeypatch.setattr(
+        module, "build_release_descriptor", lambda **_: {"release_checksum": "3" * 64}
+    )
+    monkeypatch.setattr(module, "validate_release_lock_pair", lambda *_, **__: None)
+    monkeypatch.setattr(
+        module, "contract_json_bytes", lambda payload: json.dumps(payload).encode()
+    )
+
+    arguments = _arguments(tmp_path)
+    arguments.scope = "established-baseline-exploratory"
+    arguments.selection_root = str(selection)
+    arguments.output_root = str(tmp_path / "runtime-established-baselines")
+    arguments.release_root_reference = "artifact/data/runtime-established-baselines"
+    summary = module.materialize(arguments)
+
+    assert summary["manifest_count"] == 972
+    assert summary["extension_cell_count"] == 17_496
+    assert {release["manifest_count"] for release in summary["releases"]} == {243}
+    assert {release["extension_cell_count"] for release in summary["releases"]} == {
+        4_374
+    }
+    assert {call["cell_plan_family"] for call in lock_calls} == {
+        "established_baseline_exploratory"
+    }
+    assert {call["machine"] for call in lock_calls} == {
+        "established-baseline-exploratory-r1"
+    }
+    assert all(call["selection_identity"] for call in lock_calls)
+    contracts = [
+        call["additional_provenance"]["extension_contract"] for call in lock_calls
+    ]
+    assert {tuple(contract["methods"]) for contract in contracts} == {
+        ("pact", "alns", "dgls")
+    }
+    assert {contract["expected_cell_count"] for contract in contracts} == {4_374}

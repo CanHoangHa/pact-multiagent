@@ -25,9 +25,13 @@ from pact_artifact.coordination.baselines.common import EvaluationLedger
 from pact_artifact.coordination.baselines.mgm2 import MGM2Config, MGM2Solver, PairwiseFactorization
 from pact_artifact.coordination.baselines.mgm2.solver import _Group, MGM2Solver as _SolverImpl
 from pact_artifact.coordination.contracts import CoordinationResult, RunBudget, TerminationReason
+from pact_artifact.coordination.extension_contract import (
+    build_established_baseline_extension_contract,
+)
 from pact_artifact.coordination.methods import EXTENSION_METHODS, IndependentChoice
 from pact_artifact.coordination.methods.mgm2 import MGM2Method
 from pact_artifact.coordination.parameters import DEFAULT_PARAMETERS_PATH, load_parameters
+from pact_artifact.coordination.protocol import load_runtime_protocol
 from pact_artifact.coordination.trace import read_trace
 from pact_artifact.game import Allocation, CandidateSet, system_cost
 
@@ -577,6 +581,51 @@ def test_confirmatory_extension_requires_exact_ordered_method_tuple():
     script._validate_method_selection(
         ("pact", "alns", "dgls"), confirmatory=True
     )
+
+
+def test_exploratory_extension_fails_closed_against_release_contract(monkeypatch):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_contract_gate",
+        root / "artifact" / "scripts" / "run_extension_baselines.py",
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    registries = {"alns": "a" * 64, "dgls": "d" * 64}
+    contract = build_established_baseline_extension_contract(
+        manifest_count=243,
+        gamma=protocol.primary_gamma,
+        method_registry_sha256=registries,
+    )
+    lock = {
+        "cell_plan": {
+            "cell_plan_family": "established_baseline_exploratory",
+            "provenance": {"extension_contract": contract},
+        }
+    }
+    monkeypatch.setattr(
+        script,
+        "extension_method_registry_checksum",
+        lambda _, *, bound_method_id, **__: registries[bound_method_id],
+    )
+
+    assert script._validate_locked_extension_contract(
+        lock,
+        protocol=protocol,
+        names=("pact", "alns", "dgls"),
+        config_hashes={"alns": "x", "dgls": "y"},
+        manifest_count=243,
+    ) == contract
+    with pytest.raises(SystemExit, match="do not match"):
+        script._validate_locked_extension_contract(
+            lock,
+            protocol=protocol,
+            names=("pact", "alns"),
+            config_hashes={"alns": "x", "dgls": "y"},
+            manifest_count=243,
+        )
 
 
 def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, monkeypatch):

@@ -52,6 +52,7 @@ from pact_artifact.coordination import (  # noqa: E402
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     CELL_PLAN_FAMILIES,
     CORE_ABLATION_METHODS,
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
     LOG_LINEAR_EXPLORATORY_METHODS,
     SCALAR_PARAMETER_FAMILIES,
     SINGLE_GAMMA_FAMILIES,
@@ -839,6 +840,14 @@ def iter_execution_plan(args: argparse.Namespace):
                 "runtime-confirmatory-v5 requires --provenance-ledger"
             )
     if cell_plan_lock is not None:
+        if (
+            cell_plan_lock["cell_plan_family"]
+            == ESTABLISHED_BASELINE_EXPLORATORY_FAMILY
+        ):
+            raise ValueError(
+                "established-baseline exploratory releases must be executed by "
+                "run_extension_baselines.py"
+            )
         expected_protocol = cell_plan_lock.get("protocol_checksum")
         if expected_protocol != protocol.checksum:
             raise ValueError("protocol checksum does not match cell-plan lock")

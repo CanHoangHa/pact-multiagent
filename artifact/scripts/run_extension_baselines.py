@@ -54,15 +54,23 @@ from pact_artifact.coordination.execution_context import (  # noqa: E402
     load_active_release,
     revalidate_execution_plan,
 )
-from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+)
+from pact_artifact.coordination.extension_contract import (  # noqa: E402
+    ESTABLISHED_BASELINE_EXTENSION_CONFIG_HASHES,
+    ESTABLISHED_BASELINE_EXTENSION_METHODS,
+    validate_established_baseline_extension_contract,
+)
+from pact_artifact.coordination.protocol import (  # noqa: E402
+    extension_method_registry_checksum,
+    load_runtime_protocol,
+)
 from pact_artifact.coordination.workload.manifest import EpisodeManifest  # noqa: E402
 
 
-FROZEN_EXTENSION_CONFIG_HASHES = {
-    "alns": "b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd",
-    "dgls": "be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64",
-}
-CONFIRMATORY_EXTENSION_METHODS = ("pact", "alns", "dgls")
+FROZEN_EXTENSION_CONFIG_HASHES = ESTABLISHED_BASELINE_EXTENSION_CONFIG_HASHES
+CONFIRMATORY_EXTENSION_METHODS = ESTABLISHED_BASELINE_EXTENSION_METHODS
 _BATCH_LOCK_NAME = ".extension-batch.lock"
 
 
@@ -76,6 +84,43 @@ def _validate_method_selection(
             "active confirmatory extension requires methods exactly "
             "pact,alns,dgls in that order"
         )
+
+
+def _validate_locked_extension_contract(
+    lock_payload: dict[str, object],
+    *,
+    protocol,
+    names: tuple[str, ...],
+    config_hashes: dict[str, str],
+    manifest_count: int,
+) -> dict[str, object] | None:
+    plan = lock_payload.get("cell_plan")
+    if not isinstance(plan, dict):
+        raise SystemExit("active release lock lacks a cell plan")
+    if plan.get("cell_plan_family") != ESTABLISHED_BASELINE_EXPLORATORY_FAMILY:
+        return None
+    provenance = plan.get("provenance")
+    if not isinstance(provenance, dict):
+        raise SystemExit("active release lock lacks cell-plan provenance")
+    registries = {
+        method_id: extension_method_registry_checksum(
+            protocol,
+            bound_method_id=method_id,
+            method_config_hash=config_hashes[method_id],
+        )
+        for method_id in ("alns", "dgls")
+    }
+    contract = validate_established_baseline_extension_contract(
+        provenance.get("extension_contract"),
+        manifest_count=manifest_count,
+        gamma=float(protocol.primary_gamma),
+        method_registry_sha256=registries,
+    )
+    if names != tuple(contract["methods"]):
+        raise SystemExit(
+            "exploratory established-baseline methods do not match the release lock"
+        )
+    return contract
 
 
 def parse_args() -> argparse.Namespace:
@@ -95,6 +140,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repetition-index", type=int, default=0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument(
+        "--readiness-manifest-list",
+        help=(
+            "separate outcome-independent stratified smoke list; this produces "
+            "readiness-only evidence that cannot be merged into the scientific batch"
+        ),
+    )
+    parser.add_argument(
         "--stop-after-cells",
         type=int,
         help=(
@@ -111,6 +163,14 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _read_manifest_list(path: str | Path) -> list[str]:
+    return [
+        line.strip()
+        for line in Path(path).read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
 
 
 def _package_set_sha256() -> str:
@@ -232,6 +292,10 @@ def main() -> int:
     args = parse_args()
     if args.stop_after_cells is not None and args.stop_after_cells < 1:
         raise SystemExit("--stop-after-cells must be positive")
+    if args.stop_after_cells is not None and args.readiness_manifest_list:
+        raise SystemExit(
+            "--stop-after-cells cannot be combined with a stratified readiness list"
+        )
     output_root = validate_extension_output_root(args.output_root, repo_root=ROOT)
     output_root.mkdir(parents=True, exist_ok=True)
     with _exclusive_batch_lock(output_root):
@@ -244,13 +308,13 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
     execution_snapshot = None
     runner_trace_schema = None
     runner_environment = None
+    authority_manifest_paths = _read_manifest_list(args.manifest_list)
     if args.release:
         release_binding = load_active_release(args.release, repo_root=ROOT)
         protocol = release_binding.protocol
         execution_evidence = create_verified_execution_context(
             release_binding,
-            [line.strip() for line in Path(args.manifest_list).read_text(encoding="utf-8").splitlines()
-             if line.strip() and not line.lstrip().startswith("#")],
+            authority_manifest_paths,
             parameters_path=args.parameters,
         )
         # Revalidate once at startup.  The extension solver receives only the
@@ -298,13 +362,28 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
                     f"expected {expected_hash}, found {observed_config_hashes[method_id]}"
                 )
 
-    manifest_paths = [
-        raw.strip()
-        for raw in Path(args.manifest_list).read_text(encoding="utf-8").splitlines()
-        if raw.strip() and not raw.lstrip().startswith("#")
-    ]
+    manifest_paths = (
+        _read_manifest_list(args.readiness_manifest_list)
+        if args.readiness_manifest_list
+        else authority_manifest_paths
+    )
     if not manifest_paths or len({str(Path(raw).resolve()) for raw in manifest_paths}) != len(manifest_paths):
         raise SystemExit("extension manifest list must be nonempty and unique")
+    authority_resolved = {str(Path(raw).resolve()) for raw in authority_manifest_paths}
+    requested_resolved = {str(Path(raw).resolve()) for raw in manifest_paths}
+    if not requested_resolved.issubset(authority_resolved):
+        raise SystemExit("readiness manifest list is outside the release-authorized set")
+    extension_contract = (
+        None
+        if release_binding is None
+        else _validate_locked_extension_contract(
+            release_binding.lock.payload,
+            protocol=protocol,
+            names=names,
+            config_hashes=observed_config_hashes,
+            manifest_count=len(authority_manifest_paths),
+        )
+    )
     if release_binding is not None:
         locked_cells = release_binding.lock.payload["cell_keys"]
         cell_controls = tuple(
@@ -372,6 +451,16 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
         "dgls_reference_repository": "https://github.com/ycdeng-ntu/DGLS",
         "dgls_reference_commit": "0c4bc46f715d735e1b52f48538ae45220e515938",
         "dgls_license_finding": "no explicit reuse license found; clean-room implementation",
+        "batch_kind": (
+            "stratified_readiness_smoke"
+            if args.readiness_manifest_list
+            else "scientific_extension"
+        ),
+        "readiness_manifest_list_sha256": (
+            _sha256_file(Path(args.readiness_manifest_list))
+            if args.readiness_manifest_list
+            else None
+        ),
     }
     metadata_path = output_root / "extension-metadata.json"
     journal_path = output_root / "extension-cells.journal.jsonl"
@@ -404,6 +493,14 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
     if set(completed) - expected_keys:
         raise SystemExit("extension journal contains cells outside the requested batch")
     expected_count = len(manifest_paths) * len(cell_controls) * len(names)
+    if (
+        extension_contract is not None
+        and not args.readiness_manifest_list
+        and expected_count != extension_contract["expected_cell_count"]
+    ):
+        raise SystemExit(
+            "exploratory established-baseline cell count does not match release lock"
+        )
     metadata = {
         "schema": "pact.established-baseline-extension/v4",
         "status": "running",
@@ -426,11 +523,19 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
             "release_id": release_binding.release.payload["release_id"],
             "release_checksum": release_binding.release.checksum,
             "execution_evidence_plan_checksum": execution_evidence.plan_checksum,
+            "cell_plan_family": execution_evidence.cell_plan_family,
+            "inference_class": execution_evidence.inference_class,
+            "selection_identity_sha256": (
+                execution_evidence.selection_identity_sha256
+            ),
+            "selection_lock_checksum": execution_evidence.selection_lock_checksum,
         },
+        "extension_contract": extension_contract,
         "journal": journal_path.name,
         "expected_cells": expected_count,
         "completed_cells": len(completed),
         "stop_after_cells": args.stop_after_cells,
+        "batch_kind": run_identity["batch_kind"],
     }
 
     def write_metadata() -> None:
@@ -558,11 +663,15 @@ def _main_locked(args: argparse.Namespace, output_root: Path) -> int:
         metadata["completed_cells"] = len(completed)
         write_metadata()
         raise
-    metadata["status"] = "completed"
+    metadata["status"] = (
+        "readiness_smoke_completed"
+        if args.readiness_manifest_list
+        else "completed"
+    )
     metadata.pop("error", None)
     metadata["completed_cells"] = len(completed)
     write_metadata()
-    print(json.dumps({"status": "completed", "completed_cells": len(completed), "expected_cells": expected_count}, sort_keys=True))
+    print(json.dumps({"status": metadata["status"], "completed_cells": len(completed), "expected_cells": expected_count}, sort_keys=True))
     return 0
 
 
