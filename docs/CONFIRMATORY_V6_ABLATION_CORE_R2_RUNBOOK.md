@@ -239,7 +239,7 @@ Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a
 ```
 
 The previous `9f1e99c7` kit remains historical and is **not dispatchable**.
-The replacement kit built from `1ad6c899` is recorded in
+The predecessor kit built from `1ad6c899` is recorded in
 `artifact/docker/extension-baselines-1ad6c899.image.json`:
 
 ```text
@@ -255,22 +255,41 @@ Target:          linux/amd64
 Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875
 ```
 
+The current replacement kit built from commit `7990e196` is recorded in
+`artifact/docker/extension-baselines-7990e196.image.json`:
+
+```text
+Image tag:       pact-multiagent:extension-baselines-7990e196
+Image ID:        sha256:38f34dd501bc2ad78e6ee1e7f20057eeec4954f1ae9495855bc1ecb18ea4a60c
+OCI manifest:    sha256:14c4081456b64eef0b136bdfa3e07fb3424b3800fd50520e96f251321abf9c67
+Image archive:   artifact/docker/pact-multiagent-extension-baselines-7990e196.tar
+Archive SHA-256: 11ff3818e76dedde02bfd985a8ef602db9592b77339f06fba83d0af125731657
+Archive size:    1,242,719,744 bytes
+Source revision: 7990e196a07cd236bad1d1ba35740f47801ac1a5
+Tree SHA-256:    e80490eee280dd2de08587e598055a36c25f5a33251ff4555e1b9c728434468f
+Target:          linux/amd64
+Packages:        alns==7.0.0, numpy==2.5.3, highspy==1.15.1, pulp==3.2.1
+Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875
+```
+
 The replacement uses the baked revision/tree fallback, stamps the actual
 extension image identity into v2 JSONL traces, enforces locked parameters and
 frozen extension configs, prevents concurrent writers, and supports journaled
-readiness/resume. The replacement sidecar and TAR must travel together. The
-archive-manifest hash is the SHA-256 of the TAR's top-level `manifest.json`;
-the immutable runtime image identity is the `image_id` field.
+readiness/resume. The current sidecar and TAR must travel together. The
+`image_manifest_digest` is the OCI image-manifest blob digest; the sidecar also
+records the Docker-save compatibility `manifest.json` hash. The immutable
+runtime image identity is the `image_id` field.
 
 The `4324534` image predates the parameter-authorization, single-writer, and
 bounded-readiness changes and is superseded. Do not reuse its tag, TAR, or
-sidecar for a new dispatch.
+sidecar for a new dispatch. The `1ad6c899` kit is likewise superseded by
+`7990e196`; use only the current sidecar above.
 
 The combined kit must be accepted only when the archive, loaded image and
 source metadata agree:
 
 ```powershell
-$Handoff = Get-Content "artifact/docker/extension-baselines-1ad6c899.image.json" | ConvertFrom-Json
+$Handoff = Get-Content "artifact/docker/extension-baselines-7990e196.image.json" | ConvertFrom-Json
 $BaselineImageTag = $Handoff.image_tag
 $BaselineImageTar = $Handoff.image_archive
 $ExpectedImageId = $Handoff.image_id

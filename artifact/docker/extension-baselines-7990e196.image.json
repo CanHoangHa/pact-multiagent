@@ -1,0 +1,56 @@
+{
+  "schema": "pact.established-baseline-image/v1",
+  "image_tag": "pact-multiagent:extension-baselines-7990e196",
+  "image_id": "sha256:38f34dd501bc2ad78e6ee1e7f20057eeec4954f1ae9495855bc1ecb18ea4a60c",
+  "image_manifest_digest": "sha256:14c4081456b64eef0b136bdfa3e07fb3424b3800fd50520e96f251321abf9c67",
+  "image_manifest_digest_kind": "oci.image.manifest.blob-sha256",
+  "image_config_digest": "sha256:38f34dd501bc2ad78e6ee1e7f20057eeec4954f1ae9495855bc1ecb18ea4a60c",
+  "docker_save_manifest_sha256": "f52e60a7bc6249ea9c7d0aa062d135dc4b038598b47ce95f9a8138c227d513eb",
+  "image_archive": "artifact/docker/pact-multiagent-extension-baselines-7990e196.tar",
+  "archive_sha256": "11ff3818e76dedde02bfd985a8ef602db9592b77339f06fba83d0af125731657",
+  "archive_size_bytes": 1242719744,
+  "created": "2026-09-28T12:08:46.213784679Z",
+  "source_revision": "7990e196a07cd236bad1d1ba35740f47801ac1a5",
+  "repo_tree_sha256": "e80490eee280dd2de08587e598055a36c25f5a33251ff4555e1b9c728434468f",
+  "build_context": "git archive commit 7990e196a07cd236bad1d1ba35740f47801ac1a5",
+  "target": "linux/amd64",
+  "python": "3.12-slim-bookworm",
+  "uv": "0.8.14",
+  "alns": "7.0.0",
+  "numpy": "2.5.3",
+  "highspy": "1.15.1",
+  "pulp": "3.2.1",
+  "pyyaml": "6.0.3",
+  "inputs": {
+    "pyproject_sha256": "10fa29b3944616bccd40940ee1905da094605f3672961eb612376c80e68b54e3",
+    "uv_lock_sha256": "c69866a58a10f31438089dd7bb5ff1d470f7030feffe092b0c0dc7a427eacc07",
+    "dockerfile_sha256": "47598e8232ba1cbfed63847ab5f876dc1e31bb753eeef6d5336a3e6ed1331543",
+    "alns_config_file_sha256": "15c896b1a57c0a73caf5c75a2f2fcd54a7266b4497faa81e55f83e1abbae55c4",
+    "dgls_config_file_sha256": "073ef83d1d544a1f8c1cea08ad68b8108768ec0eb0db8b020aca2809fede7ec9",
+    "alns_config_hash": "b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd",
+    "dgls_config_hash": "be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64",
+    "freeze_lock_sha256": "23c3ea3474e9c0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8",
+    "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec"
+  },
+  "base_images": {
+    "python": "docker.io/library/python:3.12-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e",
+    "uv": "ghcr.io/astral-sh/uv:0.8.14@sha256:f3660c56d5b08d6c516360981bedc439f499b9bf37f46a216018da3777a74011"
+  },
+  "packages": {
+    "alns": "7.0.0",
+    "numpy": "2.5.3",
+    "highspy": "1.15.1",
+    "pulp": "3.2.1",
+    "python": "3.12.14",
+    "pyyaml": "6.0.3",
+    "package_set_sha256": "faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875"
+  },
+  "methods": ["pact", "alns", "dgls"],
+  "extension_metadata_schema": "pact.established-baseline-extension/v4",
+  "dgls_reference": {
+    "repository": "https://github.com/ycdeng-ntu/DGLS",
+    "commit": "0c4bc46f715d735e1b52f48538ae45220e515938",
+    "accessed": "2026-09-27",
+    "license_finding": "no explicit reuse license found; clean-room implementation"
+  }
+}

@@ -2,7 +2,14 @@
 
 ## Status
 
-`IMPLEMENTED_PENDING_RELEASE_IMAGE`
+`IMPLEMENTED_RELEASE_IMAGE_BUILT_PENDING_READINESS_SAMPLE`
+
+Replacement image built and archive-verified from commit `7990e196`:
+`pact-multiagent:extension-baselines-7990e196`, image ID
+`sha256:38f34dd501bc2ad78e6ee1e7f20057eeec4954f1ae9495855bc1ecb18ea4a60c`,
+TAR SHA-256
+`11ff3818e76dedde02bfd985a8ef602db9592b77339f06fba83d0af125731657`.
+The bounded readiness sample and final dispatch preflight remain pending.
 
 Three of four team members accepted the scientific policy below on 2026-09-28.
 The code and focused tests now implement the policy. The confirmatory
