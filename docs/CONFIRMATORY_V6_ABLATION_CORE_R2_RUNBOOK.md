@@ -208,7 +208,7 @@ $BaselineArchiveSha256 = (Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash
 } | ConvertTo-Json | Set-Content -Encoding utf8 "artifact/docker/extension-baselines-$ShortRevision.image.json"
 ```
 
-The fixed kit built on 2026-09-28 is recorded in
+The superseded predecessor built on 2026-09-28 is recorded in
 `artifact/docker/extension-baselines-4324534.image.json`:
 
 ```text
@@ -226,23 +226,38 @@ Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a
 ```
 
 The previous `9f1e99c7` kit remains historical and is **not dispatchable**.
-The fixed kit uses the baked revision/tree fallback, stamps the actual
-extension image identity into v2 JSONL traces, and supports journaled resume.
-The sidecar and TAR above must travel together. The archive-manifest hash is
-the SHA-256 of the TAR's top-level `manifest.json`; the immutable runtime image
-identity is the `image_id` field.
+The replacement kit built from `1ad6c899` is recorded in
+`artifact/docker/extension-baselines-1ad6c899.image.json`:
+
+```text
+Image tag:       pact-multiagent:extension-baselines-1ad6c899
+Image ID:        sha256:584f1d6e29c1f33aec774c5abdbf363ee46bfd69d1e679b1c584b9d45e049249
+Archive manifest SHA-256: sha256:ee17e19def036af88efa6cea7c55c81c83933f7b7d87df1fe29a7382d11575a9
+Image archive:   artifact/docker/pact-multiagent-extension-baselines-1ad6c899.tar
+Archive SHA-256: 6a887acc3baacb0fce98b43347a18f06def436d1feca62b384b5b17e1ba154f7
+Archive size:    1,242,718,208 bytes
+Source revision: 1ad6c89926bb3e1fd1b1c52ba0c9a8eac6305029
+Tree SHA-256:    ff5d15546c2b67a36906a7ff37c5920eba8e96e190d8cd827407133f1c35989e
+Target:          linux/amd64
+Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875
+```
+
+The replacement uses the baked revision/tree fallback, stamps the actual
+extension image identity into v2 JSONL traces, enforces locked parameters and
+frozen extension configs, prevents concurrent writers, and supports journaled
+readiness/resume. The replacement sidecar and TAR must travel together. The
+archive-manifest hash is the SHA-256 of the TAR's top-level `manifest.json`;
+the immutable runtime image identity is the `image_id` field.
 
 The `4324534` image predates the parameter-authorization, single-writer, and
-bounded-readiness changes in the runner. It is therefore also superseded for a
-new dispatch. Commit these changes, build a new immutable extension image from
-that commit, and record a replacement sidecar before running the readiness gate
-below. Do not reuse either the `4324534` tag or its sidecar for the replacement.
+bounded-readiness changes and is superseded. Do not reuse its tag, TAR, or
+sidecar for a new dispatch.
 
 The combined kit must be accepted only when the archive, loaded image and
 source metadata agree:
 
 ```powershell
-$Handoff = Get-Content "artifact/docker/extension-baselines-4324534.image.json" | ConvertFrom-Json
+$Handoff = Get-Content "artifact/docker/extension-baselines-1ad6c899.image.json" | ConvertFrom-Json
 $BaselineImageTag = $Handoff.image_tag
 $BaselineImageTar = $Handoff.image_archive
 $ExpectedImageId = $Handoff.image_id

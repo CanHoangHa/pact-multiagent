@@ -1,5 +1,7 @@
 {
   "schema": "pact.established-baseline-image/v1",
+  "status": "superseded",
+  "superseded_by": "extension-baselines-1ad6c899",
   "image_tag": "pact-multiagent:extension-baselines-4324534",
   "image_id": "sha256:6ca3d0503a4de1a51cf2caa7dda53b205e94a103007686965bfcdea568201ff9",
   "image_manifest_digest": "sha256:46e0aa82ab807e2085f0df9319d1a5a2b160186470c0be1c392b27254732e4c7",
