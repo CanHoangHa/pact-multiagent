@@ -518,6 +518,9 @@ def test_materializes_locked_established_baseline_exploratory_scope(
     assert {call["machine"] for call in lock_calls} == {
         "established-baseline-exploratory-r1"
     }
+    for call in lock_calls:
+        for field in ("release_id", "release_namespace", "cell_plan_id", "run_id"):
+            assert "established-baseline-exploratory-r1" in call[field]
     assert all(call["selection_identity"] for call in lock_calls)
     contracts = [
         call["additional_provenance"]["extension_contract"] for call in lock_calls

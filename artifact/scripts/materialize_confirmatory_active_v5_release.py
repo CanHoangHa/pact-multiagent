@@ -318,19 +318,19 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 )
             else:
                 release_id = (
-                    "exploratory-established-baselines-r1-"
+                    "exploratory-established-baseline-exploratory-r1-"
                     f"{shard_name}"
                 )
                 release_namespace = (
-                    "pact/exploratory/v6/established-baselines-r1/"
+                    "pact/exploratory/v6/established-baseline-exploratory-r1/"
                     f"{shard_name}"
                 )
                 cell_plan_id = (
-                    "exploratory-established-baselines-r1-"
+                    "exploratory-established-baseline-exploratory-r1-"
                     f"{shard_name}"
                 )
                 run_id = (
-                    "exploratory-v6-established-baselines-r1-"
+                    "exploratory-v6-established-baseline-exploratory-r1-"
                     f"{shard_name}"
                 )
             result_path = runtime_output_root / "results" / f"{run_id}.csv"
