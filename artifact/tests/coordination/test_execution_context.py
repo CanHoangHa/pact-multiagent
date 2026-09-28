@@ -41,7 +41,7 @@ from pact_artifact.coordination.release_index import (
     ActiveManifestIndex,
     ManifestIndexRecord,
 )
-from pact_artifact.coordination.runner import AllocationRunner
+from pact_artifact.coordination.runner import AllocationRunner, ExtensionExecutionIdentity
 from pact_artifact.coordination.methods import IndependentChoice
 from pact_artifact.coordination.runtime import RuntimeRunSpec
 from pact_artifact.coordination.workload import (
@@ -762,6 +762,51 @@ def test_active_release_load_to_verified_context_integration(
     assert first_event.release_checksum == worker_identity["release_checksum"]
     assert first_event.lock_checksum == worker_identity["lock_checksum"]
     assert first_event.lock_version == worker_identity["lock_version"]
+
+    extension = ExtensionExecutionIdentity(
+        revision="a" * 40,
+        tree_sha256="b" * 64,
+        image_id="sha256:" + "c" * 64,
+        package_lock_sha256="d" * 64,
+        package_set_sha256="e" * 64,
+    )
+    monkeypatch.setenv("PACT_BUILD_REVISION", extension.revision)
+    monkeypatch.setenv("PACT_BUILD_TREE_SHA256", extension.tree_sha256)
+    monkeypatch.setenv("PACT_EXECUTION_IMAGE", extension.image_id)
+    extension_runner = AllocationRunner(
+        episode,
+        run_id="extension-snapshot",
+        runtime_spec=spec,
+        allow_confirmatory=True,
+        trace_schema_version=schema,
+        environment_identity=environment,
+        execution_snapshot=snapshot,
+        extension_identity=extension,
+    )
+    extension_trace = extension_runner.run(
+        IndependentChoice(), tmp_path / "extension-events.jsonl"
+    ).trace_path
+    extension_event = next(iter(read_trace(extension_trace)))
+    assert extension_event.execution_revision == extension.revision
+    assert extension_event.repo_tree_checksum == extension.tree_sha256
+    assert extension_event.execution_image == extension.image_id
+    assert extension_event.package_lock_checksum == extension.package_lock_sha256
+    assert extension_event.package_set_checksum == extension.package_set_sha256
+    assert extension_event.release_checksum == first_event.release_checksum
+    assert extension_event.lock_checksum == first_event.lock_checksum
+
+    monkeypatch.setenv("PACT_EXECUTION_IMAGE", "sha256:" + "f" * 64)
+    with pytest.raises(ValueError, match="image_id does not match"):
+        AllocationRunner(
+            episode,
+            run_id="bad-extension-image",
+            runtime_spec=spec,
+            allow_confirmatory=True,
+            trace_schema_version=schema,
+            environment_identity=environment,
+            execution_snapshot=snapshot,
+            extension_identity=extension,
+        )
 
 
 def test_real_sensitivity_snapshot_binds_each_gamma_parameters_checksum(tmp_path: Path):

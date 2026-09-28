@@ -8,13 +8,14 @@ plan; the primary/ablation registry and its lock are never modified.
 from __future__ import annotations
 
 import argparse
+from dataclasses import fields
 import hashlib
 import importlib.metadata
 import json
 import platform
 import os
-import subprocess
 import sys
+from uuid import uuid4
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +31,13 @@ from pact_artifact.coordination import (  # noqa: E402
     load_parameters,
     validate_extension_output_root,
 )
+from pact_artifact.coordination.runner import ExtensionExecutionIdentity  # noqa: E402
+from pact_artifact.coordination.provenance import canonical_json_sha256  # noqa: E402
+from pact_artifact.coordination.source_identity import (  # noqa: E402
+    execution_revision, tracked_tree_sha256,
+)
+from pact_artifact.coordination.trace import RunIdentity, read_trace  # noqa: E402
+from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa: E402
 from pact_artifact.coordination.baselines.alns import ALNSConfig  # noqa: E402
 from pact_artifact.coordination.baselines.dgls import DGLSConfig  # noqa: E402
 from pact_artifact.coordination.baselines.dgls import clear_static_cache  # noqa: E402
@@ -59,7 +67,103 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dgls-config", default="artifact/configs/methods/dgls.yaml")
     parser.add_argument("--seed-slot", type=int, default=0)
     parser.add_argument("--repetition-index", type=int, default=0)
+    parser.add_argument("--resume", action="store_true")
     return parser.parse_args()
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _package_set_sha256() -> str:
+    packages = sorted(
+        (distribution.metadata["Name"].lower().replace("_", "-"), distribution.version)
+        for distribution in importlib.metadata.distributions()
+        if distribution.metadata.get("Name")
+    )
+    return canonical_json_sha256(packages)
+
+
+def _read_journal(path: Path) -> dict[tuple[object, ...], dict[str, object]]:
+    completed: dict[tuple[object, ...], dict[str, object]] = {}
+    if not path.exists():
+        return completed
+    with path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"invalid extension journal line {line_number}") from error
+            if not isinstance(record, dict) or record.get("status") != "completed":
+                raise ValueError(f"invalid extension journal record {line_number}")
+            key = record.get("cell_key")
+            if (not isinstance(key, list) or len(key) != 5
+                    or not isinstance(key[0], str) or not isinstance(key[1], str)
+                    or not isinstance(key[2], (int, float)) or isinstance(key[2], bool)
+                    or not isinstance(key[3], int) or isinstance(key[3], bool)
+                    or not isinstance(key[4], int) or isinstance(key[4], bool)):
+                raise ValueError(f"invalid extension journal cell key {line_number}")
+            cell = tuple(key)
+            if cell in completed:
+                raise ValueError(f"duplicate extension journal cell {cell}")
+            completed[cell] = record
+    return completed
+
+
+def _append_journal(path: Path, record: dict[str, object]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _validate_completed_trace(path: Path, runner: AllocationRunner, episode, expected_hash: str | None) -> dict[str, object]:
+    if not path.is_file():
+        raise ValueError(f"completed extension trace is missing: {path}")
+    observed_hash = _sha256_file(path)
+    if expected_hash is not None and observed_hash != expected_hash:
+        raise ValueError(f"extension trace checksum mismatch: {path}")
+    first = last = terminal = None
+    for event in read_trace(path):
+        if first is None:
+            first = event
+        if event.event_type in {"method_converged", "method_terminated"}:
+            terminal = event
+        last = event
+    if first is None or first.event_type != "episode_started" or last.event_type != "episode_finished":
+        raise ValueError(f"extension trace is incomplete: {path}")
+    if last.metadata.get("status") != "completed":
+        raise ValueError(f"extension trace did not complete: {path}")
+    expected = runner.identity_for(runner.runtime_spec.method_id)
+    for field in fields(RunIdentity):
+        name = field.name
+        if first.schema_version != TRACE_SCHEMA_VERSION and name not in {
+            "run_id", "episode_id", "method", "seed", "manifest_checksum",
+            "parameters_checksum", "seed_namespace", "seed_slot",
+            "activation_order_checksum", "runtime_protocol_version",
+            "protocol_checksum", "repetition_index", "construction_seed",
+            "construction_activation_order_checksum", "trace_schema_version",
+        }:
+            continue
+        if name == "trace_schema_version":
+            actual = first.schema_version
+        else:
+            actual = getattr(first, name)
+        if actual != getattr(expected, name):
+            raise ValueError(f"extension trace identity mismatch for {name}: {path}")
+    row = evaluate_trace(path, episode)
+    if terminal is None:
+        raise ValueError(f"extension trace has no method terminal event: {path}")
+    return {
+        "trace_sha256": observed_hash,
+        "modeled_social_cost": row.modeled_social_cost,
+        "termination": terminal.metadata["termination"],
+        "decisions": terminal.metadata["decisions"],
+    }
 
 
 def main() -> int:
@@ -91,6 +195,8 @@ def main() -> int:
     parameters_path = Path(args.parameters)
     output_root = validate_extension_output_root(args.output_root, repo_root=ROOT)
     names = tuple(name.strip() for name in args.methods.split(",") if name.strip())
+    if not names or len(names) != len(set(names)):
+        raise SystemExit("extension methods must be nonempty and unique")
     dependency_error = None
     installed_alns = None
     if "alns" in names:
@@ -116,6 +222,8 @@ def main() -> int:
         for raw in Path(args.manifest_list).read_text(encoding="utf-8").splitlines()
         if raw.strip() and not raw.lstrip().startswith("#")
     ]
+    if not manifest_paths or len({str(Path(raw).resolve()) for raw in manifest_paths}) != len(manifest_paths):
+        raise SystemExit("extension manifest list must be nonempty and unique")
     if release_binding is not None:
         locked_cells = release_binding.lock.payload["cell_keys"]
         cell_controls = tuple(
@@ -134,22 +242,33 @@ def main() -> int:
         cell_controls = ((protocol.primary_gamma, args.seed_slot, args.repetition_index),)
 
     manifest_identities = []
+    manifest_ids: set[str] = set()
     for raw in manifest_paths:
         manifest_path = Path(raw).resolve()
         manifest = EpisodeManifest.from_path(manifest_path)
+        if manifest.episode_id in manifest_ids:
+            raise SystemExit(f"duplicate extension episode ID: {manifest.episode_id}")
+        manifest_ids.add(manifest.episode_id)
         manifest_identities.append({
             "path": str(manifest_path),
             "content_checksum": manifest.checksum(),
             "file_checksum": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         })
 
-    try:
-        source_revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
-            capture_output=True, text=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        source_revision = "unknown"
+    source_revision = execution_revision(ROOT)
+    source_tree = tracked_tree_sha256(ROOT)
+    package_lock_checksum = _sha256_file(ROOT / "uv.lock")
+    execution_image = os.environ.get("PACT_EXECUTION_IMAGE", "")
+    package_set_checksum = _package_set_sha256()
+    extension_identity = None
+    if release_binding is not None:
+        extension_identity = ExtensionExecutionIdentity(
+            revision=source_revision,
+            tree_sha256=source_tree,
+            image_id=execution_image,
+            package_lock_sha256=package_lock_checksum,
+            package_set_sha256=package_set_checksum,
+        )
     config_identity = {
         "alns": {"hash": alns_config.config_hash, "path": str(Path(args.alns_config))},
         "dgls": {"hash": dgls_config.config_hash, "path": str(Path(args.dgls_config))},
@@ -161,30 +280,43 @@ def main() -> int:
         "manifest_identities": manifest_identities,
         "cell_controls": [list(control) for control in cell_controls],
         "source_revision": source_revision,
-        "lock_checksum": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
+        "repo_tree_sha256": source_tree,
+        "lock_checksum": package_lock_checksum,
+        "package_set_checksum": package_set_checksum,
         "config_identity": config_identity,
         "python_version": platform.python_version(),
         "python_implementation": platform.python_implementation(),
-        "execution_image": os.environ.get("PACT_EXECUTION_IMAGE", "unknown"),
+        "execution_image": execution_image or "unknown",
         "alns_version": installed_alns,
         "dgls_reference_repository": "https://github.com/ycdeng-ntu/DGLS",
         "dgls_reference_commit": "0c4bc46f715d735e1b52f48538ae45220e515938",
         "dgls_license_finding": "no explicit reuse license found; clean-room implementation",
     }
     metadata_path = output_root / "extension-metadata.json"
+    journal_path = output_root / "extension-cells.journal.jsonl"
     if metadata_path.exists():
+        if not args.resume:
+            raise SystemExit("existing extension batch requires --resume")
         existing = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if existing.get("schema") != "pact.established-baseline-extension/v4":
+            raise SystemExit("existing extension batch uses an incompatible metadata schema")
         if existing.get("run_identity") != run_identity:
             raise SystemExit("existing extension batch has incompatible scientific identity")
-        if existing.get("status") != "running":
-            raise SystemExit("extension output root already contains a completed/failed batch")
-        raise SystemExit("resuming an existing extension batch is not supported; choose a new output root")
-    if any(output_root.iterdir()) if output_root.exists() else False:
+    elif any(output_root.iterdir()) if output_root.exists() else False:
         raise SystemExit("extension output root must be empty for a new batch")
 
-    summaries = []
+    completed = _read_journal(journal_path)
+    expected_keys = {
+        (episode_id, method_id, gamma, seed_slot, repetition_index)
+        for episode_id in manifest_ids
+        for method_id in names
+        for gamma, seed_slot, repetition_index in cell_controls
+    }
+    if set(completed) - expected_keys:
+        raise SystemExit("extension journal contains cells outside the requested batch")
+    expected_count = len(manifest_paths) * len(cell_controls) * len(names)
     metadata = {
-        "schema": "pact.established-baseline-extension/v3",
+        "schema": "pact.established-baseline-extension/v4",
         "status": "running",
         "run_identity": run_identity,
         "protocol_version": protocol.protocol_version,
@@ -206,7 +338,9 @@ def main() -> int:
             "release_checksum": release_binding.release.checksum,
             "execution_evidence_plan_checksum": execution_evidence.plan_checksum,
         },
-        "summaries": summaries,
+        "journal": journal_path.name,
+        "expected_cells": expected_count,
+        "completed_cells": len(completed),
     }
     output_root.mkdir(parents=True, exist_ok=True)
 
@@ -251,18 +385,40 @@ def main() -> int:
                             execution_snapshot=execution_snapshot,
                             trace_schema_version=runner_trace_schema,
                             environment_identity=runner_environment,
+                            extension_identity=extension_identity,
                         )
-                        outcome = runner.run(factories[method_id](), trace_path)
-                        row = evaluate_trace(outcome.trace_path, episode)
-                        summaries.append({
-                            "method": method_id, "episode_id": manifest.episode_id,
-                            "gamma": gamma, "seed_slot": seed_slot,
-                            "repetition_index": repetition_index, "trace": str(trace_path),
-                            "modeled_social_cost": row.modeled_social_cost,
-                            "termination": outcome.termination, "decisions": outcome.decisions,
-                        })
-                        metadata["summaries"] = summaries
-                        write_metadata()
+                        key = (manifest.episode_id, method_id, gamma, seed_slot, repetition_index)
+                        prior = completed.get(key)
+                        relative_trace = trace_path.relative_to(output_root).as_posix()
+                        if prior is not None:
+                            if prior.get("trace") != relative_trace:
+                                raise ValueError(f"extension journal trace path mismatch: {key}")
+                            validated = _validate_completed_trace(
+                                trace_path, runner, episode, prior.get("trace_sha256")
+                            )
+                            for field in ("modeled_social_cost", "termination", "decisions"):
+                                if prior.get(field) != validated[field]:
+                                    raise ValueError(f"extension journal summary mismatch for {field}: {key}")
+                            continue
+                        if trace_path.exists():
+                            # A crash after the durable trace but before journal append
+                            # leaves an orphan. Adopt it only after full validation.
+                            validated = _validate_completed_trace(trace_path, runner, episode, None)
+                        else:
+                            attempt_path = trace_path.with_name(
+                                f"{trace_path.name}.attempt-{uuid4().hex}"
+                            )
+                            outcome = runner.run(factories[method_id](), attempt_path)
+                            validated = _validate_completed_trace(outcome.trace_path, runner, episode, None)
+                            if trace_path.exists():
+                                raise ValueError(f"extension trace appeared during execution: {trace_path}")
+                            outcome.trace_path.rename(trace_path)
+                        record = {
+                            "status": "completed", "cell_key": list(key),
+                            "trace": relative_trace, **validated,
+                        }
+                        _append_journal(journal_path, record)
+                        completed[key] = record
             finally:
                 # Static DGLS factors are shared only by cells of this manifest;
                 # no unbounded cross-manifest residency is allowed.
@@ -270,11 +426,14 @@ def main() -> int:
     except Exception as error:
         metadata["status"] = "failed"
         metadata["error"] = {"type": type(error).__name__, "message": str(error)}
+        metadata["completed_cells"] = len(completed)
         write_metadata()
         raise
     metadata["status"] = "completed"
+    metadata.pop("error", None)
+    metadata["completed_cells"] = len(completed)
     write_metadata()
-    print(json.dumps(summaries, sort_keys=True, indent=2))
+    print(json.dumps({"status": "completed", "completed_cells": len(completed), "expected_cells": expected_count}, sort_keys=True))
     return 0
 
 

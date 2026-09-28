@@ -26,6 +26,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
+import re
 
 from ..game import system_cost
 from .adapter import AdaptedEpisode, action_id, adapt, bundle_key
@@ -88,6 +89,26 @@ class TranscriptInconsistency(ValueError):
 
 
 @dataclass(frozen=True)
+class ExtensionExecutionIdentity:
+    """Observed execution provenance layered on a verified input release."""
+
+    revision: str
+    tree_sha256: str
+    image_id: str
+    package_lock_sha256: str
+    package_set_sha256: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[0-9a-f]{40}", self.revision):
+            raise ValueError("extension revision must be a commit SHA")
+        for field in ("tree_sha256", "package_lock_sha256", "package_set_sha256"):
+            if not re.fullmatch(r"[0-9a-f]{64}", getattr(self, field)):
+                raise ValueError(f"extension {field} must be a SHA-256")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.image_id):
+            raise ValueError("extension image_id must be an immutable image ID")
+
+
+@dataclass(frozen=True)
 class RunOutcome:
     """Where the evidence landed, and the identity that names it."""
 
@@ -116,6 +137,7 @@ class AllocationRunner:
         trace_schema_version: str | None = None,
         environment_identity: Mapping[str, str] | None = None,
         resource_contract: ResourceContract | None = None,
+        extension_identity: ExtensionExecutionIdentity | None = None,
     ) -> None:
         if not callable(clock_factory):
             raise TypeError(
@@ -170,6 +192,14 @@ class AllocationRunner:
         ):
             raise TypeError("execution_snapshot must be a verified execution snapshot")
         self.execution_snapshot = execution_snapshot
+        if extension_identity is not None:
+            if not isinstance(extension_identity, ExtensionExecutionIdentity):
+                raise TypeError("extension_identity must be ExtensionExecutionIdentity")
+            if execution_snapshot is None:
+                raise ValueError("extension identity requires a verified execution snapshot")
+            if not allow_confirmatory:
+                raise ValueError("extension identity requires explicit extension execution")
+        self.extension_identity = extension_identity
         self.allow_confirmatory = allow_confirmatory
         self.confirmatory_index = Path(confirmatory_index)
         self._clock_factory = clock_factory
@@ -201,6 +231,22 @@ class AllocationRunner:
                     else {}
                 ),
             }
+        if extension_identity is not None:
+            observed = {
+                "revision": os.environ.get("PACT_BUILD_REVISION"),
+                "tree_sha256": os.environ.get("PACT_BUILD_TREE_SHA256"),
+                "image_id": os.environ.get("PACT_EXECUTION_IMAGE"),
+            }
+            for field, value in observed.items():
+                if value != getattr(extension_identity, field):
+                    raise ValueError(f"extension {field} does not match runtime environment")
+            supplied_environment.update({
+                "execution_revision": extension_identity.revision,
+                "repo_tree_checksum": extension_identity.tree_sha256,
+                "execution_image": extension_identity.image_id,
+                "package_lock_checksum": extension_identity.package_lock_sha256,
+                "package_set_checksum": extension_identity.package_set_sha256,
+            })
         self.environment_identity = supplied_environment
         if "python_version" in self.environment_identity or "python_implementation" in self.environment_identity:
             # The lock is authoritative about the required environment, but the

@@ -538,6 +538,7 @@ def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, mon
     def crash(*args, **kwargs):
         raise RuntimeError("synthetic mid-batch failure")
 
+    original_run = extension_runner.AllocationRunner.run
     monkeypatch.setattr(extension_runner.AllocationRunner, "run", crash)
     monkeypatch.setattr(
         sys,
@@ -557,3 +558,87 @@ def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, mon
     metadata = json.loads((output_root / "extension-metadata.json").read_text())
     assert metadata["status"] == "failed"
     assert metadata["error"]["type"] == "RuntimeError"
+    monkeypatch.setattr(extension_runner.AllocationRunner, "run", original_run)
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--resume"])
+    assert extension_runner.main() == 0
+    resumed = json.loads((output_root / "extension-metadata.json").read_text())
+    assert resumed["status"] == "completed"
+    assert resumed["completed_cells"] == 1
+
+
+def test_extension_batch_resume_keeps_completed_trace_and_rejects_tampering(tmp_path, monkeypatch):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_resume_under_test", root / "artifact" / "scripts" / "run_extension_baselines.py"
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    manifest_path = tmp_path / "episode.json"
+    make_manifest(task_count=2, workspaces=2, workers=2).to_path(manifest_path)
+    manifest_list = tmp_path / "manifests.txt"
+    manifest_list.write_text(f"{manifest_path}\n", encoding="utf-8")
+    output_root = tmp_path / "extension-run"
+    argv = [
+        "run_extension_baselines.py", "--manifest-list", str(manifest_list),
+        "--output-root", str(output_root), "--methods", "pact",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert script.main() == 0
+    metadata = json.loads((output_root / "extension-metadata.json").read_text())
+    assert metadata["schema"] == "pact.established-baseline-extension/v4"
+    assert metadata["completed_cells"] == metadata["expected_cells"] == 1
+    journal = output_root / metadata["journal"]
+    record = json.loads(journal.read_text())
+    trace = output_root / record["trace"]
+    original = trace.read_bytes()
+    assert record["trace_sha256"] == script._sha256_file(trace)
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("completed cell was rerun")
+
+    monkeypatch.setattr(script.AllocationRunner, "run", should_not_run)
+    monkeypatch.setattr(sys, "argv", [*argv, "--resume"])
+    assert script.main() == 0
+    assert trace.read_bytes() == original
+    assert journal.read_text().count("\n") == 1
+
+    # Simulate a crash after publishing the trace but before journaling it.
+    journal.unlink()
+    assert script.main() == 0
+    assert journal.read_text().count("\n") == 1
+    assert trace.read_bytes() == original
+
+    trace.write_bytes(original + b"\n")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        script.main()
+
+
+def test_extension_batch_uses_baked_revision_without_git(tmp_path, monkeypatch):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_baked_under_test", root / "artifact" / "scripts" / "run_extension_baselines.py"
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setenv("PACT_BUILD_REVISION", "a" * 40)
+    monkeypatch.setenv("PACT_BUILD_TREE_SHA256", "b" * 64)
+    monkeypatch.setattr(
+        "pact_artifact.coordination.source_identity.subprocess.run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("git unavailable")),
+    )
+    manifest_path = tmp_path / "episode.json"
+    make_manifest(task_count=2, workspaces=2, workers=2).to_path(manifest_path)
+    manifest_list = tmp_path / "manifests.txt"
+    manifest_list.write_text(f"{manifest_path}\n", encoding="utf-8")
+    output_root = tmp_path / "extension-run"
+    monkeypatch.setattr(sys, "argv", [
+        "run_extension_baselines.py", "--manifest-list", str(manifest_list),
+        "--output-root", str(output_root), "--methods", "pact",
+    ])
+    assert script.main() == 0
+    identity = json.loads((output_root / "extension-metadata.json").read_text())["run_identity"]
+    assert identity["source_revision"] == "a" * 40
+    assert identity["repo_tree_sha256"] == "b" * 64

@@ -203,37 +203,44 @@ $BaselineArchiveSha256 = (Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash
     uv = 'ghcr.io/astral-sh/uv:0.8.14@sha256:f3660c56d5b08d6c516360981bedc439f499b9bf37f46a216018da3777a74011'
   }
   methods = @('pact', 'alns', 'dgls')
-  extension_metadata_schema = 'pact.established-baseline-extension/v3'
+  extension_metadata_schema = 'pact.established-baseline-extension/v4'
   dgls_reference_commit = '0c4bc46f715d735e1b52f48538ae45220e515938'
 } | ConvertTo-Json | Set-Content -Encoding utf8 "artifact/docker/extension-baselines-$ShortRevision.image.json"
 ```
 
-The kit built for this revision on 2026-09-28 is already recorded in
-`artifact/docker/extension-baselines-9f1e99c7.image.json`:
+The fixed kit built on 2026-09-28 is recorded in
+`artifact/docker/extension-baselines-fixed-4db040e.image.json`:
 
 ```text
-Image tag:       pact-multiagent:extension-baselines-9f1e99c7
-Image ID:        sha256:2b2b9a3c7660a4d86b75740412bccd95f851d6fb5b0048e2076d5a691745089d
-Manifest digest: sha256:29a5289ec13a8ce61fd391a8201a74df13f89e9c44e9c97e306d96fcd2717b16
-Image archive:   artifact/docker/pact-multiagent-extension-baselines-9f1e99c7.tar
-Archive SHA-256: ae6a877d991df6499654b43d00eb1cc9936468a9810853b4ba825a82f688ef6c
-Archive size:    1,242,702,336 bytes
-Source revision: 9f1e99c7d2a597d54d1d58b7747ac85838efbca2
-Tree SHA-256:    c8ded9156908eb446e4c93a882cf168eff0c540548f9d7b01f0cfa20d9ce9625
+Image tag:       pact-multiagent:extension-baselines-fixed-4db040e
+Image ID:        sha256:8fecb6af8c2563db8043be922c6f2f3ca0819e6bbcccb34a5973c4d9fcea1a7a
+Archive manifest SHA-256: sha256:eed32ba7209b792b97640cbc11ebcd9cc01326a6af1942103e2c6aaea2b9c3b4
+Image archive:   artifact/docker/pact-multiagent-extension-baselines-fixed-4db040e.tar
+Archive SHA-256: 275a25ba8da428d6892e9887ce9b517b9ec3806a9d0bb19bf76ee170f2fd018b
+Archive size:    1,242,714,112 bytes
+Source revision: 4db040e57a5b8bc65d1c8898dd192a526b8ab4d5
+Tree SHA-256:    caf6d670522670db98294392bba14afa1564c7b6d124b15e843c35959312c8a2
 Target:          linux/amd64
 Packages:        alns==7.0.0, numpy==2.5.3, highspy==1.15.1, pulp==3.2.1
+Package-set SHA-256: faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875
 ```
 
-The sidecar is part of the kit metadata, while the TAR is a local transfer
-artifact ignored by Git because of its size. Copy both the sidecar and TAR
-together when handing the kit to an operator.
+The previous `9f1e99c7` kit remains historical and is **not dispatchable**.
+The fixed kit uses the baked revision/tree fallback, stamps the actual
+extension image identity into v2 JSONL traces, and supports journaled resume.
+The sidecar and TAR above must travel together. The archive-manifest hash is
+the SHA-256 of the TAR's top-level `manifest.json`; the immutable runtime image
+identity is the `image_id` field.
 
 The combined kit must be accepted only when the archive, loaded image and
 source metadata agree:
 
 ```powershell
-$ExpectedImageId = (Get-Content "artifact/docker/extension-baselines-$ShortRevision.image.json" | ConvertFrom-Json).image_id
-$ExpectedArchiveSha256 = (Get-Content "artifact/docker/extension-baselines-$ShortRevision.image.json" | ConvertFrom-Json).archive_sha256
+$Handoff = Get-Content "artifact/docker/extension-baselines-fixed-4db040e.image.json" | ConvertFrom-Json
+$BaselineImageTag = $Handoff.image_tag
+$BaselineImageTar = $Handoff.image_archive
+$ExpectedImageId = $Handoff.image_id
+$ExpectedArchiveSha256 = $Handoff.archive_sha256
 if ((Get-FileHash $BaselineImageTar -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedArchiveSha256) {
   throw 'baseline extension archive checksum mismatch'
 }
@@ -254,7 +261,14 @@ freeze_lock SHA-256: 23c3ea3474e9c0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f4
 manifest_index SHA:  c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec
 ```
 
-Run one shard at a time with an empty, dedicated output root. The working
+Run one shard at a time with an empty, dedicated output root. For a stopped or
+failed shard, rerun the identical command and output root with `--resume`; do
+not delete the root or start a second writer concurrently. Resume checks the
+batch identity, each journaled trace checksum and full trace identity before
+skipping it. A trace published just before a crash is validated and adopted.
+Interrupted `.attempt-*` files are retained for diagnosis but are not counted
+as completed cells. Never resume outputs created with the v3 runner; use a new
+output root with the replacement image. The working
 directory is intentional: runlist entries are relative to the frozen dataset,
 while the other paths are absolute inside the container.
 
@@ -285,12 +299,20 @@ docker run --rm --init --platform linux/amd64 --read-only `
 if ($LASTEXITCODE -ne 0) { throw "established-baseline extension failed: shard-$Shard" }
 ```
 
+For a restart, remove the empty-root check above and add `--resume` to the
+runner arguments. Keep the same image ID, dataset, configs, runlist and output
+root. A scientific-identity mismatch or a corrupted completed trace is a hard
+error requiring investigation, not a signal to overwrite evidence.
+
 The resulting `extension-metadata.json` and JSONL traces are extension evidence
 only. Preserve the image ID, archive checksum, source revision/tree hash, lock
 checksum, shard, output inventory and metadata together; do not report ALNS or
 DGLS as primary or ablation-core results.
 
-The metadata contract is `pact.established-baseline-extension/v3`. At minimum,
+The metadata contract is `pact.established-baseline-extension/v4`. The small
+`extension-metadata.json` is written at batch start and finish/failure, not
+after each cell. Each completed cell appends one durable line to
+`extension-cells.journal.jsonl`. At minimum,
 the handoff must retain:
 
 ```text
@@ -299,7 +321,9 @@ run_identity.methods                    # pact, alns, dgls
 run_identity.manifest_identities[]      # content + file checksum per manifest
 run_identity.cell_controls[]            # gamma, seed_slot, repetition_index
 run_identity.source_revision
+run_identity.repo_tree_sha256
 run_identity.lock_checksum               # SHA-256(uv.lock)
+run_identity.package_set_checksum
 run_identity.config_identity.alns.hash
 run_identity.config_identity.dgls.hash
 run_identity.execution_image             # immutable sha256 image ID
@@ -308,8 +332,18 @@ method_configs.alns.config_hash
 method_configs.dgls.config_hash
 release.release_checksum
 release.execution_evidence_plan_checksum
-summaries[].trace                        # JSONL trace path
+journal                                  # extension-cells.journal.jsonl
+expected_cells, completed_cells
+journal[].trace                          # relative JSONL trace path
+journal[].trace_sha256                   # SHA-256 of canonical trace
 ```
+
+Every v2 JSONL event retains the frozen release/lock identity but stamps the
+extension source revision, tree, package lock/set and actual extension image
+ID in its runtime provenance fields. Verify the trace `execution_image`
+against the replacement sidecar's immutable image ID. `PACT_EXECUTION_IMAGE`
+must be set to the image ID inspected from the loaded image; a tag alone is
+not sufficient provenance.
 
 The frozen semantic config hashes for the checked-in controls are
 `ALNS=0d35d9ae7e06126cde47e9b41888edde9f1639163386885cfa822a33a79a2616` and
