@@ -13,9 +13,11 @@ if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
 from pact_artifact.analysis import (  # noqa: E402
+    ANALYSIS_SCOPES,
     adjusted_robustness_model,
     analyze,
     read_episode_rows,
+    read_locked_analysis_cells,
     write_summary,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
@@ -27,6 +29,7 @@ from pact_artifact.coordination.protocol import (  # noqa: E402
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument("--cell-plan-lock", action="append", default=[])
     parser.add_argument(
         "--protocol",
         default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
@@ -40,7 +43,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--gamma", type=float, default=None)
     parser.add_argument(
         "--analysis-scope",
-        choices=("PRIMARY", "ABLATION", "ALL"),
+        choices=ANALYSIS_SCOPES,
         default="ALL",
         help="registered method scope required by this analysis run",
     )
@@ -74,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
+        locked_cells = (
+            read_locked_analysis_cells(args.cell_plan_lock)
+            if args.cell_plan_lock
+            else None
+        )
         summary = analyze(
             rows,
             protocol=protocol,
@@ -82,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=args.analysis_scope,
+            locked_cells=locked_cells,
         )
         summary["input_files"] = [
             {

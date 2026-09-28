@@ -39,6 +39,12 @@ RELEASE_LIFECYCLES = ("development_rehearsal", "frozen_pilot", "confirmatory")
 PARTITIONS = ("pilot", "confirmatory")
 EVIDENCE_CLASSES = ("pilot", "confirmatory")
 IMAGE_STATUSES = ("not_available", "recorded_build_identity", "immutable_digest")
+CELL_PLAN_FAMILIES = (
+    "primary_gamma",
+    "preregistered_sensitivity",
+    "primary_ablation_core",
+    "log_linear_exploratory",
+)
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _IMAGE_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -164,7 +170,7 @@ def _validate_partition_evidence(partition: Any, evidence_class: Any) -> tuple[s
 
 def _validate_cell_family(value: Any) -> str:
     value = _text(value, "cell_plan_family")
-    if value not in ("primary_gamma", "preregistered_sensitivity"):
+    if value not in CELL_PLAN_FAMILIES:
         raise ValueError("cell_plan_family is unknown")
     return value
 

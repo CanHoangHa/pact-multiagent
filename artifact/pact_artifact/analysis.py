@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from statistics import fmean
-from typing import Iterable, Mapping, Sequence
+from typing import Iterable, Iterator, Mapping, Sequence
 
 from .coordination.parameters import load_parameters
 from .coordination.protocol import (
@@ -22,6 +22,7 @@ from .coordination.protocol import (
     load_runtime_protocol,
     method_registry_checksum,
 )
+from .coordination.release_contract import CellPlanLockV2, parse_cell_keys
 
 
 SECONDARY_REFERENCES = (
@@ -43,9 +44,51 @@ ABLATION_VARIANTS = (
     "pact_conflict_only",
     "pact_log_linear",
 )
+CORE_ABLATION_METHODS = (
+    "pact",
+    "pact_no_prices",
+    "pact_congestion_only",
+    "pact_conflict_only",
+)
+LOG_LINEAR_METHODS = ("pact", "pact_log_linear")
 
 ALL_ANALYSIS_METHODS = (*SECONDARY_REFERENCES, "independent_choice", "pact", "ilp", *ABLATION_VARIANTS)
-ANALYSIS_SCOPES = ("PRIMARY", "ABLATION", "ALL")
+ANALYSIS_SCOPES = (
+    "PRIMARY",
+    "ABLATION",
+    "CORE_ABLATION",
+    "LOG_LINEAR",
+    "ALL",
+)
+_PRODUCTION_ABLATION_FAMILIES = {
+    "CORE_ABLATION": "primary_ablation_core",
+    "LOG_LINEAR": "log_linear_exploratory",
+}
+LockedCellKey = tuple[str, float, int, int, str]
+LockedCellIdentity = tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class LockedAnalysisCells(Mapping[LockedCellKey, LockedCellIdentity]):
+    cells: Mapping[LockedCellKey, LockedCellIdentity]
+    protocol_checksums: frozenset[str]
+    protocol_versions: frozenset[str]
+    method_registry_checksums: frozenset[str]
+    parameters_checksums: frozenset[str]
+    partitions: frozenset[str]
+    evidence_classes: frozenset[str]
+    manifest_index_checksums: frozenset[str]
+    manifest_list_checksums: frozenset[str] = frozenset()
+    release_bindings: frozenset[tuple[str, str]] = frozenset()
+
+    def __getitem__(self, key: LockedCellKey) -> LockedCellIdentity:
+        return self.cells[key]
+
+    def __iter__(self) -> Iterator[LockedCellKey]:
+        return iter(self.cells)
+
+    def __len__(self) -> int:
+        return len(self.cells)
 _IDENTITY_COLUMNS = (
     "runtime_protocol_version",
     "protocol_checksum",
@@ -109,6 +152,64 @@ def read_episode_rows(paths: Iterable[str | Path]) -> list[dict[str, str]]:
     if missing:
         raise ValueError(f"episode rows are missing required columns {sorted(missing)}")
     return rows
+
+
+def read_locked_analysis_cells(paths: Iterable[str | Path]) -> LockedAnalysisCells:
+    result: dict[LockedCellKey, LockedCellIdentity] = {}
+    identities: dict[str, set[str]] = defaultdict(set)
+    release_bindings: set[tuple[str, str]] = set()
+    for path in paths:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        lock = CellPlanLockV2.from_payload(payload).payload
+        provenance = lock["cell_plan"]["provenance"]
+        parameters = provenance.get("parameters_checksums")
+        if isinstance(parameters, Mapping):
+            identities["parameters"].update(str(value) for value in parameters.values())
+        else:
+            identities["parameters"].add(str(provenance["parameters_checksum"]))
+        identities["protocol"].add(str(lock["protocol"]["sha256"]))
+        identities["protocol_version"].add(str(lock["protocol"]["version"]))
+        identities["method_registry"].add(str(provenance["method_registry_checksum"]))
+        identities["partition"].add(str(lock["partition"]))
+        identities["evidence"].add(str(lock["evidence_class"]))
+        identities["manifest_index"].add(str(lock["manifest_index"]["sha256"]))
+        identities["manifest_list"].add(str(provenance["manifest_list_checksum"]))
+        release_bindings.add(
+            (str(lock["release"]["id"]), str(lock["release"]["namespace"]))
+        )
+        manifest_paths = dict(zip(lock["manifest_ids"], lock["manifest_paths"]))
+        manifest_checksums = lock["manifest_checksums"]
+        identity = (
+            str(lock["cell_plan_id"]),
+            str(lock["cell_plan_family"]),
+            str(lock["cell_plan_checksum"]),
+        )
+        for cell in parse_cell_keys(lock["cell_plan"]["cell_keys"]):
+            manifest_path = manifest_paths[cell.manifest_id]
+            key = (
+                str(manifest_checksums[manifest_path]),
+                float(cell.gamma),
+                int(cell.seed_slot),
+                int(cell.repetition_index),
+                str(cell.method_id),
+            )
+            if key in result:
+                raise ValueError(f"duplicate cell across analysis locks: {key}")
+            result[key] = identity
+    if not result:
+        raise ValueError("analysis cell-plan locks contain no cells")
+    return LockedAnalysisCells(
+        cells=result,
+        protocol_checksums=frozenset(identities["protocol"]),
+        protocol_versions=frozenset(identities["protocol_version"]),
+        method_registry_checksums=frozenset(identities["method_registry"]),
+        parameters_checksums=frozenset(identities["parameters"]),
+        partitions=frozenset(identities["partition"]),
+        evidence_classes=frozenset(identities["evidence"]),
+        manifest_index_checksums=frozenset(identities["manifest_index"]),
+        manifest_list_checksums=frozenset(identities["manifest_list"]),
+        release_bindings=frozenset(release_bindings),
+    )
 
 
 def _as_bool(value: object) -> bool:
@@ -215,6 +316,10 @@ def expected_analysis_methods(
         return tuple(protocol.primary_methods)
     if scope == "ABLATION":
         return tuple(protocol.ablation_methods)
+    if scope == "CORE_ABLATION":
+        return CORE_ABLATION_METHODS
+    if scope == "LOG_LINEAR":
+        return LOG_LINEAR_METHODS
     return (*protocol.primary_methods, *protocol.ablation_methods)
 
 
@@ -242,6 +347,7 @@ def validate_analysis_inputs(
     *,
     allow_nonconfirmatory: bool = False,
     analysis_scope: str = "ALL",
+    locked_cells: LockedAnalysisCells | None = None,
 ) -> None:
     """Validate the immutable identity and pairing contract before statistics.
 
@@ -256,6 +362,8 @@ def validate_analysis_inputs(
         raise ValueError("analysis input contains no episode rows")
 
     scope = _normalize_analysis_scope(analysis_scope)
+    if scope == "LOG_LINEAR" and locked_cells is None:
+        raise ValueError("LOG_LINEAR analysis requires exact cell-plan locks")
     expected_methods = set(expected_analysis_methods(protocol, scope))
     if scope != "ABLATION":
         _primary_reference(protocol)
@@ -266,6 +374,64 @@ def validate_analysis_inputs(
         raise ValueError(f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}")
     if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
         raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
+    if locked_cells is not None:
+        expected_parameters = frozenset(
+            load_parameters(gamma=key[1]).checksum for key in locked_cells
+        )
+        lock_expectations = (
+            ("protocol checksums", locked_cells.protocol_checksums, {protocol.checksum}),
+            (
+                "protocol versions",
+                locked_cells.protocol_versions,
+                {protocol.protocol_version},
+            ),
+            (
+                "method registries",
+                locked_cells.method_registry_checksums,
+                {expected_registry},
+            ),
+            ("parameter checksums", locked_cells.parameters_checksums, expected_parameters),
+            ("partitions", locked_cells.partitions, {"confirmatory"}),
+            ("evidence classes", locked_cells.evidence_classes, {"confirmatory"}),
+        )
+        for label, observed, expected in lock_expectations:
+            if observed != expected:
+                raise ValueError(
+                    f"cell-plan lock {label} mismatch: "
+                    f"expected={sorted(expected)}, got={sorted(observed)}"
+                )
+        if len(locked_cells.manifest_index_checksums) != 1:
+            raise ValueError(
+                "cell-plan locks mix manifest indexes: "
+                f"{sorted(locked_cells.manifest_index_checksums)}"
+            )
+        if not locked_cells.release_bindings:
+            raise ValueError("cell-plan locks are missing release identity")
+        release_cohorts: set[tuple[str, str]] = set()
+        for release_id, namespace in locked_cells.release_bindings:
+            namespace_parent, separator, shard = namespace.rpartition("/")
+            if not separator or not shard.startswith("shard-"):
+                raise ValueError("cell-plan lock release namespace is not shard-bound")
+            suffix = f"-{shard}"
+            if not release_id.endswith(suffix):
+                raise ValueError("cell-plan lock release id/namespace mismatch")
+            release_cohorts.add((release_id[: -len(suffix)], namespace_parent))
+        if len(release_cohorts) != 1:
+            raise ValueError(
+                f"cell-plan locks mix release cohorts: {sorted(release_cohorts)}"
+            )
+        observed_manifest_lists = {
+            str(row.get("manifest_list_checksum", "")) for row in rows
+        }
+        if (
+            locked_cells.manifest_list_checksums
+            and observed_manifest_lists != locked_cells.manifest_list_checksums
+        ):
+            raise ValueError(
+                "analysis rows do not match cell-plan lock manifest list: "
+                f"rows={sorted(observed_manifest_lists)}, "
+                f"locks={sorted(locked_cells.manifest_list_checksums)}"
+            )
 
     versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
     if versions != {protocol.protocol_version}:
@@ -275,6 +441,16 @@ def validate_analysis_inputs(
         raise ValueError(
             f"refusing inferential analysis for non-confirmatory evidence {sorted(evidence)}"
         )
+    expected_family = _PRODUCTION_ABLATION_FAMILIES.get(scope)
+    if protocol.protocol_version == "runtime-confirmatory-v5" and expected_family:
+        observed_families = {
+            str(row.get("cell_plan_family", "")) for row in rows
+        }
+        if observed_families != {expected_family}:
+            raise ValueError(
+                "analysis input cell-plan family does not match analysis scope: "
+                f"expected {expected_family!r}, got {sorted(observed_families)}"
+            )
 
     cells: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
     repositories: dict[str, str] = {}
@@ -343,6 +519,25 @@ def validate_analysis_inputs(
         if not manifest:
             raise ValueError("analysis rows require manifest_checksum")
         cell = (manifest, gamma, seed_slot, repetition_index)
+        if locked_cells is not None:
+            locked_identity = locked_cells.get((*cell, method))
+            if locked_identity is None:
+                raise ValueError(
+                    f"analysis row is outside supplied cell-plan locks: {cell} / {method}"
+                )
+            observed_identity = tuple(
+                str(row.get(key, ""))
+                for key in (
+                    "cell_plan_id",
+                    "cell_plan_family",
+                    "cell_plan_checksum",
+                )
+            )
+            if observed_identity != locked_identity:
+                raise ValueError(
+                    "analysis row does not match supplied cell-plan lock identity: "
+                    f"{cell} / {method}"
+                )
         if protocol.protocol_version == "runtime-confirmatory-v5":
             identity = tuple(row[key] for key in _V5_IDENTITY_COLUMNS)
             previous_identity = v5_identity_by_cell.setdefault(cell, identity)
@@ -399,20 +594,32 @@ def validate_analysis_inputs(
             )
 
     expected_by_cell: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
-    for manifest in repositories:
-        for protocol_cell in iter_protocol_cells(protocol, manifest):
-            if protocol_cell.gamma not in observed_gammas:
-                continue
-            if protocol_cell.method_id not in expected_methods:
-                continue
-            expected_by_cell[
-                (
-                    manifest,
-                    protocol_cell.gamma,
-                    protocol_cell.seed_slot,
-                    protocol_cell.repetition_index,
-                )
-            ].add(protocol_cell.method_id)
+    if locked_cells is not None:
+        locked_methods = {key[-1] for key in locked_cells}
+        if locked_methods != expected_methods:
+            raise ValueError(
+                "cell-plan locks do not match analysis scope methods: "
+                f"expected={sorted(expected_methods)}, got={sorted(locked_methods)}"
+            )
+        for manifest, gamma, seed_slot, repetition_index, method in locked_cells:
+            expected_by_cell[(manifest, gamma, seed_slot, repetition_index)].add(
+                method
+            )
+    else:
+        for manifest in repositories:
+            for protocol_cell in iter_protocol_cells(protocol, manifest):
+                if protocol_cell.gamma not in observed_gammas:
+                    continue
+                if protocol_cell.method_id not in expected_methods:
+                    continue
+                expected_by_cell[
+                    (
+                        manifest,
+                        protocol_cell.gamma,
+                        protocol_cell.seed_slot,
+                        protocol_cell.repetition_index,
+                    )
+                ].add(protocol_cell.method_id)
 
     unexpected_cells = sorted(set(cells) - set(expected_by_cell))
     if unexpected_cells:
@@ -638,8 +845,9 @@ def analyze(
     bootstrap_samples: int | None = None,
     seed: int | None = None,
     allow_nonconfirmatory: bool = False,
-    cell_plan_family: str = "primary_gamma",
+    cell_plan_family: str | None = None,
     analysis_scope: str = "ALL",
+    locked_cells: LockedAnalysisCells | None = None,
 ) -> dict[str, object]:
     protocol_bound = protocol is not None
     protocol = protocol or load_runtime_protocol()
@@ -648,9 +856,19 @@ def analyze(
         settings.get("exact_reference_max_tasks", EXACT_REFERENCE_MAX_TASKS)
     )
     analysis_scope = _normalize_analysis_scope(analysis_scope)
+    expected_family = _PRODUCTION_ABLATION_FAMILIES.get(analysis_scope)
+    if cell_plan_family is None:
+        cell_plan_family = expected_family or "primary_gamma"
+    if expected_family is not None and cell_plan_family != expected_family:
+        raise ValueError(
+            "analysis input cell-plan family does not match analysis scope: "
+            f"expected {expected_family!r}, got {cell_plan_family!r}"
+        )
     if cell_plan_family not in {
         "primary_gamma",
         "preregistered_sensitivity",
+        "primary_ablation_core",
+        "log_linear_exploratory",
     }:
         raise ValueError("unknown cell_plan_family")
     if cell_plan_family == "preregistered_sensitivity" and gamma is None:
@@ -667,7 +885,11 @@ def analyze(
                 "analysis input cell-plan family does not match the requested "
                 "analysis family"
             )
-        if cell_plan_family == "primary_gamma":
+        if cell_plan_family in {
+            "primary_gamma",
+            "primary_ablation_core",
+            "log_linear_exploratory",
+        }:
             if selected_gamma != protocol.primary_gamma:
                 raise ValueError("primary analysis must use the primary gamma")
             if observed_gammas != {protocol.primary_gamma}:
@@ -714,6 +936,7 @@ def analyze(
             protocol,
             allow_nonconfirmatory=allow_nonconfirmatory,
             analysis_scope=analysis_scope,
+            locked_cells=locked_cells,
         )
 
     selected = [row for row in rows if float(row["gamma"]) == selected_gamma]
@@ -726,9 +949,12 @@ def analyze(
             "non-confirmatory input is permitted only for pipeline smoke tests"
         )
 
-    primary_reference = (
-        _primary_reference(protocol) if analysis_scope != "ABLATION" else None
-    )
+    if analysis_scope in {"CORE_ABLATION", "LOG_LINEAR"}:
+        primary_reference = "pact"
+    elif analysis_scope == "ABLATION":
+        primary_reference = None
+    else:
+        primary_reference = _primary_reference(protocol)
     primary = None
     secondary: list[Contrast] = []
     optimality_gaps: list[dict[str, object]] = []
@@ -772,8 +998,17 @@ def analyze(
             }
             for index, method in enumerate(OPTIMALITY_METHODS)
         ]
-    if analysis_scope in {"ABLATION", "ALL"}:
-        if analysis_scope == "ALL":
+    if analysis_scope in {"ABLATION", "CORE_ABLATION", "LOG_LINEAR", "ALL"}:
+        if analysis_scope in {"CORE_ABLATION", "LOG_LINEAR", "ALL"}:
+            variants = (
+                ABLATION_VARIANTS
+                if analysis_scope == "ALL"
+                else tuple(
+                    method
+                    for method in expected_analysis_methods(protocol, analysis_scope)
+                    if method != "pact"
+                )
+            )
             ablations = [
                 {
                     "method": method,
@@ -787,7 +1022,7 @@ def analyze(
                         confidence_level=confidence_level,
                     ).to_json(),
                 }
-                for index, method in enumerate(ABLATION_VARIANTS)
+                for index, method in enumerate(variants)
             ]
         else:
             # An ablation-only input intentionally has no primary PACT reference.
@@ -875,13 +1110,14 @@ def analyze(
             "manifest_checksums": manifest_checksums,
             "unit": settings["unit"],
             "identity_bound": identity_bound,
+            "locked_cell_count": 0 if locked_cells is None else len(locked_cells),
         },
         "primary": {
             **({} if primary is None else primary.to_json()),
             "smallest_effect_of_interest": -0.10,
             "decision_status": (
                 "not_applicable_analysis_scope"
-                if analysis_scope == "ABLATION"
+                if analysis_scope in {"ABLATION", "CORE_ABLATION", "LOG_LINEAR"}
                 else
                 "evaluated"
                 if confirmatory_ready

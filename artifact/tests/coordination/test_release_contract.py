@@ -171,6 +171,16 @@ def test_release_descriptor_and_lock_are_byte_deterministic():
 
 
 @pytest.mark.parametrize(
+    "family", ("primary_ablation_core", "log_linear_exploratory")
+)
+def test_v2_lock_accepts_production_ablation_families(family):
+    lock = _lock(cell_plan_family=family)
+
+    assert lock["cell_plan"]["cell_plan_family"] == family
+    assert validate_cell_plan_lock_v2(lock)["cell_plan"]["cell_plan_family"] == family
+
+
+@pytest.mark.parametrize(
     "field,change",
     [
         ("protocol_identity", {"path": "artifact/configs/other.yaml"}),

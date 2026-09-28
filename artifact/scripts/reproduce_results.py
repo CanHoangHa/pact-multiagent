@@ -18,13 +18,31 @@ def _run(arguments: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument("--core-ablation-input", action="append", default=[])
+    parser.add_argument("--log-linear-input", action="append", default=[])
+    parser.add_argument("--log-linear-lock", action="append", default=[])
     parser.add_argument(
         "--protocol",
         required=True,
         help="explicit runtime/analysis protocol bound to the evaluator rows",
     )
     parser.add_argument("--summary", default="artifact/results/statistics/summary.json")
+    parser.add_argument(
+        "--core-ablation-summary",
+        default="artifact/results/statistics/core_ablation.json",
+    )
+    parser.add_argument(
+        "--log-linear-summary",
+        default="artifact/results/statistics/log_linear.json",
+    )
+    parser.add_argument(
+        "--pact-reference-report",
+        default="artifact/results/statistics/pact_reference_consistency.json",
+    )
     parser.add_argument("--table", default="manuscript/generated/primary_results.tex")
+    parser.add_argument(
+        "--ablation-table", default="manuscript/generated/ablation_results.tex"
+    )
     parser.add_argument("--figures", default="manuscript/figures/generated")
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument(
@@ -47,31 +65,101 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if bool(args.core_ablation_input) != bool(args.log_linear_input):
+        parser.error(
+            "--core-ablation-input and --log-linear-input must be supplied together"
+        )
+    if args.log_linear_input and not args.log_linear_lock:
+        parser.error("--log-linear-lock is required with --log-linear-input")
+    if args.core_ablation_input and args.analysis_scope != "PRIMARY":
+        parser.error("multi-family reproduction requires --analysis-scope PRIMARY")
 
     repeated_inputs = [item for path in args.input for item in ("--input", path)]
-    analyze = [sys.executable, "artifact/scripts/analyze.py", *repeated_inputs]
-    analyze.extend(
-        [
+
+    def analysis_command(
+        inputs: list[str],
+        output: str,
+        scope: str,
+        *,
+        adjusted: bool = False,
+        locks: list[str] | None = None,
+    ) -> list[str]:
+        repeated = [item for path in inputs for item in ("--input", path)]
+        command = [
+            sys.executable,
+            "artifact/scripts/analyze.py",
+            *repeated,
             "--protocol",
             args.protocol,
             "--output",
-            args.summary,
+            output,
             "--gamma",
             str(args.gamma),
             "--analysis-scope",
-            args.analysis_scope,
+            scope,
             "--bootstrap-samples",
             str(args.bootstrap_samples),
             "--seed",
             str(args.seed),
         ]
-    )
-    if args.adjusted_model:
-        analyze.append("--adjusted-model")
-    if args.allow_nonconfirmatory:
-        analyze.append("--allow-nonconfirmatory")
-    if _run(analyze) != 0:
-        return 2
+        for lock in locks or []:
+            command.extend(("--cell-plan-lock", lock))
+        if adjusted:
+            command.append("--adjusted-model")
+        if args.allow_nonconfirmatory:
+            command.append("--allow-nonconfirmatory")
+        return command
+
+    analyses = [
+        analysis_command(
+            args.input,
+            args.summary,
+            args.analysis_scope,
+            adjusted=args.adjusted_model,
+        )
+    ]
+    if args.core_ablation_input:
+        reference_check = [
+            sys.executable,
+            "artifact/scripts/validate_pact_references.py",
+            *[
+                item
+                for path in args.input
+                for item in ("--primary-input", path)
+            ],
+            *[
+                item
+                for path in args.core_ablation_input
+                for item in ("--core-input", path)
+            ],
+            *[
+                item
+                for path in args.log_linear_input
+                for item in ("--log-linear-input", path)
+            ],
+            "--output",
+            args.pact_reference_report,
+        ]
+        if _run(reference_check) != 0:
+            return 2
+        analyses.extend(
+            (
+                analysis_command(
+                    args.core_ablation_input,
+                    args.core_ablation_summary,
+                    "CORE_ABLATION",
+                ),
+                analysis_command(
+                    args.log_linear_input,
+                    args.log_linear_summary,
+                    "LOG_LINEAR",
+                    locks=args.log_linear_lock,
+                ),
+            )
+        )
+    for command in analyses:
+        if _run(command) != 0:
+            return 2
 
     table = [
         sys.executable,
@@ -94,10 +182,26 @@ def main(argv: list[str] | None = None) -> int:
         "--output-dir",
         args.figures,
     ]
+    ablation_table = None
+    if args.core_ablation_input:
+        ablation_table = [
+            sys.executable,
+            "artifact/scripts/render_results.py",
+            "--ablation-input",
+            args.core_ablation_summary,
+            "--ablation-input",
+            args.log_linear_summary,
+            "--ablation-output",
+            args.ablation_table,
+        ]
     if args.allow_nonconfirmatory:
         table.append("--allow-nonconfirmatory")
         figures.append("--allow-nonconfirmatory")
+        if ablation_table is not None:
+            ablation_table.append("--allow-nonconfirmatory")
     if _run(table) != 0:
+        return 3
+    if ablation_table is not None and _run(ablation_table) != 0:
         return 3
     if _run(figures) != 0:
         return 4
