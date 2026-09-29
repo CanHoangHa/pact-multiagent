@@ -528,6 +528,27 @@ def test_analysis_scope_primary_requires_only_primary_methods_and_records_proven
         validate_analysis_inputs(primary_rows, protocol, analysis_scope="ALL")
 
 
+def test_validation_reads_episode_rows_once():
+    protocol = load_runtime_protocol()
+
+    class SinglePassRows:
+        def __init__(self, rows):
+            self.rows = rows
+            self.iterations = 0
+
+        def __iter__(self):
+            self.iterations += 1
+            if self.iterations > 1:
+                raise AssertionError("episode rows were scanned more than once")
+            return iter(self.rows)
+
+    rows = SinglePassRows(_rows(protocol=protocol))
+
+    validate_analysis_inputs(rows, protocol)
+
+    assert rows.iterations == 1
+
+
 def test_analysis_scope_rejects_missing_primary_method_and_accepts_ablation_only():
     protocol = load_runtime_protocol()
     rows = _rows(protocol=protocol)
@@ -1125,6 +1146,68 @@ def test_manuscript_csv_rows_are_repeatable_and_streamed(tmp_path):
     rows = render_manuscript.EpisodeRows([path])
     assert list(rows) == [row]
     assert list(rows) == [row]
+
+
+def test_manuscript_staging_uses_output_filesystem(tmp_path):
+    generated = tmp_path / "generated"
+    figures = tmp_path / "figures" / "generated"
+
+    with render_manuscript._staging_directory(generated, figures) as stage:
+        assert Path(stage).parent == tmp_path
+
+
+def test_manuscript_workload_density_uses_task_interactions():
+    class Interaction:
+        @staticmethod
+        def pair_weight(left, right):
+            return 1.0 if {left, right} == {"a", "b"} else 0.0
+
+    class Manifest:
+        task_count = 3
+        interaction = Interaction()
+
+        @staticmethod
+        def demands():
+            return {name: name for name in ("a", "b", "c")}
+
+    assert render_manuscript._manifest_interaction_density(Manifest()) == pytest.approx(
+        1 / 3
+    )
+
+
+def test_paired_repo_means_keeps_budget_exhausted_log_linear_rows():
+    common = {
+        "manifest_checksum": "manifest-a",
+        "repository": "repo-a",
+        "gamma": "1.0",
+        "seed_slot": "0",
+        "repetition_index": "0",
+        "congestion_cost": "2.0",
+        "conflict_cost": "1.0",
+        "normalized_realized_exposure": "0.5",
+    }
+    rows = [
+        common
+        | {
+            "method": "pact",
+            "termination": "converged",
+            "modeled_social_cost": "10.0",
+        },
+        common
+        | {
+            "method": "pact_log_linear",
+            "termination": "budget_exhausted",
+            "modeled_social_cost": "11.0",
+        },
+    ]
+
+    values, count, zero_denominators = render_results._paired_repo_means(
+        rows, "pact_log_linear", "pact"
+    )
+
+    assert count == 1
+    assert zero_denominators == 0
+    assert values["repo-a"]["relative_total"] == pytest.approx(0.1)
 
 
 def test_manuscript_renderer_rejects_nonconfirmatory_summary():

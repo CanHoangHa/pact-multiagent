@@ -342,7 +342,7 @@ def _analysis_protocol_checksum(
 
 
 def validate_analysis_inputs(
-    rows: Sequence[Mapping[str, str]],
+    rows: Iterable[Mapping[str, str]],
     protocol: RuntimeProtocol,
     *,
     allow_nonconfirmatory: bool = False,
@@ -358,8 +358,6 @@ def validate_analysis_inputs(
 
     if not isinstance(protocol, RuntimeProtocol):
         raise TypeError("protocol must be a RuntimeProtocol")
-    if not rows:
-        raise ValueError("analysis input contains no episode rows")
 
     scope = _normalize_analysis_scope(analysis_scope)
     if scope == "LOG_LINEAR" and locked_cells is None:
@@ -368,12 +366,6 @@ def validate_analysis_inputs(
     if scope != "ABLATION":
         _primary_reference(protocol)
     expected_registry = method_registry_checksum(protocol)
-    observed_protocol = {str(row.get("protocol_checksum", "")) for row in rows}
-    observed_registries = {str(row.get("method_registry_checksum", "")) for row in rows}
-    if len(observed_protocol) != 1 or next(iter(observed_protocol)) != protocol.checksum:
-        raise ValueError(f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}")
-    if len(observed_registries) != 1 or next(iter(observed_registries)) != expected_registry:
-        raise ValueError(f"mixed or mismatched method registries: {sorted(observed_registries)}")
     if locked_cells is not None:
         expected_parameters = frozenset(
             load_parameters(gamma=key[1]).checksum for key in locked_cells
@@ -420,37 +412,7 @@ def validate_analysis_inputs(
             raise ValueError(
                 f"cell-plan locks mix release cohorts: {sorted(release_cohorts)}"
             )
-        observed_manifest_lists = {
-            str(row.get("manifest_list_checksum", "")) for row in rows
-        }
-        if (
-            locked_cells.manifest_list_checksums
-            and observed_manifest_lists != locked_cells.manifest_list_checksums
-        ):
-            raise ValueError(
-                "analysis rows do not match cell-plan lock manifest list: "
-                f"rows={sorted(observed_manifest_lists)}, "
-                f"locks={sorted(locked_cells.manifest_list_checksums)}"
-            )
-
-    versions = {str(row.get("runtime_protocol_version", "")) for row in rows}
-    if versions != {protocol.protocol_version}:
-        raise ValueError(f"mixed runtime protocol versions: {sorted(versions)}")
-    evidence = {str(row.get("evidence_class", "")) for row in rows}
-    if not allow_nonconfirmatory and evidence != {"confirmatory"}:
-        raise ValueError(
-            f"refusing inferential analysis for non-confirmatory evidence {sorted(evidence)}"
-        )
     expected_family = _PRODUCTION_ABLATION_FAMILIES.get(scope)
-    if protocol.protocol_version == "runtime-confirmatory-v5" and expected_family:
-        observed_families = {
-            str(row.get("cell_plan_family", "")) for row in rows
-        }
-        if observed_families != {expected_family}:
-            raise ValueError(
-                "analysis input cell-plan family does not match analysis scope: "
-                f"expected {expected_family!r}, got {sorted(observed_families)}"
-            )
 
     cells: dict[tuple[str, float, int, int], set[str]] = defaultdict(set)
     repositories: dict[str, str] = {}
@@ -465,7 +427,21 @@ def validate_analysis_inputs(
     )
     v5_identity_by_cell: dict[tuple[str, float, int, int], tuple[object, ...]] = {}
     solver_identity_by_method: dict[str, str] = {}
+    observed_protocol: set[str] = set()
+    observed_registries: set[str] = set()
+    observed_manifest_lists: set[str] = set()
+    versions: set[str] = set()
+    evidence: set[str] = set()
+    observed_families: set[str] = set()
+    row_count = 0
     for row in rows:
+        row_count += 1
+        observed_protocol.add(str(row.get("protocol_checksum", "")))
+        observed_registries.add(str(row.get("method_registry_checksum", "")))
+        observed_manifest_lists.add(str(row.get("manifest_list_checksum", "")))
+        versions.add(str(row.get("runtime_protocol_version", "")))
+        evidence.add(str(row.get("evidence_class", "")))
+        observed_families.add(str(row.get("cell_plan_family", "")))
         missing = [key for key in _IDENTITY_COLUMNS if key not in row or row[key] == ""]
         if missing:
             raise ValueError(f"analysis rows are missing protocol identity fields {missing}")
@@ -579,6 +555,42 @@ def validate_analysis_inputs(
 
         parameters_by_gamma[gamma].add(str(row.get("parameters_checksum", "")))
         parameter_files.add(str(row.get("parameters_file_checksum", "")))
+
+    if row_count == 0:
+        raise ValueError("analysis input contains no episode rows")
+    if observed_protocol != {protocol.checksum}:
+        raise ValueError(
+            f"mixed or mismatched protocol checksums: {sorted(observed_protocol)}"
+        )
+    if observed_registries != {expected_registry}:
+        raise ValueError(
+            f"mixed or mismatched method registries: {sorted(observed_registries)}"
+        )
+    if versions != {protocol.protocol_version}:
+        raise ValueError(f"mixed runtime protocol versions: {sorted(versions)}")
+    if not allow_nonconfirmatory and evidence != {"confirmatory"}:
+        raise ValueError(
+            f"refusing inferential analysis for non-confirmatory evidence {sorted(evidence)}"
+        )
+    if (
+        locked_cells is not None
+        and locked_cells.manifest_list_checksums
+        and observed_manifest_lists != locked_cells.manifest_list_checksums
+    ):
+        raise ValueError(
+            "analysis rows do not match cell-plan lock manifest list: "
+            f"rows={sorted(observed_manifest_lists)}, "
+            f"locks={sorted(locked_cells.manifest_list_checksums)}"
+        )
+    if (
+        protocol.protocol_version == "runtime-confirmatory-v5"
+        and expected_family
+        and observed_families != {expected_family}
+    ):
+        raise ValueError(
+            "analysis input cell-plan family does not match analysis scope: "
+            f"expected {expected_family!r}, got {sorted(observed_families)}"
+        )
 
     for gamma, checksums in parameters_by_gamma.items():
         expected_parameters = load_parameters(gamma=gamma)

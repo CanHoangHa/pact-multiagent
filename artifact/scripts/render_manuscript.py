@@ -11,6 +11,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +20,7 @@ sys.path[:0] = [str(REPO_ROOT / "artifact"), str(REPO_ROOT / "artifact" / "scrip
 from pact_artifact.analysis import read_locked_analysis_cells, validate_analysis_inputs  # noqa: E402
 from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
 from pact_artifact.coordination.evaluator import is_exact_reference_eligible  # noqa: E402
+from pact_artifact.coordination.workload.manifest import EpisodeManifest  # noqa: E402
 import render_figures  # noqa: E402
 import render_results  # noqa: E402
 
@@ -68,6 +70,26 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _manifest_interaction_density(manifest: EpisodeManifest) -> float:
+    demands = manifest.demands()
+    pair_count = manifest.task_count * (manifest.task_count - 1) // 2
+    positive_pairs = sum(
+        manifest.interaction.pair_weight(demands[left], demands[right]) > 0
+        for left, right in combinations(sorted(demands), 2)
+    )
+    return positive_pairs / pair_count if pair_count else 0.0
+
+
+def _staging_directory(generated: Path, figures: Path):
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    figures.parent.mkdir(parents=True, exist_ok=True)
+    if generated.parent.stat().st_dev != figures.parent.stat().st_dev:
+        raise ValueError("generated text and figure outputs must share a filesystem")
+    return tempfile.TemporaryDirectory(
+        prefix=".pact-manuscript-", dir=generated.parent
+    )
+
+
 def require_summary(summary: dict, scope: str, inputs: list[Path], protocol) -> None:
     if summary.get("evidence_classes") != ["confirmatory"] or summary.get("reportable") is not True:
         raise ValueError(f"{scope} summary is not reportable confirmatory evidence")
@@ -102,18 +124,18 @@ def summarize_workload(archives: list[Path], rows, primary: dict) -> dict:
                 if digest in manifests:
                     raise ValueError(f"duplicate frozen manifest across archives: {digest}")
                 item = json.loads(raw)
+                manifest = EpisodeManifest.from_json(item, validate=False)
                 notes = item.get("notes", {})
                 if notes.get("evidence_class") != "confirmatory":
                     raise ValueError(f"non-confirmatory workload manifest: {name}")
                 tasks = item.get("tasks", [])
                 topology = item.get("candidate_generation", {}).get("topology", {})
-                overlap = notes.get("overlap", {})
-                density = overlap.get("rho")
                 capacity = notes.get("validation_worker_multiplier")
-                if density is None or capacity is None or not tasks:
+                if capacity is None or not tasks:
                     raise ValueError(f"workload manifest is missing coverage metadata: {name}")
                 manifests[digest] = (
-                    item["repository"], len(tasks), float(density), float(capacity)
+                    item["repository"], len(tasks),
+                    _manifest_interaction_density(manifest), float(capacity)
                 )
                 task_counts[len(tasks)] += 1
                 worker_counts.add(int(topology.get("validation_workers", 0)))
@@ -262,7 +284,7 @@ def render(args) -> dict:
     workload = summarize_workload([Path(path) for path in args.workload_archive], rows[0], summaries[0])
     text = render_results.render_submission_fragments(*summaries, *rows, workload)
 
-    with tempfile.TemporaryDirectory(prefix="pact-manuscript-") as temporary:
+    with _staging_directory(generated, figures) as temporary:
         stage = Path(temporary)
         staged_figures = stage / "figures"
         figure_names = render_figures.render_submission_figures(

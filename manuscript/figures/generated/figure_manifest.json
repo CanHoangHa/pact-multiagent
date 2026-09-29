@@ -1,45 +1,41 @@
 {
-  "analysis_protocol_checksum": "fa57e8af86087d6033b7915fbd5f466ff37518c9de9250f06331ab2b988f0f64",
-  "analysis_scope": "PRIMARY",
   "evidence_classes": [
     "confirmatory"
   ],
-  "exclusions": {
-    "exact_reference": {
-      "budgeted_n_gt_16_not_exact": 529,
-      "timeout_incumbent_not_exact": 46,
-      "timeout_without_verified_incumbent": 398
-    },
-    "nonconfirmatory_smoke": 0
+  "outputs_sha256": {
+    "ablation.pdf": "7a6f7d102502bc0e1aaf12e0acff60cea31bede8b26a749cb43b59306232cb5d",
+    "density_tradeoff.pdf": "6d4a985963fcff4a3ddfa43836f36d5db875e6b1f8798e97c431be19fb4ce8ed",
+    "optimality_gap.pdf": "2bbde71f1032798b5ff90b7a691ba9021a68bd3ad035a86779298eb23d96cc07",
+    "primary_effect.pdf": "50a97489fb6e0ecbf0690e92714b8392f9c81a70743cb06f295f61c59941d01f",
+    "scaling.pdf": "140566f1005ee0ba171d8ec2bda1b83fd4e5e41b3620554cc437ef631482224d"
   },
-  "generated": [
-    "density_tradeoff.pdf",
-    "scaling.pdf",
-    "optimality_gap.pdf"
-  ],
-  "inputs": [
-    {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv",
-      "sha256": "55ee0ea4e412edcd900f58a44556689642b827c3f33ca14af16d79b4733bb5c8"
-    },
-    {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv",
-      "sha256": "f8bc343eae9c2843d490799de317dad14b3a565aa33c8164faf1adc7ccaae770"
-    },
-    {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv",
-      "sha256": "2fd9ebfc95a606593ce8ef3789b54659dc643247c40eab0261b3bcdde430a138"
-    },
-    {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv",
-      "sha256": "c49cb736ce9ed0ac59acbecb99eef780d00c417b0f20ddb05a3020d6bc86fd8c"
-    }
-  ],
-  "method_registry_checksum": "a999a6cfa8ee21c69186e2a818c5bb2337c4e59ca801c2dceaa374b87b3907d1",
-  "parameters_checksums": [
-    "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74"
-  ],
   "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
   "reportable": true,
-  "schema_version": "1.0.0"
+  "schema_version": "1.0",
+  "sources_sha256": {
+    "artifact/configs/runtime_protocol_v5.yaml": "21e0da15c35947018e46b625479ade46a07d69f925c20aa3b014a324e296f87e",
+    "artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r2/locks/shard-01/cell_plan_lock.json": "b67ca321eafd46c84ce2e617c42b4c7d22ed7ed84c75f31c70e9f8b8957ce773",
+    "artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r2/locks/shard-02/cell_plan_lock.json": "f70eb17ef74c2ae08c4e7ab0db6c60a56d7ff7e8c97abc5985f2b7792a5c360b",
+    "artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r2/locks/shard-03/cell_plan_lock.json": "29b0cbdbd8c311eb459b90fae6d238d91a32e73d8a53bc7f18df0fedd0338e35",
+    "artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r2/locks/shard-04/cell_plan_lock.json": "311dce5f25eb17ef07871c1d0b3f4139f2e2ccf6783ee6b2f242035be33916db",
+    "artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/manifests-shard-01.zip": "a37d988bbdd40e0d87986080bcd369aadd4e1888f6b156a2e2340cbef251a28d",
+    "artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/manifests-shard-02.zip": "3c01da5eff887840329df696fd624336c78b9aae92db767448d270a5259252af",
+    "artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/manifests-shard-03.zip": "d67d893d1b0186a02ffb191215e63b8e4ab2649d2663ffa12ba1fa5f7a9c9207",
+    "artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/manifests-shard-04.zip": "33cfd487acd8e696bbc01d31aa9d5bb83aac17e0469a1f4d201ff0af94b7f4fd",
+    "artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-01.csv": "1edafa81683aa9eb0d7b2f4134e6ecb38bb71eebe6f9dac7d426cd5fc10b749b",
+    "artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-02.csv": "90bd81ad92d9abde8c399fba7914694f76530b318349e0cc1d1289b1ed330812",
+    "artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-03.csv": "b9bb7766e843683bb12a8e4101ea232b39127f5dc11a911c2b5bfe2bf215fe6c",
+    "artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-04.csv": "2a8c4a5f301bf7b2cc76db707776c78a803260ae3092603ec1b8d83ebdb5c3dd",
+    "artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-01.csv": "9db10cf7d0281bb8f6afe1e7420601e3f9039004d45824846632ebfa11bfb8df",
+    "artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-02.csv": "9c492463dedc1fbcc4acafc10a27cfe2a891368a04bea97aaf674525328ebb4a",
+    "artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-03.csv": "473d9685e4256ac4350dddf106ef53f2b96a2540b7c34197fa926befa5481e8d",
+    "artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-04.csv": "3f9d6dbbd03cbb076b55d40f610f86d75cbe3805ca53de8161c42329c49ae5cf",
+    "artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv": "55ee0ea4e412edcd900f58a44556689642b827c3f33ca14af16d79b4733bb5c8",
+    "artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv": "f8bc343eae9c2843d490799de317dad14b3a565aa33c8164faf1adc7ccaae770",
+    "artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv": "2fd9ebfc95a606593ce8ef3789b54659dc643247c40eab0261b3bcdde430a138",
+    "artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv": "c49cb736ce9ed0ac59acbecb99eef780d00c417b0f20ddb05a3020d6bc86fd8c",
+    "artifact/results/statistics/confirmatory-v6-active-v5-r2-core-ablation.json": "959102ec938ada4941e6f743136906f5fe4301e086cb12ab450c14e45834ff06",
+    "artifact/results/statistics/confirmatory-v6-active-v5-r2-log-linear.json": "c8387b43f212d0ab3c17ddc204629aa14e5648bcf6267a67bcb17a906285636b",
+    "artifact/results/statistics/confirmatory-v6-active-v5-r2-primary.json": "1b29add0cdc8e5398091c2a5fbc5db9f435236530fe77cff22b2f2bd920f8368"
+  }
 }

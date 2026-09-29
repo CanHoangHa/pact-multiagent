@@ -262,7 +262,7 @@ def _paired_repo_means(
     filters: dict[str, str] | None = None,
 ) -> tuple[dict[str, dict[str, float]], int, int]:
     cells: dict[tuple[str, str, str, str], dict[str, dict[str, str]]] = defaultdict(dict)
-    needed = {*_RESULT_METRICS, "repository", "termination"}
+    needed = {*_RESULT_METRICS, "repository", "method", "termination"}
     for row in rows:
         if row["method"] not in {target, reference}:
             continue
