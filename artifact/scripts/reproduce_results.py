@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--core-ablation-input", action="append", default=[])
     parser.add_argument("--log-linear-input", action="append", default=[])
     parser.add_argument("--log-linear-lock", action="append", default=[])
+    parser.add_argument("--workload-archive", action="append", default=[])
     parser.add_argument(
         "--protocol",
         required=True,
@@ -44,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         "--ablation-table", default="manuscript/generated/ablation_results.tex"
     )
     parser.add_argument("--figures", default="manuscript/figures/generated")
+    parser.add_argument("--generated-dir", default="manuscript/generated")
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument(
         "--analysis-scope",
@@ -57,6 +59,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     parser.add_argument("--pilot-blinded", action="store_true")
     args = parser.parse_args(argv)
+
+    manifest_dir = Path(args.generated_dir)
+    if not manifest_dir.is_absolute():
+        manifest_dir = REPO_ROOT / manifest_dir
+    (manifest_dir / "artifact_manifest.json").unlink(missing_ok=True)
+    (manifest_dir / "artifact_manifest.tex").unlink(missing_ok=True)
 
     if args.pilot_blinded:
         print(
@@ -73,6 +81,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--log-linear-lock is required with --log-linear-input")
     if args.core_ablation_input and args.analysis_scope != "PRIMARY":
         parser.error("multi-family reproduction requires --analysis-scope PRIMARY")
+    if args.core_ablation_input and not args.workload_archive:
+        parser.error("full manuscript rendering requires --workload-archive")
+    if args.core_ablation_input and args.allow_nonconfirmatory:
+        parser.error("submission artifacts require reportable confirmatory evidence")
 
     repeated_inputs = [item for path in args.input for item in ("--input", path)]
 
@@ -161,6 +173,27 @@ def main(argv: list[str] | None = None) -> int:
         if _run(command) != 0:
             return 2
 
+    if args.core_ablation_input:
+        manuscript = [sys.executable, "artifact/scripts/render_manuscript.py"]
+        for option, paths in (
+            ("--input", args.input),
+            ("--core-ablation-input", args.core_ablation_input),
+            ("--log-linear-input", args.log_linear_input),
+            ("--workload-archive", args.workload_archive),
+            ("--log-linear-lock", args.log_linear_lock),
+        ):
+            for path in paths:
+                manuscript.extend((option, path))
+        manuscript.extend((
+            "--summary", args.summary,
+            "--core-ablation-summary", args.core_ablation_summary,
+            "--log-linear-summary", args.log_linear_summary,
+            "--protocol", args.protocol,
+            "--generated-dir", args.generated_dir,
+            "--figures-dir", args.figures,
+        ))
+        return 0 if _run(manuscript) == 0 else 3
+
     table = [
         sys.executable,
         "artifact/scripts/render_results.py",
@@ -182,26 +215,10 @@ def main(argv: list[str] | None = None) -> int:
         "--output-dir",
         args.figures,
     ]
-    ablation_table = None
-    if args.core_ablation_input:
-        ablation_table = [
-            sys.executable,
-            "artifact/scripts/render_results.py",
-            "--ablation-input",
-            args.core_ablation_summary,
-            "--ablation-input",
-            args.log_linear_summary,
-            "--ablation-output",
-            args.ablation_table,
-        ]
     if args.allow_nonconfirmatory:
         table.append("--allow-nonconfirmatory")
         figures.append("--allow-nonconfirmatory")
-        if ablation_table is not None:
-            ablation_table.append("--allow-nonconfirmatory")
     if _run(table) != 0:
-        return 3
-    if ablation_table is not None and _run(ablation_table) != 0:
         return 3
     if _run(figures) != 0:
         return 4

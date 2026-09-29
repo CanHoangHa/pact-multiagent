@@ -4,6 +4,7 @@ from copy import deepcopy
 import csv
 from dataclasses import replace
 import json
+from pathlib import Path
 
 import pytest
 
@@ -23,6 +24,7 @@ from pact_artifact.coordination.protocol import (
 from pact_artifact.coordination.evaluator import exact_reference_exclusion_reason
 import scripts.render_figures as render_figures
 import scripts.render_results as render_results
+import scripts.render_manuscript as render_manuscript
 import scripts.analyze as analyze_script
 import scripts.reproduce_results as reproduce_results
 import scripts.validate_analysis_protocol as validate_protocol
@@ -339,6 +341,8 @@ def test_reproduction_analyzes_both_production_ablation_families_before_renderin
             str(log_linear),
             "--log-linear-lock",
             str(tmp_path / "log-linear-lock.json"),
+            "--workload-archive",
+            str(tmp_path / "workload.zip"),
             "--protocol",
             protocol_path,
             "--analysis-scope",
@@ -369,18 +373,17 @@ def test_reproduction_analyzes_both_production_ablation_families_before_renderin
         for command in analyze_commands
     ] == ["PRIMARY", "CORE_ABLATION", "LOG_LINEAR"]
     assert "artifact/scripts/validate_pact_references.py" in commands[0]
-    first_render = next(
-        index
-        for index, command in enumerate(commands)
-        if "artifact/scripts/render_results.py" in command
-    )
-    assert first_render == 4
-    ablation_render = next(
+    manuscript_render = next(
         command
         for command in commands
-        if "--ablation-input" in command
+        if "artifact/scripts/render_manuscript.py" in command
     )
-    assert ablation_render.count("--ablation-input") == 2
+    assert manuscript_render.count("--input") == 1
+    assert manuscript_render.count("--core-ablation-input") == 1
+    assert manuscript_render.count("--log-linear-input") == 1
+    assert manuscript_render.count("--workload-archive") == 1
+    assert manuscript_render.count("--log-linear-lock") == 1
+
 
 
 def test_render_figures_validates_summary_analysis_scope(tmp_path, monkeypatch):
@@ -436,6 +439,7 @@ def test_render_figures_validates_summary_analysis_scope(tmp_path, monkeypatch):
         (tmp_path / "figures" / "figure_manifest.json").read_text(encoding="utf-8")
     )
     assert manifest["analysis_scope"] == "PRIMARY"
+    assert manifest["inputs"][0]["path"] == "primary.csv"
 
 
 def test_validator_accepts_explicit_primary_analysis_scope(tmp_path):
@@ -716,6 +720,7 @@ def test_rendered_primary_tables_are_numbered_and_omit_empty_ablation():
     assert "Independent Choice & " in rendered
     assert "& $p=" in rendered
     assert "Holm $p=" in rendered
+    assert str(Path.cwd()) not in rendered
     assert "RQ3: relative cost difference" not in rendered
 
 
@@ -1106,3 +1111,33 @@ def test_render_figures_excludes_budgeted_v5_ilp_reference(monkeypatch, tmp_path
     )
 
     assert not render_figures.optimality_gap(rows, tmp_path / "gap.pdf")
+
+
+def test_manuscript_csv_rows_are_repeatable_and_streamed(tmp_path):
+    protocol = load_runtime_protocol()
+    row = _rows(protocol=protocol)[0]
+    path = tmp_path / "episode.csv"
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=sorted(row))
+        writer.writeheader()
+        writer.writerow(row)
+
+    rows = render_manuscript.EpisodeRows([path])
+    assert list(rows) == [row]
+    assert list(rows) == [row]
+
+
+def test_manuscript_renderer_rejects_nonconfirmatory_summary():
+    with pytest.raises(ValueError, match="reportable confirmatory"):
+        render_manuscript.require_summary(
+            {"evidence_classes": ["candidate"], "reportable": False},
+            "PRIMARY",
+            [],
+            None,
+        )
+
+
+def test_manuscript_renderer_rejects_missing_required_figure(tmp_path):
+    text = {name: "" for name in render_manuscript.REQUIRED_TEXT}
+    with pytest.raises(ValueError, match="figure artifacts mismatch"):
+        render_manuscript.require_output_contract(text, [], tmp_path)
