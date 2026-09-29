@@ -23,7 +23,7 @@
 % Draft builds remain readable. A submission build must fail closed if a required
 % empirical artifact or unresolved scientific decision is still missing.
 % Build the submission gate with:
-%   pdflatex "\\def\\submissionbuild{1}\\input{main_revised_2.tex}"
+%   pdflatex "\\def\\submissionbuild{1}\input{main_revised_2.tex}"
 \newif\ifpactsubmission
 \ifdefined\submissionbuild
   \pactsubmissiontrue
@@ -154,13 +154,7 @@ than interpreting it as a calibrated probability of future merge failure.
 \begin{figure}[t]
 \centering
 \generatedgraphic{figures/generated/figure_1.png}{PACT system-overview}
-\caption{PACT system overview and boundary. Given a set of concurrent software tasks
-with required files and candidate placements, PACT uses a potential-game-based
-coordination mechanism in which each task iteratively updates its placement based on
-congestion and conflict prices derived from the global state. The process converges to
-a (no-improving) Nash equilibrium, producing a static placement that assigns each task
-to a workspace replica for repository resources and a validation worker for code
-validation.}
+\caption{Static placement maps fixed task demands to workspace replicas and validation workers. PACT revises placements using congestion and interaction prices until no activated task has a profitable local move.}
 \Description{A system overview showing concurrent software tasks as input to PACT's
 local activation, global pricing, and convergence process. The resulting static
 placement assigns each task to a workspace replica and validation worker within the
@@ -185,12 +179,12 @@ unilateral priced-cost difference equals the global modeled-cost difference. Ser
 activation is an additional condition for the deterministic convergence argument, not
 for the static alignment identity itself.
 
-The empirical study is designed around a common evaluator and matched candidate
-spaces. It compares independent placement, fixed-order greedy references,
-conflict-aware greedy placement, a centralized heuristic, and a verified exact ILP on
-tractable instances. Mechanism ablations remove one or both prices, while registered
-sensitivities vary workload size, topology, capacity, activation order, and the
-interaction trade-off.
+The confirmatory study uses a common evaluator and matched candidate spaces to compare
+independent placement, three greedy references, centralized greedy, and verified exact
+ILP solutions on eligible instances. It also compares deterministic one-price and
+no-price variants with full PACT. The v5 protocol registers task-count, density, capacity,
+activation-order, topology, and interaction-weight factors; the analyzed confirmatory
+files cover only the primary $\gamma=1$ two-workspace population.
 
 The paper makes three contributions:
 \begin{enumerate}[leftmargin=*]
@@ -202,8 +196,8 @@ The paper makes three contributions:
   both anonymous congestion and identity-sensitive pair exposure, together with
   explicit assumptions and convergence boundaries.
   \item \textbf{A shared-harness empirical evaluation} that compares decentralized,
-  centralized, and exact references on identical demands and candidate spaces, isolates
-  both price components through ablations, and generalizes at the repository level.
+  centralized, and exact references on identical demands and candidate spaces, reports
+  price-ablation boundaries, and estimates effects at the repository level.
   Confirmatory findings are inserted only from sealed generated artifacts.
 \end{enumerate}
 
@@ -389,23 +383,7 @@ exposure}; it does not claim to remove eventual integration work. Validation wor
 contribute occupancy cost but no repository-interaction edge.
 
 
-\begin{figure}[t]
-\centering
-\generatedgraphic{figures/generated/figure_2.png}{PACT motivating-example}
-\caption{Motivating example of PACT's placement mechanism. (a) Without coordination,
-tasks independently choose locally cheapest placements, resulting in high workspace
-occupancy and high pair exposure between $T_1$ and $T_2$. (b) PACT uses congestion and
-conflict prices to guide decentralized placement updates, moving $T_2$ to a different
-workspace replica and balancing validation workers, which reduces both congestion and
-structural interaction cost. This figure illustrates the mechanism with a simplified
-example; different workspaces reduce co-location exposure but do not eliminate the
-possibility of eventual merge conflicts.}
-\Description{A before-and-after motivating example. Independent Choice places three
-tasks in one workspace and leaves another workspace unused, producing high occupancy
-and pair exposure. PACT moves one highly interacting task to the second workspace and
-balances validation-worker assignments while preserving each task's demand.}
-\label{fig:motivating-placement}
-\end{figure}
+
 
 \subsection{Workload graph and interaction graph}
 \label{sec:h-g-separation}
@@ -649,11 +627,11 @@ anonymous congestion term, its value depends on which task bundles meet across
 repository-linked resources. The second price is therefore the marginal externality
 needed to align that term under the stated pairwise model.
 
-The empirical importance of this proposition is not that PACT should reduce the very
-objective it descends. The confirmatory study must instead characterize how far local
-descent remains from centralized/exact solutions, which model components cause the
-behavior, where the benefit disappears, and whether the repository-derived interaction
-term has independent software-engineering validity.
+The empirical question is how local descent compares with centralized and verified
+exact references, whether simpler response variants reproduce its observed gains, and
+which tested workload slices leave little incremental value. This allocation study does
+not establish that the repository-derived interaction weight predicts real integration
+or merge outcomes.
 
 \subsection{Consequences and boundaries}
 
@@ -715,10 +693,10 @@ trade-off $\gamma$?
 
 The study separates development evidence from confirmatory evidence. Pilot,
 diagnostic, builder-smoke, and audit-only executions may validate code and resource
-budgets but do not populate paper findings. All reported numerical results must descend
-from preregistered confirmatory traces and be rendered into the manuscript by the
-analysis pipeline. Available confirmatory tables and figures are rendered below;
-analyses that have not yet been generated remain explicit placeholders.
+budgets but do not populate paper findings. Every reported numerical result descends
+from reportable confirmatory traces and is generated by the analysis pipeline. The
+artifact manifest binds each generated table, figure, and finding to its inputs and
+protocol checksums.
 
 The placement experiment intentionally uses oracle reference footprints to identify the
 mechanism under fixed demand. This is not presented as an online footprint estimator;
@@ -770,12 +748,14 @@ non-convergence, and infrastructure failures are statuses rather than imputed ou
 
 \subsection{Experimental factors and sensitivities}
 
-The registered primary grid uses task count $N\in\{4,8,16,32\}$, continuous
-repository-conditioned interaction density, validation-capacity multipliers
-$\{0.5,1,2\}$, frozen activation orders, and repositories. The existing protocol
-registers six seed slots and six repetitions and sets the primary pair weight to
-$\gamma=1$ with $0.25$ and $4$ as sensitivities. Repository-resource delay is
-$d_r(k)=k$ and validation-worker delay is $d_r(k)=2k+1$ in the current primary model.
+The analyzed primary grid uses task count $N\in\{4,8,16,32\}$, 99 registered
+repository-conditioned interaction-density levels from 0 to 1, validation-capacity
+multipliers $\{0.5,1,2\}$, and repositories. Each workload instance has two workspace
+replicas. The runtime protocol registers six seed slots and six repetitions and sets
+the primary pair weight to $\gamma=1$; although it also registers $0.25$ and $4$ as
+sensitivities, those gamma populations are absent from the analyzed confirmatory files.
+Repository-resource delay is $d_r(k)=k$ and validation-worker delay is $d_r(k)=2k+1$
+in the current primary model.
 
 Episode construction uses the registered data-construction seed. Initial placement is
 deterministic. Activation order uses \texttt{hash\_shuffle\_v1} derived from the episode and
@@ -787,11 +767,11 @@ collapses repeated cells within a manifest and then aggregates by repository.
 \subsection{Outcomes}
 
 The primary outcome is the modeled allocation cost in Eq.~\eqref{eq:social-cost}. It is
-reported together with its congestion and pair-exposure components so that a composite
-improvement cannot hide a deterioration in one component. Secondary allocation outcomes
-include normalized pair exposure, peak and mean validation-worker occupancy, peak
-repository-resource occupancy, interaction-free co-location, activation count,
-candidate evaluations, convergence status, and solver-certified optimality gaps.
+reported together with congestion and conflict components; the reported interaction
+component is the implemented conflict-cost term. Secondary allocation outcomes include
+normalized pair exposure, peak and mean validation-worker occupancy, peak
+repository-resource occupancy, interaction-free co-location, decisions, activations,
+and solver-certified optimality gaps.
 
 The previous routable-conflict flag is not used as a headline outcome because it can
 collapse to a construction-driven binary value when multiple replicas make pairwise
@@ -835,28 +815,29 @@ method implementations, theory checks, raw allocation traces, the common evaluat
 scripts that regenerate statistics, tables, and figures. All manuscript numbers must be
 generated from eligible confirmatory traces rather than transcribed manually~\cite{anchundia2020}.
 
-% AI policy gate: the current internal ledger records planning/writing assistance only.
-% If AI is later used for research design, data selection, implementation, simulation,
-% analysis, testing, validation, or figure generation in a way that can affect a
-% conclusion, add a concrete Methods disclosure consistent with the then-current ACM
-% authorship policy and update manuscript/AI_USE_LOG.md.
+\paragraph{Generative AI use.}
+OpenAI Codex assisted in drafting and revising manuscript prose and editing scripts
+for repository-level aggregation and result rendering. It did not generate confirmatory
+data or run experiments. The scripts and outputs require human validation; the authors
+remain responsible for all reported claims.
 
 % =============================================================================
 \section{Results}
 \label{sec:results}
 % =============================================================================
 
-Available confirmatory tables and figures are rendered from the validated analysis
-pipeline below. Missing workload, finding-summary, and sensitivity artifacts remain
-explicit placeholders. Submission mode fails if any required confirmatory artifact is
-absent.
+All results below are generated from the frozen confirmatory cohorts. Submission mode
+requires the reportability manifest and every registered result artifact; it stops if an
+output is absent or bound to a different source cohort.
 
 \subsection{Workload and evidence coverage}
 
-The workload summary will report repository count, task/episode coverage, candidate-set
-sizes, excluded tasks, graph-density distributions, demand provenance, and solver
-coverage. This context is reported before method effects so readers can assess the
-amount of genuine placement choice and exact-reference coverage.
+The workload table reports repositories as the generalization unit and separates unique
+workload instances from paired method cells. It also summarizes task counts, interaction
+density, validation capacity, candidate-set sizes, interaction classes, and verified
+exact-solver coverage before presenting method effects.
+
+\generatedinput{generated/artifact_manifest.tex}{Reportability and provenance manifest.}
 
 \generatedinput{generated/workload_table.tex}{Workload and evidence-coverage table.}
 \generatedinput{generated/primary_results.tex}{Primary and exact-reference result tables.}
@@ -867,8 +848,7 @@ amount of genuine placement choice and exact-reference coverage.
 \generatedinput{generated/rq1_finding.tex}{RQ1 finding block: headline, paired effect,
 95\% interval, component decomposition, strongest relevant comparator, and boundary/null
 condition.}
-\generatedfigure{figures/generated/primary_effect.pdf}{Repository-level and aggregate
-paired effects of PACT on modeled allocation cost relative to Independent Choice.}{fig:primary-effect}{}
+\generatedfigure{figures/generated/primary_effect.pdf}{Repository-level mean paired effects with within-repository bootstrap intervals and the aggregate repository-bootstrap interval; negative values favor PACT.}{fig:primary-effect}{}
 \generatedfigure{figures/generated/density_tradeoff.pdf}{Modeled social cost and normalized
 pair exposure across continuous interaction density.}{fig:density}{}
 
@@ -885,16 +865,14 @@ on eligible instances; time-limited incumbents are not shown as optima.}{fig:opt
 congestion-only, interaction-only, and log-linear contrasts with uncertainty and a
 mechanism interpretation bounded by the measured components.}
 \generatedinput{generated/ablation_results.tex}{Ablation result table.}
-\generatedfigure{figures/generated/ablation.pdf}{Ablation effects for the two prices and
-response rule.}{fig:ablation}{}
+\generatedfigure{figures/generated/ablation.pdf}{Paired total-cost, congestion-cost, and interaction-cost contrasts; positive total effects mean a variant costs more than full PACT, and the log-linear variant uses a separate cohort.}{fig:ablation}{}
 
 \subsection{RQ4: Robustness and boundary conditions}
 
 \generatedinput{generated/rq4_finding.tex}{RQ4 finding block: scaling, topology,
 capacity, activation order, repository heterogeneity, gamma sensitivity, and the
 strongest null/negative boundary condition.}
-\generatedfigure{figures/generated/scaling.pdf}{Decision count, activation count, and
-convergence rate as task count increases.}{fig:scaling}{}
+\generatedfigure{figures/generated/scaling.pdf}{Repository-weighted PACT effects relative to Independent Choice by task count and validation-capacity multiplier; bars show 95\% repository-bootstrap intervals.}{fig:scaling}{}
 
 % =============================================================================
 \section{Discussion}
@@ -910,7 +888,7 @@ however, must come from the observed distance to stronger references, the measur
 importance of each price, and the regimes in which local revision does or does not
 provide material value.
 
-\generatedinput{generated/discussion_findings.tex}{Evidence-backed discussion summary.
+\generatedinput{generated/discussion_summary.tex}{Evidence-backed discussion summary.
 This generated block should synthesize only confirmed positive, null, and negative
 boundary findings and must not introduce new statistical tests.}
 
@@ -926,9 +904,9 @@ represent the actual task footprint.
 Centralized assignment remains attractive when a coordinator can cheaply acquire a
 consistent global snapshot and solve the assignment before that state changes. PACT is
 instead motivated by settings where local revisions are operationally preferable and
-where their extra iterative effort is justified by solution quality. The final result
-section must establish, rather than assume, whether the studied workloads occupy such a
-regime.
+where their extra iterative effort is justified by solution quality. In the measured
+primary grid, the small difference from Centralized Greedy bounds the case for local
+iteration; other gamma values and workspace topologies remain untested here.
 
 PACT is also complementary to runtime concurrency control. Static placement can reduce
 modeled co-location exposure before execution; it does not guarantee serializability,
@@ -1001,6 +979,11 @@ construct. Runtime concurrency control, patch correctness, and developer product
 require separate evidence and are not implied by the potential-game result.
 
 % =============================================================================
+\begin{acks}
+The use of OpenAI Codex for manuscript drafting and renderer-code editing is disclosed
+in the Methods section. The authors remain responsible for the Work.
+\end{acks}
+
 \section*{Data Availability}
 % =============================================================================
 
@@ -1016,6 +999,31 @@ of the package after removing review-only anonymity constraints.
 % Before submission, scrub supplementary material for names, emails, institution/lab,
 % usernames, home paths, hostnames, repository namespace/remotes, VCS history, and other
 % author-revealing metadata.
+
+\appendix
+\section{Motivating Placement Example}
+
+The example illustrates how placement can change modeled congestion and co-location
+exposure while preserving each task's demand. Distinct workspaces reduce modeled
+co-location exposure; they do not eliminate eventual integration work.
+
+\begin{figure}[t]
+\centering
+\generatedgraphic{figures/generated/figure_2.png}{PACT motivating-example}
+\caption{Motivating example of PACT's placement mechanism. (a) Without coordination,
+tasks independently choose locally cheapest placements, resulting in high workspace
+occupancy and high pair exposure between $T_1$ and $T_2$. (b) PACT uses congestion and
+conflict prices to guide decentralized placement updates, moving $T_2$ to a different
+workspace replica and balancing validation workers, which reduces both congestion and
+structural interaction cost. This figure illustrates the mechanism with a simplified
+example; different workspaces reduce co-location exposure but do not eliminate the
+possibility of eventual merge conflicts.}
+\Description{A before-and-after motivating example. Independent Choice places three
+tasks in one workspace and leaves another workspace unused, producing high occupancy
+and pair exposure. PACT moves one highly interacting task to the second workspace and
+balances validation-worker assignments while preserving each task's demand.}
+\label{fig:motivating-placement}
+\end{figure}
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
