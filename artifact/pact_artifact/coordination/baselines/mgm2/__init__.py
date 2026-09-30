@@ -5,4 +5,3 @@ from .factorization import PairwiseFactorization
 from .solver import MGM2Solver
 
 __all__ = ["MGM2Config", "MGM2Solver", "PairwiseFactorization"]
-

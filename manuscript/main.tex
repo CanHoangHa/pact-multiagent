@@ -1,0 +1,84 @@
+\documentclass[acmsmall,screen,review,anonymous]{acmart}
+
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{mathtools}
+\usepackage{graphicx}
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+
+\newcommand{\pact}{\textsc{Pact}}
+\newcommand{\cost}{\mathcal{C}}
+\newcommand{\candidate}{\mathcal{A}}
+\newcommand{\demand}{D}
+
+% Draft mode is permissive; submission mode fails closed on missing generated evidence.
+\newif\ifpactsubmission
+\ifdefined\submissionbuild
+  \pactsubmissiontrue
+\else
+  \pactsubmissionfalse
+\fi
+
+\newcommand{\generatedinput}[2]{%
+  \IfFileExists{#1}{\input{#1}}{%
+    \ifpactsubmission
+      \PackageError{PACT manuscript}{Missing required generated artifact #1}{%
+        Generate confirmatory artifacts before building the submission version.}%
+    \else
+      \par\noindent\textit{#2 Confirmatory artifact not generated.}\par
+    \fi
+  }%
+}
+
+\newcommand{\generatedfigure}[3]{%
+  \IfFileExists{#1}{%
+    \begin{figure}[t]
+      \centering
+      \includegraphics[width=\linewidth]{#1}
+      \caption{#2}
+      \label{#3}
+    \end{figure}%
+  }{%
+    \ifpactsubmission
+      \PackageError{PACT manuscript}{Missing required generated figure #1}{%
+        Generate confirmatory artifacts before building the submission version.}%
+    \else
+      \par\noindent\textit{Figure placeholder: #2 Confirmatory artifact not generated.}\par
+    \fi
+  }%
+}
+
+\title{PACT: Potential-Game Coordination for Static Placement of Concurrent Software Tasks}
+
+\begin{abstract}
+Concurrent software tasks must be placed on repository replicas and validation workers
+before execution, and poor placement can concentrate demand and structural conflict exposure.
+We isolate a static-allocation abstraction in which each task chooses among placements of
+one immutable functional demand. \pact{} prices congestion and pairwise structural exposure;
+under symmetric interaction, uniform charging, separability, and serial activation,
+the change in a task's priced cost exactly matches the modeled social-cost change. Confirmatory results
+are pending: the registered study will compare \pact{} with shared-harness decentralized,
+greedy, centralized, and exact references using repository-level inference. The resulting
+interpretation is limited to modeled placement quality and does not establish execution-time
+or patch outcomes.
+\end{abstract}
+
+\keywords{potential games, congestion pricing, multi-agent software engineering,
+static allocation, software repository conflicts}
+
+\begin{document}
+\maketitle
+
+% Paper order: framing, theory, questions/method, results, validity, conclusion, data.
+\input{sections/final_framing}
+\input{sections/draft_theory}
+\input{sections/final_methods}
+\input{sections/final_threats_conclusion}
+\input{sections/final_data_availability}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

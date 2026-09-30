@@ -1,0 +1,281 @@
+% Draft of Sections 3--5. This file is intended to be \input{} from main.tex.
+% It deliberately contains no empirical values or unaudited citations.
+
+\section{Problem Formulation}
+\label{sec:problem-formulation}
+
+\subsection{Static allocation object}
+\label{sec:static-object}
+
+Let $I$ be a finite set of tasks and $\mathcal R$ the concrete repository and
+validation resources. Task $i$ has immutable functional demand
+\begin{equation}
+  \demand_i=(D_i^{\mathrm{repo}},T_i),
+  \label{eq:demand}
+\end{equation}
+where $D_i^{\mathrm{repo}}$ is its repository-resource set at the frozen
+granularity and $T_i$ its complete required-test list. Each task chooses a
+placement from a finite non-empty candidate set $A_i$ fixed before a method
+runs; the allocation is $a\in\prod_i A_i$. A candidate assigns all repository
+resources to one workspace replica $w$ and selects one validation worker $v$:
+\begin{equation}
+  a_i(w,v)=\{(r,w):r\in D_i^{\mathrm{repo}}\}
+             \cup\{\operatorname{worker}(v)\}.
+  \label{eq:placement}
+\end{equation}
+Candidates are enumerated lexicographically in $(w,v)$. The primary topology
+has two workspace replicas; one and four replicas are sensitivity settings.
+
+Every candidate must satisfy the construction invariant
+\begin{equation}
+  \pi_i(a_i)=D_i\qquad (i\in I,\ a_i\in A_i).
+  \label{eq:progress-invariance}
+\end{equation}
+The projection removes replica identifiers, requires exactly one validation
+worker, and restores $T_i$, which remains immutable job metadata. Thus methods
+place identical demand; they cannot change the patch, schedule, or verification
+level. This invariant is checked for every candidate and does not establish
+real task completion. Tasks with fewer than two valid placements remain in the
+workload description but are excluded from method-effect estimation and
+reported separately.
+
+Resource occupancy and pair exposure are
+\begin{equation}
+  n_r(a)=|\{i:r\in a_i\}|,\qquad
+  c_{ij}(a_i,a_j)=\sum_{r\in a_i}\sum_{s\in a_j}h(r,s).
+  \label{eq:pair-exposure}
+\end{equation}
+Here $h$ is symmetric and nonnegative: $h(r,r)$ represents direct collision,
+while distinct-resource weights come from a frozen interaction graph. For
+repository-level weights $h_{\mathrm{abs}}$, the concrete lift is
+\begin{equation}
+ h((r,w),(s,w'))=
+ \begin{cases}h_{\mathrm{abs}}(r,s),&w=w',\\0,&w\ne w'.\end{cases}
+ \label{eq:graph-lift}
+\end{equation}
+Validation workers contribute occupancy delay but no interaction-graph edges.
+
+\subsection{Workload graph and interaction graph}
+\label{sec:h-g-separation}
+
+The workload graph $H$ uses target-file overlap to select task sets and describe
+direct overlap. The interaction graph $G$ uses historical co-change evidence to
+define $h_{\mathrm{abs}}$, pair exposure, and conflict prices. Keeping these
+roles separate avoids mechanically deriving the conflict term from the same
+relation that selected the workload. Removing overlap edges from interaction
+evidence is a sensitivity check; it does not replace $G$ with $H$.
+
+Define the unweighted exposure mass and its pairwise envelope by
+\begin{equation}
+\begin{aligned}
+ X(a)&=\sum_{i<j}c_{ij}(a_i,a_j),\\
+ X_{\min}&=\sum_{i<j}\min_{a_i\in A_i,a_j\in A_j}c_{ij}(a_i,a_j),\qquad
+ X_{\max}=\sum_{i<j}\max_{a_i\in A_i,a_j\in A_j}c_{ij}(a_i,a_j).
+\end{aligned}
+ \label{eq:routable-envelope}
+\end{equation}
+The frozen routable-conflict flag is $(X_{\max}-X_{\min})/X_{\max}$ when
+$X_{\max}>0$, and zero otherwise. With at least two replicas, each pair can
+separately avoid interaction, so this flag is one for an episode carrying
+interaction and zero otherwise. The graded allocation outcome is
+\begin{equation}
+  X(a)/X_{\max},\qquad\text{defined as zero if }X_{\max}=0.
+  \label{eq:normalized-exposure}
+\end{equation}
+The jointly achievable minimum over complete allocations is a separate
+diagnostic, not the independently minimized pairwise envelope.
+
+\subsection{Modeled social cost}
+\label{sec:social-cost}
+
+Each resource has a finite, nonnegative, nondecreasing delay $d_r(k)$ for integer
+occupancy $k\geq0$. The primary form is $d_r(k)=\alpha_r k+\beta_r$ with
+nonnegative coefficients by resource class. These coefficients and $\gamma\geq0$
+are dimensionless modeling parameters, not measurements calibrated from CI
+history. The objective is
+\begin{equation}
+  \cost(a)=\sum_{r\in\mathcal R}n_r(a)d_r(n_r(a))
+                +2\gamma\sum_{i<j}c_{ij}(a_i,a_j).
+  \label{eq:social-cost}
+\end{equation}
+The factor $2\gamma$ counts the private exposure of both endpoints while
+enumerating each unordered pair once. The same convention applies to local
+pricing, evaluation, and the exact reference.
+
+The objective $\cost$ is a dimensionless modeled social cost for one static
+allocation state; temporal performance and software-outcome interpretations fall
+outside the model.
+
+\section{PACT Mechanism}
+\label{sec:pact-mechanism}
+
+\subsection{Externality prices and local decision rule}
+\label{sec:prices}
+
+At resource load $n$, the congestion toll and task $i$'s conflict toll are
+\begin{equation}
+ \tau_r(n)=\begin{cases}0,&n\leq1,\\
+ (n-1)[d_r(n)-d_r(n-1)],&n\geq2,\end{cases}
+ \qquad \sigma_i(a)=\gamma\sum_{j\ne i}c_{ij}(a_i,a_j).
+ \label{eq:congestion-toll}
+\end{equation}
+The first charges the extra delay imposed on other users; the second adds the
+other endpoint's exposure to the task's existing private conflict charge.
+PACT compares candidates using the resulting priced cost
+\begin{equation}
+ c_i^\pi(a)=\sum_{r\in a_i}[d_r(n_r(a))+\tau_r(n_r(a))]
+                     +2\gamma\sum_{j\ne i}c_{ij}(a_i,a_j).
+ \label{eq:priced-cost}
+\end{equation}
+Loads in this expression include the candidate being scored. If $m$ other
+tasks use a resource, its priced use is exactly the increment in system delay:
+\begin{equation}
+ d_r(m+1)+m[d_r(m+1)-d_r(m)]
+       =(m+1)d_r(m+1)-m d_r(m).
+ \label{eq:telescope}
+\end{equation}
+
+\subsection{Activation and information boundary}
+\label{sec:activation}
+
+The deterministic process activates tasks serially in the frozen manifest
+order, cycling through all tasks. Its local reads cover the current bundle,
+candidate-resource occupancies, and their interaction neighbours. The following
+rule uses $\varepsilon\geq0$ and the shared activation budget.
+
+\begin{quote}
+\small
+\textbf{PACT serial activation.}
+\begin{enumerate}[leftmargin=*,nosep]
+\item Read local state for the next task $i$, holding $a_{-i}$ fixed.
+\item Score every $b\in A_i$ as $q(b)=c_i^\pi(b,a_{-i})$, including both prices.
+\item Select a minimum-score candidate $b^*$; break ties by the fixed
+lexicographic bundle order.
+\item If $q(b^*)<q(a_i)-\varepsilon$, commit $a_i\gets b^*$;
+otherwise retain $a_i$.
+\item Stop after $|I|$ consecutive activations without a change, or when the
+activation budget is exhausted; otherwise activate the next task.
+\end{enumerate}
+\end{quote}
+
+The no-change stopping rule certifies an $\varepsilon$-local equilibrium;
+budget exhaustion alone does not. Every commit must use the state that was
+scored. The claims below concern this serial process, not stale concurrent
+decisions. At positive temperature, the log-linear ablation instead draws
+from the priced distribution without the improvement filter.
+
+For at most $K$ candidates, bundle size at most $B$, and interaction degree at
+most $\Delta$ (taking $\Delta\geq1$), indexed local scoring costs $O(KB\Delta)$
+time. The $O(B\Delta)$ local-read bound additionally requires the union of
+candidate resources to have size $O(B)$. These bounds are independent of $|I|$;
+they are not bounds on total
+activations, communication, or elapsed time.
+
+\subsection{Common comparison and exact reference}
+\label{sec:common-harness}
+
+Every method receives the same candidates, initial allocation, graph, delays,
+$\gamma$, budgets, and frozen order; prescribed method-specific ordering and
+tie rules are fixed in advance. A common evaluator recomputes
+\eqref{eq:social-cost} from the final allocation. IndependentChoice ignores
+externalities with independently seeded ties. FixedOrderGreedy uses the frozen
+order and congestion only; ConflictAwareGreedy adds interaction at that same
+order. CentralGreedy orders tasks by weighted interaction degree and minimizes
+incremental social cost with lexicographic placement ties.
+
+The ILP reference minimizes the same objective over all candidates. Let binary
+$x_{ib}$ select candidate $b\in A_i$, binary $y_{rk}$ indicate occupancy at least
+$k\in\{1,\ldots,|I|\}$, and binary $z_{ib,jc}$ indicate joint selection of
+$b\in A_i$ and $c\in A_j$. Writing
+$\widehat d_r(k)=kd_r(k)-(k-1)d_r(k-1)$, an assignment formulation is
+\begin{equation}
+ \min\;\sum_{r,k}\widehat d_r(k)y_{rk}
+       +2\gamma\sum_{i<j}\sum_{b\in A_i,c\in A_j}c_{ij}(b,c)z_{ib,jc},
+ \label{eq:ilp-objective}
+\end{equation}
+subject to the principal constraints
+\begin{equation}
+\begin{aligned}
+ \sum_{b\in A_i}x_{ib}&=1,& y_{r,k+1}&\leq y_{rk},&
+ \sum_k y_{rk}&=\sum_i\sum_{b\in A_i:r\in b}x_{ib},\\
+ z_{ib,jc}&\leq x_{ib},&z_{ib,jc}&\leq x_{jc},&
+ z_{ib,jc}&\geq x_{ib}+x_{jc}-1.
+\end{aligned}
+ \label{eq:ilp-constraints}
+\end{equation}
+Only a verified optimum supports an exact optimality gap; a timed-out incumbent
+or lower bound retains its separate status.
+
+\section{Analysis}
+\label{sec:analysis}
+
+The central result assumes finite non-empty candidate sets, nonnegative
+nondecreasing delays, symmetric nonnegative interaction weights, and uniform
+pair charging. The construction invariant~\eqref{eq:progress-invariance}
+keeps functional demand fixed; it is not a claim about real task success.
+
+\subsection{Exact-potential alignment}
+\label{sec:exact-potential}
+
+\paragraph{Proposition (externality alignment).}
+For every unilateral deviation $a_i\to a_i'$ with $a_{-i}$ fixed,
+\begin{equation}
+ c_i^\pi(a_i',a_{-i})-c_i^\pi(a_i,a_{-i})
+       =\cost(a_i',a_{-i})-\cost(a_i,a_{-i}).
+ \label{eq:exact-alignment}
+\end{equation}
+Thus $\Phi^\pi=\cost$ is an exact potential for the priced allocation game.
+
+\paragraph{Proof sketch.}
+For each resource added or removed by the mover, identity~\eqref{eq:telescope}
+equals the corresponding increment or decrement in total resource delay;
+unchanged resources cancel. Only pairs involving $i$ change exposure. For each
+such pair the mover pays $\gamma c_{ij}$ privately and another $\gamma c_{ij}$
+as a toll, exactly matching its $2\gamma c_{ij}$ contribution to
+\eqref{eq:social-cost}. Summing these resource and pair differences proves
+the identity.
+
+Pair exposure is not determined by anonymous resource occupancies: it also
+depends on which bundles meet across graph-linked resources. Consequently,
+standard congestion pricing alone does not align the complete objective. With
+only the congestion toll, the potential has pair term $\gamma\sum_{i<j}c_{ij}$,
+leaving half the social pair cost unpriced. The second price supplies precisely
+this missing externality, even when interacting tasks use distinct resources.
+
+\subsection{Consequences and boundaries}
+\label{sec:consequences}
+
+\paragraph{Charging and equilibrium quality.}
+Within this pairwise local-cost form, a private charge $\gamma c_{ij}$ plus a
+toll $\lambda_i\gamma c_{ij}$ with $\gamma>0$ aligns arbitrary nonzero pair changes only if
+$\lambda_i=1$. This is a necessity statement for that form, not for all possible
+games. Every global minimizer of $\cost$ is a pure Nash equilibrium, since an
+improving unilateral deviation would contradict minimality. Hence the price of
+stability is one when the optimum is positive; when it is zero, the minima
+coincide without forming a ratio. Other equilibria may be worse, and a bounded
+run need not reach a global minimizer. No worst-case price-of-anarchy improvement
+is claimed.
+
+\paragraph{Deterministic convergence.}
+Each accepted serial move decreases $\cost$ by more than $\varepsilon$.
+Finiteness therefore precludes an infinite sequence of accepted moves, and fair
+serial cycling reaches the no-change stopping condition if the budget permits.
+The terminal state has no candidate improving any task's priced cost by more
+than $\varepsilon$. This conclusion requires commits against the scored state;
+it does not extend to stale decisions or certify a budget-limited final state.
+
+\paragraph{Log-linear interpretation.}
+For $T>0$, an unfiltered update draws candidate $b$ with probability proportional
+to $\exp[-c_i^\pi(b,a_{-i})/T]$. If a single task is selected at each step by
+a fixed state-independent distribution assigning every task positive
+probability, and the scored state is used at commit, the finite chain is
+irreducible and aperiodic. Identity~\eqref{eq:exact-alignment} gives detailed
+balance with stationary distribution
+\begin{equation}
+ \mu_T(a)=\frac{\exp[-\cost(a)/T]}{\sum_{b\in\prod_i A_i}\exp[-\cost(b)/T]}.
+ \label{eq:gibbs}
+\end{equation}
+It concentrates on global minimizers as $T\to0$. No mixing-time bound is
+claimed: a fixed-budget ablation measures a final allocation, not stationarity
+or learning by language-model agents. The replication package's theory ledger
+records the executable checks and implementation boundaries for these claims.

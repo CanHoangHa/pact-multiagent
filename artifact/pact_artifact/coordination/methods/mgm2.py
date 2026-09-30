@@ -20,4 +20,3 @@ class MGM2Method:
 
 
 __all__ = ["MGM2Config", "MGM2Method", "PairwiseFactorization"]
-

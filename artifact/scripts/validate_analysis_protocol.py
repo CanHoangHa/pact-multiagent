@@ -17,6 +17,7 @@ from pact_artifact.analysis import (  # noqa: E402
     _analysis_protocol_checksum,
     log_linear_selection_provenance,
     read_episode_rows,
+    read_locked_analysis_cells,
     validate_analysis_inputs,
 )
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
@@ -35,6 +36,7 @@ from pact_artifact.coordination.protocol import (  # noqa: E402
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument("--cell-plan-lock", action="append", default=[])
     parser.add_argument(
         "--protocol",
         default=str(DEFAULT_RUNTIME_PROTOCOL_PATH),
@@ -70,6 +72,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         protocol = load_runtime_protocol(args.protocol)
         rows = read_episode_rows(args.input)
+        locked_cells = (
+            read_locked_analysis_cells(args.cell_plan_lock)
+            if args.cell_plan_lock
+            else None
+        )
         if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
             if not args.selection_root:
                 raise ValueError(
@@ -96,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             protocol,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=args.analysis_scope,
+            locked_cells=locked_cells,
             cell_plan_family=args.cell_plan_family,
             selection_identity_sha256=selection_identity,
             selection_lock_checksum=selection_lock_checksum,
@@ -137,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                 for path in args.input
             ],
             "row_count": len(rows),
+            "locked_cell_count": 0 if locked_cells is None else len(locked_cells),
         }
     except (OSError, RuntimeError, TypeError, ValueError) as error:
         print(f"analysis protocol refused: {error}", file=sys.stderr)

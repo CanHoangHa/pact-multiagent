@@ -20,4 +20,3 @@ class ALNSMethod:
 
 
 __all__ = ["ALNSConfig", "ALNSMethod"]
-

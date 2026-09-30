@@ -5,10 +5,13 @@ import csv
 from dataclasses import replace
 import hashlib
 import json
+from pathlib import Path
+import re
 
 import pytest
 
 from pact_artifact.analysis import (
+    LockedAnalysisCells,
     _exact_reference_reason,
     _analysis_protocol_checksum,
     analyze,
@@ -23,9 +26,11 @@ from pact_artifact.coordination.protocol import (
 from pact_artifact.coordination.evaluator import exact_reference_exclusion_reason
 import scripts.render_figures as render_figures
 import scripts.render_results as render_results
+import scripts.render_manuscript as render_manuscript
 import scripts.analyze as analyze_script
 import scripts.reproduce_results as reproduce_results
 import scripts.validate_analysis_protocol as validate_protocol
+import scripts.validate_pact_references as validate_pact_references
 
 
 def _rows(
@@ -103,6 +108,22 @@ def _bind_v5_identity(rows: list[dict[str, str]]) -> None:
     }
     for row in rows:
         row.update(locked_identity)
+
+
+def _v5_family_rows(
+    methods: tuple[str, ...], *, family: str
+) -> list[dict[str, str]]:
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = [row for row in _rows(protocol=protocol) if row["method"] in methods]
+    _bind_v5_identity(rows)
+    for row in rows:
+        row.update(
+            cell_plan_id=f"{family}-v5",
+            cell_plan_family=family,
+            cell_plan_checksum=("1" if family == "primary_ablation_core" else "2")
+            * 64,
+        )
+    return rows
 
 
 def _write_selection_package(tmp_path, rows: list[dict[str, str]]):
@@ -193,6 +214,43 @@ def _log_linear_rows(protocol) -> list[dict[str, str]]:
     return rows
 
 
+def _locked_analysis_cells(rows: list[dict[str, str]]):
+    cells = {
+        (
+            row["manifest_checksum"],
+            float(row["gamma"]),
+            int(row["seed_slot"]),
+            int(row["repetition_index"]),
+            row["method"],
+        ): (
+            row["cell_plan_id"],
+            row["cell_plan_family"],
+            row["cell_plan_checksum"],
+        )
+        for row in rows
+    }
+    return LockedAnalysisCells(
+        cells=cells,
+        protocol_checksums=frozenset({rows[0]["protocol_checksum"]}),
+        protocol_versions=frozenset({rows[0]["runtime_protocol_version"]}),
+        method_registry_checksums=frozenset(
+            {rows[0]["method_registry_checksum"]}
+        ),
+        parameters_checksums=frozenset(
+            row["parameters_checksum"] for row in rows
+        ),
+        partitions=frozenset({"confirmatory"}),
+        evidence_classes=frozenset({"confirmatory"}),
+        manifest_index_checksums=frozenset({"3" * 64}),
+        manifest_list_checksums=frozenset(
+            {rows[0]["manifest_list_checksum"]}
+        ),
+        release_bindings=frozenset(
+            {("release-v5-shard-01", "confirmatory-v5/shard-01")}
+        ),
+    )
+
+
 def test_protocol_settings_are_the_only_analysis_settings():
     protocol = load_runtime_protocol()
     result = analyze(_rows(), protocol=protocol)
@@ -272,7 +330,9 @@ def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
     def run(arguments: list[str]) -> int:
         commands.append(arguments)
         if arguments[1].endswith("artifact/scripts/analyze.py"):
-            return analyze_script.main(arguments[2:])
+            scope = arguments[arguments.index("--analysis-scope") + 1]
+            if scope == "PRIMARY":
+                return analyze_script.main(arguments[2:])
         return 0
 
     monkeypatch.setattr(reproduce_results, "_run", run)
@@ -290,6 +350,8 @@ def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
             str(tmp_path / "results.tex"),
             "--figures",
             str(tmp_path / "figures"),
+            "--generated-dir",
+            str(tmp_path / "generated"),
         ]
     )
 
@@ -308,6 +370,114 @@ def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
     assert summary["provenance"]["observed_methods"] == sorted(
         protocol.primary_methods
     )
+
+
+def test_reproduction_analyzes_both_production_ablation_families_before_rendering(
+    tmp_path, monkeypatch
+):
+    protocol_path = "artifact/configs/runtime_protocol_v5.yaml"
+    protocol = load_runtime_protocol(protocol_path)
+
+    def write(name: str, rows: list[dict[str, str]]):
+        path = tmp_path / name
+        fieldnames = sorted({key for row in rows for key in row})
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    primary_rows = [
+        row
+        for row in _rows(protocol=protocol)
+        if row["method"] in protocol.primary_methods
+    ]
+    _bind_v5_identity(primary_rows)
+    primary = write("primary.csv", primary_rows)
+    core = write(
+        "core.csv",
+        _v5_family_rows(
+            (
+                "pact",
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+            ),
+            family="primary_ablation_core",
+        ),
+    )
+    log_linear = write(
+        "log-linear.csv",
+        _v5_family_rows(
+            ("pact", "pact_log_linear"), family="log_linear_exploratory"
+        ),
+    )
+    commands: list[list[str]] = []
+
+    def run(arguments: list[str]) -> int:
+        commands.append(arguments)
+        if arguments[1].endswith("artifact/scripts/analyze.py"):
+            scope = arguments[arguments.index("--analysis-scope") + 1]
+            if scope == "PRIMARY":
+                return analyze_script.main(arguments[2:])
+        return 0
+
+    monkeypatch.setattr(reproduce_results, "_run", run)
+    result = reproduce_results.main(
+        [
+            "--input",
+            str(primary),
+            "--core-ablation-input",
+            str(core),
+            "--log-linear-input",
+            str(log_linear),
+            "--log-linear-lock",
+            str(tmp_path / "log-linear-lock.json"),
+            "--workload-archive",
+            str(tmp_path / "workload.zip"),
+            "--protocol",
+            protocol_path,
+            "--analysis-scope",
+            "PRIMARY",
+            "--summary",
+            str(tmp_path / "primary.json"),
+            "--core-ablation-summary",
+            str(tmp_path / "core.json"),
+            "--log-linear-summary",
+            str(tmp_path / "log-linear.json"),
+            "--table",
+            str(tmp_path / "primary.tex"),
+            "--ablation-table",
+            str(tmp_path / "ablation.tex"),
+            "--figures",
+            str(tmp_path / "figures"),
+            "--generated-dir",
+            str(tmp_path / "generated"),
+        ]
+    )
+
+    assert result == 0
+    analyze_commands = [
+        command
+        for command in commands
+        if "artifact/scripts/analyze.py" in command
+    ]
+    assert [
+        command[command.index("--analysis-scope") + 1]
+        for command in analyze_commands
+    ] == ["PRIMARY", "CORE_ABLATION", "LOG_LINEAR"]
+    assert "artifact/scripts/validate_pact_references.py" in commands[0]
+    manuscript_render = next(
+        command
+        for command in commands
+        if "artifact/scripts/render_manuscript.py" in command
+    )
+    assert manuscript_render.count("--input") == 1
+    assert manuscript_render.count("--core-ablation-input") == 1
+    assert manuscript_render.count("--log-linear-input") == 1
+    assert manuscript_render.count("--workload-archive") == 1
+    assert manuscript_render.count("--log-linear-lock") == 1
+
 
 
 def test_render_figures_validates_summary_analysis_scope(tmp_path, monkeypatch):
@@ -363,6 +533,7 @@ def test_render_figures_validates_summary_analysis_scope(tmp_path, monkeypatch):
         (tmp_path / "figures" / "figure_manifest.json").read_text(encoding="utf-8")
     )
     assert manifest["analysis_scope"] == "PRIMARY"
+    assert manifest["inputs"][0]["path"] == "primary.csv"
 
 
 def test_validator_accepts_explicit_primary_analysis_scope(tmp_path):
@@ -555,6 +726,27 @@ def test_analysis_scope_primary_requires_only_primary_methods_and_records_proven
         validate_analysis_inputs(primary_rows, protocol, analysis_scope="ALL")
 
 
+def test_validation_reads_episode_rows_once():
+    protocol = load_runtime_protocol()
+
+    class SinglePassRows:
+        def __init__(self, rows):
+            self.rows = rows
+            self.iterations = 0
+
+        def __iter__(self):
+            self.iterations += 1
+            if self.iterations > 1:
+                raise AssertionError("episode rows were scanned more than once")
+            return iter(self.rows)
+
+    rows = SinglePassRows(_rows(protocol=protocol))
+
+    validate_analysis_inputs(rows, protocol)
+
+    assert rows.iterations == 1
+
+
 def test_analysis_scope_rejects_missing_primary_method_and_requires_pact_reference():
     protocol = load_runtime_protocol()
     rows = _rows(protocol=protocol)
@@ -721,6 +913,231 @@ def test_log_linear_exploratory_scope_enforces_reduced_grid_and_selection():
             selection_identity_sha256="9" * 64,
             selection_lock_checksum="8" * 64,
         )
+
+
+@pytest.mark.parametrize(
+    ("scope", "family", "methods"),
+    (
+        (
+            "CORE_ABLATION",
+            "primary_ablation_core",
+            (
+                "pact",
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+            ),
+        ),
+        (
+            "LOG_LINEAR",
+            "log_linear_exploratory",
+            ("pact", "pact_log_linear"),
+        ),
+    ),
+)
+def test_production_ablation_scopes_use_their_local_pact_reference(
+    scope, family, methods
+):
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _v5_family_rows(methods, family=family)
+    locked_cells = _locked_analysis_cells(rows) if scope == "LOG_LINEAR" else None
+
+    validate_analysis_inputs(
+        rows, protocol, analysis_scope=scope, locked_cells=locked_cells
+    )
+    result = analyze(
+        rows,
+        protocol=protocol,
+        analysis_scope=scope,
+        locked_cells=locked_cells,
+    )
+
+    assert result["analysis_scope"] == scope
+    assert result["cell_plan_family"] == family
+    assert result["provenance"]["primary_reference"] == "pact"
+    assert {item["method"] for item in result["ablations"]} == set(methods) - {
+        "pact"
+    }
+    assert all(item["reference"] == "pact" for item in result["ablations"])
+
+
+def test_production_ablation_scope_rejects_wrong_cell_plan_family():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _v5_family_rows(
+        ("pact", "pact_log_linear"), family="primary_ablation_core"
+    )
+
+    with pytest.raises(ValueError, match="cell-plan family"):
+        validate_analysis_inputs(
+            rows,
+            protocol,
+            analysis_scope="LOG_LINEAR",
+            locked_cells=_locked_analysis_cells(rows),
+        )
+
+
+def test_log_linear_scope_requires_locked_cells():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _v5_family_rows(
+        ("pact", "pact_log_linear"), family="log_linear_exploratory"
+    )
+
+    with pytest.raises(ValueError, match="cell-plan locks"):
+        validate_analysis_inputs(rows, protocol, analysis_scope="LOG_LINEAR")
+
+
+def test_log_linear_scope_rejects_lock_from_another_protocol():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _v5_family_rows(
+        ("pact", "pact_log_linear"), family="log_linear_exploratory"
+    )
+    locks = replace(
+        _locked_analysis_cells(rows),
+        protocol_checksums=frozenset({"f" * 64}),
+    )
+
+    with pytest.raises(ValueError, match="lock protocol checksums"):
+        validate_analysis_inputs(
+            rows,
+            protocol,
+            analysis_scope="LOG_LINEAR",
+            locked_cells=locks,
+        )
+
+
+def test_log_linear_scope_rejects_locks_from_mixed_release_cohorts():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    rows = _v5_family_rows(
+        ("pact", "pact_log_linear"), family="log_linear_exploratory"
+    )
+    locks = replace(
+        _locked_analysis_cells(rows),
+        release_bindings=frozenset(
+            {
+                ("release-v5-shard-01", "confirmatory-v5/shard-01"),
+                ("other-v5-shard-02", "other-v5/shard-02"),
+            }
+        ),
+    )
+
+    with pytest.raises(ValueError, match="release cohorts"):
+        validate_analysis_inputs(
+            rows,
+            protocol,
+            analysis_scope="LOG_LINEAR",
+            locked_cells=locks,
+        )
+
+
+def test_render_combines_core_and_log_linear_summaries():
+    protocol = load_runtime_protocol("artifact/configs/runtime_protocol_v5.yaml")
+    core = analyze(
+        _v5_family_rows(
+            (
+                "pact",
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+            ),
+            family="primary_ablation_core",
+        ),
+        protocol=protocol,
+        analysis_scope="CORE_ABLATION",
+    )
+    log_rows = _v5_family_rows(
+            ("pact", "pact_log_linear"), family="log_linear_exploratory"
+        )
+    log_linear = analyze(
+        log_rows,
+        protocol=protocol,
+        analysis_scope="LOG_LINEAR",
+        locked_cells=_locked_analysis_cells(log_rows),
+    )
+
+    rendered = render_results.render_ablation_summaries([core, log_linear])
+
+    assert rendered.count("PACT ") == 4
+    assert "PACT log-linear" in rendered
+    assert "\\label{tab:ablation-results}" in rendered
+
+
+def test_rendered_primary_tables_are_numbered_and_omit_empty_ablation():
+    protocol = load_runtime_protocol()
+    summary = analyze(
+        [row for row in _rows() if row["method"] in protocol.primary_methods],
+        protocol=protocol,
+        analysis_scope="PRIMARY",
+    )
+
+    rendered = render_results.render(summary)
+
+    assert rendered.count("\\begin{table*}[t]") == 2
+    assert "\\label{tab:primary-results}" in rendered
+    assert "\\label{tab:optimality-results}" in rendered
+    assert "Independent Choice" in rendered
+    assert "Test result" in rendered
+    assert "Independent Choice & " in rendered
+    assert "& $p=" in rendered
+    assert "Holm $p=" in rendered
+    assert str(Path.cwd()) not in rendered
+    assert "RQ3: relative cost difference" not in rendered
+
+
+def test_pact_reference_validator_rejects_cross_release_metric_drift(tmp_path):
+    primary_rows = _v5_family_rows(("pact",), family="primary_gamma")
+    core_rows = _v5_family_rows(("pact",), family="primary_ablation_core")
+    log_rows = _v5_family_rows(("pact",), family="log_linear_exploratory")
+    metrics = {
+        "revision": "revision-1",
+        "task_count": "4",
+        "interaction_density": "0.25",
+        "validation_capacity": "1.0",
+        "congestion_cost": "60.0",
+        "conflict_cost": "20.0",
+        "realized_exposure": "1.0",
+        "normalized_realized_exposure": "0.1",
+        "peak_worker_occupancy": "2",
+        "mean_worker_occupancy": "1.0",
+        "peak_resource_occupancy": "1",
+        "decisions": "4",
+        "activation_count": "4",
+        "status": "completed",
+        "cost_reference_discrepancy": "0.0",
+    }
+    for rows in (primary_rows, core_rows, log_rows):
+        for row in rows:
+            row.update(metrics)
+
+    def write(name: str, rows: list[dict[str, str]]):
+        path = tmp_path / name
+        fieldnames = sorted({key for row in rows for key in row})
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    primary = write("primary.csv", primary_rows)
+    core = write("core.csv", core_rows)
+    log_linear = write("log.csv", log_rows)
+    output = tmp_path / "report.json"
+    args = [
+        "--primary-input",
+        str(primary),
+        "--core-input",
+        str(core),
+        "--log-linear-input",
+        str(log_linear),
+        "--output",
+        str(output),
+    ]
+
+    assert validate_pact_references.main(args) == 0
+    assert json.loads(output.read_text(encoding="utf-8"))["status"] == "PASS"
+
+    core_rows[0]["modeled_social_cost"] = "81.0"
+    write("core.csv", core_rows)
+    assert validate_pact_references.main(args) == 2
 
 
 @pytest.mark.parametrize(
@@ -1053,3 +1470,104 @@ def test_render_figures_excludes_budgeted_v5_ilp_reference(monkeypatch, tmp_path
     )
 
     assert not render_figures.optimality_gap(rows, tmp_path / "gap.pdf")
+def test_manuscript_csv_rows_are_repeatable_and_streamed(tmp_path):
+    protocol = load_runtime_protocol()
+    row = _rows(protocol=protocol)[0]
+    path = tmp_path / "episode.csv"
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=sorted(row))
+        writer.writeheader()
+        writer.writerow(row)
+
+    rows = render_manuscript.EpisodeRows([path])
+    assert list(rows) == [row]
+    assert list(rows) == [row]
+
+
+def test_generated_tex_has_no_literal_newline_control_sequence():
+    for path in Path("manuscript/generated").glob("*.tex"):
+        assert re.search(r"\\n(?![A-Za-z@])", path.read_text(encoding="utf-8")) is None, path
+
+
+def test_renderer_stacks_estimate_above_confidence_interval():
+    assert render_results._stacked_ci("1.0000\\%", "0.5000\\%", "1.5000\\%") == (
+        r"\shortstack[r]{1.0000\%\\{}[0.5000\%, 1.5000\%]}"
+    )
+
+
+def test_manuscript_staging_uses_output_filesystem(tmp_path):
+    generated = tmp_path / "generated"
+    figures = tmp_path / "figures" / "generated"
+
+    with render_manuscript._staging_directory(generated, figures) as stage:
+        assert Path(stage).parent == tmp_path
+
+
+def test_manuscript_workload_density_uses_task_interactions():
+    class Interaction:
+        @staticmethod
+        def pair_weight(left, right):
+            return 1.0 if {left, right} == {"a", "b"} else 0.0
+
+    class Manifest:
+        task_count = 3
+        interaction = Interaction()
+
+        @staticmethod
+        def demands():
+            return {name: name for name in ("a", "b", "c")}
+
+    assert render_manuscript._manifest_interaction_density(Manifest()) == pytest.approx(
+        1 / 3
+    )
+
+
+def test_paired_repo_means_keeps_budget_exhausted_log_linear_rows():
+    common = {
+        "manifest_checksum": "manifest-a",
+        "repository": "repo-a",
+        "gamma": "1.0",
+        "seed_slot": "0",
+        "repetition_index": "0",
+        "congestion_cost": "2.0",
+        "conflict_cost": "1.0",
+        "normalized_realized_exposure": "0.5",
+    }
+    rows = [
+        common
+        | {
+            "method": "pact",
+            "termination": "converged",
+            "modeled_social_cost": "10.0",
+        },
+        common
+        | {
+            "method": "pact_log_linear",
+            "termination": "budget_exhausted",
+            "modeled_social_cost": "11.0",
+        },
+    ]
+
+    values, count, zero_denominators = render_results._paired_repo_means(
+        rows, "pact_log_linear", "pact"
+    )
+
+    assert count == 1
+    assert zero_denominators == 0
+    assert values["repo-a"]["relative_total"] == pytest.approx(0.1)
+
+
+def test_manuscript_renderer_rejects_nonconfirmatory_summary():
+    with pytest.raises(ValueError, match="reportable confirmatory"):
+        render_manuscript.require_summary(
+            {"evidence_classes": ["candidate"], "reportable": False},
+            "PRIMARY",
+            [],
+            None,
+        )
+
+
+def test_manuscript_renderer_rejects_missing_required_figure(tmp_path):
+    text = {name: "" for name in render_manuscript.REQUIRED_TEXT}
+    with pytest.raises(ValueError, match="figure artifacts mismatch"):
+        render_manuscript.require_output_contract(text, [], tmp_path)

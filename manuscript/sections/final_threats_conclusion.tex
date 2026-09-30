@@ -1,0 +1,81 @@
+\section{Discussion}
+
+\pact{}'s joint pricing separates two externalities that an allocation policy can
+otherwise conflate: occupancy imposed on other resource users and pair exposure
+imposed on structurally related tasks. Pricing either term alone is therefore
+insufficient when candidate placements trade lower load against higher interaction
+exposure. The two-price view makes that tradeoff explicit while preserving local
+choice.
+
+Centralized assignment retains an advantage when a coordinator can cheaply assemble
+a globally consistent snapshot and solve it before the workload changes, especially
+for small, tightly coupled instances. Local pricing is more attractive when tasks
+must revise placements without repeatedly solving a global assignment. Its leverage
+is greatest when tasks have genuine placement choice, candidate loads differ, and the
+interaction graph contains heterogeneous pair weights that placement can separate.
+Nearly identical candidates, uniform load, sparse or uninformative interactions, and
+unavoidable shared resources leave little for either price to improve.
+
+\section{Threats to Validity}
+
+\paragraph{Construct validity.}
+The primary outcome is modeled social cost in normalized units, not elapsed time,
+resource utilization, task quality, or developer productivity. The delay coefficients
+and $\gamma$ are modeling choices rather than calibrated time estimates. Historical
+co-change is likewise a structural proxy, not a probability of integration failure;
+semantic conflicts, external services, nondeterministic builds, and dependencies
+missing from the repository graph can make pair exposure incomplete. Preserving each
+task's demand across candidates isolates where work is placed, but it neither executes
+the task nor proves that replicas eliminate eventual merge work. The exact-potential
+result is limited to finite candidate sets, nondecreasing separable delays, symmetric
+pair interactions, uniform charging, and serial activation; asynchronous decisions
+and higher-order execution effects require a different model.
+
+\paragraph{Internal validity.}
+A method comparison can be biased by different candidate spaces, tie rules, budgets,
+graph evidence, or evaluators. The common harness holds these inputs constant and
+pairs methods on the same repository instance and seed. Errors in candidate
+construction, graph construction, implementation, or numerical optimization can
+still distort a contrast. In particular, workload graph $H$ and interaction graph
+$G$ must encode distinct relations; deriving both from the same target-file overlap
+would favor conflict-aware methods by construction. Solver timeouts and incomplete
+method pairs are reported separately, and an exact optimum is claimed only when the
+solver certifies it.
+
+\paragraph{External validity.}
+The study concerns repository-derived static placement with fixed task demands and a
+bounded replica-and-worker topology. Dynamic arrivals, queues, changing demands,
+asynchronous execution, heterogeneous agent capabilities, external state, and
+evolving repositories can change both feasible placements and their costs. The
+repository sample may also omit languages, build systems, dependency structures, and
+organizational practices that alter the interaction graph. Repository-level
+intervals describe uncertainty within the sampled population; they do not create
+coverage of unrepresented settings.
+
+\paragraph{Conclusion validity.}
+The primary contrasts use paired repository-level estimates so that repositories
+with many episodes do not dominate the result. Zero-denominator cases, unavailable
+pairs, timeouts, and other missing outcomes can nevertheless change the population
+represented by an estimate and are reported separately. Bootstrap intervals and
+declared multiplicity controls limit overinterpretation but cannot rescue a weak
+construct or turn a null result into evidence that the mechanism has no useful
+regime. Automated derivation of tables and figures from execution traces reduces
+transcription and selective-reporting risk, but does not remove these statistical or
+modeling limitations.
+
+\section{Conclusion}
+
+Repository-aware task placement can be treated as a finite allocation problem in
+which functional demand remains fixed while congestion and pair exposure vary with
+placement. \pact{} contributes a two-price rule that makes both externalities visible
+to local decisions and, under explicit conditions, aligns every unilateral cost
+change with the global modeled objective. A common evaluator and trace-derived
+reporting make comparisons with independent, greedy, centralized, and exact
+references auditable support for that scientific question.
+
+This conclusion is bounded to static placement under the modeled demand, resource,
+and interaction assumptions; dynamic execution and end-to-end software outcomes
+require separate evaluation. Within that boundary, joint congestion and conflict
+pricing offers a precise way to ask when decentralized placement can approach a
+global allocation objective and when centralized coordination remains worth its
+cost.

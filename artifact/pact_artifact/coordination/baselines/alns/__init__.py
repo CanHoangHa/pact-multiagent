@@ -5,4 +5,3 @@ from .solver import ALNSSolver
 from .state import ALNSState
 
 __all__ = ["ALNSConfig", "ALNSSolver", "ALNSState"]
-
