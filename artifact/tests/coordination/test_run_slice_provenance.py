@@ -199,6 +199,27 @@ def test_checked_in_ledger_blocks_all_superseded_ablation_r1_shards_without_flag
             )
 
 
+def test_checked_in_ledger_blocks_broken_log_linear_r1_shards(tmp_path):
+    ledger = REPO_ROOT / "artifact" / "configs" / "supersession_ledger_v5.json"
+    records = {
+        record["run_id"]: record
+        for record in run_slice._ledger_records(ledger)
+    }
+    for shard in range(1, 5):
+        run_id = (
+            "confirmatory-v6-active-v5-log-linear-sensitivity-r1-"
+            f"shard-{shard:02d}"
+        )
+        record = records[run_id]
+        assert record["artifact_status"] == "superseded"
+        assert record["analysis_eligibility"] == "audit_only"
+        assert record["resume_eligible"] is False
+        with pytest.raises(ValueError, match="blocked by provenance ledger"):
+            run_slice._reject_ledger_run(
+                _args(tmp_path, run_id=run_id, provenance_ledger=None)
+            )
+
+
 def test_duplicate_cell_fails_before_any_runner_call(monkeypatch, tmp_path):
     manifest = type("Manifest", (), {"episode_id": "m-1", "checksum": lambda self: CHECKSUM})()
     episode = object()

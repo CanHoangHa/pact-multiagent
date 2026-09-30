@@ -173,6 +173,15 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             "scope must be primary, ablation-core, log-linear-sensitivity, or "
             "established-baseline-exploratory"
         )
+    sensitivity_release_revision = getattr(
+        args, "sensitivity_release_revision", "r1"
+    )
+    if sensitivity_release_revision not in {"r1", "r2"}:
+        raise ValueError("sensitivity release revision must be r1 or r2")
+    if scope != "log-linear-sensitivity" and sensitivity_release_revision != "r1":
+        raise ValueError(
+            "sensitivity release revision is valid only for log-linear-sensitivity"
+        )
     scope_config = {
         "primary": {
             "family": PRIMARY_FAMILY,
@@ -188,7 +197,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
         },
         "log-linear-sensitivity": {
             "family": LOG_LINEAR_EXPLORATORY_FAMILY,
-            "machine": "log-linear-sensitivity-r1",
+            "machine": f"log-linear-sensitivity-{sensitivity_release_revision}",
             "manifests_per_shard": 243,
             "manifest_count": 972,
         },
@@ -274,11 +283,20 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     releases: list[dict[str, Any]] = []
     implementation_inventory_checksums: set[str] = set()
     try:
+        _copy_release_inputs(
+            source_root,
+            runlists_root,
+            temporary,
+            selection_root=selection_root,
+            include_archives=(
+                scope != "established-baseline-exploratory"
+            ),
+        )
         (temporary / "locks").mkdir()
         (temporary / "releases").mkdir()
         for shard in SHARDS:
             shard_name = f"shard-{shard}"
-            runlist = runlists_root / f"{shard_name}.txt"
+            runlist = temporary / "runlists" / f"{shard_name}.txt"
             archive = source_root / "archives" / f"manifests-{shard_name}.zip"
             records = collect_manifest_records(
                 shard_path=runlist,
@@ -319,19 +337,23 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 )
             elif scope == "log-linear-sensitivity":
                 release_id = (
-                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
                 release_namespace = (
-                    "pact/confirmatory/v6/active-v5-log-linear-sensitivity-r1/"
+                    "pact/confirmatory/v6/active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}/"
                     f"{shard_name}"
                 )
                 cell_plan_id = (
-                    "confirmatory-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
                 run_id = (
-                    "confirmatory-v6-active-v5-log-linear-sensitivity-r1-"
+                    "confirmatory-v6-active-v5-log-linear-sensitivity-"
+                    f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
             else:
@@ -476,15 +498,6 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError(
                 "release shards do not share one method implementation inventory"
             )
-        _copy_release_inputs(
-            source_root,
-            runlists_root,
-            temporary,
-            selection_root=selection_root,
-            include_archives=(
-                scope != "established-baseline-exploratory"
-            ),
-        )
         summary = {
             "schema": "pact.active-v5-confirmatory-release-set/v2",
             "release_root": release_root_reference,
@@ -536,6 +549,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--bundle-generation-revision", required=True)
     parser.add_argument("--analysis-revision", required=True)
     parser.add_argument("--selection-root")
+    parser.add_argument(
+        "--sensitivity-release-revision",
+        choices=("r1", "r2"),
+        default="r1",
+    )
     return parser
 
 

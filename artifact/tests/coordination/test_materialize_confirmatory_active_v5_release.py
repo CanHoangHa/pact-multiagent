@@ -80,6 +80,14 @@ def test_cli_requires_explicit_scope() -> None:
     assert error.value.code == 2
 
 
+def test_rejects_sensitivity_revision_for_primary_scope(tmp_path: Path) -> None:
+    arguments = _arguments(tmp_path)
+    arguments.sensitivity_release_revision = "r2"
+
+    with pytest.raises(ValueError, match="only for log-linear-sensitivity"):
+        module.materialize(arguments)
+
+
 def test_materializes_disjoint_portable_release_without_overwrite(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -275,12 +283,15 @@ def test_materializes_ablation_core_scope_with_matching_run_machine_binding(
     )
 
 
+@pytest.mark.parametrize("release_revision", ["r1", "r2"])
 def test_materializes_locked_log_linear_sensitivity_scope(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_revision: str,
 ) -> None:
     monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
     source = tmp_path / "source"
-    selection = tmp_path / "selection"
+    selection = tmp_path / "release-r1" / "selection"
     for directory in (
         source / "archives",
         source / "runlists",
@@ -288,6 +299,8 @@ def test_materializes_locked_log_linear_sensitivity_scope(
     ):
         directory.mkdir(parents=True)
     (tmp_path / "dataset").mkdir()
+    selected_manifest = tmp_path / "dataset" / "selected.json"
+    selected_manifest.write_text("{}\n")
     (tmp_path / "artifact/configs").mkdir(parents=True)
     (tmp_path / "artifact/configs/runtime_protocol_v5.yaml").write_text("protocol")
     (tmp_path / "artifact/configs/parameters.yaml").write_text("parameters")
@@ -299,9 +312,15 @@ def test_materializes_locked_log_linear_sensitivity_scope(
     for shard in module.SHARDS:
         (source / "archives" / f"manifests-shard-{shard}.zip").write_bytes(b"zip")
         (source / "runlists" / f"shard-{shard}.txt").write_text("full\n")
-        (selection / "runlists" / f"shard-{shard}.txt").write_text("selected\n")
+        (selection / "runlists" / f"shard-{shard}.txt").write_text(
+            "../../dataset/selected.json\n"
+        )
+
+    resolved_runlist_paths: list[Path] = []
 
     def records(*, shard_path: Path, **_: object) -> list[dict[str, str]]:
+        entry = Path(shard_path).read_text().strip()
+        resolved_runlist_paths.append((Path(shard_path).parent / entry).resolve())
         shard = Path(shard_path).stem
         return [
             {
@@ -363,6 +382,7 @@ def test_materializes_locked_log_linear_sensitivity_scope(
 
     arguments = _arguments(tmp_path)
     arguments.scope = "log-linear-sensitivity"
+    arguments.sensitivity_release_revision = release_revision
     arguments.selection_root = str(selection)
     arguments.output_root = str(tmp_path / "runtime-log-linear")
     arguments.release_root_reference = "artifact/data/runtime-log-linear"
@@ -375,9 +395,16 @@ def test_materializes_locked_log_linear_sensitivity_scope(
         "log_linear_exploratory"
     }
     assert {call["machine"] for call in lock_calls} == {
-        "log-linear-sensitivity-r1"
+        f"log-linear-sensitivity-{release_revision}"
     }
+    assert all(
+        release_revision in str(call["run_id"]) for call in lock_calls
+    )
+    assert all(
+        release_revision in release["run_id"] for release in summary["releases"]
+    )
     assert all(call["selection_identity"] for call in lock_calls)
+    assert set(resolved_runlist_paths) == {selected_manifest.resolve()}
     assert summary["selection"]["selection_identity_sha256"] == "9" * 64
     assert (
         Path(arguments.output_root) / "selection" / "selection_lock.json"
