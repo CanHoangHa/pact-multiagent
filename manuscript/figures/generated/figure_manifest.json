@@ -3,11 +3,11 @@
     "confirmatory"
   ],
   "outputs_sha256": {
-    "ablation.pdf": "7a6f7d102502bc0e1aaf12e0acff60cea31bede8b26a749cb43b59306232cb5d",
-    "density_tradeoff.pdf": "6d4a985963fcff4a3ddfa43836f36d5db875e6b1f8798e97c431be19fb4ce8ed",
-    "optimality_gap.pdf": "2bbde71f1032798b5ff90b7a691ba9021a68bd3ad035a86779298eb23d96cc07",
-    "primary_effect.pdf": "50a97489fb6e0ecbf0690e92714b8392f9c81a70743cb06f295f61c59941d01f",
-    "scaling.pdf": "140566f1005ee0ba171d8ec2bda1b83fd4e5e41b3620554cc437ef631482224d"
+    "ablation.pdf": "abbdc0fbb52a593e518325c3d149e65e05155456daa8f3b501d04f91ffe13be2",
+    "density_tradeoff.pdf": "e696caebc587ef0123c9a9b4774840bd2d7218db7a1249622492c8e9d14cb5e3",
+    "optimality_gap.pdf": "2ff4c74e3039a31dc37c2844fb9f11a4d31d9eb7ffc7f48c84703d9aff14363b",
+    "primary_effect.pdf": "908e9b876459234f340473fa7d123eb8f2e0846b0132b77d53c62ee9b2bc20c4",
+    "scaling.pdf": "54ac14d6770588ef411c2fbcd98ad0e340180b9067a49307689e418ad67f0781"
   },
   "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
   "reportable": true,

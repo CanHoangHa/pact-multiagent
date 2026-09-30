@@ -15,14 +15,14 @@
 \caption{Paired ablation effects relative to full PACT. Total relative differences are (variant minus PACT) divided by PACT, so positive values mean higher variant cost; component deltas are variant minus PACT in modeled-cost units. The log-linear method uses a separate cohort.}
 \label{tab:ablation-results}
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrrrl}
+\begin{tabular}{@{}lrrrrl@{}}
 \toprule
-Variant & Total relative delta, 95\% CI & Congestion delta, 95\% CI & Conflict delta, 95\% CI & Repositories / paired cells & Cohort \\
+Variant & \shortstack{Total $\Delta$\\(95\% CI)} & \shortstack{Congestion $\Delta$\\(95\% CI)} & \shortstack{Interaction $\Delta$\\(95\% CI)} & \shortstack{Repos. /\\paired cells} & Cohort \\
 \midrule
-PACT interaction-only & 0.0345\% [0.0063\%, 0.0717\%] & 0.056 [0.010, 0.132] & -0.001 [-0.002, 0.000] & 20 / 139,968 & common core \\
-PACT congestion-only & -0.0120\% [-0.0276\%, -0.0012\%] & -0.019 [-0.043, -0.002] & 0.001 [-0.000, 0.004] & 20 / 139,968 & common core \\
-PACT log-linear & 1.8100\% [1.5744\%, 2.0501\%] & 2.051 [1.906, 2.182] & 0.229 [0.150, 0.317] & 20 / 5,832 & separate log-linear \\
-PACT without prices & 0.0003\% [0.0000\%, 0.0009\%] & 0.002 [0.000, 0.005] & 0.000 [0.000, 0.000] & 20 / 139,968 & common core \\
+PACT interaction-only & \shortstack[r]{0.0345\%\\{}[0.0063\%, 0.0717\%]} & \shortstack[r]{0.056\\{}[0.010, 0.132]} & \shortstack[r]{-0.001\\{}[-0.002, 0.000]} & 20 / 139,968 & Core \\
+PACT congestion-only & \shortstack[r]{-0.0120\%\\{}[-0.0276\%, -0.0012\%]} & \shortstack[r]{-0.019\\{}[-0.043, -0.002]} & \shortstack[r]{0.001\\{}[-0.000, 0.004]} & 20 / 139,968 & Core \\
+PACT log-linear & \shortstack[r]{1.8100\%\\{}[1.5744\%, 2.0501\%]} & \shortstack[r]{2.051\\{}[1.906, 2.182]} & \shortstack[r]{0.229\\{}[0.150, 0.317]} & 20 / 5,832 & Log-linear \\
+PACT without prices & \shortstack[r]{0.0003\%\\{}[0.0000\%, 0.0009\%]} & \shortstack[r]{0.002\\{}[0.000, 0.005]} & \shortstack[r]{0.000\\{}[0.000, 0.000]} & 20 / 139,968 & Core \\
 \bottomrule
 \end{tabular}
 \end{table*}

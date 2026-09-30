@@ -331,9 +331,13 @@ def _precise_percent(value: float | None) -> str:
     return "--" if value is None else f"{100 * value:.4f}\\%"
 
 
+def _stacked_ci(estimate: str, low: str, high: str) -> str:
+    return rf"\shortstack[r]{{{estimate}\\{{}}[{low}, {high}]}}"
+
+
 def _number_ci(values: dict[str, float]) -> str:
     mean, low, high = _repo_interval(values)
-    return f"{mean:.3f} [{low:.3f}, {high:.3f}]"
+    return _stacked_ci(f"{mean:.3f}", f"{low:.3f}", f"{high:.3f}")
 
 
 def _primary_metadata(summary: dict, sources: list[dict]) -> str:
@@ -381,9 +385,10 @@ def render_submission_fragments(
         congestion = {repo: stats["delta_congestion_cost"] for repo, stats in values.items()}
         conflict = {repo: stats["delta_conflict_cost"] for repo, stats in values.items()}
         cost_pair = f"{fmean(pacts['pact'].values()):.2f} / {fmean(pacts[reference].values()):.2f}"
-        total = (
-            f"{_precise_percent(effect['mean_relative_difference'])} "
-            f"[{_precise_percent(effect['ci_low'])}, {_precise_percent(effect['ci_high'])}]"
+        total = _stacked_ci(
+            _precise_percent(effect["mean_relative_difference"]),
+            _precise_percent(effect["ci_low"]),
+            _precise_percent(effect["ci_high"]),
         )
         t2_rows.append(" & ".join((
             _method_name(reference), cost_pair, total, _number_ci(congestion),
@@ -394,8 +399,8 @@ def render_submission_fragments(
         + "\\begin{table*}[t]\n"
         + "\\caption{Repository-weighted primary modeled-cost effects and paired cost components. The total relative difference is (PACT minus reference) divided by reference, so negative values favor PACT; component deltas are PACT minus the listed reference in modeled-cost units.}\n"
         + "\\label{tab:primary-results}\n\\centering\\scriptsize\\setlength{\\tabcolsep}{3pt}\n"
-        + "\\begin{tabular}{lrrrrr}\n\\toprule\n"
-        + "Reference & Mean cost, PACT / reference & Total relative delta, 95\\% CI & Congestion delta, 95\\% CI & Conflict delta, 95\\% CI & Repositories / paired cells \\\\\n\\midrule\n"
+        + "\\begin{tabular}{@{}lrrrrr@{}}\n\\toprule\n"
+        + "Reference & \\shortstack{Mean cost\\\\PACT / reference} & \\shortstack{Total $\\Delta$\\\\(95\\% CI)} & \\shortstack{Congestion $\\Delta$\\\\(95\\% CI)} & \\shortstack{Interaction $\\Delta$\\\\(95\\% CI)} & \\shortstack{Repos. /\\\\paired cells} \\\\\n\\midrule\n"
         + "\n".join(t2_rows)
         + "\n\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
     )
@@ -427,12 +432,12 @@ def render_submission_fragments(
         _primary_metadata(primary, primary.get("input_files", []))
         + "\\begin{table*}[t]\n"
         + "\\caption{Optimality on solver-certified instances and method effort. The gap is (method cost minus verified optimum) divided by the optimum. Effort columns report decisions and activations, not elapsed time.}\n"
-        + "\\label{tab:optimality-results}\n\\centering\\small\n"
-        + "\\begin{tabular}{lrrrrr}\n\\toprule\n"
-        + "Method & Verified optimality gap & 95\\% repository bootstrap CI & Repositories / paired cells & Mean decisions & Mean activations \\\\\n\\midrule\n"
+        + "\\label{tab:optimality-results}\n\\centering\\scriptsize\\setlength{\\tabcolsep}{3pt}\n"
+        + "\\begin{tabular}{@{}lrrrrr@{}}\n\\toprule\n"
+        + "Method & \\shortstack{Verified\\\\gap} & \\shortstack{95\\% repository\\\\bootstrap CI} & \\shortstack{Repos. /\\\\paired cells} & \\shortstack{Mean\\\\decisions} & \\shortstack{Mean\\\\activations} \\\\\n\\midrule\n"
         + "\n".join(gap_rows)
         + "\n\\bottomrule\n\\end{tabular}\n"
-        + f"\\par\\smallskip\\footnotesize Exact reference: {workload['exact_eligible_manifests']:,} of {workload['manifest_count']:,} unique manifests were solver-certified, verified, and within the registered size limit; excluded: {exclusion_text}.\\n"
+        + f"\\par\\smallskip\\noindent\\parbox{{\\linewidth}}{{\\footnotesize Exact reference: {workload['exact_eligible_manifests']:,} of {workload['manifest_count']:,} unique manifests were solver-certified, verified, and within the registered size limit; excluded: {exclusion_text}.}}\n"
         + "\\end{table*}\n"
     )
 
@@ -444,8 +449,8 @@ def render_submission_fragments(
     ablation_sources = core.get("input_files", []) + log_linear.get("input_files", [])
     ablation_rows = []
     all_ablation_items = [
-        *(item | {"cohort": "common core"} for item in core.get("ablations", [])),
-        *(item | {"cohort": "separate log-linear"} for item in log_linear.get("ablations", [])),
+        *(item | {"cohort": "Core"} for item in core.get("ablations", [])),
+        *(item | {"cohort": "Log-linear"} for item in log_linear.get("ablations", [])),
     ]
     for item in sorted(all_ablation_items, key=lambda row: str(row["method"])):
         method = item["method"]
@@ -454,7 +459,11 @@ def render_submission_fragments(
         conflict = {repo: values["delta_conflict_cost"] for repo, values in paired.items()}
         ablation_rows.append(" & ".join((
             _method_name(method),
-            f"{_precise_percent(item['mean_relative_difference'])} [{_precise_percent(item['ci_low'])}, {_precise_percent(item['ci_high'])}]",
+            _stacked_ci(
+                _precise_percent(item["mean_relative_difference"]),
+                _precise_percent(item["ci_low"]),
+                _precise_percent(item["ci_high"]),
+            ),
             _number_ci(congestion), _number_ci(conflict),
             f"{item['repository_count']} / {count:,}", item["cohort"],
         )) + r" \\")
@@ -463,8 +472,8 @@ def render_submission_fragments(
         + "\\begin{table*}[t]\n"
         + "\\caption{Paired ablation effects relative to full PACT. Total relative differences are (variant minus PACT) divided by PACT, so positive values mean higher variant cost; component deltas are variant minus PACT in modeled-cost units. The log-linear method uses a separate cohort.}\n"
         + "\\label{tab:ablation-results}\n\\centering\\scriptsize\\setlength{\\tabcolsep}{3pt}\n"
-        + "\\begin{tabular}{lrrrrl}\n\\toprule\n"
-        + "Variant & Total relative delta, 95\\% CI & Congestion delta, 95\\% CI & Conflict delta, 95\\% CI & Repositories / paired cells & Cohort \\\\\n\\midrule\n"
+        + "\\begin{tabular}{@{}lrrrrl@{}}\n\\toprule\n"
+        + "Variant & \\shortstack{Total $\\Delta$\\\\(95\\% CI)} & \\shortstack{Congestion $\\Delta$\\\\(95\\% CI)} & \\shortstack{Interaction $\\Delta$\\\\(95\\% CI)} & \\shortstack{Repos. /\\\\paired cells} & Cohort \\\\\n\\midrule\n"
         + "\n".join(ablation_rows)
         + "\n\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
     )

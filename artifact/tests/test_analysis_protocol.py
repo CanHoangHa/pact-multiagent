@@ -5,6 +5,7 @@ import csv
 from dataclasses import replace
 import json
 from pathlib import Path
+import re
 
 import pytest
 
@@ -260,6 +261,8 @@ def test_canonical_primary_reproduction_explicitly_uses_primary_scope(
             str(tmp_path / "results.tex"),
             "--figures",
             str(tmp_path / "figures"),
+            "--generated-dir",
+            str(tmp_path / "generated"),
         ]
     )
 
@@ -359,6 +362,8 @@ def test_reproduction_analyzes_both_production_ablation_families_before_renderin
             str(tmp_path / "ablation.tex"),
             "--figures",
             str(tmp_path / "figures"),
+            "--generated-dir",
+            str(tmp_path / "generated"),
         ]
     )
 
@@ -1146,6 +1151,17 @@ def test_manuscript_csv_rows_are_repeatable_and_streamed(tmp_path):
     rows = render_manuscript.EpisodeRows([path])
     assert list(rows) == [row]
     assert list(rows) == [row]
+
+
+def test_generated_tex_has_no_literal_newline_control_sequence():
+    for path in Path("manuscript/generated").glob("*.tex"):
+        assert re.search(r"\\n(?![A-Za-z@])", path.read_text(encoding="utf-8")) is None, path
+
+
+def test_renderer_stacks_estimate_above_confidence_interval():
+    assert render_results._stacked_ci("1.0000\\%", "0.5000\\%", "1.5000\\%") == (
+        r"\shortstack[r]{1.0000\%\\{}[0.5000\%, 1.5000\%]}"
+    )
 
 
 def test_manuscript_staging_uses_output_filesystem(tmp_path):
