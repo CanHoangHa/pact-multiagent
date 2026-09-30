@@ -14,6 +14,18 @@ artifact/              # Code, tests, configs, data, runs and evaluated results
 The active submission plan is [docs/PLAN.md](docs/PLAN.md). The older proposal is
 retained under `docs/proposal/` and `docs/archive/` for provenance only.
 
+## Submission navigation
+
+- [SUBMISSION.md](SUBMISSION.md) records the submission-facing entry points and
+  frozen external package identities without embedding experiment outcomes.
+- [docs/RUNBOOK_INDEX.md](docs/RUNBOOK_INDEX.md) distinguishes active runbooks
+  from superseded and historical/audit-only instructions.
+- [docs/submission/CLEANUP_INVENTORY.md](docs/submission/CLEANUP_INVENTORY.md)
+  records the pre-submission repository inventory and cleanup boundaries.
+
+Do not infer that a numbered `R1` or `R2` document is current. Follow the
+status index and the identity gates in the selected runbook.
+
 ## Confirmatory allocation artifact
 
 The submission path includes all six primary allocation methods

@@ -116,3 +116,21 @@ manuscript/*.pdf
 # Local working directories and recursive manuscript builds
 /.worktrees/
 /manuscript/build/
+
+# Confirmatory payloads are distributed as separately checksummed packages.
+# Keep the compact runtime-r2 manifest index, release descriptors, runlists and
+# source metadata tracked; ignore only local locks/archives beneath that tree.
+/artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/**
+/artifact/data/confirmatory_v6_active_v5_runtime_r2/locks/**
+/artifact/data/confirmatory_v6_frozen/**
+/artifact/data/confirmatory_v6_active_v5_ablation_core_r2/**
+/artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r1/**
+/artifact/data/confirmatory_v6_established_baseline_exploratory_r1/**
+/artifact/data/confirmatory_v6_log_linear_selection_r1/**
+/artifact/data/confirmatory_v6_log_linear_selection_r1.zip
+/artifact/data/established_baseline_readiness_r1/**
+
+# Docker image archives and local qualification outputs are external evidence,
+# never source. Small reviewed image sidecars remain eligible for tracking.
+/artifact/docker/*.tar
+/artifact/results/resource_qualification_*/**
