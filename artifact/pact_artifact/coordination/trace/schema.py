@@ -18,6 +18,12 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from ..cell_plan_families import (
+    CELL_PLAN_FAMILIES,
+    SELECTION_BOUND_FAMILIES,
+    family_inference_class,
+)
+
 #: Canonical resource identifiers, owned by the workload codec.  Repeated here as a
 #: validation rule so a trace cannot carry an ad-hoc resource spelling.
 REPO_RESOURCE_RE = re.compile(r"^repo:.+@w\d+$")
@@ -68,6 +74,7 @@ TRACE_ENVIRONMENT_FIELDS = (
     'package_set_checksum',
     'python_version',
     'solver_identity_checksum',
+    'inference_class',
 )
 ACTIVE_RUNTIME_ENVIRONMENT_FIELDS = (*TRACE_ENVIRONMENT_FIELDS, 'python_implementation')
 
@@ -170,6 +177,9 @@ class RunIdentity:
     python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    inference_class: str = ''
+    selection_identity_sha256: str = ''
+    selection_lock_checksum: str = ''
     # Snapshot-backed active-v5 traces carry release/lock provenance so an
     # orphan trace can be safely adopted after a crash before journal append.
     release_id: str = ''
@@ -279,6 +289,8 @@ class RunIdentity:
             'package_set_checksum',
             'solver_identity_checksum',
             'resource_contract_identity',
+            'selection_identity_sha256',
+            'selection_lock_checksum',
         ):
             value = getattr(self, field_name)
             if value and not _SHA256_RE.fullmatch(value):
@@ -313,13 +325,26 @@ class RunIdentity:
                     'trace schema 2.0.0 requires identity fields '
                     f'{sorted(set(missing))}'
                 )
-            if self.cell_plan_family not in {
-                'primary_gamma',
-                'preregistered_sensitivity',
-            }:
+            if self.cell_plan_family not in CELL_PLAN_FAMILIES:
                 raise ValueError(
-                    'cell_plan_family must be primary_gamma or '
-                    'preregistered_sensitivity'
+                    f'cell_plan_family must be one of {CELL_PLAN_FAMILIES}'
+                )
+            expected_inference = family_inference_class(self.cell_plan_family)
+            if self.inference_class != expected_inference:
+                raise ValueError(
+                    'inference_class does not match cell_plan_family'
+                )
+            selection_bound = bool(
+                self.selection_identity_sha256 and self.selection_lock_checksum
+            )
+            if self.cell_plan_family in SELECTION_BOUND_FAMILIES:
+                if not selection_bound:
+                    raise ValueError(
+                        'selection-bound trace identity requires selection identity'
+                    )
+            elif self.selection_identity_sha256 or self.selection_lock_checksum:
+                raise ValueError(
+                    'selection identity is only valid for selection-bound traces'
                 )
 
     def to_json(self) -> dict[str, Any]:
@@ -348,6 +373,8 @@ class RunIdentity:
                     **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
                     'python_implementation': self.python_implementation,
                     'resource_contract_identity': self.resource_contract_identity,
+                    'selection_identity_sha256': self.selection_identity_sha256,
+                    'selection_lock_checksum': self.selection_lock_checksum,
                 }
             )
             if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:

@@ -39,7 +39,14 @@ ENTRYPOINT ["/workspace/.venv/bin/python"]
 FROM runtime AS test
 
 COPY artifact/tests ./artifact/tests
+COPY CONFIRMATORY_V6_ABLATION_R1_ARCHIVER.py ./CONFIRMATORY_V6_ABLATION_R1_ARCHIVER.py
 COPY artifact/requirements-data.txt ./artifact/requirements-data.txt
 COPY artifact/data/manifests/main/benchmark_package_highs_v1_20260917 ./artifact/data/manifests/main/benchmark_package_highs_v1_20260917
 COPY docker ./docker
 RUN uv sync --frozen --no-dev --extra all
+
+# Established-baseline extension runtime.  The frozen benchmark target above
+# intentionally remains free of optional ALNS dependencies; extension runs use
+# this explicit image and record its package identity in batch metadata.
+FROM runtime AS extension
+RUN uv sync --frozen --no-dev --extra data --extra solver --extra baselines

@@ -49,6 +49,15 @@ from pact_artifact.coordination import (  # noqa: E402
     load_parameters,
     rows_to_csv,
 )
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    CORE_ABLATION_METHODS,
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+    LOG_LINEAR_EXPLORATORY_METHODS,
+    SCALAR_PARAMETER_FAMILIES,
+    SINGLE_GAMMA_FAMILIES,
+    family_inference_class,
+)
 from pact_artifact.coordination.protocol import (  # noqa: E402
     iter_protocol_cells,
     load_runtime_protocol,
@@ -92,6 +101,9 @@ from pact_artifact.runtime_environment import (  # noqa: E402
 
 
 ILP_LIFECYCLE_WATCHDOG_GRACE_SECONDS = 2.0
+DEFAULT_PROVENANCE_LEDGER = (
+    REPO_ROOT / "artifact" / "configs" / "supersession_ledger_v5.json"
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -112,7 +124,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--methods",
         default="independent_choice",
         help=(
-            "comma-separated method names, or the alias 'primary'/'ablations'; "
+            "comma-separated method names, or a registered method-set alias; "
             f"available names: {sorted(RUNNABLE_METHODS)}"
         ),
     )
@@ -174,12 +186,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         help="must match the supplied cell-plan lock",
     )
     parser.add_argument(
         "--provenance-ledger",
-        help="sidecar lifecycle ledger used to reject superseded runs",
+        default=str(DEFAULT_PROVENANCE_LEDGER),
+        help=(
+            "lifecycle ledger used to reject superseded runs; defaults to the "
+            "checked-in fail-closed v5 ledger"
+        ),
     )
     parser.add_argument(
         "--resource-contract",
@@ -202,6 +218,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.release and args.compatibility:
         parser.error("active release execution cannot use legacy compatibility mode")
     return args
+
+
+def _resolve_method_names(value: str) -> list[str]:
+    aliases = {
+        "primary": list(PRIMARY_METHODS),
+        "ablations": list(ABLATION_METHODS),
+        "ablation-study": ["pact", *ABLATION_METHODS],
+        "ablation-core": list(CORE_ABLATION_METHODS),
+        "log-linear-sensitivity": list(LOG_LINEAR_EXPLORATORY_METHODS),
+    }
+    return aliases.get(
+        value, [name.strip() for name in value.split(",") if name.strip()]
+    )
 
 
 def _resource_contract(args: argparse.Namespace) -> ResourceContract | None:
@@ -253,6 +282,8 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
         result.setdefault("release_namespace", release.get("namespace"))
         result.setdefault("partition", release.get("manifest_partition"))
         result.setdefault("evidence_class", release.get("evidence_class"))
+    if "inference_class" in lock:
+        result.setdefault("inference_class", lock.get("inference_class"))
     if isinstance(protocol, Mapping):
         result.setdefault("protocol_version", protocol.get("version"))
         result.setdefault("protocol_checksum", protocol.get("sha256"))
@@ -271,6 +302,10 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
         ):
             if target not in result and source in plan:
                 result[target] = plan[source]
+        result.setdefault(
+            "inference_class",
+            family_inference_class(str(plan.get("cell_plan_family", ""))),
+        )
         if include_cell_projection and "gamma_values" not in result:
             result["gamma_values"] = sorted(
                 {float(item["gamma"]) for item in plan.get("cell_keys", [])}
@@ -306,6 +341,13 @@ def _lock_projection(lock: dict, *, include_cell_projection: bool = True) -> dic
                 result[field] = provenance[field]
         if "repo_tree_checksum" not in result and "repo_tree_sha256" in result:
             result["repo_tree_checksum"] = result["repo_tree_sha256"]
+        selection = provenance.get("selection_identity")
+        if isinstance(selection, Mapping):
+            result.setdefault(
+                "selection_identity_sha256",
+                selection.get("selection_identity_sha256"),
+            )
+            result.setdefault("selection_lock_checksum", selection.get("sha256"))
     runtime_image = lock.get("runtime_image")
     if (
         isinstance(runtime_image, Mapping)
@@ -431,10 +473,8 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
     if not isinstance(version, str) or not version.strip():
         raise ValueError("cell-plan lock requires a non-empty schema_version")
     family = _required_lock_value(payload, "cell_plan_family", "family")
-    if family not in {"primary_gamma", "preregistered_sensitivity"}:
-        raise ValueError(
-            "cell_plan_family must be primary_gamma or preregistered_sensitivity"
-        )
+    if family not in CELL_PLAN_FAMILIES:
+        raise ValueError(f"cell_plan_family must be one of {CELL_PLAN_FAMILIES}")
     checksum = _required_lock_value(payload, "cell_plan_checksum")
     if (
         not isinstance(checksum, str)
@@ -463,8 +503,8 @@ def _load_cell_plan_lock(args: argparse.Namespace) -> dict | None:
         raise ValueError("cell-plan lock gamma_values must be numeric") from error
     if any(not (value == value and abs(value) != float("inf")) for value in normalized_gammas):
         raise ValueError("cell-plan lock gamma_values must be finite")
-    if family == "primary_gamma" and len(normalized_gammas) != 1:
-        raise ValueError("primary_gamma lock must contain exactly one gamma")
+    if family in SINGLE_GAMMA_FAMILIES and len(normalized_gammas) != 1:
+        raise ValueError(f"{family} lock must contain exactly one gamma")
     methods = _required_lock_value(payload, "method_ids", "methods")
     manifests = _required_lock_value(payload, "manifest_ids", "manifests")
     if (
@@ -539,6 +579,7 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "manifest_index_sha256",
                 "partition",
                 "evidence_class",
+                "inference_class",
                 "protocol_version",
                 "protocol_checksum",
                 "parameters_checksum",
@@ -556,6 +597,8 @@ def _lock_binding(args: argparse.Namespace, lock: dict) -> dict:
                 "python_implementation",
                 "python_version",
                 "solver_identity_checksum",
+                "selection_identity_sha256",
+                "selection_lock_checksum",
             )
             if field in lock
         },
@@ -614,9 +657,7 @@ def _ledger_records(path: str | Path):
 
 
 def _reject_ledger_run(args: argparse.Namespace) -> None:
-    ledger = getattr(args, "provenance_ledger", None)
-    if not ledger:
-        return
+    ledger = getattr(args, "provenance_ledger", None) or DEFAULT_PROVENANCE_LEDGER
     for record in _ledger_records(ledger):
         if record.get("run_id") != args.run_id:
             continue
@@ -704,6 +745,9 @@ def _validate_trace_lock_identity(first, lock: dict) -> None:
         "python_implementation",
         "python_version",
         "solver_identity_checksum",
+        "inference_class",
+        "selection_identity_sha256",
+        "selection_lock_checksum",
     ):
         if field in lock:
             expected[field] = lock[field]
@@ -796,6 +840,14 @@ def iter_execution_plan(args: argparse.Namespace):
                 "runtime-confirmatory-v5 requires --provenance-ledger"
             )
     if cell_plan_lock is not None:
+        if (
+            cell_plan_lock["cell_plan_family"]
+            == ESTABLISHED_BASELINE_EXPLORATORY_FAMILY
+        ):
+            raise ValueError(
+                "established-baseline exploratory releases must be executed by "
+                "run_extension_baselines.py"
+            )
         expected_protocol = cell_plan_lock.get("protocol_checksum")
         if expected_protocol != protocol.checksum:
             raise ValueError("protocol checksum does not match cell-plan lock")
@@ -814,7 +866,7 @@ def iter_execution_plan(args: argparse.Namespace):
             raise ValueError(
                 "parameters file checksum does not match cell-plan lock"
             )
-        if cell_plan_lock["cell_plan_family"] == "primary_gamma":
+        if cell_plan_lock["cell_plan_family"] in SCALAR_PARAMETER_FAMILIES:
             expected_parameters = cell_plan_lock.get("parameters_checksum")
             if expected_parameters != parameters.checksum:
                 raise ValueError(
@@ -843,13 +895,7 @@ def iter_execution_plan(args: argparse.Namespace):
                 raise ValueError(
                     "legacy-manifest compatibility is historical smoke only"
                 )
-        names = (
-            list(PRIMARY_METHODS)
-            if args.methods == "primary"
-            else list(ABLATION_METHODS)
-            if args.methods == "ablations"
-            else [name.strip() for name in args.methods.split(",") if name.strip()]
-        )
+        names = _resolve_method_names(args.methods)
         unknown = [name for name in names if name not in RUNNABLE_METHODS]
         if unknown:
             raise ValueError(f"unknown methods {unknown}")
@@ -892,16 +938,15 @@ def iter_execution_plan(args: argparse.Namespace):
         ):
             raise ValueError("gamma does not match cell-plan lock")
         gamma_values = (args.gamma,)
-    names = (
-        list(PRIMARY_METHODS)
-        if args.methods == "primary"
-        else list(ABLATION_METHODS)
-        if args.methods == "ablations"
-        else [name.strip() for name in args.methods.split(",") if name.strip()]
-    )
+    names = _resolve_method_names(args.methods)
     unknown = [name for name in names if name not in RUNNABLE_METHODS]
     if unknown:
         raise ValueError(f"unknown methods {unknown}")
+    locked_method_ids = (
+        cell_plan_lock.get("method_ids") if cell_plan_lock is not None else None
+    )
+    if locked_method_ids is not None and set(names) != set(locked_method_ids):
+        raise ValueError("methods do not match cell-plan lock")
     seen_manifest_ids = set()
     runs_root = Path(args.runs_root).resolve()
     selected_names = set(names)
@@ -1192,6 +1237,7 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
         "python_implementation",
         "python_version",
         "solver_identity_checksum",
+        "inference_class",
     )
     missing = [
         field
@@ -1209,9 +1255,22 @@ def _runner_identity(cell_plan_lock: dict | None) -> tuple[str | None, dict[str,
             "version": cell_plan_lock["python_version"],
         }
     )
+    optional_fields = (
+        "selection_identity_sha256",
+        "selection_lock_checksum",
+    )
+    environment = {field: str(cell_plan_lock[field]) for field in environment_fields}
+    environment.update(
+        {
+            field: str(cell_plan_lock[field])
+            for field in optional_fields
+            if isinstance(cell_plan_lock.get(field), str)
+            and cell_plan_lock[field].strip()
+        }
+    )
     return (
         str(cell_plan_lock["trace_schema_version"]),
-        {field: str(cell_plan_lock[field]) for field in environment_fields},
+        environment,
     )
 
 

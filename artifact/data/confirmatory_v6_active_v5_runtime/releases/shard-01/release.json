@@ -1,0 +1,131 @@
+{
+  "cell_plan_checksum": "a153d897cad66a9a878507380b44ba8529a90495b547a555d932f17277eec3b7",
+  "cell_plan_family": "primary_gamma",
+  "cell_plan_id": "confirmatory-active-v5-primary-shard-01",
+  "cell_plan_lock": {
+    "path": "artifact/data/confirmatory_v6_active_v5_runtime/locks/shard-01/cell_plan_lock.json",
+    "schema": "pact.cell-plan-lock/v2",
+    "sha256": "b5b51125342b2c188cbccc1fbf8e6c5988c651245a4f33b1156aba3e688e6bbb"
+  },
+  "deterministic_protocol_controls": {
+    "ablation_methods": [
+      "pact_no_prices",
+      "pact_congestion_only",
+      "pact_conflict_only",
+      "pact_log_linear"
+    ],
+    "activation_order_policy": "hash_shuffle_v1",
+    "analysis": {
+      "baseline_tie_breaking_policy": {
+        "central_greedy": "numeric_placement_order_v1",
+        "conflict_aware_greedy": "numeric_placement_order_v1",
+        "fixed_order_greedy": "numeric_placement_order_v1",
+        "ilp": "solver_deterministic_seeded_v1",
+        "independent_choice": "task_local_sha256_seeded_v1"
+      },
+      "bootstrap_samples": 10000,
+      "bootstrap_seed": 2027,
+      "confidence_level": 0.95,
+      "duplicate_cell_policy": "reject",
+      "endpoint_metric": "modeled_social_cost",
+      "estimand_lock_version": "v1",
+      "evidence_class": "confirmatory",
+      "exact_reference_max_tasks": 16,
+      "exact_reference_requires_verified_proof": true,
+      "exact_reference_status": "optimal",
+      "manifest_collapse_rule": "mean_within_manifest",
+      "missing_data_rule": "complete_registered_pairs",
+      "primary_cell_plan_family": "primary_gamma",
+      "primary_reference": "independent_choice",
+      "repository_aggregation_rule": "mean_then_repository_bootstrap",
+      "sample_size_adaptation": {
+        "allowed_actions": [
+          "keep",
+          "increase"
+        ],
+        "blinded_variance_only": true,
+        "block_size": 20,
+        "critical_value_alpha": 1.96,
+        "critical_value_power": 0.84,
+        "k_max": 40,
+        "k_min": 20,
+        "minimum_effect": 0.1
+      },
+      "sensitivity_cell_plan_family": "preregistered_sensitivity",
+      "sensitivity_gammas": [
+        0.25,
+        4.0
+      ],
+      "unit": "repository"
+    },
+    "gamma_sweep": [
+      0.25,
+      1.0,
+      4.0
+    ],
+    "ilp": {
+      "backend": "highs",
+      "cell_policy": "one_per_episode",
+      "logical_solver_seed_policy": "sha256_episode_slot_v1",
+      "process_time_limit_seconds": 6.0,
+      "relative_gap": 0.0,
+      "solver_time_limit_seconds": 5.0,
+      "threads": 1
+    },
+    "primary_gamma": 1.0,
+    "primary_methods": [
+      "independent_choice",
+      "fixed_order_greedy",
+      "conflict_aware_greedy",
+      "central_greedy",
+      "ilp",
+      "pact"
+    ],
+    "protocol_version": "runtime-confirmatory-v5",
+    "repetitions": 6,
+    "seed_namespace": "pact/runtime/confirmatory-v5",
+    "seed_slots": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "tie_breaking_policy": "method_registered_v1"
+  },
+  "evidence_class": "confirmatory",
+  "manifest_index": {
+    "path": "artifact/data/confirmatory_v6_active_v5_runtime/manifest_index.jsonl",
+    "sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec"
+  },
+  "partition": "confirmatory",
+  "protocol": {
+    "path": "artifact/configs/runtime_protocol_v5.yaml",
+    "sha256": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+    "version": "runtime-confirmatory-v5"
+  },
+  "release_checksum": "271ab95e4ee0edc2bbf9b042f191e0ac55af4ed1269fe0e2caa7788c4c21d48f",
+  "release_id": "confirmatory-active-v5-shard-01",
+  "release_lifecycle": "confirmatory",
+  "release_namespace": "pact/confirmatory/v6/active-v5/shard-01",
+  "result_schema_version": "pact.result/v5",
+  "runtime_image": {
+    "identity": "sha256:f37aa8edab4925aed771264713b26a7f49bb35aeca19b907837c83ac7b55395e",
+    "status": "immutable_digest"
+  },
+  "schema": "pact.active-v5-release/v1",
+  "source_metadata": {
+    "eligibility": "active_v5",
+    "evidence_class": "confirmatory",
+    "freeze_status": "FROZEN",
+    "lifecycle": "confirmatory",
+    "manifest_index_schema": "pact.active-v5-manifest-index/v1",
+    "partition": "confirmatory",
+    "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+    "protocol_version": "runtime-confirmatory-v5",
+    "schema": "pact.active-v5-source/v1",
+    "scientific_dataset_lock_sha256": "23c3ea3474e9c0e9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8f",
+    "scientific_dataset_root": "artifact/data/confirmatory_v6_frozen"
+  }
+}

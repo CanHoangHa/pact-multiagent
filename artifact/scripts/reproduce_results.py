@@ -9,6 +9,16 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+if str(REPO_ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "artifact"))
+
+from pact_artifact.analysis import ANALYSIS_SCOPES  # noqa: E402
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CORE_ABLATION_FAMILY,
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
+)
+
 
 def _run(arguments: list[str]) -> int:
     completed = subprocess.run(arguments, cwd=REPO_ROOT, check=False)
@@ -48,13 +58,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--generated-dir", default="manuscript/generated")
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument(
+        "--cell-plan-family",
+        choices=CELL_PLAN_FAMILIES,
+        default="primary_gamma",
+    )
+    parser.add_argument(
         "--analysis-scope",
-        choices=("PRIMARY", "ABLATION", "ALL"),
+        choices=ANALYSIS_SCOPES,
         required=True,
         help="explicit method population for the canonical analysis run",
     )
     parser.add_argument("--bootstrap-samples", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=2027)
+    parser.add_argument("--selection-root")
     parser.add_argument("--adjusted-model", action="store_true")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     parser.add_argument("--pilot-blinded", action="store_true")
@@ -95,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
         *,
         adjusted: bool = False,
         locks: list[str] | None = None,
+        family: str | None = None,
+        selection_root: str | None = None,
     ) -> list[str]:
         repeated = [item for path in inputs for item in ("--input", path)]
         command = [
@@ -109,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
             str(args.gamma),
             "--analysis-scope",
             scope,
+            "--cell-plan-family",
+            family or args.cell_plan_family,
             "--bootstrap-samples",
             str(args.bootstrap_samples),
             "--seed",
@@ -116,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
         ]
         for lock in locks or []:
             command.extend(("--cell-plan-lock", lock))
+        if selection_root:
+            command.extend(("--selection-root", selection_root))
         if adjusted:
             command.append("--adjusted-model")
         if args.allow_nonconfirmatory:
@@ -128,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
             args.summary,
             args.analysis_scope,
             adjusted=args.adjusted_model,
+            selection_root=args.selection_root,
         )
     ]
     if args.core_ablation_input:
@@ -160,12 +183,14 @@ def main(argv: list[str] | None = None) -> int:
                     args.core_ablation_input,
                     args.core_ablation_summary,
                     "CORE_ABLATION",
+                    family=CORE_ABLATION_FAMILY,
                 ),
                 analysis_command(
                     args.log_linear_input,
                     args.log_linear_summary,
                     "LOG_LINEAR",
                     locks=args.log_linear_lock,
+                    family=LOG_LINEAR_EXPLORATORY_FAMILY,
                 ),
             )
         )
@@ -212,12 +237,16 @@ def main(argv: list[str] | None = None) -> int:
         args.protocol,
         "--analysis-scope",
         args.analysis_scope,
+        "--cell-plan-family",
+        args.cell_plan_family,
         "--output-dir",
         args.figures,
     ]
     if args.allow_nonconfirmatory:
         table.append("--allow-nonconfirmatory")
         figures.append("--allow-nonconfirmatory")
+    if args.selection_root:
+        figures.extend(["--selection-root", args.selection_root])
     if _run(table) != 0:
         return 3
     if _run(figures) != 0:

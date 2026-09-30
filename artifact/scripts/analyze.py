@@ -16,9 +16,14 @@ from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
     adjusted_robustness_model,
     analyze,
+    log_linear_selection_provenance,
     read_episode_rows,
     read_locked_analysis_cells,
     write_summary,
+)
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
 )
 from pact_artifact.coordination.protocol import (  # noqa: E402
     DEFAULT_RUNTIME_PROTOCOL_PATH,
@@ -42,6 +47,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--gamma", type=float, default=None)
     parser.add_argument(
+        "--cell-plan-family",
+        choices=CELL_PLAN_FAMILIES,
+        default="primary_gamma",
+        help="cell-plan family bound to every input row",
+    )
+    parser.add_argument(
         "--analysis-scope",
         choices=ANALYSIS_SCOPES,
         default="ALL",
@@ -49,6 +60,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--bootstrap-samples", type=int, default=None)
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--selection-root",
+        help="locked pre-outcome selection package; required for log-linear sensitivity",
+    )
     parser.add_argument(
         "--pilot-blinded",
         action="store_true",
@@ -82,6 +97,25 @@ def main(argv: list[str] | None = None) -> int:
             if args.cell_plan_lock
             else None
         )
+        if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if not args.selection_root:
+                raise ValueError(
+                    "log-linear sensitivity analysis requires --selection-root"
+                )
+            selection = log_linear_selection_provenance(
+                rows, args.selection_root
+            )
+            selection_identity = str(selection["selection_identity_sha256"])
+            selection_lock_checksum = str(selection["selection_lock_checksum"])
+            selection_coverage = selection["coverage"]
+        else:
+            if args.selection_root:
+                raise ValueError(
+                    "--selection-root is only valid for log-linear sensitivity"
+                )
+            selection_identity = None
+            selection_lock_checksum = None
+            selection_coverage = None
         summary = analyze(
             rows,
             protocol=protocol,
@@ -89,8 +123,12 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap_samples=args.bootstrap_samples,
             seed=args.seed,
             allow_nonconfirmatory=args.allow_nonconfirmatory,
+            cell_plan_family=args.cell_plan_family,
             analysis_scope=args.analysis_scope,
             locked_cells=locked_cells,
+            selection_identity_sha256=selection_identity,
+            selection_lock_checksum=selection_lock_checksum,
+            selection_coverage=selection_coverage,
         )
         summary["input_files"] = [
             {

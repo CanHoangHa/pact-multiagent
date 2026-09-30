@@ -1,0 +1,30 @@
+{
+  "schema": "pact.superseded-artifact/v2",
+  "artifact_status": "superseded",
+  "analysis_eligibility": "audit_only",
+  "resume_eligible": false,
+  "artifact": "confirmatory_v6_active_v5_ablation_r1",
+  "supersession_ledger": "artifact/configs/supersession_ledger_v5.json",
+  "run_ids": [
+    "confirmatory-v6-active-v5-ablation-r1-shard-01",
+    "confirmatory-v6-active-v5-ablation-r1-shard-02",
+    "confirmatory-v6-active-v5-ablation-r1-shard-03",
+    "confirmatory-v6-active-v5-ablation-r1-shard-04"
+  ],
+  "execution_revision": "8f3521129a294eec875dc6554bbef6f19996995b",
+  "runbook_revision": "87f37cd2962f11452d78618243f931b5fe03178b",
+  "execution_image": "sha256:bedbd2a17a69c8a92705b5266fc4a7cbae1b2181edd327b4b053930b21575e39",
+  "release_zip_sha256": "6faf9e9797bd42d625af8c078907fb0a12d97fe05bfded11e7acd7bfad53afe7",
+  "reason": "approved log-linear feasibility rescope",
+  "replacement_release_families": [
+    "confirmatory_v6_active_v5_ablation_core_r2",
+    "confirmatory_v6_active_v5_log_linear_sensitivity_r1"
+  ],
+  "evidence_policy": {
+    "retain_partial_outputs": true,
+    "import_rows_into_replacement": false,
+    "inferential_analysis_allowed": false,
+    "operator_checksum_inventory": "ablation-r1-partial-output-checksums.sha256",
+    "inventory_status": "MUST_BE_CREATED_NEXT_TO_EACH_EXISTING_PARTIAL_OUTPUT_BEFORE_ARCHIVE_OR_MOVE"
+  }
+}

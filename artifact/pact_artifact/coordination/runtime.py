@@ -240,7 +240,9 @@ class RuntimeRunSpec:
             raise TypeError("protocol must be a RuntimeProtocol")
         if not isinstance(episode_id, str) or not episode_id.strip():
             raise ValueError("episode_id must be a non-empty string")
-        protocol.validate_method(method_id)
+        from .methods import EXTENSION_METHODS
+        if method_id not in EXTENSION_METHODS:
+            protocol.validate_method(method_id)
         protocol.validate_gamma(gamma)
         protocol._validate_slot(seed_slot)
         if (
@@ -318,7 +320,9 @@ class RuntimeRunSpec:
             raise ValueError("runtime protocol version does not match loaded RuntimeProtocol")
         if self.protocol_checksum != protocol.checksum:
             raise ValueError("runtime protocol checksum does not match loaded RuntimeProtocol")
-        protocol.validate_method(self.method_id)
+        from .methods import EXTENSION_METHODS
+        if self.method_id not in EXTENSION_METHODS:
+            protocol.validate_method(self.method_id)
         protocol.validate_gamma(self.gamma)
         protocol._validate_slot(self.seed_slot)
         protocol._validate_repetition(self.repetition_index)

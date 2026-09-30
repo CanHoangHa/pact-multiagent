@@ -25,6 +25,7 @@ from pact_artifact.coordination.execution_context import (
     verify_execution_cell,
     verify_execution_boundary,
 )
+from pact_artifact.coordination.extension import extension_episode
 from pact_artifact.coordination.parameters import load_parameters
 from pact_artifact.coordination.provenance import CellKey, canonical_json_sha256
 from pact_artifact.coordination.protocol import load_runtime_protocol
@@ -41,7 +42,7 @@ from pact_artifact.coordination.release_index import (
     ActiveManifestIndex,
     ManifestIndexRecord,
 )
-from pact_artifact.coordination.runner import AllocationRunner
+from pact_artifact.coordination.runner import AllocationRunner, ExtensionExecutionIdentity
 from pact_artifact.coordination.methods import IndependentChoice
 from pact_artifact.coordination.runtime import RuntimeRunSpec
 from pact_artifact.coordination.workload import (
@@ -200,6 +201,7 @@ def test_forged_context_surviving_pickle_is_rejected(monkeypatch, tmp_path):
         ("lock_checksum", "0" * 64, "lock"),
         ("partition", "confirmatory", "partition"),
         ("evidence_class", "confirmatory", "evidence"),
+        ("inference_class", "exploratory_sensitivity", "inference"),
         ("cell_plan_id", "other-plan", "cell"),
         ("cell_plan_checksum", "0" * 64, "cell"),
         ("authorized_manifest_ids", ("other-manifest",), "manifest"),
@@ -374,6 +376,22 @@ def test_valid_evidence_payload_round_trips_canonical_cells(monkeypatch, tmp_pat
 
     assert restored.authorized_cells == context.authorized_cells
     assert restored.to_payload() == payload
+
+
+def test_selection_identity_round_trips_in_execution_evidence(monkeypatch, tmp_path):
+    context, _key = _validated_test_context(monkeypatch, tmp_path)
+    exploratory = dataclasses.replace(
+        context,
+        inference_class="exploratory_sensitivity",
+        selection_identity_sha256="8" * 64,
+        selection_lock_checksum="9" * 64,
+    )
+
+    restored = VerifiedExecutionContext.from_payload(exploratory.to_payload())
+
+    assert restored.inference_class == "exploratory_sensitivity"
+    assert restored.selection_identity_sha256 == "8" * 64
+    assert restored.selection_lock_checksum == "9" * 64
 
 
 @pytest.mark.parametrize(
@@ -745,6 +763,98 @@ def test_active_release_load_to_verified_context_integration(
     assert first_event.release_checksum == worker_identity["release_checksum"]
     assert first_event.lock_checksum == worker_identity["lock_checksum"]
     assert first_event.lock_version == worker_identity["lock_version"]
+
+    extension = ExtensionExecutionIdentity(
+        revision="a" * 40,
+        tree_sha256="b" * 64,
+        image_id="sha256:" + "c" * 64,
+        package_lock_sha256="d" * 64,
+        package_set_sha256="e" * 64,
+    )
+    monkeypatch.setenv("PACT_BUILD_REVISION", extension.revision)
+    monkeypatch.setenv("PACT_BUILD_TREE_SHA256", extension.tree_sha256)
+    monkeypatch.setenv("PACT_EXECUTION_IMAGE", extension.image_id)
+    extension_runner = AllocationRunner(
+        episode,
+        run_id="extension-snapshot",
+        runtime_spec=spec,
+        allow_confirmatory=True,
+        trace_schema_version=schema,
+        environment_identity=environment,
+        execution_snapshot=snapshot,
+        extension_identity=extension,
+    )
+    extension_trace = extension_runner.run(
+        IndependentChoice(), tmp_path / "extension-events.jsonl"
+    ).trace_path
+    extension_event = next(iter(read_trace(extension_trace)))
+    assert extension_event.execution_revision == extension.revision
+    assert extension_event.repo_tree_checksum == extension.tree_sha256
+    assert extension_event.execution_image == extension.image_id
+    assert extension_event.package_lock_checksum == extension.package_lock_sha256
+    assert extension_event.package_set_checksum == extension.package_set_sha256
+    assert extension_event.release_checksum == first_event.release_checksum
+    assert extension_event.lock_checksum == first_event.lock_checksum
+
+    original_parameters = load_parameters()
+    bad_delay_classes = dict(original_parameters.delay_classes)
+    changed_class = next(iter(sorted(bad_delay_classes)))
+    bad_delay_classes[changed_class] = dataclasses.replace(
+        bad_delay_classes[changed_class],
+        alpha=bad_delay_classes[changed_class].alpha + 1.0,
+    )
+    bad_parameters = dataclasses.replace(
+        original_parameters, delay_classes=bad_delay_classes
+    )
+    bad_extension_episode = extension_episode(
+        manifest,
+        bad_parameters,
+        protocol,
+        method_id="alns",
+        seed_slot=0,
+        repetition_index=0,
+        solver_config={"method_config_hash": "f" * 64},
+    )
+
+    class ExtensionMethod:
+        name = "alns"
+
+        def __init__(self):
+            self.called = False
+
+        def run(self, instance, budget):
+            self.called = True
+            raise AssertionError("extension execution must not begin")
+
+    bad_method = ExtensionMethod()
+    bad_parameter_runner = AllocationRunner(
+        bad_extension_episode,
+        run_id="extension-bad-parameters",
+        runtime_spec=bad_extension_episode.runtime_spec,
+        allow_confirmatory=True,
+        trace_schema_version=schema,
+        environment_identity=environment,
+        execution_snapshot=snapshot,
+        extension_identity=extension,
+    )
+    with pytest.raises(ValueError, match="extension effective parameter checksum mismatch"):
+        bad_parameter_runner.run(
+            bad_method, tmp_path / "extension-bad-parameters.jsonl"
+        )
+    assert bad_method.called is False
+
+    monkeypatch.setenv("PACT_EXECUTION_IMAGE", "sha256:" + "f" * 64)
+    with pytest.raises(ValueError, match="image_id does not match"):
+        AllocationRunner(
+            episode,
+            run_id="bad-extension-image",
+            runtime_spec=spec,
+            allow_confirmatory=True,
+            trace_schema_version=schema,
+            environment_identity=environment,
+            execution_snapshot=snapshot,
+            extension_identity=extension,
+        )
 
 
 def test_real_sensitivity_snapshot_binds_each_gamma_parameters_checksum(tmp_path: Path):
