@@ -44,11 +44,9 @@ pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.te
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex
 ```
 
-
-
 ```Shell
-pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex && \
-bibtex build/main_revised_1 && \
-pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex && \
-pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_1.tex
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex && \
+bibtex build/main_revised_2 && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex && \
+pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex
 ```
