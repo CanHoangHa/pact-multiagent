@@ -20,6 +20,10 @@ from .protocol import RuntimeProtocol, iter_protocol_cells, load_runtime_protoco
 from .parameters import Parameters
 from .provenance import CellKey
 from .provenance import canonical_json_sha256
+from .cell_plan_families import (
+    CONFIRMATORY_INFERENCE_CLASS,
+    family_inference_class,
+)
 from .release_contract import (
     ACTIVE_RELEASE_SCHEMA,
     CELL_PLAN_LOCK_V2_SCHEMA,
@@ -321,6 +325,7 @@ class VerifiedExecutionContext:
     release_namespace: str
     partition: str
     evidence_class: str
+    inference_class: str
     cell_plan_id: str
     cell_plan_checksum: str
     authorized_manifest_ids: tuple[str, ...]
@@ -332,6 +337,8 @@ class VerifiedExecutionContext:
     authorized_manifest_records: tuple[dict[str, str], ...]
     parameters_path: Path | None = None
     plan_checksum: str = ""
+    selection_identity_sha256: str = ""
+    selection_lock_checksum: str = ""
 
     def __post_init__(self) -> None:
         # A frozen tuple of mutable dicts is still mutable through the dicts.
@@ -369,6 +376,7 @@ class VerifiedExecutionContext:
             },
             "partition": self.partition,
             "evidence_class": self.evidence_class,
+            "inference_class": self.inference_class,
             "cell_plan": {
                 "id": self.cell_plan_id,
                 "sha256": self.cell_plan_checksum,
@@ -377,6 +385,11 @@ class VerifiedExecutionContext:
             "manifests": [dict(record) for record in self.authorized_manifest_records],
             "result_schema_version": self.result_schema_version,
         }
+        if self.selection_identity_sha256:
+            payload["selection"] = {
+                "identity_sha256": self.selection_identity_sha256,
+                "lock_sha256": self.selection_lock_checksum,
+            }
         payload["plan_checksum"] = canonical_json_sha256(payload)
         return payload
 
@@ -415,6 +428,12 @@ class VerifiedExecutionContext:
         )
         if len(records) != len(manifests):
             raise ValueError("execution evidence manifest records are invalid")
+        selection = payload.get("selection")
+        if selection is not None and not isinstance(selection, Mapping):
+            raise ValueError("execution evidence selection is invalid")
+        inference_class = payload.get("inference_class")
+        if inference_class is None:
+            inference_class = CONFIRMATORY_INFERENCE_CLASS
         return cls(
             release_checksum=_sha256(release.get("sha256"), "release.sha256"),  # type: ignore[union-attr]
             lock_checksum=_sha256(lock.get("sha256"), "lock.sha256"),  # type: ignore[union-attr]
@@ -424,6 +443,7 @@ class VerifiedExecutionContext:
             release_namespace=_text(release.get("namespace"), "release.namespace"),  # type: ignore[union-attr]
             partition=_text(payload.get("partition"), "partition"),
             evidence_class=_text(payload.get("evidence_class"), "evidence_class"),
+            inference_class=_text(inference_class, "inference_class"),
             cell_plan_id=_text(plan.get("id"), "cell_plan.id"),  # type: ignore[union-attr]
             cell_plan_checksum=_sha256(plan.get("sha256"), "cell_plan.sha256"),  # type: ignore[union-attr]
             authorized_manifest_ids=tuple(record["manifest_id"] for record in records),
@@ -444,6 +464,16 @@ class VerifiedExecutionContext:
                 else Path(_text(sources.get("parameters_path"), "sources.parameters_path"))  # type: ignore[union-attr]
             ),
             plan_checksum=_sha256(payload.get("plan_checksum"), "plan_checksum"),
+            selection_identity_sha256=(
+                ""
+                if selection is None
+                else _sha256(selection.get("identity_sha256"), "selection.identity_sha256")
+            ),
+            selection_lock_checksum=(
+                ""
+                if selection is None
+                else _sha256(selection.get("lock_sha256"), "selection.lock_sha256")
+            ),
         )
 
     def to_payload(self) -> dict[str, Any]:
@@ -468,6 +498,16 @@ class VerifiedExecutionContext:
             }
             for record in selected.records
         )
+        provenance = lock["cell_plan"]["provenance"]
+        selection = provenance.get("selection_identity")
+        if selection is not None and not isinstance(selection, Mapping):
+            raise ValueError("cell-plan selection identity must be an object")
+        inference_class = str(
+            lock.get(
+                "inference_class",
+                family_inference_class(lock["cell_plan"]["cell_plan_family"]),
+            )
+        )
         context = cls(
             release_checksum=release["release_checksum"],
             lock_checksum=lock["lock_checksum"],
@@ -477,6 +517,7 @@ class VerifiedExecutionContext:
             release_namespace=release["release_namespace"],
             partition=selected.partition,
             evidence_class=selected.evidence_class,
+            inference_class=inference_class,
             cell_plan_id=lock["cell_plan"]["cell_plan_id"],
             cell_plan_checksum=lock["cell_plan"]["cell_plan_checksum"],
             authorized_manifest_ids=tuple(
@@ -489,6 +530,12 @@ class VerifiedExecutionContext:
             manifest_paths=tuple(manifest_paths),
             authorized_manifest_records=records,
             parameters_path=parameters_path,
+            selection_identity_sha256=(
+                "" if selection is None else str(selection["selection_identity_sha256"])
+            ),
+            selection_lock_checksum=(
+                "" if selection is None else str(selection["sha256"])
+            ),
         )
         return dataclasses.replace(
             context,
@@ -617,6 +664,11 @@ _WORKER_ENVIRONMENT_FIELDS = (
     "python_implementation",
     "python_version",
     "solver_identity_checksum",
+    "inference_class",
+)
+_OPTIONAL_WORKER_ENVIRONMENT_FIELDS = (
+    "selection_identity_sha256",
+    "selection_lock_checksum",
 )
 
 
@@ -644,6 +696,12 @@ def _canonical_worker_lock_identity_from_binding(
         "manifest_index_sha256": str(index["sha256"]),
         "partition": str(lock["partition"]),
         "evidence_class": str(lock["evidence_class"]),
+        "inference_class": str(
+            lock.get(
+                "inference_class",
+                family_inference_class(plan["cell_plan_family"]),
+            )
+        ),
         "cell_plan_id": str(plan["cell_plan_id"]),
         "cell_plan_family": str(plan["cell_plan_family"]),
         "cell_plan_checksum": str(plan["cell_plan_checksum"]),
@@ -665,6 +723,17 @@ def _canonical_worker_lock_identity_from_binding(
             result[field] = str(provenance[field])
     if "repo_tree_sha256" in provenance:
         result["repo_tree_checksum"] = str(provenance["repo_tree_sha256"])
+    selection = provenance.get("selection_identity")
+    if selection is not None:
+        if not isinstance(selection, Mapping):
+            raise ValueError("cell-plan selection identity must be an object")
+        result["selection_identity_sha256"] = _sha256(
+            selection.get("selection_identity_sha256"),
+            "selection_identity.selection_identity_sha256",
+        )
+        result["selection_lock_checksum"] = _sha256(
+            selection.get("sha256"), "selection_identity.sha256"
+        )
     runtime_image = lock.get("runtime_image")
     if isinstance(runtime_image, Mapping) and isinstance(runtime_image.get("identity"), str):
         result["execution_image"] = runtime_image["identity"]
@@ -810,9 +879,17 @@ def canonical_worker_runner_identity(
         raise ValueError(
             f"canonical v2 lock lacks trace environment identity {missing}"
         )
+    environment = {field: expected[field] for field in _WORKER_ENVIRONMENT_FIELDS}
+    environment.update(
+        {
+            field: expected[field]
+            for field in _OPTIONAL_WORKER_ENVIRONMENT_FIELDS
+            if field in expected
+        }
+    )
     return (
         expected["trace_schema_version"],
-        {field: expected[field] for field in _WORKER_ENVIRONMENT_FIELDS},
+        environment,
     )
 
 

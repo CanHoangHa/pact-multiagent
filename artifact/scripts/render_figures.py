@@ -16,8 +16,13 @@ if str(REPO_ROOT / "artifact") not in sys.path:
 
 from pact_artifact.analysis import (  # noqa: E402
     ANALYSIS_SCOPES,
+    log_linear_selection_provenance,
     read_episode_rows,
     validate_analysis_inputs,
+)
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
 )
 from pact_artifact.coordination.evaluator import (  # noqa: E402
     is_exact_reference_eligible,
@@ -170,9 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         help="cell-plan family matching the analysis summary",
     )
+    parser.add_argument("--selection-root")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -203,6 +209,37 @@ def main(argv: list[str] | None = None) -> int:
                 f"{args.cell_plan_family!r} != {summary_family!r}"
             )
         cell_plan_family = args.cell_plan_family or summary_family
+        if cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if not args.selection_root:
+                raise ValueError(
+                    "log-linear sensitivity figures require --selection-root"
+                )
+            selection = log_linear_selection_provenance(rows, args.selection_root)
+            selection_identity = str(selection["selection_identity_sha256"])
+            selection_lock_checksum = str(selection["selection_lock_checksum"])
+            if provenance.get("selection_identity_sha256") != selection_identity:
+                raise ValueError(
+                    "selection identity does not match the analysis summary"
+                )
+            if provenance.get("selection_lock_checksum") != selection_lock_checksum:
+                raise ValueError(
+                    "selection lock checksum does not match the analysis summary"
+                )
+            if (
+                summary.get("analysis_classification") != "exploratory"
+                or summary.get("inference_class") != "exploratory_sensitivity"
+                or summary.get("reportable") is not False
+            ):
+                raise ValueError(
+                    "log-linear sensitivity summary must be non-reportable exploratory"
+                )
+        elif args.selection_root:
+            raise ValueError(
+                "--selection-root is only valid for log-linear sensitivity"
+            )
+        else:
+            selection_identity = None
+            selection_lock_checksum = None
         current_input_checksums = [
             hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in args.input
         ]
@@ -217,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
             allow_nonconfirmatory=args.allow_nonconfirmatory,
             analysis_scope=analysis_scope,
             cell_plan_family=cell_plan_family,
+            selection_identity_sha256=selection_identity,
+            selection_lock_checksum=selection_lock_checksum,
         )
         evidence = sorted({row["evidence_class"] for row in rows})
         if evidence != ["confirmatory"] and not args.allow_nonconfirmatory:
@@ -252,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
             "evidence_classes": evidence,
             "reportable": bool(summary.get("reportable", evidence == ["confirmatory"])),
             "analysis_scope": analysis_scope,
+            "analysis_classification": summary.get("analysis_classification"),
+            "inference_class": summary.get("inference_class"),
+            "selection_identity_sha256": selection_identity,
+            "selection_lock_checksum": selection_lock_checksum,
             "analysis_protocol_checksum": analysis_checksum,
             "protocol_checksum": provenance.get("protocol_checksum"),
             "method_registry_checksum": provenance.get("method_registry_checksum"),

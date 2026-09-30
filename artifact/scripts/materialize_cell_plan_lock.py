@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import inspect
 from importlib import metadata as package_metadata
 import json
 import os
@@ -29,6 +30,13 @@ ARTIFACT_ROOT = REPO_ROOT / "artifact"
 if str(ARTIFACT_ROOT) not in sys.path:
     sys.path.insert(0, str(ARTIFACT_ROOT))
 
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+    SCALAR_PARAMETER_FAMILIES,
+    SENSITIVITY_FAMILY,
+    family_path_token,
+    family_semantics,
+)
 from pact_artifact.coordination.parameters import load_parameters  # noqa: E402
 from pact_artifact.coordination.methods.ilp import (  # noqa: E402
     approved_solver_identity,
@@ -36,6 +44,8 @@ from pact_artifact.coordination.methods.ilp import (  # noqa: E402
     solver_identity_checksum,
     validate_solver_protocol,
 )
+from pact_artifact.coordination.methods import RUNNABLE_METHODS  # noqa: E402
+from pact_artifact.game import PactEngine, PactRunConfig  # noqa: E402
 from pact_artifact.coordination.protocol import (  # noqa: E402
     approved_solver_profile,
     iter_protocol_cells,
@@ -72,10 +82,14 @@ from pact_artifact.coordination.trace.schema import TRACE_SCHEMA_VERSION  # noqa
 
 SCHEMA = CELL_PLAN_LOCK_V2_SCHEMA
 LOCK_VERSION = 2
-PRIMARY_FAMILY = "primary_gamma"
-ABLATION_FAMILY = "primary_ablation"
-SENSITIVITY_FAMILY = "preregistered_sensitivity"
-FAMILIES = (PRIMARY_FAMILY, ABLATION_FAMILY, SENSITIVITY_FAMILY)
+FAMILIES = CELL_PLAN_FAMILIES
+PACT_IMPLEMENTATION_METHODS = (
+    "pact",
+    "pact_no_prices",
+    "pact_congestion_only",
+    "pact_conflict_only",
+    "pact_log_linear",
+)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -89,6 +103,51 @@ def sha256_file(path: str | Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def method_implementation_inventory(repo_root: str | Path) -> dict[str, Any]:
+    """Hash executable PACT/ablation source bytes and bind each factory identity."""
+
+    root = Path(repo_root).resolve()
+    engine_sources = (PactEngine, PactRunConfig)
+    records: list[dict[str, Any]] = []
+    for method_id in PACT_IMPLEMENTATION_METHODS:
+        factory = RUNNABLE_METHODS[method_id]
+        source_paths: dict[str, Path] = {}
+        for source_type in (factory, *engine_sources):
+            raw_path = inspect.getsourcefile(source_type)
+            if raw_path is None:
+                raise ValueError(
+                    f"cannot locate implementation source for {source_type!r}"
+                )
+            source = Path(raw_path).resolve()
+            try:
+                relative = source.relative_to(root).as_posix()
+            except ValueError as error:
+                raise ValueError(
+                    f"implementation source escapes repository: {source}"
+                ) from error
+            source_paths[relative] = source
+        sources = [
+            {"path": relative, "sha256": sha256_file(source)}
+            for relative, source in sorted(source_paths.items())
+        ]
+        descriptor = {
+            "method_id": method_id,
+            "factory": f"{factory.__module__}.{factory.__qualname__}",
+            "sources": sources,
+        }
+        records.append(
+            {
+                **descriptor,
+                "implementation_sha256": canonical_json_sha256(descriptor),
+            }
+        )
+    return {
+        "schema": "pact.method-implementation-inventory/v1",
+        "methods": records,
+        "inventory_sha256": canonical_json_sha256(records),
+    }
 
 
 def _posix_path(value: str | Path) -> str:
@@ -360,6 +419,7 @@ def build_lock(
     trace_schema_version: str = TRACE_SCHEMA_VERSION,
     manifest_index_reference: str | None = None,
     runtime_image_identity: Mapping[str, Any] | None = None,
+    selection_identity: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build one lock payload, deriving every content checksum from inputs."""
 
@@ -385,11 +445,7 @@ def build_lock(
     journal = _posix_path(journal_path)
     if output == journal:
         raise ValueError("output and journal paths must be distinct")
-    family_token = {
-        PRIMARY_FAMILY: "primary",
-        ABLATION_FAMILY: "ablation",
-        SENSITIVITY_FAMILY: "sensitivity",
-    }[cell_plan_family]
+    family_token = family_path_token(cell_plan_family)
     _require_binding_token(output, family_token, "output_path")
     _require_binding_token(journal, family_token, "journal_path")
     _require_binding_token(output, run_id, "output_path")
@@ -453,23 +509,8 @@ def build_lock(
     manifest_list_checksum = canonical_json_sha256(manifest_paths)
     bundle_checksum = canonical_json_sha256(path_records)
 
-    if cell_plan_family == PRIMARY_FAMILY:
-        gamma_values = (float(protocol.primary_gamma),)
-        method_ids = frozenset(protocol.primary_methods)
-    elif cell_plan_family == ABLATION_FAMILY:
-        gamma_values = (float(protocol.primary_gamma),)
-        method_ids = frozenset(("pact", *protocol.ablation_methods))
-    else:
-        gamma_values = tuple(
-            float(gamma)
-            for gamma in protocol.gamma_sweep
-            if float(gamma) != float(protocol.primary_gamma)
-        )
-        if not gamma_values:
-            raise ValueError("sensitivity cell-plan has no registered non-primary gamma")
-        method_ids = frozenset((*protocol.primary_methods, *protocol.ablation_methods))
-
-    gamma_set = frozenset(gamma_values)
+    semantics = family_semantics(protocol, cell_plan_family)
+    gamma_values = semantics.gamma_values
     keys = tuple(
         CellKey(
             manifest_id=cell.episode_id,
@@ -480,7 +521,7 @@ def build_lock(
         )
         for record in records
         for cell in iter_protocol_cells(protocol, record["manifest_id"])
-        if float(cell.gamma) in gamma_set and cell.method_id in method_ids
+        if semantics.includes(cell)
     )
     reject_duplicate_cell_keys(keys)
     canonical_keys = canonical_cell_key_payloads(keys)
@@ -492,7 +533,7 @@ def build_lock(
     }
     parameters_checksum = (
         effective_parameters[f"{float(protocol.primary_gamma):g}"]
-        if cell_plan_family in (PRIMARY_FAMILY, ABLATION_FAMILY)
+        if cell_plan_family in SCALAR_PARAMETER_FAMILIES
         else canonical_json_sha256(effective_parameters)
     )
     measured_solver, solver_checksum = _solver_identity(protocol, solver_identity)
@@ -546,6 +587,8 @@ def build_lock(
         "cell_plan_family": cell_plan_family,
         "gamma_values": list(gamma_values),
         "method_ids": sorted({key.method_id for key in keys}),
+        "seed_slots": list(semantics.seed_slots),
+        "repetitions": list(semantics.repetitions),
         "manifest_ids": sorted({key.manifest_id for key in keys}),
         "cell_count": len(keys),
         "cell_keys": canonical_keys,
@@ -586,6 +629,15 @@ def build_lock(
         "solver_identity_checksum": environment["solver_identity_checksum"],
         "source_metadata": source_metadata,
     }
+    implementation_inventory = method_implementation_inventory(repo_root)
+    contract_provenance["method_implementation_inventory"] = (
+        implementation_inventory["methods"]
+    )
+    contract_provenance["method_implementation_inventory_checksum"] = (
+        implementation_inventory["inventory_sha256"]
+    )
+    if selection_identity is not None:
+        contract_provenance["selection_identity"] = dict(selection_identity)
     payload = build_cell_plan_lock_v2(
         release_id=release_id,
         release_namespace=release_namespace,

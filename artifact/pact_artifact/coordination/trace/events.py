@@ -108,6 +108,9 @@ class CanonicalEvent:
     python_implementation: str = ''
     python_version: str = ''
     solver_identity_checksum: str = ''
+    inference_class: str = ''
+    selection_identity_sha256: str = ''
+    selection_lock_checksum: str = ''
     release_id: str = ''
     release_checksum: str = ''
     lock_checksum: str = ''
@@ -192,6 +195,9 @@ class CanonicalEvent:
             python_implementation=self.python_implementation,
             python_version=self.python_version,
             solver_identity_checksum=self.solver_identity_checksum,
+            inference_class=self.inference_class,
+            selection_identity_sha256=self.selection_identity_sha256,
+            selection_lock_checksum=self.selection_lock_checksum,
             release_id=self.release_id,
             release_checksum=self.release_checksum,
             lock_checksum=self.lock_checksum,
@@ -240,6 +246,8 @@ class CanonicalEvent:
                     **{name: getattr(self, name) for name in TRACE_ENVIRONMENT_FIELDS},
                     'python_implementation': self.python_implementation,
                     'resource_contract_identity': self.resource_contract_identity,
+                    'selection_identity_sha256': self.selection_identity_sha256,
+                    'selection_lock_checksum': self.selection_lock_checksum,
                 }
             )
             if self.runtime_protocol_version == 'runtime-confirmatory-v5' and self.release_id:
@@ -300,6 +308,9 @@ class CanonicalEvent:
             python_implementation=payload.get('python_implementation', ''),
             python_version=payload.get('python_version', ''),
             solver_identity_checksum=payload.get('solver_identity_checksum', ''),
+            inference_class=payload.get('inference_class', ''),
+            selection_identity_sha256=payload.get('selection_identity_sha256', ''),
+            selection_lock_checksum=payload.get('selection_lock_checksum', ''),
             release_id=payload.get('release_id', ''),
             release_checksum=payload.get('release_checksum', ''),
             lock_checksum=payload.get('lock_checksum', ''),

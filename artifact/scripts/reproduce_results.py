@@ -9,6 +9,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+if str(REPO_ROOT / "artifact") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "artifact"))
+
+from pact_artifact.analysis import ANALYSIS_SCOPES  # noqa: E402
+from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
+    CELL_PLAN_FAMILIES,
+)
+
 
 def _run(arguments: list[str]) -> int:
     completed = subprocess.run(arguments, cwd=REPO_ROOT, check=False)
@@ -29,17 +37,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument(
         "--cell-plan-family",
-        choices=("primary_gamma", "primary_ablation", "preregistered_sensitivity"),
+        choices=CELL_PLAN_FAMILIES,
         default="primary_gamma",
     )
     parser.add_argument(
         "--analysis-scope",
-        choices=("PRIMARY", "ABLATION", "ALL"),
+        choices=ANALYSIS_SCOPES,
         required=True,
         help="explicit method population for the canonical analysis run",
     )
     parser.add_argument("--bootstrap-samples", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=2027)
+    parser.add_argument("--selection-root")
     parser.add_argument("--adjusted-model", action="store_true")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     parser.add_argument("--pilot-blinded", action="store_true")
@@ -77,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         analyze.append("--adjusted-model")
     if args.allow_nonconfirmatory:
         analyze.append("--allow-nonconfirmatory")
+    if args.selection_root:
+        analyze.extend(["--selection-root", args.selection_root])
     if _run(analyze) != 0:
         return 2
 
@@ -106,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.allow_nonconfirmatory:
         table.append("--allow-nonconfirmatory")
         figures.append("--allow-nonconfirmatory")
+    if args.selection_root:
+        figures.extend(["--selection-root", args.selection_root])
     if _run(table) != 0:
         return 3
     if _run(figures) != 0:

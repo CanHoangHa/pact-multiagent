@@ -264,6 +264,21 @@ def test_ablation_study_alias_selects_exact_registered_methods(monkeypatch, tmp_
     assert "ilp" not in {item[2] for item in plan}
 
 
+def test_rescoped_ablation_aliases_are_exact_and_exclude_ilp() -> None:
+    assert run_slice._resolve_method_names("ablation-core") == [
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only",
+    ]
+    assert run_slice._resolve_method_names("log-linear-sensitivity") == [
+        "pact",
+        "pact_log_linear",
+    ]
+    assert "ilp" not in run_slice._resolve_method_names("ablation-core")
+    assert "ilp" not in run_slice._resolve_method_names("log-linear-sensitivity")
+
+
 def test_locked_plan_rejects_requested_method_outside_lock(monkeypatch, tmp_path):
     manifest = _Manifest("episode")
     episode = SimpleNamespace(manifest=manifest)

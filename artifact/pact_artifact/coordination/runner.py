@@ -178,7 +178,11 @@ class AllocationRunner:
         supplied_environment = dict(environment_identity or {})
         unknown_environment = set(supplied_environment) - set(
             ACTIVE_RUNTIME_ENVIRONMENT_FIELDS
-        ) - {"resource_contract_identity"}
+        ) - {
+            "resource_contract_identity",
+            "selection_identity_sha256",
+            "selection_lock_checksum",
+        }
         if unknown_environment:
             raise ValueError(
                 f'unknown trace environment fields: {sorted(unknown_environment)}'
@@ -279,6 +283,16 @@ class AllocationRunner:
             )
             for field_name in environment_fields
         }
+        for field_name in (
+            'selection_identity_sha256',
+            'selection_lock_checksum',
+        ):
+            value = self.environment_identity.get(
+                field_name,
+                os.environ.get('PACT_' + field_name.upper(), ''),
+            )
+            if value:
+                environment[field_name] = value
         if self.trace_schema_version != TRACE_SCHEMA_VERSION:
             environment = {
                 field_name: '' for field_name in TRACE_ENVIRONMENT_FIELDS

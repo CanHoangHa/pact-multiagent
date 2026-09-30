@@ -56,18 +56,43 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
         raise ValueError("summary is missing analysis_protocol_checksum")
     if provenance.get("analysis_protocol_checksum") != analysis_checksum:
         raise ValueError("summary analysis provenance checksum does not match")
-    if not summary.get("reportable", evidence == ["confirmatory"]):
-        if not allow_nonconfirmatory:
-            raise ValueError("refusing non-reportable analysis summary")
     analysis_scope = str(summary.get("analysis_scope", "ALL")).strip().upper()
-    if analysis_scope == "ABLATION":
+    authorized_exploratory = (
+        analysis_scope == "LOG_LINEAR_EXPLORATORY"
+        and evidence == ["confirmatory"]
+        and summary.get("analysis_classification") == "exploratory"
+        and summary.get("inference_class") == "exploratory_sensitivity"
+        and summary.get("reportable") is False
+    )
+    if not summary.get("reportable", evidence == ["confirmatory"]):
+        if not allow_nonconfirmatory and not authorized_exploratory:
+            raise ValueError("refusing non-reportable analysis summary")
+    ablation_scopes = {
+        "ABLATION": (
+            {
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+                "pact_log_linear",
+            },
+            "RQ3: relative cost difference versus deterministic PACT",
+        ),
+        "ABLATION_CORE": (
+            {
+                "pact_no_prices",
+                "pact_congestion_only",
+                "pact_conflict_only",
+            },
+            "RQ3 core: relative cost difference versus deterministic PACT",
+        ),
+        "LOG_LINEAR_EXPLORATORY": (
+            {"pact_log_linear"},
+            "Exploratory sensitivity: log-linear versus deterministic PACT",
+        ),
+    }
+    if analysis_scope in ablation_scopes:
         items = summary.get("ablations", [])
-        expected = {
-            "pact_no_prices",
-            "pact_congestion_only",
-            "pact_conflict_only",
-            "pact_log_linear",
-        }
+        expected, title = ablation_scopes[analysis_scope]
         observed = {
             str(item.get("method", ""))
             for item in items
@@ -75,16 +100,28 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
         }
         if observed != expected or len(items) != len(expected):
             raise ValueError(
-                "ABLATION summary must contain exactly four PACT contrasts"
+                f"{analysis_scope} summary has the wrong PACT contrasts"
             )
-        warning = "" if summary.get("reportable", evidence == ["confirmatory"]) else (
-            "% NON-REPORTABLE NON-CONFIRMATORY SMOKE OUTPUT\n"
+        if (
+            analysis_scope == "LOG_LINEAR_EXPLORATORY"
+            and not authorized_exploratory
+        ):
+            raise ValueError(
+                "log-linear sensitivity summary must be non-reportable exploratory"
+            )
+        warning = (
+            "% NON-REPORTABLE EXPLORATORY SENSITIVITY OUTPUT\n"
+            if authorized_exploratory
+            else ""
+            if summary.get("reportable", evidence == ["confirmatory"])
+            else "% NON-REPORTABLE NON-CONFIRMATORY SMOKE OUTPUT\n"
         )
         metadata = (
             f"% analysis_protocol_checksum={analysis_checksum}\n"
             f"% protocol_checksum={provenance.get('protocol_checksum', '--')}\n"
             f"% method_registry_checksum={provenance.get('method_registry_checksum', '--')}\n"
             f"% parameters_checksums={json.dumps(provenance.get('parameters_checksums', []), sort_keys=True)}\n"
+            f"% selection_coverage={json.dumps(summary.get('selection_coverage'), sort_keys=True)}\n"
             f"% exclusions={json.dumps(summary.get('exclusions', {}), sort_keys=True)}\n"
         )
         sources = "".join(
@@ -97,7 +134,7 @@ def render(summary: dict, *, allow_nonconfirmatory: bool = False) -> str:
             + metadata
             + sources
             + _effect_table(
-                "RQ3: relative cost difference versus deterministic PACT",
+                title,
                 "Relative difference",
                 items,
             )

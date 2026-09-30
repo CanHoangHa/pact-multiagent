@@ -23,6 +23,14 @@ from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
+from .cell_plan_families import (
+    CELL_PLAN_FAMILIES,
+    INFERENCE_CLASSES,
+    LOG_LINEAR_EXPLORATORY_FAMILY,
+    SINGLE_GAMMA_FAMILIES,
+    family_inference_class,
+)
+
 from .protocol import RuntimeProtocol, load_runtime_protocol, require_approved_runtime_protocol
 from .provenance import (
     CellKey,
@@ -164,13 +172,97 @@ def _validate_partition_evidence(partition: Any, evidence_class: Any) -> tuple[s
 
 def _validate_cell_family(value: Any) -> str:
     value = _text(value, "cell_plan_family")
-    if value not in (
-        "primary_gamma",
-        "primary_ablation",
-        "preregistered_sensitivity",
-    ):
+    if value not in CELL_PLAN_FAMILIES:
         raise ValueError("cell_plan_family is unknown")
     return value
+
+
+def _validate_inference_class(value: Any, family: str) -> str:
+    expected = family_inference_class(family)
+    if value is None:
+        return expected
+    inference_class = _text(value, "inference_class")
+    if inference_class not in INFERENCE_CLASSES:
+        raise ValueError("inference_class is unknown")
+    if inference_class != expected:
+        raise ValueError("inference_class does not match cell-plan family")
+    return inference_class
+
+
+def _selection_identity(value: Any) -> dict[str, str]:
+    if not isinstance(value, Mapping):
+        raise ValueError("selection_identity must be an object")
+    return {
+        "path": normalize_contract_path(value.get("path"), "selection_identity.path"),
+        "sha256": _sha256(value.get("sha256"), "selection_identity.sha256"),
+        "selection_identity_sha256": _sha256(
+            value.get("selection_identity_sha256"),
+            "selection_identity.selection_identity_sha256",
+        ),
+    }
+
+
+def _validate_method_implementation_inventory(
+    provenance: Mapping[str, Any],
+) -> None:
+    inventory = provenance.get("method_implementation_inventory")
+    checksum = provenance.get("method_implementation_inventory_checksum")
+    if inventory is None and checksum is None:
+        return
+    if not isinstance(inventory, Sequence) or isinstance(
+        inventory, (str, bytes)
+    ):
+        raise ValueError("method implementation inventory must be a list")
+    expected_methods = (
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only",
+        "pact_log_linear",
+    )
+    normalized: list[dict[str, Any]] = []
+    for index, item in enumerate(inventory):
+        if not isinstance(item, Mapping):
+            raise ValueError("method implementation inventory item must be an object")
+        method_id = _text(item.get("method_id"), f"inventory[{index}].method_id")
+        factory = _text(item.get("factory"), f"inventory[{index}].factory")
+        sources = item.get("sources")
+        if not isinstance(sources, Sequence) or isinstance(sources, (str, bytes)):
+            raise ValueError("method implementation inventory sources must be a list")
+        normalized_sources = [
+            {
+                "path": normalize_contract_path(
+                    source.get("path"), f"inventory[{index}].source.path"
+                ),
+                "sha256": _sha256(
+                    source.get("sha256"), f"inventory[{index}].source.sha256"
+                ),
+            }
+            for source in sources
+            if isinstance(source, Mapping)
+        ]
+        if len(normalized_sources) != len(sources) or not normalized_sources:
+            raise ValueError("method implementation inventory sources are invalid")
+        descriptor = {
+            "method_id": method_id,
+            "factory": factory,
+            "sources": normalized_sources,
+        }
+        implementation_sha256 = canonical_json_sha256(descriptor)
+        if _sha256(
+            item.get("implementation_sha256"),
+            f"inventory[{index}].implementation_sha256",
+        ) != implementation_sha256:
+            raise ValueError("method implementation inventory identity mismatch")
+        normalized.append(
+            {**descriptor, "implementation_sha256": implementation_sha256}
+        )
+    if tuple(item["method_id"] for item in normalized) != expected_methods:
+        raise ValueError("method implementation inventory has wrong method set or order")
+    if _sha256(
+        checksum, "method_implementation_inventory_checksum"
+    ) != canonical_json_sha256(normalized):
+        raise ValueError("method implementation inventory checksum mismatch")
 
 
 def _cell_key_payloads(keys: Sequence[CellKey]) -> list[dict[str, Any]]:
@@ -351,6 +443,10 @@ def _validate_release_payload(
     cell_plan_id = _text(result.get("cell_plan_id"), "cell_plan_id")
     cell_plan_family = _validate_cell_family(result.get("cell_plan_family"))
     cell_plan_checksum = _sha256(result.get("cell_plan_checksum"), "cell_plan_checksum")
+    inference_was_bound = "inference_class" in result
+    inference_class = _validate_inference_class(
+        result.get("inference_class"), cell_plan_family
+    )
     result_schema_version = _text(
         result.get("result_schema_version"), "result_schema_version"
     )
@@ -394,6 +490,8 @@ def _validate_release_payload(
             "runtime_image": image,
         }
     )
+    if inference_was_bound:
+        result["inference_class"] = inference_class
     checksum = canonical_json_sha256(canonical_release_checksum_payload(result))
     supplied = result.get("release_checksum")
     if require_checksum:
@@ -402,6 +500,8 @@ def _validate_release_payload(
         if _sha256(supplied, "release_checksum") != checksum:
             raise ValueError("release_checksum does not match canonical payload")
     result["release_checksum"] = checksum
+    if inference_was_bound:
+        result["inference_class"] = inference_class
     return result
 
 
@@ -423,6 +523,7 @@ def build_release_descriptor(
     source_metadata: Mapping[str, Any],
     deterministic_controls: Mapping[str, Any] | None,
     runtime_image_identity: Mapping[str, Any],
+    inference_class: str | None = None,
 ) -> dict[str, Any]:
     approved_protocol_object = _resolve_approved_protocol(protocol_source)
     derived_controls = derive_protocol_controls(approved_protocol_object)
@@ -435,6 +536,9 @@ def build_release_descriptor(
     approved_protocol = _protocol_identity(approved_protocol_object)
     if protocol.get("version") != approved_protocol["version"] or protocol.get("sha256") != approved_protocol["sha256"]:
         raise ValueError("release protocol identity does not match approved protocol")
+    normalized_inference = _validate_inference_class(
+        inference_class, cell_plan_family
+    )
     payload = {
         "schema": ACTIVE_RELEASE_SCHEMA,
         "release_id": release_id,
@@ -447,6 +551,7 @@ def build_release_descriptor(
         "cell_plan_lock": dict(cell_plan_lock_reference),
         "cell_plan_id": cell_plan_id,
         "cell_plan_family": cell_plan_family,
+        "inference_class": normalized_inference,
         "cell_plan_checksum": cell_plan_checksum,
         "result_schema_version": result_schema_version,
         "deterministic_protocol_controls": derived_controls,
@@ -509,6 +614,8 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
         raise ValueError("cell_plan must be an object")
     cell_plan_id = _text(cell_plan.get("cell_plan_id"), "cell_plan.cell_plan_id")
     family = _validate_cell_family(cell_plan.get("cell_plan_family"))
+    inference_was_bound = "inference_class" in result
+    inference_class = _validate_inference_class(result.get("inference_class"), family)
     keys = parse_cell_keys(cell_plan.get("cell_keys"))
     expected_plan_checksum = CellPlanLock.checksum_for(keys)
     plan_checksum = _sha256(
@@ -562,6 +669,18 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
         raise ValueError("cell-plan partition provenance mismatch")
     if provenance.get("evidence_class") != evidence_class:
         raise ValueError("cell-plan evidence provenance mismatch")
+    provenance_inference = _validate_inference_class(
+        provenance.get("inference_class"), family
+    )
+    if provenance_inference != inference_class:
+        raise ValueError("cell-plan inference provenance mismatch")
+    selection = provenance.get("selection_identity")
+    if family == LOG_LINEAR_EXPLORATORY_FAMILY:
+        provenance = deepcopy(dict(provenance))
+        provenance["selection_identity"] = _selection_identity(selection)
+    elif selection is not None:
+        raise ValueError("selection identity is valid only for log-linear exploratory")
+    _validate_method_implementation_inventory(provenance)
     image = _image_identity(result.get("runtime_image"), "confirmatory" if evidence_class == "confirmatory" else "development_rehearsal")
     normalized_cell_plan = deepcopy(dict(cell_plan))
     normalized_cell_plan.update(
@@ -594,6 +713,8 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
             "runtime_image": image,
         }
     )
+    if inference_was_bound:
+        result["inference_class"] = inference_class
     checksum = canonical_json_sha256(canonical_lock_checksum_payload(result))
     supplied = result.get("lock_checksum")
     if require_checksum:
@@ -602,6 +723,8 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
         if _sha256(supplied, "lock_checksum") != checksum:
             raise ValueError("lock_checksum does not match canonical payload")
     result["lock_checksum"] = checksum
+    if inference_was_bound:
+        result["inference_class"] = inference_class
     return result
 
 
@@ -619,14 +742,16 @@ def build_cell_plan_lock_v2(
     cell_plan_provenance: Mapping[str, Any],
     source_metadata: Mapping[str, Any],
     runtime_image_identity: Mapping[str, Any],
+    inference_class: str | None = None,
 ) -> dict[str, Any]:
     protocol = _identity(protocol_identity, "protocol", version=True)
     index = _identity(manifest_index_identity, "manifest_index")
     partition, evidence_class = _validate_partition_evidence(partition, evidence_class)
     keys = reject_duplicate_cell_keys(tuple(cell_keys))
     family = _validate_cell_family(cell_plan_family)
+    normalized_inference = _validate_inference_class(inference_class, family)
     gamma_values = {key.gamma for key in keys}
-    if family in {"primary_gamma", "primary_ablation"} and len(gamma_values) != 1:
+    if family in SINGLE_GAMMA_FAMILIES and len(gamma_values) != 1:
         raise ValueError(f"{family} must contain exactly one gamma")
     provenance = _json_mapping(cell_plan_provenance, "cell_plan_provenance")
     from .release_index import validate_active_v5_source_metadata
@@ -646,8 +771,14 @@ def build_cell_plan_lock_v2(
             "manifest_index_checksum": index["sha256"],
             "partition": partition,
             "evidence_class": evidence_class,
+            "inference_class": normalized_inference,
         }
     )
+    selection = provenance.get("selection_identity")
+    if family == LOG_LINEAR_EXPLORATORY_FAMILY:
+        provenance["selection_identity"] = _selection_identity(selection)
+    elif selection is not None:
+        raise ValueError("selection identity is valid only for log-linear exploratory")
     payload = {
         "schema": CELL_PLAN_LOCK_V2_SCHEMA,
         "lock_version": 2,
@@ -663,6 +794,7 @@ def build_cell_plan_lock_v2(
         "manifest_index": index,
         "partition": partition,
         "evidence_class": evidence_class,
+        "inference_class": normalized_inference,
         "cell_plan": {
             "cell_plan_id": _text(cell_plan_id, "cell_plan_id"),
             "cell_plan_family": family,
@@ -698,6 +830,16 @@ def validate_release_lock_pair(
         raise ValueError("release manifest-index identity does not match lock")
     if release["partition"] != lock["partition"] or release["evidence_class"] != lock["evidence_class"]:
         raise ValueError("release partition/evidence identity does not match lock")
+    release_inference = release.get(
+        "inference_class",
+        family_inference_class(release["cell_plan_family"]),
+    )
+    lock_inference = lock.get(
+        "inference_class",
+        family_inference_class(lock["cell_plan"]["cell_plan_family"]),
+    )
+    if release_inference != lock_inference:
+        raise ValueError("release inference identity does not match lock")
     if release["cell_plan_id"] != lock["cell_plan"]["cell_plan_id"] or release["cell_plan_family"] != lock["cell_plan"]["cell_plan_family"] or release["cell_plan_checksum"] != lock["cell_plan"]["cell_plan_checksum"]:
         raise ValueError("release cell-plan identity does not match lock")
     reference = release["cell_plan_lock"]

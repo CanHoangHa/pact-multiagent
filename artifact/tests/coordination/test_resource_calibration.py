@@ -71,8 +71,11 @@ def test_all_versioned_fixture_regimes_materialize_and_execute(tmp_path):
         metadata = fixture_metadata(cell.fixture)
         assert metadata["fixture_identity"] == fixture_identity(cell.fixture)
         result = execute_calibration_fixture(cell, tmp_path / cell.fixture)
-        if os.name == "nt" and cell.fixture in {"golden_small", "calibration_trace_io"}:
-            assert result["output_valid"] is False
+        if (
+            os.name == "nt"
+            and cell.fixture in {"golden_small", "calibration_trace_io"}
+            and result["output_valid"] is False
+        ):
             assert "runtime Python identity mismatch" in result["stderr_tail"]
             continue
         assert result["output_valid"] is True
