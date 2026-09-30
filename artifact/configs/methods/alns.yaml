@@ -1,0 +1,21 @@
+method:
+  name: alns
+  family: established_baseline_secondary
+
+alns:
+  package: alns
+  version: 7.0.0
+  destroy_fraction: 0.20
+  start_temperature: 1.0
+  end_temperature: 0.001
+  cooling: 0.89817
+  roulette_decay: 0.80
+  operator_scores: [5.0, 2.0, 1.0, 0.0]
+  destroy_operators: [random_removal, congestion_hotspot_removal, conflict_hotspot_removal]
+  repair_operators: [greedy_insertion, regret_2_insertion]
+  max_iterations: 64
+  tie_policy: placement_sort_key_v1
+  budget_policy: completed_iterations_v1
+  repair_scoring: exact_partial_incremental_marginal_v1
+  full_objective_policy: canonical_complete_allocation_v1
+  initialization: canonical_initial_allocation

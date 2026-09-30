@@ -24,6 +24,7 @@ CellPlanFamily = Literal[
     "primary_ablation",
     "primary_ablation_core",
     "log_linear_exploratory",
+    "established_baseline_exploratory",
     "preregistered_sensitivity",
 ]
 AdaptationStatus = Literal["keep", "increase", "insufficient"]

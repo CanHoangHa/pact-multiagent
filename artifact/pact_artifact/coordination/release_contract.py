@@ -26,12 +26,14 @@ from typing import Any, Mapping, Sequence
 from .cell_plan_families import (
     CELL_PLAN_FAMILIES,
     INFERENCE_CLASSES,
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
     LOG_LINEAR_EXPLORATORY_FAMILY,
     SINGLE_GAMMA_FAMILIES,
     family_inference_class,
 )
 
 from .protocol import RuntimeProtocol, load_runtime_protocol, require_approved_runtime_protocol
+from .extension_contract import validate_established_baseline_extension_contract
 from .provenance import (
     CellKey,
     CellPlanLock,
@@ -675,11 +677,22 @@ def _validate_lock_payload(payload: Mapping[str, Any], *, require_checksum: bool
     if provenance_inference != inference_class:
         raise ValueError("cell-plan inference provenance mismatch")
     selection = provenance.get("selection_identity")
-    if family == LOG_LINEAR_EXPLORATORY_FAMILY:
+    if family in {
+        LOG_LINEAR_EXPLORATORY_FAMILY,
+        ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+    }:
         provenance = deepcopy(dict(provenance))
         provenance["selection_identity"] = _selection_identity(selection)
     elif selection is not None:
-        raise ValueError("selection identity is valid only for log-linear exploratory")
+        raise ValueError("selection identity is valid only for a selected exploratory family")
+    if family == ESTABLISHED_BASELINE_EXPLORATORY_FAMILY:
+        validate_established_baseline_extension_contract(
+            provenance.get("extension_contract")
+        )
+    elif provenance.get("extension_contract") is not None:
+        raise ValueError(
+            "extension contract is valid only for established-baseline exploratory"
+        )
     _validate_method_implementation_inventory(provenance)
     image = _image_identity(result.get("runtime_image"), "confirmatory" if evidence_class == "confirmatory" else "development_rehearsal")
     normalized_cell_plan = deepcopy(dict(cell_plan))
@@ -775,10 +788,13 @@ def build_cell_plan_lock_v2(
         }
     )
     selection = provenance.get("selection_identity")
-    if family == LOG_LINEAR_EXPLORATORY_FAMILY:
+    if family in {
+        LOG_LINEAR_EXPLORATORY_FAMILY,
+        ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+    }:
         provenance["selection_identity"] = _selection_identity(selection)
     elif selection is not None:
-        raise ValueError("selection identity is valid only for log-linear exploratory")
+        raise ValueError("selection identity is valid only for a selected exploratory family")
     payload = {
         "schema": CELL_PLAN_LOCK_V2_SCHEMA,
         "lock_version": 2,

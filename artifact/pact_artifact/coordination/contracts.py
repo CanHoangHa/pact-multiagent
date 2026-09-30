@@ -147,6 +147,9 @@ class RunBudget:
 class TerminationReason(Enum):
     COMPLETED = "completed"
     CONVERGED = "converged"
+    # A heuristic no-change threshold is a stopping rule, not a certificate that
+    # no improving move exists.
+    NO_CHANGE_LIMIT = "no_change_limit"
     BUDGET_EXHAUSTED = "budget_exhausted"
     TIMED_OUT = "timed_out"
     #: The method could not run at all -- a missing solver backend, say.  Distinct from

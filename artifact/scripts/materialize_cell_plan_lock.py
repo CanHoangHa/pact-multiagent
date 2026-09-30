@@ -420,6 +420,7 @@ def build_lock(
     manifest_index_reference: str | None = None,
     runtime_image_identity: Mapping[str, Any] | None = None,
     selection_identity: Mapping[str, Any] | None = None,
+    additional_provenance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build one lock payload, deriving every content checksum from inputs."""
 
@@ -638,6 +639,17 @@ def build_lock(
     )
     if selection_identity is not None:
         contract_provenance["selection_identity"] = dict(selection_identity)
+    if additional_provenance is not None:
+        overlap = set(contract_provenance).intersection(additional_provenance)
+        if overlap:
+            raise ValueError(
+                "additional provenance cannot replace measured fields: "
+                f"{sorted(overlap)}"
+            )
+        # Canonical encoding rejects NaN, non-string mapping keys, and other
+        # non-contract values before any release bytes are written.
+        canonical_json_bytes(dict(additional_provenance))
+        contract_provenance.update(dict(additional_provenance))
     payload = build_cell_plan_lock_v2(
         release_id=release_id,
         release_namespace=release_namespace,

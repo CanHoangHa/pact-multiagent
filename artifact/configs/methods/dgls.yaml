@@ -1,0 +1,19 @@
+method:
+  name: dgls
+  family: established_baseline_secondary
+  provenance: clean-room implementation of Deng, Wang & An, AAAI 2026
+
+dgls:
+  manner: multiplicative
+  scope: column
+  evaporate: 0.5
+  qlm_epsilon: 1.0e-6
+  max_rounds: 64
+  numeric_type: float64
+  initial_modifiers: zero
+  initial_assignment: seeded_random
+  candidate_tie: lowest_stable_candidate_index
+  gain_tie: highest_gain_then_lowest_stable_task_id
+  synchronized_updates: true
+  normalization: false
+  message_accounting: point_to_point_logical_messages_v1

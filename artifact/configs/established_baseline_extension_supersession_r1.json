@@ -1,0 +1,21 @@
+{
+  "schema": "pact.extension-supersession/v1",
+  "records": [
+    {
+      "artifact_id": "full-grid-established-baseline-extension-r1",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "The full 3,888-manifest x 9-control extension dispatch was replaced before analysis by the locked stratified exploratory design.",
+      "superseded_by": "exploratory-established-baselines-r1"
+    },
+    {
+      "artifact_id": "pre-rescope-established-baseline-smoke",
+      "artifact_status": "superseded",
+      "analysis_eligibility": "audit_only",
+      "resume_eligible": false,
+      "reason": "Pre-rescope smoke cells remain readiness audit evidence and must not be imported into the exploratory release.",
+      "superseded_by": "exploratory-established-baselines-r1"
+    }
+  ]
+}

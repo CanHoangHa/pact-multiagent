@@ -32,11 +32,23 @@ for import_root in (ARTIFACT_ROOT, SCRIPTS_ROOT):
 from materialize_cell_plan_lock import build_lock, collect_manifest_records, write_lock
 from pact_artifact.coordination.cell_plan_families import (
     CORE_ABLATION_FAMILY,
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
     LOG_LINEAR_EXPLORATORY_FAMILY,
     PRIMARY_FAMILY,
     family_inference_class,
 )
-from pact_artifact.coordination.protocol import load_runtime_protocol
+from pact_artifact.coordination.extension_contract import (
+    ESTABLISHED_BASELINE_EXTENSION_CONFIG_HASHES,
+    ESTABLISHED_BASELINE_EXTENSION_REPETITIONS,
+    ESTABLISHED_BASELINE_EXTENSION_SEED_SLOTS,
+    ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256,
+    ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256,
+    build_established_baseline_extension_contract,
+)
+from pact_artifact.coordination.protocol import (
+    extension_method_registry_checksum,
+    load_runtime_protocol,
+)
 from pact_artifact.coordination.release_contract import (
     build_release_descriptor,
     contract_json_bytes,
@@ -78,13 +90,65 @@ def _copy_release_inputs(
     destination: Path,
     *,
     selection_root: Path | None,
+    include_archives: bool = True,
 ) -> None:
     for filename in ("manifest_index.jsonl", "source_metadata.json"):
         shutil.copy2(source_root / filename, destination / filename)
-    shutil.copytree(source_root / "archives", destination / "archives")
+    if include_archives:
+        shutil.copytree(source_root / "archives", destination / "archives")
     shutil.copytree(runlists_root, destination / "runlists")
     if selection_root is not None:
         shutil.copytree(selection_root, destination / "selection")
+
+
+def _verify_established_baseline_selector(
+    selection_root: Path,
+    source_root: Path,
+    selection_lock: dict[str, Any],
+) -> None:
+    if (
+        selection_lock.get("selection_identity_sha256")
+        != ESTABLISHED_BASELINE_SELECTION_IDENTITY_SHA256
+    ):
+        raise ValueError("established-baseline selector identity is not canonical")
+    if (
+        sha256_file(selection_root / "selection_lock.json")
+        != ESTABLISHED_BASELINE_SELECTION_LOCK_SHA256
+    ):
+        raise ValueError("established-baseline selector lock is not canonical")
+    report = _load_object(
+        selection_root / "selection_report.json", "selection report"
+    )
+    policy = report.get("policy")
+    counts = report.get("counts")
+    source = report.get("source")
+    if report.get("status") != "SELECTED_PRE_OUTCOME":
+        raise ValueError("established-baseline selector was not frozen pre-outcome")
+    if not isinstance(policy, dict) or policy.get("outcome_fields_forbidden") is not True:
+        raise ValueError("established-baseline selector is not outcome-independent")
+    if policy.get("algorithm") != "stratified_minimum_one_largest_remainder_sha256_v1":
+        raise ValueError("established-baseline selector algorithm is not frozen")
+    if policy.get("strata") != [
+        "source_shard",
+        "repository_id",
+        "N",
+        "interaction_control_class",
+    ]:
+        raise ValueError("established-baseline selector strata are not frozen")
+    if policy.get("seed_slots") != list(
+        ESTABLISHED_BASELINE_EXTENSION_SEED_SLOTS
+    ) or policy.get("repetitions") != list(
+        ESTABLISHED_BASELINE_EXTENSION_REPETITIONS
+    ):
+        raise ValueError("established-baseline selector controls are not frozen")
+    if not isinstance(counts, dict) or counts.get("selected_manifests") != 972:
+        raise ValueError("established-baseline selector must contain 972 manifests")
+    if set((counts.get("selected_by_shard") or {}).values()) != {243}:
+        raise ValueError("established-baseline selector must contain 243 manifests per shard")
+    if not isinstance(source, dict) or source.get("manifest_index_sha256") != sha256_file(
+        source_root / "manifest_index.jsonl"
+    ):
+        raise ValueError("established-baseline selector source index mismatch")
 
 
 def materialize(args: argparse.Namespace) -> dict[str, Any]:
@@ -99,9 +163,15 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
     image_digest = args.image_digest or os.environ.get("PACT_EXECUTION_IMAGE", "")
     runtime_output_root = Path(args.runtime_output_root)
     scope = args.scope
-    if scope not in {"primary", "ablation-core", "log-linear-sensitivity"}:
+    if scope not in {
+        "primary",
+        "ablation-core",
+        "log-linear-sensitivity",
+        "established-baseline-exploratory",
+    }:
         raise ValueError(
-            "scope must be primary, ablation-core, or log-linear-sensitivity"
+            "scope must be primary, ablation-core, log-linear-sensitivity, or "
+            "established-baseline-exploratory"
         )
     sensitivity_release_revision = getattr(
         args, "sensitivity_release_revision", "r1"
@@ -131,15 +201,24 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             "manifests_per_shard": 243,
             "manifest_count": 972,
         },
+        "established-baseline-exploratory": {
+            "family": ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+            "machine": "established-baseline-exploratory-r1",
+            "manifests_per_shard": 243,
+            "manifest_count": 972,
+        },
     }[scope]
     cell_plan_family = str(scope_config["family"])
     inference_class = family_inference_class(cell_plan_family)
 
     selection_root: Path | None = None
     selection_binding: dict[str, Any] | None = None
-    if scope == "log-linear-sensitivity":
+    if scope in {
+        "log-linear-sensitivity",
+        "established-baseline-exploratory",
+    }:
         if not args.selection_root:
-            raise ValueError("log-linear-sensitivity requires --selection-root")
+            raise ValueError(f"{scope} requires --selection-root")
         selection_root = _path(args.selection_root)
         selection_lock = verify_selection_package(selection_root)
         if selection_lock.get("selection_namespace") != SELECTION_NAMESPACE:
@@ -153,8 +232,12 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 "selection_identity_sha256"
             ],
         }
+        if scope == "established-baseline-exploratory":
+            _verify_established_baseline_selector(
+                selection_root, source_root, selection_lock
+            )
     elif args.selection_root:
-        raise ValueError("--selection-root is valid only for log-linear-sensitivity")
+        raise ValueError("--selection-root is valid only for selected exploratory scopes")
     runlists_root = (
         selection_root / "runlists"
         if selection_root is not None
@@ -176,6 +259,20 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             raise FileNotFoundError(f"{field} does not exist: {path}")
 
     protocol = load_runtime_protocol(protocol_path)
+    extension_registry_sha256 = (
+        {
+            method_id: extension_method_registry_checksum(
+                protocol,
+                bound_method_id=method_id,
+                method_config_hash=ESTABLISHED_BASELINE_EXTENSION_CONFIG_HASHES[
+                    method_id
+                ],
+            )
+            for method_id in ("alns", "dgls")
+        }
+        if scope == "established-baseline-exploratory"
+        else {}
+    )
     source_metadata = _load_object(source_root / "source_metadata.json", "source metadata")
     temporary = output_root.with_name(f".{output_root.name}.tmp-{os.getpid()}")
     if temporary.exists():
@@ -191,6 +288,9 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             runlists_root,
             temporary,
             selection_root=selection_root,
+            include_archives=(
+                scope != "established-baseline-exploratory"
+            ),
         )
         (temporary / "locks").mkdir()
         (temporary / "releases").mkdir()
@@ -235,7 +335,7 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 run_id = (
                     f"confirmatory-v6-active-v5-ablation-core-r2-{shard_name}"
                 )
-            else:
+            elif scope == "log-linear-sensitivity":
                 release_id = (
                     "confirmatory-active-v5-log-linear-sensitivity-"
                     f"{sensitivity_release_revision}-"
@@ -256,6 +356,23 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                     f"{sensitivity_release_revision}-"
                     f"{shard_name}"
                 )
+            else:
+                release_id = (
+                    "exploratory-established-baseline-exploratory-r1-"
+                    f"{shard_name}"
+                )
+                release_namespace = (
+                    "pact/exploratory/v6/established-baseline-exploratory-r1/"
+                    f"{shard_name}"
+                )
+                cell_plan_id = (
+                    "exploratory-established-baseline-exploratory-r1-"
+                    f"{shard_name}"
+                )
+                run_id = (
+                    "exploratory-v6-established-baseline-exploratory-r1-"
+                    f"{shard_name}"
+                )
             result_path = runtime_output_root / "results" / f"{run_id}.csv"
             journal_path = Path(f"{result_path}.journal.jsonl")
 
@@ -270,6 +387,15 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             )
             index_reference = _reference(release_root_reference, "manifest_index.jsonl")
 
+            extension_contract = (
+                build_established_baseline_extension_contract(
+                    manifest_count=len(records),
+                    gamma=float(protocol.primary_gamma),
+                    method_registry_sha256=extension_registry_sha256,
+                )
+                if scope == "established-baseline-exploratory"
+                else None
+            )
             lock = build_lock(
                 shard_path=runlist,
                 bundle_root=REPO_ROOT,
@@ -296,6 +422,11 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                 source_metadata=source_metadata,
                 repo_root=REPO_ROOT,
                 selection_identity=selection_binding,
+                additional_provenance=(
+                    {"extension_contract": extension_contract}
+                    if extension_contract is not None
+                    else None
+                ),
             )
             write_lock(lock_path, lock)
             release = build_release_descriptor(
@@ -344,6 +475,11 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
                     "shard": shard_name,
                     "manifest_count": len(records),
                     "cell_count": lock["cell_count"],
+                    "extension_cell_count": (
+                        None
+                        if extension_contract is None
+                        else extension_contract["expected_cell_count"]
+                    ),
                     "run_id": run_id,
                     "release_checksum": release["release_checksum"],
                     "lock_checksum": lock["lock_checksum"],
@@ -371,6 +507,9 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
             "manifest_count": len(all_manifest_ids),
             "inference_class": inference_class,
             "release_count": len(releases),
+            "extension_cell_count": sum(
+                int(release["extension_cell_count"] or 0) for release in releases
+            ),
             "method_implementation_inventory_checksum": next(
                 iter(implementation_inventory_checksums)
             ),
@@ -391,7 +530,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--scope",
-        choices=("primary", "ablation-core", "log-linear-sensitivity"),
+        choices=(
+            "primary",
+            "ablation-core",
+            "log-linear-sensitivity",
+            "established-baseline-exploratory",
+        ),
         required=True,
     )
     parser.add_argument("--source-root", required=True)

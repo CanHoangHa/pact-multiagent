@@ -20,7 +20,7 @@ from typing import Any, Mapping
 
 from ..cell_plan_families import (
     CELL_PLAN_FAMILIES,
-    LOG_LINEAR_EXPLORATORY_FAMILY,
+    SELECTION_BOUND_FAMILIES,
     family_inference_class,
 )
 
@@ -337,14 +337,14 @@ class RunIdentity:
             selection_bound = bool(
                 self.selection_identity_sha256 and self.selection_lock_checksum
             )
-            if self.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+            if self.cell_plan_family in SELECTION_BOUND_FAMILIES:
                 if not selection_bound:
                     raise ValueError(
-                        'log-linear trace identity requires selection identity'
+                        'selection-bound trace identity requires selection identity'
                     )
             elif self.selection_identity_sha256 or self.selection_lock_checksum:
                 raise ValueError(
-                    'selection identity is only valid for log-linear traces'
+                    'selection identity is only valid for selection-bound traces'
                 )
 
     def to_json(self) -> dict[str, Any]:

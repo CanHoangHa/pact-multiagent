@@ -1,0 +1,7 @@
+services:
+  extension:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.benchmark
+      target: extension
+    image: pact-multiagent:extension-baselines

@@ -9,6 +9,7 @@ PRIMARY_FAMILY = "primary_gamma"
 LEGACY_ABLATION_FAMILY = "primary_ablation"
 CORE_ABLATION_FAMILY = "primary_ablation_core"
 LOG_LINEAR_EXPLORATORY_FAMILY = "log_linear_exploratory"
+ESTABLISHED_BASELINE_EXPLORATORY_FAMILY = "established_baseline_exploratory"
 SENSITIVITY_FAMILY = "preregistered_sensitivity"
 
 CELL_PLAN_FAMILIES = (
@@ -16,6 +17,7 @@ CELL_PLAN_FAMILIES = (
     LEGACY_ABLATION_FAMILY,
     CORE_ABLATION_FAMILY,
     LOG_LINEAR_EXPLORATORY_FAMILY,
+    ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
     SENSITIVITY_FAMILY,
 )
 SINGLE_GAMMA_FAMILIES = frozenset(CELL_PLAN_FAMILIES) - {SENSITIVITY_FAMILY}
@@ -30,6 +32,16 @@ CORE_ABLATION_METHODS = (
 LOG_LINEAR_EXPLORATORY_METHODS = ("pact", "pact_log_linear")
 LOG_LINEAR_EXPLORATORY_SEED_SLOTS = (0, 2, 4)
 LOG_LINEAR_EXPLORATORY_REPETITIONS = (0, 1)
+ESTABLISHED_BASELINE_EXPLORATORY_METHODS = ("pact",)
+ESTABLISHED_BASELINE_EXTENSION_METHODS = ("pact", "alns", "dgls")
+ESTABLISHED_BASELINE_EXPLORATORY_SEED_SLOTS = (0, 2, 4)
+ESTABLISHED_BASELINE_EXPLORATORY_REPETITIONS = (0, 1)
+SELECTION_BOUND_FAMILIES = frozenset(
+    {
+        LOG_LINEAR_EXPLORATORY_FAMILY,
+        ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+    }
+)
 CONFIRMATORY_INFERENCE_CLASS = "confirmatory"
 EXPLORATORY_INFERENCE_CLASS = "exploratory_sensitivity"
 INFERENCE_CLASSES = (
@@ -92,6 +104,14 @@ def family_semantics(protocol: Any, family: str) -> CellPlanSemantics:
         gammas = (float(protocol.primary_gamma),)
         slots = LOG_LINEAR_EXPLORATORY_SEED_SLOTS
         repetitions = LOG_LINEAR_EXPLORATORY_REPETITIONS
+    elif family == ESTABLISHED_BASELINE_EXPLORATORY_FAMILY:
+        # The v5 registry remains frozen.  PACT is the locked authority cell;
+        # ALNS/DGLS are additive methods bound by extension_contract in the
+        # release lock and verified by the extension runner.
+        methods = ESTABLISHED_BASELINE_EXPLORATORY_METHODS
+        gammas = (float(protocol.primary_gamma),)
+        slots = ESTABLISHED_BASELINE_EXPLORATORY_SEED_SLOTS
+        repetitions = ESTABLISHED_BASELINE_EXPLORATORY_REPETITIONS
     else:
         methods = (*tuple(protocol.primary_methods), *tuple(protocol.ablation_methods))
         gammas = tuple(
@@ -118,6 +138,7 @@ def family_path_token(family: str) -> str:
         LEGACY_ABLATION_FAMILY: "ablation",
         CORE_ABLATION_FAMILY: "ablation-core",
         LOG_LINEAR_EXPLORATORY_FAMILY: "log-linear-sensitivity",
+        ESTABLISHED_BASELINE_EXPLORATORY_FAMILY: "established-baseline-exploratory",
         SENSITIVITY_FAMILY: "sensitivity",
     }[family]
 
@@ -127,7 +148,10 @@ def family_inference_class(family: str) -> str:
         raise ValueError(f"cell_plan_family must be one of {CELL_PLAN_FAMILIES}")
     return (
         EXPLORATORY_INFERENCE_CLASS
-        if family == LOG_LINEAR_EXPLORATORY_FAMILY
+        if family in {
+            LOG_LINEAR_EXPLORATORY_FAMILY,
+            ESTABLISHED_BASELINE_EXPLORATORY_FAMILY,
+        }
         else CONFIRMATORY_INFERENCE_CLASS
     )
 
@@ -136,6 +160,11 @@ __all__ = [
     "CELL_PLAN_FAMILIES",
     "CORE_ABLATION_FAMILY",
     "CORE_ABLATION_METHODS",
+    "ESTABLISHED_BASELINE_EXPLORATORY_FAMILY",
+    "ESTABLISHED_BASELINE_EXPLORATORY_METHODS",
+    "ESTABLISHED_BASELINE_EXTENSION_METHODS",
+    "ESTABLISHED_BASELINE_EXPLORATORY_REPETITIONS",
+    "ESTABLISHED_BASELINE_EXPLORATORY_SEED_SLOTS",
     "CONFIRMATORY_INFERENCE_CLASS",
     "EXPLORATORY_INFERENCE_CLASS",
     "INFERENCE_CLASSES",
@@ -145,6 +174,7 @@ __all__ = [
     "LOG_LINEAR_EXPLORATORY_REPETITIONS",
     "LOG_LINEAR_EXPLORATORY_SEED_SLOTS",
     "PRIMARY_FAMILY",
+    "SELECTION_BOUND_FAMILIES",
     "SCALAR_PARAMETER_FAMILIES",
     "SENSITIVITY_FAMILY",
     "SINGLE_GAMMA_FAMILIES",
