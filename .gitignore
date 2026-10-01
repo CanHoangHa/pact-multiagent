@@ -28,6 +28,9 @@ __pycache__/
 !/artifact/data/delay_pilot/workload_manifest.json
 /artifact/data/pilot_manifests_v*/manifests/**
 /artifact/data/pilot_manifests_v*_bundle.zip
+# Local/export handoffs are external unless explicitly allowlisted.
+/artifact/data/exports/**
+!/artifact/data/exports/confirmatory-v6-ablation-r1-superseded.json
 
 # Candidate-v3 contains 9,261 generated JSON manifests (~8.45 GB). Distribute
 # it as the separately checksummed payload; never stage it accidentally.
@@ -135,9 +138,12 @@ manuscript/*.pdf
 /artifact/data/confirmatory_v6_active_v5_runtime/archives/**
 /artifact/data/confirmatory_v6_active_v5_runtime/locks/**
 /artifact/data/confirmatory_v6_active_v5_runtime_r2/*.log
-/artifact/data/exports/*.zip
-/artifact/data/exports/*.tar
-/artifact/data/exports/*.tar.gz
+/artifact/results/active_v5_pilot_*/**
+/artifact/results/failed-runs/**
+/artifact/results/docker/**
+/artifact/results/resource_calibration/**
+/artifact/results/resource_smoke/**
+/artifact/results/preflight/**
 /artifact/docker/*.zip
 /artifact/docker/*.tar
 /artifact/docker/*.tar.gz
