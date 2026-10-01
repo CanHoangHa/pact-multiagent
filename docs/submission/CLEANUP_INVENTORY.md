@@ -97,7 +97,8 @@ Checks run from the cleanup worktree:
 - ignore-rule probes: PASS (TAR/payload/output ignored; runtime release JSON
   and image sidecar remain eligible for tracking);
 - `git diff --check`: PASS;
-- code/config/test diff versus `origin/dev`: none;
+- runtime and algorithm code/config diff versus `origin/dev`: none;
+- test-only compatibility changes are recorded below;
 - focused release-contract and established-baseline tests: PASS;
 - `make test`: PASS (`1,890 passed, 153 skipped`).
 

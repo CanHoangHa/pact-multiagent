@@ -14,6 +14,7 @@ Build the candidate from the repository root:
 
 ```bash
 cd manuscript
+mkdir -p build
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex
 bibtex build/main_revised_2
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex
@@ -50,6 +51,11 @@ following before use:
 - frozen-data lock SHA-256: `23c3ea3474c9e0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8f`;
 - selector identity: `d26aa7bf25115382b845c0f007ff32388ea3a3a491773f60c62b8d5cbe83119b`;
 - selector lock SHA-256: `b75d75a85f6186b05ad801b7c60d659c913070a37f48e37ab8fc9b7ab785cb26`.
+
+The `uv.lock` and `docker/Dockerfile.benchmark` input checksums in the image
+sidecar are byte-level checksums of the CRLF checkout used for that build. Do
+not LF-normalize those files and retain the same image metadata; a normalized
+checkout requires a new image and provenance record.
 
 The TAR, datasets, materialized release and run outputs are intentionally not
 stored in Git. Operator handoffs and closure packages must carry their own
