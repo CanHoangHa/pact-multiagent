@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pact.replication-intake-receipt/v1",
+  "type": "object",
+  "required": [
+    "schema",
+    "family_id",
+    "shard",
+    "archive_path",
+    "receipt_sha256",
+    "receipt_size_bytes",
+    "raw_status",
+    "verification"
+  ],
+  "properties": {
+    "schema": {"const": "pact.replication-intake-receipt/v1"},
+    "family_id": {
+      "enum": ["primary-r2", "ablation-core-r2", "log-linear-r2", "established-baseline-r1"]
+    },
+    "shard": {"enum": ["01", "02", "03", "04"]},
+    "archive_path": {"type": "string"},
+    "receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "receipt_size_bytes": {"type": "integer", "minimum": 1},
+    "raw_status": {
+      "enum": [
+        "RAW_COMPLETE", "RAW_PARTIAL", "JOURNAL_CSV_ONLY", "MISSING",
+        "INVALID_IDENTITY", "DUPLICATE_CANDIDATE", "SUPERSEDED", "UNINSPECTED_ARCHIVE"
+      ]
+    },
+    "verification": {"enum": ["reported", "verified"]}
+  },
+  "additionalProperties": true
+}

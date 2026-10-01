@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pact.replication-raw-availability/v1",
+  "type": "object",
+  "required": ["schema", "records"],
+  "properties": {
+    "schema": {"const": "pact.replication-raw-availability/v1"},
+    "records": {"type": "array", "minItems": 16, "maxItems": 16}
+  },
+  "additionalProperties": true
+}

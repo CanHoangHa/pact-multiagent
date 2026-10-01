@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from pact_artifact.reproduction.comparison import compare_csv, compare_json
+from pact_artifact.reproduction.package import (
+    CANONICAL_FAMILIES,
+    EXIT_INCOMPLETE,
+    EXIT_INVALID,
+    EXIT_OK,
+    floats_equal,
+    verify_package,
+)
+
+
+def _write_json(path: Path, value: object) -> None:
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def _family(family_id: str) -> dict[str, object]:
+    expected = CANONICAL_FAMILIES[family_id]
+    return {
+        "family_id": family_id,
+        **expected,
+        "methods": list(expected["methods"]),
+        "source_revision": "a" * 40,
+        "execution_revision": "9" * 40,
+        "release_ids": [f"{family_id}-shard-{shard:02d}" for shard in range(1, 5)],
+        "release_checksums": [str(shard) * 64 for shard in range(1, 5)],
+        "protocol_checksum": "b" * 64,
+        "cell_plan_checksum": "c" * 64,
+        "manifest_index_sha256": "d" * 64,
+        "parameters_checksum": "e" * 64,
+        "repo_tree_sha256": "6" * 64,
+        "image": {
+            "image_id": "sha256:" + "1" * 64,
+            "image_config_digest": "sha256:" + "2" * 64,
+            "image_manifest_digest": "sha256:" + "3" * 64,
+            "release_execution_image": "sha256:" + "5" * 64,
+            "tar_sha256": "4" * 64,
+            "tar_size_bytes": 123,
+        },
+    } | (
+        {"release_set_checksum": "7" * 64}
+        if family_id in {"log-linear-r2", "established-baseline-r1"}
+        else {}
+    )
+
+
+def _build_final_package(root: Path) -> None:
+    lock = {
+        "schema": "pact.replication-package-lock/v1",
+        "status": "LOCKED",
+        "comparison_policy_version": "pact.replication-comparison-policy/v1",
+        "raw_missing_policy": {
+            "analysis_reproduction_minimum": "JOURNAL_CSV_ONLY",
+            "raw_replay_requires": "RAW_COMPLETE",
+            "missing_raw_is_analysis_pass": True,
+        },
+        "submission_source": {"commit": "f" * 40, "tree_sha256": "0" * 64},
+        "families": [_family(family_id) for family_id in CANONICAL_FAMILIES],
+    }
+    raw = {
+        "schema": "pact.replication-raw-availability/v1",
+        "records": [
+            {
+                "family_id": family_id,
+                "shard": f"{shard:02d}",
+                "status": "JOURNAL_CSV_ONLY",
+                "verification": "verified",
+            }
+            for family_id in CANONICAL_FAMILIES
+            for shard in range(1, 5)
+        ],
+    }
+    _write_json(root / "PACKAGE_LOCK.json", lock)
+    _write_json(root / "RAW_AVAILABILITY.json", raw)
+    files = []
+    for name, role in (
+        ("PACKAGE_LOCK.json", "package_lock"),
+        ("RAW_AVAILABILITY.json", "raw_availability"),
+    ):
+        path = root / name
+        files.append(
+            {
+                "path": name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size_bytes": path.stat().st_size,
+                "role": role,
+            }
+        )
+    manifest = {"schema": "pact.replication-artifact-manifest/v1", "files": files}
+    _write_json(root / "ARTIFACT_MANIFEST.json", manifest)
+    sum_paths = [*files, {
+        "path": "ARTIFACT_MANIFEST.json",
+        "sha256": hashlib.sha256((root / "ARTIFACT_MANIFEST.json").read_bytes()).hexdigest(),
+    }]
+    (root / "SHA256SUMS.txt").write_text(
+        "".join(f"{item['sha256']}  {item['path']}\n" for item in sum_paths),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def test_final_package_passes_exact_integrity_checks(tmp_path: Path) -> None:
+    _build_final_package(tmp_path)
+    report = verify_package(tmp_path, phase="final", scan_rows=False)
+    assert report.exit_code == EXIT_OK, report.as_dict()
+    assert report.status == "PASS"
+
+
+def test_final_package_rejects_tampered_payload(tmp_path: Path) -> None:
+    _build_final_package(tmp_path)
+    (tmp_path / "PACKAGE_LOCK.json").write_text("{}\n", encoding="utf-8")
+    report = verify_package(tmp_path, phase="final", scan_rows=False)
+    assert report.exit_code == EXIT_INVALID
+    assert any("SHA-256 mismatch" in error for error in report.errors)
+
+
+def test_final_package_rejects_unmanifested_payload(tmp_path: Path) -> None:
+    _build_final_package(tmp_path)
+    (tmp_path / "surprise.bin").write_bytes(b"not allowlisted")
+    report = verify_package(tmp_path, phase="final", scan_rows=False)
+    assert report.exit_code == EXIT_INVALID
+    assert any("unmanifested" in error for error in report.errors)
+
+
+def test_intake_reports_missing_without_calling_it_invalid(tmp_path: Path) -> None:
+    _write_json(
+        tmp_path / "PACKAGE_LOCK.proposed.json",
+        {
+            "schema": "pact.replication-package-lock/v1",
+            "status": "PROPOSED",
+            "comparison_policy_version": "pact.replication-comparison-policy/v1",
+            "raw_missing_policy": {
+                "analysis_reproduction_minimum": "JOURNAL_CSV_ONLY",
+                "raw_replay_requires": "RAW_COMPLETE",
+                "missing_raw_is_analysis_pass": True,
+            },
+            "submission_source": {},
+            "families": [
+                {
+                    "family_id": family_id,
+                    **expected,
+                    "methods": list(expected["methods"]),
+                    "source_revision": "TBD",
+                    "execution_revision": "TBD",
+                    "protocol_checksum": "TBD",
+                    "cell_plan_checksum": "TBD",
+                    "manifest_index_sha256": "TBD",
+                    "parameters_checksum": "TBD",
+                    "repo_tree_sha256": "TBD",
+                    "image": {
+                        "image_id": "TBD",
+                        "image_config_digest": "TBD",
+                        "image_manifest_digest": "TBD",
+                        "release_execution_image": "TBD",
+                        "tar_sha256": "TBD",
+                    },
+                }
+                for family_id, expected in CANONICAL_FAMILIES.items()
+            ],
+        },
+    )
+    report = verify_package(tmp_path, phase="intake")
+    assert report.exit_code == EXIT_INCOMPLETE
+    assert report.status == "INCOMPLETE"
+    assert not report.errors
+
+
+def test_float_policy_rejects_non_finite_and_uses_fixed_tolerance() -> None:
+    assert floats_equal(1.0, 1.0 + 1e-10, rtol=1e-9, atol=1e-9)
+    assert not floats_equal(float("nan"), float("nan"), rtol=1e-9, atol=1e-9)
+
+
+def _policy() -> dict[str, object]:
+    return {
+        "exact_fields": ["status"],
+        "ignored_fields": ["runtime"],
+        "ignored_json_path_patterns": ["$.provenance.batches.*.root"],
+        "floating_tolerances": {
+            "analysis": {"rtol": 1e-10, "atol": 1e-12},
+            "execution": {"rtol": 1e-9, "atol": 1e-9},
+            "solver_gap_bound": {"rtol": 1e-8, "atol": 1e-9},
+        },
+    }
+
+
+def test_json_comparison_ignores_runtime_and_applies_tolerance(tmp_path: Path) -> None:
+    expected = tmp_path / "expected.json"
+    actual = tmp_path / "actual.json"
+    _write_json(
+        expected,
+        {
+            "metric": 1.0,
+            "runtime": 2.0,
+            "status": "PASS",
+            "provenance": {"batches": [{"root": "/operator/path"}]},
+        },
+    )
+    _write_json(
+        actual,
+        {
+            "metric": 1.0 + 1e-12,
+            "runtime": 99.0,
+            "status": "PASS",
+            "provenance": {"batches": [{"root": "C:/reviewer/path"}]},
+        },
+    )
+    assert compare_json(expected, actual, _policy()).equal
+
+
+def test_csv_comparison_requires_canonical_order(tmp_path: Path) -> None:
+    header = "episode_id,method,gamma,seed_slot,repetition_index,status,value\n"
+    expected = tmp_path / "expected.csv"
+    actual = tmp_path / "actual.csv"
+    rows = (
+        "a,pact,1.0,0,0,completed,1.0\n"
+        "b,pact,1.0,0,0,completed,2.0\n"
+    )
+    expected.write_text(header + rows, encoding="utf-8")
+    actual.write_text(header + rows, encoding="utf-8")
+    assert compare_csv(
+        expected, actual, _policy(), family_id="primary-r2", shard="01"
+    ).equal
+    actual.write_text(
+        header
+        + "b,pact,1.0,0,0,completed,2.0\n"
+        + "a,pact,1.0,0,0,completed,1.0\n",
+        encoding="utf-8",
+    )
+    result = compare_csv(
+        expected, actual, _policy(), family_id="primary-r2", shard="01"
+    )
+    assert not result.equal
+    assert any("canonical-sorted" in difference for difference in result.differences)

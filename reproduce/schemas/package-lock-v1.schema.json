@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pact.replication-package-lock/v1",
+  "type": "object",
+  "required": [
+    "schema", "status", "submission_source", "families",
+    "comparison_policy_version", "raw_missing_policy"
+  ],
+  "properties": {
+    "schema": {"const": "pact.replication-package-lock/v1"},
+    "status": {"enum": ["PROPOSED", "LOCKED"]},
+    "comparison_policy_version": {"const": "pact.replication-comparison-policy/v1"},
+    "raw_missing_policy": {"type": "object"},
+    "submission_source": {"type": "object"},
+    "families": {"oneOf": [{"type": "array"}, {"type": "object"}]}
+  },
+  "additionalProperties": true
+}

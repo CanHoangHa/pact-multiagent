@@ -1,0 +1,41 @@
+{
+  "schema": "pact.replication-comparison-policy/v1",
+  "canonical_sort_key": [
+    "family_id",
+    "shard",
+    "manifest_id",
+    "method_id",
+    "gamma",
+    "seed_slot",
+    "repetition_index"
+  ],
+  "exact_fields": [
+    "release_id",
+    "manifest_id",
+    "manifest_checksum",
+    "method_id",
+    "cell_key",
+    "assignment",
+    "status",
+    "objective_integer"
+  ],
+  "floating_tolerances": {
+    "analysis": {"rtol": 1e-10, "atol": 1e-12},
+    "execution": {"rtol": 1e-9, "atol": 1e-9},
+    "solver_gap_bound": {"rtol": 1e-8, "atol": 1e-9}
+  },
+  "ignored_fields": ["timestamp", "runtime", "ram", "log_order"],
+  "ignored_json_path_patterns": ["$.provenance.batches.*.root"],
+  "non_finite_policy": "reject_unless_schema_explicitly_allows",
+  "ilp_alternate_optimum": {
+    "assignment_exact": false,
+    "requires_exact_identity_and_config": true,
+    "requires_feasible_assignment": true,
+    "requires_canonical_objective_equivalence": true,
+    "requires_consistent_status_bound_gap": true
+  },
+  "rendered_artifacts": {
+    "png_pdf_byte_equality": false,
+    "checks": ["exists", "page_or_figure_count", "source_binding"]
+  }
+}
