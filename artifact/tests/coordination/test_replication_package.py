@@ -31,10 +31,17 @@ def _family(family_id: str) -> dict[str, object]:
         "methods": list(expected["methods"]),
         "source_revision": "a" * 40,
         "execution_revision": "9" * 40,
-        "release_ids": [f"{family_id}-shard-{shard:02d}" for shard in range(1, 5)],
-        "release_checksums": [str(shard) * 64 for shard in range(1, 5)],
+        "shard_contracts": {
+            f"{shard:02d}": {
+                "release_id": f"{family_id}-shard-{shard:02d}",
+                "release_checksum": str(shard) * 64,
+                "cell_plan_checksum": format(shard + 4, "x") * 64,
+                "manifest_list_checksum": format(shard + 8, "x") * 64,
+                "runlist_file_sha256": format((shard + 12) % 16, "x") * 64,
+            }
+            for shard in range(1, 5)
+        },
         "protocol_checksum": "b" * 64,
-        "cell_plan_checksum": "c" * 64,
         "manifest_index_sha256": "d" * 64,
         "parameters_checksum": "e" * 64,
         "repo_tree_sha256": "6" * 64,
@@ -152,7 +159,6 @@ def test_intake_reports_missing_without_calling_it_invalid(tmp_path: Path) -> No
                     "source_revision": "TBD",
                     "execution_revision": "TBD",
                     "protocol_checksum": "TBD",
-                    "cell_plan_checksum": "TBD",
                     "manifest_index_sha256": "TBD",
                     "parameters_checksum": "TBD",
                     "repo_tree_sha256": "TBD",

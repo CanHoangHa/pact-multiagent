@@ -3,6 +3,30 @@
 This directory is the implementation owned by the reproduction-tooling stream.
 It does not assemble benchmark payloads and never modifies an immutable package.
 
+Metadata handoffs created under an older proposed schema are first received
+immutably and normalized into the current intake view:
+
+```powershell
+uv run python reproduce/normalize_intake_metadata.py `
+  --archive A:\Downloads\pact-repro-metadata-handoff-v0.zip `
+  --expected-sha256 2411a5b119a7ddf1758d9d1c4261e06606fb4b044f69f740ed0e2b6858076557 `
+  --output-root A:\workspace\pact\replication-intake\metadata-handoff-v0-2411a5b1
+```
+
+Known release identities can then be filled from checksum-bound release ZIPs.
+Nested ZIP notation uses `outer.zip!entry.zip`; extraction is limited to the
+manifest index, runlists, release descriptors and cell-plan locks and occurs in
+a disposable temporary directory:
+
+```powershell
+uv run python reproduce/enrich_intake_proposal.py `
+  --proposal-root A:\workspace\pact\replication-intake\metadata-handoff-v0-2411a5b1\normalized `
+  --output-root A:\workspace\pact\replication-intake\metadata-handoff-v0-2411a5b1\enriched-v3-archives `
+  --release-archive "primary-r2=A:\path\confirmatory_v6_active_v5_runtime_r2.zip" `
+  --release-archive "ablation-core-r2=A:\path\complete-kit.zip!confirmatory_v6_active_v5_ablation_core_r2.zip" `
+  --release-archive "established-baseline-r1=A:\path\established-r1.zip"
+```
+
 ## Verification phases
 
 `intake` validates a proposed identity lock while missing inputs are still being

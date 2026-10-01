@@ -207,6 +207,29 @@ def _require_git_revision(value: Any, field_name: str, report: PackageReport) ->
         report.errors.append(f"{field_name} must be a 40-character lowercase Git SHA")
 
 
+def _sha_or_missing(
+    value: Any,
+    field_name: str,
+    phase: str,
+    report: PackageReport,
+    *,
+    digest: bool = False,
+) -> None:
+    if phase == "intake" and value in {None, "", "TBD"}:
+        report.missing.append(field_name)
+        return
+    _require_sha(value, field_name, report, digest=digest)
+
+
+def _git_revision_or_missing(
+    value: Any, field_name: str, phase: str, report: PackageReport
+) -> None:
+    if phase == "intake" and value in {None, "", "TBD"}:
+        report.missing.append(field_name)
+        return
+    _require_git_revision(value, field_name, report)
+
+
 def _validate_lock(lock: Mapping[str, Any], phase: str, report: PackageReport) -> None:
     if lock.get("schema") != "pact.replication-package-lock/v1":
         report.errors.append("PACKAGE_LOCK.schema must be pact.replication-package-lock/v1")
@@ -230,9 +253,16 @@ def _validate_lock(lock: Mapping[str, Any], phase: str, report: PackageReport) -
     source = lock.get("submission_source")
     if not isinstance(source, Mapping):
         report.errors.append("PACKAGE_LOCK.submission_source must be an object")
-    elif phase == "final":
-        _require_git_revision(source.get("commit"), "submission_source.commit", report)
-        _require_sha(source.get("tree_sha256"), "submission_source.tree_sha256", report)
+    else:
+        _git_revision_or_missing(
+            source.get("commit"), "submission_source.commit", phase, report
+        )
+        _sha_or_missing(
+            source.get("tree_sha256"),
+            "submission_source.tree_sha256",
+            phase,
+            report,
+        )
 
     families = _family_items(lock, report)
     ids = [item.get("family_id") for item in families]
@@ -266,51 +296,77 @@ def _validate_lock(lock: Mapping[str, Any], phase: str, report: PackageReport) -
         if tuple(item.get("methods", ())) != expected["methods"]:
             report.errors.append(f"{family_id}.methods do not match the frozen order")
         source_revision = item.get("source_revision")
-        if phase == "final" or source_revision not in {None, "", "TBD"}:
-            _require_git_revision(source_revision, f"{family_id}.source_revision", report)
+        _git_revision_or_missing(
+            source_revision, f"{family_id}.source_revision", phase, report
+        )
         execution_revision = item.get("execution_revision")
-        if phase == "final" or execution_revision not in {None, "", "TBD"}:
-            _require_git_revision(
-                execution_revision, f"{family_id}.execution_revision", report
-            )
-        release_ids = item.get("release_ids")
-        if phase == "final" and (
-            not isinstance(release_ids, list)
-            or len(release_ids) != 4
-            or len(set(release_ids)) != 4
-            or not all(isinstance(value, str) and value for value in release_ids)
-        ):
-            report.errors.append(f"{family_id}.release_ids must contain four unique IDs")
-        release_checksums = item.get("release_checksums")
-        if phase == "final" and (
-            not isinstance(release_checksums, list)
-            or len(release_checksums) != 4
-            or not all(
-                isinstance(value, str) and SHA256_RE.fullmatch(value)
-                for value in release_checksums
-            )
-        ):
-            report.errors.append(
-                f"{family_id}.release_checksums must contain four SHA-256 values"
-            )
+        _git_revision_or_missing(
+            execution_revision, f"{family_id}.execution_revision", phase, report
+        )
+        shard_contracts = item.get("shard_contracts")
+        if not isinstance(shard_contracts, Mapping) or set(shard_contracts) != {
+            "01",
+            "02",
+            "03",
+            "04",
+        }:
+            if phase == "final":
+                report.errors.append(
+                    f"{family_id}.shard_contracts must contain exactly 01 through 04"
+                )
+            else:
+                report.missing.append(f"{family_id}.shard_contracts[01..04]")
+        else:
+            release_ids: set[str] = set()
+            for shard, contract in shard_contracts.items():
+                if not isinstance(contract, Mapping):
+                    report.errors.append(
+                        f"{family_id}.shard_contracts.{shard} must be an object"
+                    )
+                    continue
+                release_id = contract.get("release_id")
+                if phase == "intake" and release_id in {None, "", "TBD"}:
+                    report.missing.append(
+                        f"{family_id}.shard_contracts.{shard}.release_id"
+                    )
+                elif not isinstance(release_id, str) or not release_id:
+                    report.errors.append(
+                        f"{family_id}.shard_contracts.{shard}.release_id is required"
+                    )
+                else:
+                    release_ids.add(release_id)
+                for field_name in (
+                    "release_checksum",
+                    "cell_plan_checksum",
+                    "manifest_list_checksum",
+                    "runlist_file_sha256",
+                ):
+                    _sha_or_missing(
+                        contract.get(field_name),
+                        f"{family_id}.shard_contracts.{shard}.{field_name}",
+                        phase,
+                        report,
+                    )
+            if phase == "final" and len(release_ids) != 4:
+                report.errors.append(
+                    f"{family_id}.shard_contracts release IDs must be unique"
+                )
         if family_id in {"log-linear-r2", "established-baseline-r1"}:
             release_set_checksum = item.get("release_set_checksum")
-            if phase == "final" or release_set_checksum not in {None, "", "TBD"}:
-                _require_sha(
-                    release_set_checksum,
-                    f"{family_id}.release_set_checksum",
-                    report,
-                )
+            _sha_or_missing(
+                release_set_checksum,
+                f"{family_id}.release_set_checksum",
+                phase,
+                report,
+            )
         for field_name in (
             "protocol_checksum",
-            "cell_plan_checksum",
             "manifest_index_sha256",
             "parameters_checksum",
             "repo_tree_sha256",
         ):
             value = item.get(field_name)
-            if phase == "final" or value not in {None, "", "TBD"}:
-                _require_sha(value, f"{family_id}.{field_name}", report)
+            _sha_or_missing(value, f"{family_id}.{field_name}", phase, report)
         image = item.get("image")
         if not isinstance(image, Mapping):
             report.errors.append(f"{family_id}.image must be an object")
@@ -322,16 +378,23 @@ def _validate_lock(lock: Mapping[str, Any], phase: str, report: PackageReport) -
             "release_execution_image",
         ):
             value = image.get(field_name)
-            if phase == "final" or value not in {None, "", "TBD"}:
-                _require_sha(value, f"{family_id}.image.{field_name}", report, digest=True)
+            _sha_or_missing(
+                value,
+                f"{family_id}.image.{field_name}",
+                phase,
+                report,
+                digest=True,
+            )
         tar_sha = image.get("tar_sha256")
-        if phase == "final" or tar_sha not in {None, "", "TBD"}:
-            _require_sha(tar_sha, f"{family_id}.image.tar_sha256", report)
+        _sha_or_missing(
+            tar_sha, f"{family_id}.image.tar_sha256", phase, report
+        )
         tar_size = image.get("tar_size_bytes")
-        if phase == "final" and (
-            not isinstance(tar_size, int) or isinstance(tar_size, bool) or tar_size <= 0
-        ):
-            report.errors.append(f"{family_id}.image.tar_size_bytes must be positive")
+        if not isinstance(tar_size, int) or isinstance(tar_size, bool) or tar_size <= 0:
+            if phase == "intake" and tar_size in {None, "", "TBD"}:
+                report.missing.append(f"{family_id}.image.tar_size_bytes")
+            else:
+                report.errors.append(f"{family_id}.image.tar_size_bytes must be positive")
 
 
 def _manifest_entries(manifest: Mapping[str, Any], report: PackageReport) -> list[Mapping[str, Any]]:
@@ -479,6 +542,8 @@ def _verify_raw_availability_path(
             report.errors.append(f"invalid raw status for {key}: {record.get('status')}")
         if record.get("verification") not in {"reported", "verified"}:
             report.errors.append(f"raw record {key} must state reported/verified")
+        elif record.get("verification") != "verified":
+            report.missing.append(f"raw availability not verified: {key}")
     expected = {
         (family_id, f"{shard:02d}")
         for family_id in CANONICAL_FAMILIES
@@ -522,6 +587,12 @@ def _scan_result_rows(
             report.errors.append(f"released_rows has unknown family_id {family_id!r}")
             continue
         family_lock = lock_families.get(family_id, {})
+        shard_contracts = family_lock.get("shard_contracts", {})
+        shard_contract = (
+            shard_contracts.get(shard, {})
+            if isinstance(shard_contracts, Mapping)
+            else {}
+        )
         family_shard = (family_id, shard)
         if family_shard in seen_family_shards:
             report.errors.append(f"multiple released_rows files for {family_id} shard {shard}")
@@ -589,7 +660,7 @@ def _scan_result_rows(
                         else None
                     ),
                     "protocol_checksum": family_lock.get("protocol_checksum"),
-                    "cell_plan_checksum": family_lock.get("cell_plan_checksum"),
+                    "cell_plan_checksum": shard_contract.get("cell_plan_checksum"),
                     "parameters_checksum": family_lock.get("parameters_checksum"),
                 }
                 for field_name, expected_value in identity_checks.items():
@@ -598,8 +669,8 @@ def _scan_result_rows(
                             f"wrong {field_name} in {relative}:{row_number}"
                         )
                         break
-                release_ids = family_lock.get("release_ids", ())
-                if row.get("release_id") and row["release_id"] not in release_ids:
+                release_id = shard_contract.get("release_id")
+                if row.get("release_id") and row["release_id"] != release_id:
                     report.errors.append(f"wrong release_id in {relative}:{row_number}")
                     break
                 for value in row.values():

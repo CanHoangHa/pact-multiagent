@@ -16,9 +16,12 @@ until all final gates pass.
 - `raw_missing_policy.raw_replay_requires: RAW_COMPLETE`;
 - `raw_missing_policy.missing_raw_is_analysis_pass: true`.
 
-Each family carries separate `source_revision`, `execution_revision`, four
-`release_ids`, four `release_checksums`, protocol/cell-plan/manifest/parameters
-checksums, `repo_tree_sha256`, counts, ordered methods, and image identity.
+Each family carries separate `source_revision`, `execution_revision`, protocol,
+manifest and parameters checksums, `repo_tree_sha256`, counts, ordered methods,
+and image identity. Shard-varying identities live under
+`shard_contracts[01..04]`; each contains `release_id`, `release_checksum`,
+`cell_plan_checksum`, semantic `manifest_list_checksum`, and byte-level
+`runlist_file_sha256`.
 Log-linear and established-baseline families additionally carry
 `release_set_checksum`.
 
