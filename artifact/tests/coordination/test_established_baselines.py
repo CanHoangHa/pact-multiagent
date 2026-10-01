@@ -40,6 +40,12 @@ from pact_artifact.game import Allocation, CandidateSet, system_cost
 from .test_methods import make_manifest
 
 
+requires_posix_batch_lock = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="extension batch locking requires the pinned POSIX runtime",
+)
+
+
 @pytest.fixture
 def parameters():
     return load_parameters(DEFAULT_PARAMETERS_PATH)
@@ -715,6 +721,7 @@ def test_established_baseline_trace_and_runner_accept_selector_identity(episode)
     assert identity.selection_identity_sha256 == "8" * 64
 
 
+@requires_posix_batch_lock
 def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, monkeypatch):
     root = __import__("pathlib").Path(__file__).parents[3]
     script_path = root / "artifact" / "scripts" / "run_extension_baselines.py"
@@ -760,6 +767,7 @@ def test_extension_batch_writes_failed_metadata_on_mid_batch_error(tmp_path, mon
     assert resumed["completed_cells"] == 1
 
 
+@requires_posix_batch_lock
 def test_extension_batch_resume_keeps_completed_trace_and_rejects_tampering(tmp_path, monkeypatch):
     root = __import__("pathlib").Path(__file__).parents[3]
     spec = importlib.util.spec_from_file_location(
@@ -809,6 +817,7 @@ def test_extension_batch_resume_keeps_completed_trace_and_rejects_tampering(tmp_
         script.main()
 
 
+@requires_posix_batch_lock
 def test_extension_batch_uses_baked_revision_without_git(tmp_path, monkeypatch):
     root = __import__("pathlib").Path(__file__).parents[3]
     spec = importlib.util.spec_from_file_location(
@@ -838,6 +847,7 @@ def test_extension_batch_uses_baked_revision_without_git(tmp_path, monkeypatch):
     assert identity["repo_tree_sha256"] == "b" * 64
 
 
+@requires_posix_batch_lock
 def test_extension_batch_rejects_a_concurrent_writer(tmp_path):
     root = __import__("pathlib").Path(__file__).parents[3]
     spec = importlib.util.spec_from_file_location(
@@ -855,6 +865,24 @@ def test_extension_batch_rejects_a_concurrent_writer(tmp_path):
                 raise AssertionError("second writer acquired the batch lock")
 
 
+def test_extension_batch_lock_fails_closed_without_posix_runtime(tmp_path):
+    root = __import__("pathlib").Path(__file__).parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "extension_runner_non_posix_lock_under_test",
+        root / "artifact" / "scripts" / "run_extension_baselines.py",
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    if script.fcntl is not None:
+        pytest.skip("POSIX runtime exercises the real exclusive-lock tests")
+
+    with pytest.raises(SystemExit, match="requires the pinned POSIX runtime"):
+        with script._exclusive_batch_lock(tmp_path / "extension-run"):
+            raise AssertionError("non-POSIX runtime acquired the batch lock")
+
+
+@requires_posix_batch_lock
 def test_extension_readiness_sample_resumes_into_the_same_batch(tmp_path, monkeypatch):
     root = __import__("pathlib").Path(__file__).parents[3]
     spec = importlib.util.spec_from_file_location(

@@ -28,7 +28,9 @@ __pycache__/
 !/artifact/data/delay_pilot/workload_manifest.json
 /artifact/data/pilot_manifests_v*/manifests/**
 /artifact/data/pilot_manifests_v*_bundle.zip
+# Local/export handoffs are external unless explicitly allowlisted.
 /artifact/data/exports/**
+!/artifact/data/exports/confirmatory-v6-ablation-r1-superseded.json
 
 # Candidate-v3 contains 9,261 generated JSON manifests (~8.45 GB). Distribute
 # it as the separately checksummed payload; never stage it accidentally.
@@ -116,3 +118,36 @@ manuscript/*.pdf
 # Local working directories and recursive manuscript builds
 /.worktrees/
 /manuscript/build/
+
+# Confirmatory payloads are distributed as separately checksummed packages.
+# Keep the compact runtime-r2 manifest index, release descriptors, runlists and
+# source metadata tracked; ignore only local locks/archives beneath that tree.
+/artifact/data/confirmatory_v6_active_v5_runtime_r2/archives/**
+/artifact/data/confirmatory_v6_active_v5_runtime_r2/locks/**
+/artifact/data/confirmatory_v6_frozen/**
+/artifact/data/confirmatory_v6_active_v5_ablation_core_r2/**
+/artifact/data/confirmatory_v6_active_v5_log_linear_sensitivity_r1/**
+/artifact/data/confirmatory_v6_established_baseline_exploratory_r1/**
+/artifact/data/confirmatory_v6_log_linear_selection_r1/**
+/artifact/data/confirmatory_v6_log_linear_selection_r1.zip
+/artifact/data/established_baseline_readiness_r1/**
+
+# Docker image archives and local qualification outputs are external evidence,
+# never source. Small reviewed image sidecars remain eligible for tracking.
+/artifact/data/confirmatory_v6_active_v5_runtime.zip
+/artifact/data/confirmatory_v6_active_v5_runtime/archives/**
+/artifact/data/confirmatory_v6_active_v5_runtime/locks/**
+/artifact/data/confirmatory_v6_active_v5_runtime_r2/*.log
+/artifact/results/active_v5_pilot_*/**
+/artifact/results/failed-runs/**
+/artifact/results/docker/**
+/artifact/results/resource_calibration/**
+/artifact/results/resource_smoke/**
+/artifact/results/preflight/**
+/artifact/docker/*.zip
+/artifact/docker/*.tar
+/artifact/docker/*.tar.gz
+/artifact/results/**/*.zip
+/artifact/results/**/*.tar
+/artifact/results/**/*.tar.gz
+/artifact/results/resource_qualification_*/**

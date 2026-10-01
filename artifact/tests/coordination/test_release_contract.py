@@ -91,6 +91,21 @@ def _keys() -> tuple[CellKey, ...]:
     return (CellKey("episode-1", "independent_choice", 1.0, 0, 0),)
 
 
+def _cell_plan_provenance() -> dict[str, object]:
+    return {
+        "bundle_checksum": "c" * 64,
+        "manifest_list_checksum": "d" * 64,
+        "parameters_checksum": "e" * 64,
+        "parameters_file_checksum": "f" * 64,
+        "method_registry_checksum": "0" * 64,
+        "execution_revision": "revision-1",
+        "repo_tree_sha256": "1" * 64,
+        "bundle_generation_revision": "bundle-1",
+        "analysis_revision": "analysis-1",
+        "trace_schema_version": "2.0.0",
+    }
+
+
 def _lock(**changes: object) -> dict[str, object]:
     values: dict[str, object] = {
         "release_id": "v5-rehearsal-001",
@@ -102,18 +117,7 @@ def _lock(**changes: object) -> dict[str, object]:
         "cell_plan_id": "primary-episode-1",
         "cell_plan_family": "primary_gamma",
         "cell_keys": _keys(),
-        "cell_plan_provenance": {
-            "bundle_checksum": "c" * 64,
-            "manifest_list_checksum": "d" * 64,
-            "parameters_checksum": "e" * 64,
-            "parameters_file_checksum": "f" * 64,
-            "method_registry_checksum": "0" * 64,
-            "execution_revision": "revision-1",
-            "repo_tree_sha256": "1" * 64,
-            "bundle_generation_revision": "bundle-1",
-            "analysis_revision": "analysis-1",
-            "trace_schema_version": "2.0.0",
-        },
+        "cell_plan_provenance": _cell_plan_provenance(),
         "runtime_image_identity": {"status": "not_available"},
     }
     values.update(changes)
@@ -174,7 +178,14 @@ def test_release_descriptor_and_lock_are_byte_deterministic():
     "family", ("primary_ablation_core", "log_linear_exploratory")
 )
 def test_v2_lock_accepts_production_ablation_families(family):
-    lock = _lock(cell_plan_family=family)
+    provenance = _cell_plan_provenance()
+    if family == "log_linear_exploratory":
+        provenance["selection_identity"] = {
+            "path": "selection/selection_lock.json",
+            "sha256": "8" * 64,
+            "selection_identity_sha256": "9" * 64,
+        }
+    lock = _lock(cell_plan_family=family, cell_plan_provenance=provenance)
 
     assert lock["cell_plan"]["cell_plan_family"] == family
     assert validate_cell_plan_lock_v2(lock)["cell_plan"]["cell_plan_family"] == family

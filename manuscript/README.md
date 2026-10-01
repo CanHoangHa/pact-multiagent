@@ -38,6 +38,7 @@ See `docs/PLAN.md` for the active FSE 2027 scope and claim gates.
 Command to build latex manuscript:
 
 ```bash
+mkdir -p build
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && \
 bibtex build/main && \
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && \
@@ -45,6 +46,7 @@ pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.te
 ```
 
 ```Shell
+mkdir -p build
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex && \
 bibtex build/main_revised_2 && \
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main_revised_2.tex && \

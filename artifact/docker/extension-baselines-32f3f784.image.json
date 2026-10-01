@@ -1,0 +1,72 @@
+{
+  "schema": "pact.established-baseline-image/v1",
+  "image_tag": "pact-multiagent:extension-baselines-32f3f784",
+  "image_id": "sha256:a2a1b66cb4357720b1217ea42157f378946429964c60882e24cc118a9dd4d807",
+  "image_config_digest": "sha256:a2a1b66cb4357720b1217ea42157f378946429964c60882e24cc118a9dd4d807",
+  "image_archive": "artifact/docker/pact-multiagent-extension-baselines-32f3f784.tar",
+  "archive_sha256": "e161dd252da860f16303dc0296b206a40ae8c0d8a3969e6d049f8bd65879cf23",
+  "archive_size_bytes": 1242921472,
+  "created": "2026-09-28T18:02:28.744900698Z",
+  "source_revision": "32f3f7840b25c08e612a64ba2fad4ccf9326119c",
+  "repo_tree_sha256": "0806bc7b4102e744f89ca273fb1f721a3268105e91d953bcb1dfdb714517c890",
+  "build_context": "clean tracked HEAD 32f3f7840b25c08e612a64ba2fad4ccf9326119c",
+  "target": "linux/amd64",
+  "python": "3.12.14",
+  "uv": "0.8.14",
+  "inputs": {
+    "pyproject_sha256": "10fa29b3944616bccd40940ee1905da094605f3672961eb612376c80e68b54e3",
+    "uv_lock_sha256": "8a1e8e7debd60da7af428883a840229a0c684923f3ae0411221eb9135148b970",
+    "dockerfile_sha256": "4f990ef2cef9886a5f0ee16dde48418bf95dbe8cf8137d740c73732be803eba9",
+    "alns_config_file_sha256": "15c896b1a57c0a73caf5c75a2f2fcd54a7266b4497faa81e55f83e1abbae55c4",
+    "dgls_config_file_sha256": "073ef83d1d544a1f8c1cea08ad68b8108768ec0eb0db8b020aca2809fede7ec9",
+    "alns_config_hash": "b069733e8013f1ae444d8a987de43b7280b6bda82362f6463075f743859e37dd",
+    "dgls_config_hash": "be9c81d44ca0dc8a6daee2a9cdae1e2c7e2ebd04aa281fa332568ab8b15fde64",
+    "freeze_lock_sha256": "23c3ea3474c9e0c9533ed82a9308f89a67795ca8acdd7d7d8954e0e01f412c8f",
+    "frozen_manifest_index_sha256": "d8964ca62606f2f9e52c276b4ba7c05ad57a646fd2ae7e48e8db787187a85d64",
+    "runtime_manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+    "selector_identity_sha256": "d26aa7bf25115382b845c0f007ff32388ea3a3a491773f60c62b8d5cbe83119b",
+    "selector_lock_sha256": "b75d75a85f6186b05ad801b7c60d659c913070a37f48e37ab8fc9b7ab785cb26"
+  },
+  "packages": {
+    "alns": "7.0.0",
+    "numpy": "2.5.3",
+    "highspy": "1.15.1",
+    "pulp": "3.2.1",
+    "pyyaml": "6.0.3",
+    "package_set_sha256": "faa039ff594ffd962ead7cb94d79ced53f17e4fea893b3aa8b351e41e9a01875"
+  },
+  "methods": [
+    "pact",
+    "alns",
+    "dgls"
+  ],
+  "extension_metadata_schema": "pact.established-baseline-extension/v4",
+  "release": {
+    "scope": "established-baseline-exploratory",
+    "path": "artifact/data/confirmatory_v6_established_baseline_exploratory_r1",
+    "release_set_sha256": "0ca396ddb391394ea9ce9a0b4cfcb5eaa2c44af716ba2b01c84b62f73519b109",
+    "manifest_count": 972,
+    "manifests_per_shard": 243,
+    "cell_count": 17496,
+    "cells_per_shard": 4374,
+    "preflight_passed_shards": 4,
+    "preflight_errors": []
+  },
+  "readiness": {
+    "path": "artifact/data/established_baseline_readiness_r1",
+    "lock_sha256": "009207675fc85687bb5cefeacdb828c2ea88a0da574134709db9a9728162079c",
+    "manifests_per_shard": 102,
+    "cells_per_shard": 1836,
+    "execution_status": "NOT_RUN"
+  },
+  "verification": {
+    "focused_tests": "115 passed",
+    "preflight_passed_shards": 4,
+    "release_backed_startup_smoke": "PASS 1/4374",
+    "startup_smoke_status": "readiness_sample_completed"
+  },
+  "supersedes": [
+    "pact-multiagent:extension-baselines-f9edda7c"
+  ],
+  "dispatch_status": "NOT_DISPATCHED"
+}
