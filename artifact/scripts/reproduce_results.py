@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ if str(REPO_ROOT / "artifact") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "artifact"))
 
 from pact_artifact.analysis import ANALYSIS_SCOPES  # noqa: E402
+from pact_artifact.reproduction.reporting import normalize_summary  # noqa: E402
 from pact_artifact.coordination.cell_plan_families import (  # noqa: E402
     CORE_ABLATION_FAMILY,
     CELL_PLAN_FAMILIES,
@@ -69,18 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         help="explicit method population for the canonical analysis run",
     )
     parser.add_argument("--bootstrap-samples", type=int, default=10_000)
+    parser.add_argument("--compact-rows", action="store_true")
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("--selection-root")
+    parser.add_argument("--reporting-lock", type=Path, help="package family reporting contract; statistics remain unchanged")
     parser.add_argument("--adjusted-model", action="store_true")
     parser.add_argument("--allow-nonconfirmatory", action="store_true")
     parser.add_argument("--pilot-blinded", action="store_true")
     args = parser.parse_args(argv)
-
-    manifest_dir = Path(args.generated_dir)
-    if not manifest_dir.is_absolute():
-        manifest_dir = REPO_ROOT / manifest_dir
-    (manifest_dir / "artifact_manifest.json").unlink(missing_ok=True)
-    (manifest_dir / "artifact_manifest.tex").unlink(missing_ok=True)
 
     if args.pilot_blinded:
         print(
@@ -136,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         ]
         for lock in locks or []:
             command.extend(("--cell-plan-lock", lock))
+        if args.compact_rows:
+            command.append("--compact-rows")
         if selection_root:
             command.extend(("--selection-root", selection_root))
         if adjusted:
@@ -197,6 +197,21 @@ def main(argv: list[str] | None = None) -> int:
     for command in analyses:
         if _run(command) != 0:
             return 2
+
+    if args.reporting_lock:
+        if not args.core_ablation_input:
+            parser.error("--reporting-lock requires multi-family reproduction")
+        lock = json.loads(args.reporting_lock.read_text(encoding="utf-8"))
+        families = {item["family_id"]: item for item in lock["families"]}
+        for path, family_id in ((args.summary, "primary-r2"),
+                                (args.core_ablation_summary, "ablation-core-r2"),
+                                (args.log_linear_summary, "log-linear-r2")):
+            target = Path(path)
+            historical = target.with_suffix(".legacy.json")
+            with historical.open("xb") as sink:
+                sink.write(target.read_bytes())
+            normalized = normalize_summary(json.loads(target.read_text(encoding="utf-8")), families[family_id])
+            target.write_text(json.dumps(normalized, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     if args.core_ablation_input:
         manuscript = [sys.executable, "artifact/scripts/render_manuscript.py"]

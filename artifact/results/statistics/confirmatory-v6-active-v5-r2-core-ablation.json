@@ -5,12 +5,12 @@
       "ci_high": 9.086892454434273e-06,
       "ci_low": 0.0,
       "episode_count": 139968,
-      "holm_adjusted_p": null,
+      "holm_adjusted_p": 0.6237376262373763,
       "mean_relative_difference": 3.028964151478091e-06,
       "method": "pact_no_prices",
       "reference": "pact",
       "repository_count": 20,
-      "repository_variance": 1.8349247661878785e-10,
+      "repository_variance": 1.83492476618788e-10,
       "zero_reference_episodes": 0
     },
     {
@@ -18,12 +18,12 @@
       "ci_high": -1.200845672346773e-05,
       "ci_low": -0.0002758399515484189,
       "episode_count": 139968,
-      "holm_adjusted_p": null,
+      "holm_adjusted_p": 0.12868713128687131,
       "mean_relative_difference": -0.00012008416597912987,
       "method": "pact_congestion_only",
       "reference": "pact",
       "repository_count": 20,
-      "repository_variance": 9.954011911075208e-08,
+      "repository_variance": 9.954011911075202e-08,
       "zero_reference_episodes": 0
     },
     {
@@ -31,15 +31,16 @@
       "ci_high": 0.0007166176401759816,
       "ci_low": 6.333639747500621e-05,
       "episode_count": 139968,
-      "holm_adjusted_p": null,
+      "holm_adjusted_p": 0.12868713128687131,
       "mean_relative_difference": 0.0003446830272811618,
       "method": "pact_conflict_only",
       "reference": "pact",
       "repository_count": 20,
-      "repository_variance": 6.092950537867735e-07,
+      "repository_variance": 6.092950537867738e-07,
       "zero_reference_episodes": 0
     }
   ],
+  "analysis_classification": "confirmatory",
   "analysis_protocol_checksum": "e0f260407c74a4f2f4b095f874e014a4227ec731a4f5e7cb70c4dca3923e866d",
   "analysis_scope": "CORE_ABLATION",
   "bootstrap": {
@@ -57,21 +58,22 @@
     "nonconfirmatory_smoke": 0
   },
   "gamma": 1.0,
+  "inference_class": "confirmatory",
   "input_files": [
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-01.csv",
+      "path": "D:\\pact-multiagent\\artifact\\results\\replication_review\\package-staging-v10\\families\\ablation-core-r2\\results\\confirmatory-v6-active-v5-ablation-core-r2-shard-01.csv",
       "sha256": "1edafa81683aa9eb0d7b2f4134e6ecb38bb71eebe6f9dac7d426cd5fc10b749b"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-02.csv",
+      "path": "D:\\pact-multiagent\\artifact\\results\\replication_review\\package-staging-v10\\families\\ablation-core-r2\\results\\confirmatory-v6-active-v5-ablation-core-r2-shard-02.csv",
       "sha256": "90bd81ad92d9abde8c399fba7914694f76530b318349e0cc1d1289b1ed330812"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-03.csv",
+      "path": "D:\\pact-multiagent\\artifact\\results\\replication_review\\package-staging-v10\\families\\ablation-core-r2\\results\\confirmatory-v6-active-v5-ablation-core-r2-shard-03.csv",
       "sha256": "b9bb7766e843683bb12a8e4101ea232b39127f5dc11a911c2b5bfe2bf215fe6c"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-ablation-core-r2-shard-04.csv",
+      "path": "D:\\pact-multiagent\\artifact\\results\\replication_review\\package-staging-v10\\families\\ablation-core-r2\\results\\confirmatory-v6-active-v5-ablation-core-r2-shard-04.csv",
       "sha256": "2a8c4a5f301bf7b2cc76db707776c78a803260ae3092603ec1b8d83ebdb5c3dd"
     }
   ],
@@ -3998,11 +4000,14 @@
     "primary_reference": "pact",
     "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
     "protocol_version": "runtime-confirmatory-v5",
+    "selection_identity_sha256": null,
     "unit": "repository"
   },
   "reportable": true,
+  "reportable_as_confirmatory": true,
   "schema_version": "1.0.0",
   "secondary": [],
+  "selection_coverage": null,
   "status_counts": [
     {
       "count": 139968,

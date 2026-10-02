@@ -52,11 +52,22 @@ def _compare_value(
         result.fail(f"{path}: type {type(actual).__name__} != {type(expected).__name__}")
         return
     if isinstance(expected, Mapping):
+        relocated_path = False
+        if normalized_path in set(policy.get("sha256_bound_path_records", ())):
+            digest = expected.get("sha256")
+            relocated_path = (
+                isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
+                and actual.get("sha256") == digest
+                and isinstance(expected.get("path"), str)
+                and isinstance(actual.get("path"), str)
+            )
         expected_keys = set(expected) - set(policy.get("ignored_fields", ()))
         actual_keys = set(actual) - set(policy.get("ignored_fields", ()))
         if expected_keys != actual_keys:
             result.fail(f"{path}: key mismatch expected={sorted(expected_keys)} actual={sorted(actual_keys)}")
         for key in sorted(expected_keys & actual_keys):
+            if key == "path" and relocated_path:
+                continue
             _compare_value(
                 expected[key], actual[key], path=f"{path}.{key}", policy=policy, result=result
             )

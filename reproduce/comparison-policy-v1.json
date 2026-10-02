@@ -26,6 +26,7 @@
   },
   "ignored_fields": ["timestamp", "runtime", "ram", "log_order"],
   "ignored_json_path_patterns": ["$.provenance.batches.*.root"],
+  "sha256_bound_path_records": ["$.input_files.*", "$.provenance.episode_csvs.*"],
   "non_finite_policy": "reject_unless_schema_explicitly_allows",
   "ilp_alternate_optimum": {
     "assignment_exact": false,

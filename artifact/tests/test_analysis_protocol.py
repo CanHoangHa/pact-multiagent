@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -1571,3 +1572,44 @@ def test_manuscript_renderer_rejects_missing_required_figure(tmp_path):
     text = {name: "" for name in render_manuscript.REQUIRED_TEXT}
     with pytest.raises(ValueError, match="figure artifacts mismatch"):
         render_manuscript.require_output_contract(text, [], tmp_path)
+
+
+def test_failed_manuscript_render_preserves_previous_manifest(tmp_path):
+    generated = tmp_path / "generated"
+    figures = tmp_path / "figures"
+    generated.mkdir()
+    json_manifest = generated / "artifact_manifest.json"
+    tex_manifest = generated / "artifact_manifest.tex"
+    json_manifest.write_text("previous-json", encoding="utf-8")
+    tex_manifest.write_text("previous-tex", encoding="utf-8")
+    args = SimpleNamespace(
+        generated_dir=str(generated),
+        figures_dir=str(figures),
+        protocol=str(tmp_path / "missing-protocol.yaml"),
+    )
+
+    with pytest.raises(FileNotFoundError):
+        render_manuscript.render(args)
+
+    assert json_manifest.read_text(encoding="utf-8") == "previous-json"
+    assert tex_manifest.read_text(encoding="utf-8") == "previous-tex"
+
+
+def test_failed_reproduction_preserves_previous_manifests(tmp_path):
+    generated = tmp_path / "generated"
+    generated.mkdir()
+    json_manifest = generated / "artifact_manifest.json"
+    tex_manifest = generated / "artifact_manifest.tex"
+    json_manifest.write_text("previous-json", encoding="utf-8")
+    tex_manifest.write_text("previous-tex", encoding="utf-8")
+
+    assert reproduce_results.main([
+        "--input", str(tmp_path / "unused.csv"),
+        "--protocol", str(tmp_path / "unused-protocol.yaml"),
+        "--analysis-scope", "PRIMARY",
+        "--generated-dir", str(generated),
+        "--pilot-blinded",
+    ]) == 2
+
+    assert json_manifest.read_text(encoding="utf-8") == "previous-json"
+    assert tex_manifest.read_text(encoding="utf-8") == "previous-tex"

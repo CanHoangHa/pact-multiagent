@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 from collections import Counter
 from itertools import combinations
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO_ROOT / "artifact"), str(REPO_ROOT / "artifact" / "scripts")]
@@ -23,6 +23,8 @@ from pact_artifact.coordination.evaluator import is_exact_reference_eligible  # 
 from pact_artifact.coordination.workload.manifest import EpisodeManifest  # noqa: E402
 import render_figures  # noqa: E402
 import render_results  # noqa: E402
+from pact_artifact.reproduction.reporting import require_reporting_summary  # noqa: E402
+from pact_artifact.reproduction.compact_rows import iter_compact_episode_rows  # noqa: E402
 
 
 REQUIRED_TEXT = {
@@ -54,9 +56,7 @@ class EpisodeRows:
                     raise ValueError(f"{path} is missing required columns {sorted(missing)}")
 
     def __iter__(self):
-        for path in self.paths:
-            with path.open("r", encoding="utf-8", newline="") as stream:
-                yield from csv.DictReader(stream)
+        yield from iter_compact_episode_rows(self.paths)
 
     def __bool__(self):
         return bool(self.paths)
@@ -91,8 +91,7 @@ def _staging_directory(generated: Path, figures: Path):
 
 
 def require_summary(summary: dict, scope: str, inputs: list[Path], protocol) -> None:
-    if summary.get("evidence_classes") != ["confirmatory"] or summary.get("reportable") is not True:
-        raise ValueError(f"{scope} summary is not reportable confirmatory evidence")
+    require_reporting_summary(summary, scope)
     if summary.get("analysis_scope") != scope:
         raise ValueError(f"expected {scope} summary, got {summary.get('analysis_scope')!r}")
     provenance = summary.get("provenance") or {}
@@ -117,7 +116,9 @@ def summarize_workload(archives: list[Path], rows, primary: dict) -> dict:
         archive_hashes[str(archive)] = sha256(archive)
         with zipfile.ZipFile(archive) as bundle:
             for name in bundle.namelist():
-                if not name.endswith(".json"):
+                # Frozen input ZIPs also contain freeze_lock.json and reports.
+                # These are provenance, not EpisodeManifest objects.
+                if not name.endswith(".json") or "manifests" not in PurePosixPath(name).parts:
                     continue
                 raw = bundle.read(name)
                 digest = hashlib.sha256(raw).hexdigest()
@@ -242,8 +243,6 @@ def render(args) -> dict:
     figures = Path(args.figures_dir)
     manifest_path = generated / "artifact_manifest.json"
     tex_manifest_path = generated / "artifact_manifest.tex"
-    manifest_path.unlink(missing_ok=True)
-    tex_manifest_path.unlink(missing_ok=True)
 
     protocol = load_runtime_protocol(args.protocol)
     primary_files, core_files, log_files = map(
@@ -319,6 +318,10 @@ def render(args) -> dict:
             "evidence_classes": ["confirmatory"],
             "reportable": True,
             "analysis_scopes": [item["analysis_scope"] for item in summaries],
+            "family_reporting": {item["analysis_scope"]: {
+                "analysis_classification": item.get("analysis_classification", "confirmatory"),
+                "reportable_as_confirmatory": item["reportable"],
+            } for item in summaries},
             "source_sha256": sources,
             "protocol_checksum": protocol.checksum,
             "analysis_protocol_checksums": [item["analysis_protocol_checksum"] for item in summaries],
@@ -362,6 +365,7 @@ def render(args) -> dict:
             "schema_version": "1.0",
             "evidence_classes": ["confirmatory"],
             "reportable": True,
+            "family_reporting": manifest["family_reporting"],
             "sources_sha256": sources,
             "protocol_checksum": protocol.checksum,
             "outputs_sha256": {name: output_hashes[name] for name in sorted(REQUIRED_FIGURES)},

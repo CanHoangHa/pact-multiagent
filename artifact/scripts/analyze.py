@@ -31,9 +31,18 @@ from pact_artifact.coordination.protocol import (  # noqa: E402
 )
 
 
+def _streaming_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
+    parser.add_argument("--compact-rows", action="store_true", help="lossless shared-header CSV storage; analysis is unchanged")
     parser.add_argument("--cell-plan-lock", action="append", default=[])
     parser.add_argument(
         "--protocol",
@@ -91,13 +100,26 @@ def main(argv: list[str] | None = None) -> int:
                 "python -m pact_artifact.data.confirmatory.pilot_summary"
             )
         protocol = load_runtime_protocol(args.protocol)
-        rows = read_episode_rows(args.input)
+        if args.compact_rows:
+            from pact_artifact.reproduction.compact_rows import read_compact_episode_rows
+            rows = read_compact_episode_rows(args.input)
+        else:
+            rows = read_episode_rows(args.input)
         locked_cells = (
             read_locked_analysis_cells(args.cell_plan_lock)
             if args.cell_plan_lock
             else None
         )
-        if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY:
+        # Historical LOG_LINEAR reproduction is bound by the exact released
+        # cell-plan locks. The newer exploratory contract additionally requires
+        # the frozen selection package; do not weaken that separate path.
+        locked_log_linear = (
+            args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY
+            and args.analysis_scope == "LOG_LINEAR"
+            and locked_cells is not None
+            and not args.selection_root
+        )
+        if args.cell_plan_family == LOG_LINEAR_EXPLORATORY_FAMILY and not locked_log_linear:
             if not args.selection_root:
                 raise ValueError(
                     "log-linear sensitivity analysis requires --selection-root"
@@ -133,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         summary["input_files"] = [
             {
                 "path": str(Path(path).resolve()),
-                "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                "sha256": _streaming_sha256(Path(path)),
             }
             for path in args.input
         ]

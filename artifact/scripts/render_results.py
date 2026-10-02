@@ -447,9 +447,9 @@ def render_submission_fragments(
     workload: dict,
 ) -> dict[str, str]:
     """Build every manuscript text fragment from reportable summaries and rows."""
-    for summary in (primary, core, log_linear):
-        if summary.get("evidence_classes") != ["confirmatory"] or summary.get("reportable") is not True:
-            raise ValueError("manuscript rendering requires reportable confirmatory summaries")
+    from pact_artifact.reproduction.reporting import require_reporting_summary
+    for summary, scope in zip((primary, core, log_linear), ("PRIMARY", "CORE_ABLATION", "LOG_LINEAR"), strict=True):
+        require_reporting_summary(summary, scope)
     if (
         primary.get("analysis_scope") != "PRIMARY"
         or core.get("analysis_scope") != "CORE_ABLATION"
@@ -535,7 +535,7 @@ def render_submission_fragments(
     ablation_rows = []
     all_ablation_items = [
         *(item | {"cohort": "Core"} for item in core.get("ablations", [])),
-        *(item | {"cohort": "Log-linear"} for item in log_linear.get("ablations", [])),
+        *(item | {"cohort": "Log-linear (exploratory)" if log_linear.get("analysis_classification") == "exploratory" else "Log-linear"} for item in log_linear.get("ablations", [])),
     ]
     for item in sorted(all_ablation_items, key=lambda row: str(row["method"])):
         method = item["method"]
@@ -555,7 +555,9 @@ def render_submission_fragments(
     ablation_table = (
         _primary_metadata(core, ablation_sources)
         + "\\begin{table*}[t]\n"
-        + "\\caption{Paired ablation effects relative to full PACT. Total relative differences are (variant minus PACT) divided by PACT, so positive values mean higher variant cost; component deltas are variant minus PACT in modeled-cost units. The log-linear method uses a separate cohort.}\n"
+        + "\\caption{Paired ablation effects relative to full PACT. Total relative differences are (variant minus PACT) divided by PACT, so positive values mean higher variant cost; component deltas are variant minus PACT in modeled-cost units. The log-linear method uses a separate "
+        + ("exploratory sensitivity cohort" if log_linear.get("analysis_classification") == "exploratory" else "cohort")
+        + ".}\n"
         + "\\label{tab:ablation-results}\n\\centering\\scriptsize\\setlength{\\tabcolsep}{3pt}\n"
         + "\\begin{tabular}{@{}lrrrrl@{}}\n\\toprule\n"
         + "Variant & \\shortstack{Total $\\Delta$\\\\(95\\% CI)} & \\shortstack{Congestion $\\Delta$\\\\(95\\% CI)} & \\shortstack{Interaction $\\Delta$\\\\(95\\% CI)} & \\shortstack{Repos. /\\\\paired cells} & Cohort \\\\\n\\midrule\n"

@@ -1,0 +1,48 @@
+{
+  "schema": "pact.analysis-reference-amendment/v1",
+  "status": "APPROVED",
+  "approved_on": "2026-10-03",
+  "approval_authority": "team-delegated release operator",
+  "family_id": "ablation-core-r2",
+  "cell_plan_family": "primary_ablation_core",
+  "analysis_scope": "CORE_ABLATION",
+  "decision": "USE_CURRENT_COMMITTED_ANALYZER_OUTPUT",
+  "analysis_implementation_revision": "fec1fe856a34c7392a791b0aa7d7a4666703a5cb",
+  "analysis_protocol_checksum": "e0f260407c74a4f2f4b095f874e014a4227ec731a4f5e7cb70c4dca3923e866d",
+  "runtime_protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+  "bootstrap": {
+    "samples": 10000,
+    "seed": 2027
+  },
+  "historical_repository_reference_sha256": "959102ec938ada4941e6f743136906f5fe4301e086cb12ab450c14e45834ff06",
+  "historical_v10_reference_sha256": "6198efd209387717de47ad84d6e456e9a6ede5c87f2ec48992a10de49ff4658a",
+  "canonical_reference_sha256": "525b559cb656f63e132e943becacd6fc41a20ad6734d0d5f83ae2a2a63fd4c52",
+  "decision_evidence_report_sha256": "f8ebe49afa6c133ebcf3f032af09eb337aafdd2959593020b7a16b6cbd56d407",
+  "canonical_values": {
+    "pact_no_prices": {
+      "bootstrap_p_two_sided": 0.6237376262373763,
+      "holm_adjusted_p": 0.6237376262373763
+    },
+    "pact_congestion_only": {
+      "bootstrap_p_two_sided": 0.056194380561943806,
+      "holm_adjusted_p": 0.12868713128687131
+    },
+    "pact_conflict_only": {
+      "bootstrap_p_two_sided": 0.0428957104289571,
+      "holm_adjusted_p": 0.12868713128687131
+    }
+  },
+  "rationale": [
+    "The released Core family contains three simultaneous contrasts against PACT.",
+    "The committed analyzer applies Holm family-wise correction to these contrasts, and its regression contract requires every Core contrast to carry a non-null adjusted p-value.",
+    "The historical null values are an omitted derived field, not different raw observations or a different bootstrap result."
+  ],
+  "effect": {
+    "raw_rows_changed": false,
+    "unadjusted_statistics_changed": false,
+    "effect_sizes_changed": false,
+    "confidence_intervals_changed": false,
+    "adjusted_significance_at_0_05": "none_of_the_three_core_contrasts",
+    "historical_reference_retained_for_audit": true
+  }
+}

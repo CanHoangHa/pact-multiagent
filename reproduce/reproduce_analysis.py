@@ -67,9 +67,11 @@ def _repeat(option: str, paths: list[Path]) -> list[str]:
 
 
 def build_commands(
-    package_root: Path, source_root: Path, output_root: Path
+    package_root: Path, source_root: Path, output_root: Path,
+    *, entries: list[Mapping[str, Any]] | None = None,
+    reporting_lock: Path | None = None,
 ) -> list[list[str]]:
-    entries = _entries(package_root)
+    entries = _entries(package_root) if entries is None else entries
     primary = _role_paths(package_root, entries, "primary_episode_csv")
     core = _role_paths(package_root, entries, "core_ablation_episode_csv")
     log_linear = _role_paths(package_root, entries, "log_linear_episode_csv")
@@ -96,6 +98,9 @@ def build_commands(
         str(protocol),
         "--analysis-scope",
         "PRIMARY",
+        "--compact-rows",
+        "--reporting-lock",
+        str(reporting_lock or package_root / "PACKAGE_LOCK.json"),
         "--summary",
         str(statistics / "summary.json"),
         "--core-ablation-summary",
