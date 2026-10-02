@@ -82,3 +82,33 @@ four batch roots and selector root.
 The normative tolerance rules are in `comparison-policy-v1.json`. Raw absence
 is reported independently from capabilities: CSV/journal may support analysis
 reproduction, while raw replay requires `RAW_COMPLETE` evidence.
+
+## Closure archive intake
+
+Receive each operator archive into an immutable intake directory before using
+it in `RAW_AVAILABILITY.json`. The inspector checks the canonical runlist,
+expected raw/method counts, and (when requested) the identity header of every
+raw trace. A missing operator-transmitted checksum is recorded separately from
+content verification and must not be represented as transport verification.
+
+```bash
+python reproduce/intake_closure_archive.py \
+  --archive /intake-candidate/shard-02.zip \
+  --output-root /replication-intake/closures/established-baseline-r1/shard-02 \
+  --package-lock /replication-intake/metadata/enriched/PACKAGE_LOCK.proposed.json \
+  --release-package /release/confirmatory-v6-established-baseline-exploratory-r1.zip \
+  --family-id established-baseline-r1 \
+  --shard 02 \
+  --scan-event-identities
+```
+
+Apply only verified receipts to a new derived proposal; never modify the prior
+proposal in place:
+
+```bash
+python reproduce/apply_closure_receipts.py \
+  --proposal-root /replication-intake/metadata/enriched-v3 \
+  --output-root /replication-intake/metadata/enriched-v4 \
+  --receipt-root /replication-intake/closures/established-baseline-r1/shard-01 \
+  --receipt-root /replication-intake/closures/established-baseline-r1/shard-02
+```
