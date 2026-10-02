@@ -1,0 +1,34 @@
+{
+  "compared_fields": [
+    "repository",
+    "revision",
+    "parameters_checksum",
+    "task_count",
+    "interaction_density",
+    "validation_capacity",
+    "modeled_social_cost",
+    "congestion_cost",
+    "conflict_cost",
+    "realized_exposure",
+    "normalized_realized_exposure",
+    "peak_worker_occupancy",
+    "mean_worker_occupancy",
+    "peak_resource_occupancy",
+    "decisions",
+    "activation_count",
+    "termination",
+    "status",
+    "cost_reference_discrepancy"
+  ],
+  "core_ablation_overlap": 139968,
+  "key_fields": [
+    "manifest_checksum",
+    "gamma",
+    "seed_slot",
+    "repetition_index"
+  ],
+  "log_linear_overlap": 5832,
+  "primary_cells": 139968,
+  "schema_version": "1.0.0",
+  "status": "PASS"
+}

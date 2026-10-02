@@ -68,7 +68,6 @@ __pycache__/
 /artifact/runs/resource-smoke*/**
 /artifact/results/episode_level/**
 /artifact/results/resource_smoke/**
-/artifact/results/statistics/**
 /artifact/results/aggregated/**
 /artifact/results/final/**
 !/artifact/runs/**/.gitkeep
