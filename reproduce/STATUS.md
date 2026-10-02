@@ -11,6 +11,8 @@
 - Cross-platform wrappers for verification and analysis reproduction.
 - Analysis orchestration for primary, core ablation, log-linear and established baselines.
 - Source-commit/clean-tree gate and expected-vs-reproduced summary comparison.
+- Immutable raw and deletion-seal closure intake with derived proposal updates.
+- Fresh-checkout, same-host tooling test completed successfully.
 
 ## Blocked on package intake
 

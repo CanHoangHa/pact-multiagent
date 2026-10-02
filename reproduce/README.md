@@ -112,6 +112,23 @@ python reproduce/intake_closure_archive.py \
   --scan-event-identities
 ```
 
+When raw traces were intentionally deleted after a completed run, verify the
+released CSV, journal and deletion seal instead:
+
+```bash
+python reproduce/intake_results_closure.py \
+  --archive /intake-candidate/primary-shard-03-results.zip \
+  --output-root /replication-intake/closures/primary-r2/shard-03 \
+  --package-lock /replication-intake/metadata/enriched/PACKAGE_LOCK.proposed.json \
+  --release-package /release/confirmatory_v6_active_v5_runtime_r2.zip \
+  --family-id primary-r2 \
+  --shard 03
+```
+
+This path verifies all CSV identities and cell keys, journal/CSV counts, and
+the hashes recorded by the deletion seal. It produces
+`JOURNAL_CSV_ONLY`; it never pretends that deleted raw traces are available.
+
 Apply only verified receipts to a new derived proposal; never modify the prior
 proposal in place:
 
