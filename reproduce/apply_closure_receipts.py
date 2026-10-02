@@ -76,6 +76,10 @@ def main() -> int:
             raise ValueError(f"inspection/receipt status mismatch: {key}")
 
         record = records[key]
+        counts = inspection.get("counts", {})
+        journal_available = counts.get("journals") == 1 or isinstance(
+            counts.get("journal_records"), int
+        )
         record.update(
             {
                 "status": receipt["raw_status"],
@@ -84,7 +88,7 @@ def main() -> int:
                 "rerun_required_for_raw_replay": receipt["raw_status"] != "RAW_COMPLETE",
                 "closure_available": True,
                 "closure_status": receipt.get("closure_status"),
-                "journal_available": inspection["counts"]["journals"] == 1,
+                "journal_available": journal_available,
                 "closure_archive_sha256": receipt["receipt_sha256"],
                 "closure_archive_size_bytes": receipt["receipt_size_bytes"],
                 "transport_checksum_verified": receipt.get(
