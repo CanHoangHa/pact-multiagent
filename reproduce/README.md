@@ -83,6 +83,16 @@ The normative tolerance rules are in `comparison-policy-v1.json`. Raw absence
 is reported independently from capabilities: CSV/journal may support analysis
 reproduction, while raw replay requires `RAW_COMPLETE` evidence.
 
+Person 3 follows `PERSON3_CLEAN_ROOM.md`. A completed analysis tree can be
+checked again without rerunning analysis via:
+
+```bash
+python reproduce/compare_reproduction_output.py \
+  --package-root /replication/package-rc1 \
+  --actual-root /replication/reproduced-rc1 \
+  --report /replication/reports/comparison.json
+```
+
 ## Closure archive intake
 
 Receive each operator archive into an immutable intake directory before using

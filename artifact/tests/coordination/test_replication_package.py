@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 
@@ -13,6 +14,15 @@ from pact_artifact.reproduction.package import (
     floats_equal,
     verify_package,
 )
+
+
+def _load_script(name: str):
+    path = Path(__file__).parents[3] / "reproduce" / name
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _write_json(path: Path, value: object) -> None:
@@ -246,3 +256,37 @@ def test_csv_comparison_requires_canonical_order(tmp_path: Path) -> None:
     )
     assert not result.equal
     assert any("canonical-sorted" in difference for difference in result.differences)
+
+
+def test_standalone_reproduction_comparison_checks_expected_roles(tmp_path: Path) -> None:
+    package = tmp_path / "package"
+    actual = tmp_path / "actual"
+    expected_dir = package / "expected"
+    statistics = actual / "statistics"
+    expected_dir.mkdir(parents=True)
+    statistics.mkdir(parents=True)
+    roles = {
+        "expected_primary_summary": "summary.json",
+        "expected_core_ablation_summary": "core_ablation.json",
+        "expected_log_linear_summary": "log_linear.json",
+        "expected_pact_reference_report": "pact_reference_consistency.json",
+    }
+    entries = []
+    for role, name in roles.items():
+        expected = expected_dir / name
+        produced = statistics / name
+        _write_json(expected, {"status": "PASS", "metric": 1.0})
+        _write_json(produced, {"status": "PASS", "metric": 1.0 + 1e-12})
+        entries.append({"path": f"expected/{name}", "role": role})
+    _write_json(
+        package / "ARTIFACT_MANIFEST.json",
+        {"schema": "pact.replication-artifact-manifest/v1", "files": entries},
+    )
+    policy = tmp_path / "policy.json"
+    _write_json(policy, _policy())
+    module = _load_script("compare_reproduction_output.py")
+    report = module.compare_reproduction_output(package, actual, policy)
+    assert report["status"] == "PASS"
+    _write_json(statistics / "summary.json", {"status": "FAIL", "metric": 1.0})
+    report = module.compare_reproduction_output(package, actual, policy)
+    assert report["status"] == "FAIL"
