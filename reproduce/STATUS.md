@@ -13,6 +13,11 @@
 - Source-commit/clean-tree gate and expected-vs-reproduced summary comparison.
 - Immutable raw and deletion-seal closure intake with derived proposal updates.
 - Fresh-checkout, same-host tooling test completed successfully.
+- Established-baseline raw replay to canonical episode CSV, including
+  heterogeneous ZIP, nested TAR.GZ and 7z operator closures.
+- Nested OCI-index verification with separate index, linux/amd64 manifest and
+  config identities.
+- Checksum-bound smoke/full rerun contract runners (dry-run by default).
 
 ## Blocked on package intake
 

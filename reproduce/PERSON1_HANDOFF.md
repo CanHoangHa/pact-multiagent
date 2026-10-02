@@ -25,13 +25,14 @@ and image identity. Shard-varying identities live under
 Log-linear and established-baseline families additionally carry
 `release_set_checksum`.
 
-Image identity has four distinct fields and none may be inferred from a file
+Image identity has distinct fields and none may be inferred from a file
 name:
 
 ```json
 {
   "image_id": "sha256:...",
   "image_config_digest": "sha256:...",
+  "image_index_digest": "sha256:...",
   "image_manifest_digest": "sha256:...",
   "release_execution_image": "sha256:...",
   "tar_sha256": "...",
@@ -39,9 +40,13 @@ name:
 }
 ```
 
-The final verifier opens every `docker_image_tar` and checks the OCI manifest,
-config, layers, and outer TAR hash. Do not put the SHA of Docker-save
-`manifest.json` into `image_manifest_digest`.
+`image_index_digest` is optional only for archives whose root descriptor is
+already the platform manifest. For a nested multi-platform archive, record the
+root/selected OCI index separately from the actual `linux/amd64` manifest.
+The final verifier opens every `docker_image_tar` and checks the OCI index,
+platform manifest, config, layers, and outer TAR hash. Do not put an OCI index
+digest or the SHA of Docker-save `manifest.json` into
+`image_manifest_digest`.
 
 ## Artifact-manifest roles
 
@@ -53,8 +58,9 @@ Use one entry per file. Required role cardinalities for final verification:
 | `core_ablation_episode_csv` | 4 |
 | `log_linear_episode_csv` | 4 |
 | `log_linear_cell_plan_lock` | 4 |
-| `established_extension_metadata` | 4 |
-| `established_selection_lock` | 1 |
+| `established_episode_csv` | 4 |
+| `operator_closure_archive` | 16 |
+| `frozen_inputs_archive` | 1 |
 | `runtime_protocol` | 1 |
 | `docker_image_tar` | 4 |
 | `expected_primary_summary` | 1 |
@@ -62,11 +68,22 @@ Use one entry per file. Required role cardinalities for final verification:
 | `expected_log_linear_summary` | 1 |
 | `expected_pact_reference_report` | 1 |
 | `expected_established_summary` | 1 |
+| `smoke_contract` | 1 |
+| `full_rerun_contract` | 1 |
 
 Every family-specific file entry includes `family_id`; every shard file also
 includes two-digit `shard`. Preserve original operator closure archives as
-payloads with an audit role. A normalized extracted view may be added, but must
-not replace or rewrite the receipt archive.
+`operator_closure_archive` payloads. A normalized extracted view may be added,
+but must not replace or rewrite the receipt archive. Established evaluated CSVs
+are derived from those immutable closures with
+`artifact/scripts/rebuild_established_baseline_rows.py`; do not substitute raw
+trace paths or extension metadata for the four canonical CSVs.
+
+The smoke/full contracts use `pact.replication-rerun-contract/v1`, bind the
+final submission commit, contain argv arrays rather than shell strings, and
+declare output postconditions. Smoke execution is required for clean-room
+acceptance. Full benchmark execution is optional before submission, but the
+full contract must be present and dry-run successfully.
 
 `ARTIFACT_MANIFEST.json` hashes every payload except itself and
 `SHA256SUMS.txt`. `SHA256SUMS.txt` hashes every payload plus

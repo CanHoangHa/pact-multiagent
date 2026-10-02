@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
-from pathlib import Path
 import sys
-from typing import Any, Sequence
-
+import zipfile
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "artifact"))
@@ -21,7 +23,9 @@ from pact_artifact.coordination.extension_contract import (  # noqa: E402
     validate_established_baseline_extension_contract,
 )
 from pact_artifact.coordination.protocol import load_runtime_protocol  # noqa: E402
-from pact_artifact.coordination.release_contract import contract_json_bytes  # noqa: E402
+from pact_artifact.coordination.release_contract import (
+    contract_json_bytes,  # noqa: E402
+)
 from pact_artifact.data.confirmatory.log_linear_subset import (  # noqa: E402
     sha256_file,
     verify_selection_package,
@@ -216,10 +220,90 @@ def analyze_batches(
     return analysis
 
 
+def _release_selection(release_package: Path) -> tuple[list[str], dict[str, Any]]:
+    with zipfile.ZipFile(release_package) as archive:
+        manifest_matches = [
+            item
+            for item in archive.infolist()
+            if item.filename.replace("\\", "/").endswith("/selection/selection_manifest.jsonl")
+        ]
+        lock_matches = [
+            item
+            for item in archive.infolist()
+            if item.filename.replace("\\", "/").endswith("/selection/selection_lock.json")
+        ]
+        if len(manifest_matches) != 1 or len(lock_matches) != 1:
+            raise ValueError("release archive must contain one selection manifest and lock")
+        manifest_bytes = archive.read(manifest_matches[0])
+        lock_bytes = archive.read(lock_matches[0])
+    episode_ids: list[str] = []
+    for line_number, line in enumerate(manifest_bytes.decode("utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        episode_id = str(value.get("episode_id", "")) if isinstance(value, dict) else ""
+        if not episode_id:
+            raise ValueError(f"invalid selection manifest line {line_number}")
+        episode_ids.append(episode_id)
+    if len(episode_ids) != 972 or len(set(episode_ids)) != 972:
+        raise ValueError("release selection must contain exactly 972 unique manifests")
+    lock = json.loads(lock_bytes)
+    if not isinstance(lock, dict):
+        raise ValueError("selection lock must be an object")
+    return episode_ids, {
+        "release_package_sha256": sha256_file(release_package),
+        "selection_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "selection_lock_sha256": hashlib.sha256(lock_bytes).hexdigest(),
+        "selection_identity_sha256": lock.get("selection_identity_sha256"),
+    }
+
+
+def analyze_episode_csvs(
+    csv_paths: Sequence[str | Path],
+    *,
+    release_package: str | Path,
+    protocol_path: str | Path,
+) -> dict[str, Any]:
+    if len(csv_paths) != 4:
+        raise ValueError("analysis requires exactly four established episode CSVs")
+    expected_ids, selection_provenance = _release_selection(Path(release_package))
+    rows: list[dict[str, Any]] = []
+    csv_provenance: list[dict[str, Any]] = []
+    for raw_path in csv_paths:
+        path = Path(raw_path)
+        with path.open("r", encoding="utf-8", newline="") as stream:
+            shard_rows = [dict(row) for row in csv.DictReader(stream)]
+        if len(shard_rows) != 4_374:
+            raise ValueError(f"established CSV must contain 4,374 rows: {path}")
+        for row in shard_rows:
+            row["manifest_id"] = row.get("episode_id", "")
+        rows.extend(shard_rows)
+        csv_provenance.append(
+            {"path": str(path.resolve()), "sha256": sha256_file(path), "rows": len(shard_rows)}
+        )
+    protocol = load_runtime_protocol(protocol_path)
+    analysis = analyze_established_baseline_rows(
+        rows,
+        expected_manifest_ids=expected_ids,
+        bootstrap_samples=int(protocol.analysis["bootstrap_samples"]),
+        bootstrap_seed=int(protocol.analysis["bootstrap_seed"]),
+        confidence_level=float(protocol.analysis["confidence_level"]),
+        expected_gamma=float(protocol.primary_gamma),
+    )
+    analysis["provenance"] = {
+        **selection_provenance,
+        "protocol_checksum": protocol.checksum,
+        "episode_csvs": csv_provenance,
+    }
+    return analysis
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--batch-root", action="append", required=True)
-    parser.add_argument("--selection-root", required=True)
+    parser.add_argument("--batch-root", action="append")
+    parser.add_argument("--episode-csv", action="append")
+    parser.add_argument("--selection-root")
+    parser.add_argument("--release-package")
     parser.add_argument(
         "--protocol", default="artifact/configs/runtime_protocol_v5.yaml"
     )
@@ -232,11 +316,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     output = Path(args.output)
     if output.exists():
         raise FileExistsError(f"analysis output already exists: {output}")
-    report = analyze_batches(
-        args.batch_root,
-        selection_root=args.selection_root,
-        protocol_path=args.protocol,
-    )
+    if bool(args.batch_root) == bool(args.episode_csv):
+        raise SystemExit("choose exactly one of --batch-root or --episode-csv")
+    if args.batch_root:
+        if not args.selection_root:
+            raise SystemExit("--batch-root requires --selection-root")
+        report = analyze_batches(
+            args.batch_root,
+            selection_root=args.selection_root,
+            protocol_path=args.protocol,
+        )
+    else:
+        if not args.release_package:
+            raise SystemExit("--episode-csv requires --release-package")
+        report = analyze_episode_csvs(
+            args.episode_csv,
+            release_package=args.release_package,
+            protocol_path=args.protocol,
+        )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(contract_json_bytes(report))
     print(

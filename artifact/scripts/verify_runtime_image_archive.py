@@ -8,11 +8,19 @@ import json
 import re
 import sys
 import tarfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-
 _DIGEST_RE = re.compile(r"^sha256:([0-9a-f]{64})$")
+_OCI_INDEX_MEDIA_TYPES = {
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+}
+_OCI_MANIFEST_MEDIA_TYPES = {
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+}
 
 
 def _sha256(data: bytes) -> str:
@@ -86,10 +94,119 @@ def _verify_blob(
     return f"sha256:{digest_hex}", payload
 
 
+def _descriptor_matches_platform(descriptor: Mapping[str, Any]) -> bool:
+    platform = descriptor.get("platform")
+    return not isinstance(platform, Mapping) or (
+        platform.get("os") == "linux" and platform.get("architecture") == "amd64"
+    )
+
+
+def _index_descriptors(payload: bytes, field: str) -> list[dict[str, Any]]:
+    value = _json_bytes(payload, field)
+    if not isinstance(value, dict) or value.get("schemaVersion") != 2:
+        raise ValueError(f"{field} must be an OCI index with schemaVersion 2")
+    descriptors = value.get("manifests")
+    if not isinstance(descriptors, list) or not all(
+        isinstance(item, dict) for item in descriptors
+    ):
+        raise ValueError(f"{field}.manifests must be a list of descriptors")
+    return descriptors
+
+
+def _resolve_manifest(
+    archive: tarfile.TarFile,
+    members: dict[str, tarfile.TarInfo],
+    root_descriptors: list[dict[str, Any]],
+    *,
+    expected_manifest_digest: str,
+    expected_index_digest: str | None,
+) -> tuple[str | None, str, bytes]:
+    """Resolve a linux/amd64 manifest through an optional nested OCI index."""
+
+    selected_index_digest: str | None = None
+    candidates = root_descriptors
+    if expected_index_digest is not None:
+        index_matches = [
+            item for item in root_descriptors if item.get("digest") == expected_index_digest
+        ]
+        if len(index_matches) != 1:
+            raise ValueError(
+                "index.json must contain exactly one descriptor for expected index "
+                f"{expected_index_digest}"
+            )
+        selected_index_digest, index_bytes = _verify_blob(
+            archive, members, index_matches[0], "image index"
+        )
+        candidates = _index_descriptors(index_bytes, "image index")
+
+    direct = [
+        item for item in candidates if item.get("digest") == expected_manifest_digest
+    ]
+    if len(direct) == 1:
+        media_type = direct[0].get("mediaType")
+        digest, payload = _verify_blob(archive, members, direct[0], "image manifest")
+        if media_type in _OCI_INDEX_MEDIA_TYPES:
+            # Compatibility with older locks that named the selected index as the
+            # manifest digest.  The returned manifest digest is still the actual
+            # linux/amd64 child, making the distinction visible to callers.
+            selected_index_digest = digest
+            nested = _index_descriptors(payload, "image index")
+            platform_manifests = [
+                item
+                for item in nested
+                if item.get("mediaType") in _OCI_MANIFEST_MEDIA_TYPES
+                and _descriptor_matches_platform(item)
+            ]
+            if len(platform_manifests) != 1:
+                raise ValueError(
+                    "image index must contain exactly one linux/amd64 image manifest"
+                )
+            manifest_digest, manifest_bytes = _verify_blob(
+                archive, members, platform_manifests[0], "image manifest"
+            )
+            return selected_index_digest, manifest_digest, manifest_bytes
+        if media_type not in _OCI_MANIFEST_MEDIA_TYPES:
+            raise ValueError(f"unsupported image manifest media type: {media_type!r}")
+        if not _descriptor_matches_platform(direct[0]):
+            raise ValueError("selected image manifest is not linux/amd64")
+        return selected_index_digest, digest, payload
+    if len(direct) > 1:
+        raise ValueError("expected image manifest digest is ambiguous")
+
+    # A new lock can record both the root index and its selected child.  For
+    # robustness, find that child even when expected_index_digest was omitted.
+    for descriptor in candidates:
+        if descriptor.get("mediaType") not in _OCI_INDEX_MEDIA_TYPES:
+            continue
+        index_digest, index_bytes = _verify_blob(
+            archive, members, descriptor, "image index"
+        )
+        nested = _index_descriptors(index_bytes, "image index")
+        matches = [
+            item
+            for item in nested
+            if item.get("digest") == expected_manifest_digest
+            and item.get("mediaType") in _OCI_MANIFEST_MEDIA_TYPES
+            and _descriptor_matches_platform(item)
+        ]
+        if len(matches) == 1:
+            manifest_digest, manifest_bytes = _verify_blob(
+                archive, members, matches[0], "image manifest"
+            )
+            return index_digest, manifest_digest, manifest_bytes
+        if len(matches) > 1:
+            raise ValueError("expected nested image manifest digest is ambiguous")
+    raise ValueError(
+        "archive does not contain the expected manifest for linux/amd64: "
+        f"{expected_manifest_digest}"
+    )
+
+
 def verify_runtime_image_archive(
     archive_path: str | Path,
     expected_manifest_digest: str,
     expected_archive_sha256: str | None = None,
+    expected_index_digest: str | None = None,
 ) -> dict[str, Any]:
     """Verify OCI manifest, config, layers, and Docker-save compatibility manifest."""
     path = Path(archive_path)
@@ -97,6 +214,8 @@ def verify_runtime_image_archive(
         raise ValueError(f"archive does not exist: {path}")
 
     expected_hex = _digest_hex(expected_manifest_digest, "expected_manifest_digest")
+    if expected_index_digest is not None:
+        _digest_hex(expected_index_digest, "expected_index_digest")
     archive_sha = _archive_sha256(path)
     if expected_archive_sha256 is not None:
         expected_archive_sha256 = expected_archive_sha256.lower()
@@ -120,20 +239,14 @@ def verify_runtime_image_archive(
         descriptors = index.get("manifests")
         if not isinstance(descriptors, list):
             raise ValueError("index.json manifests must be a list")
-        matches = [
-            descriptor
-            for descriptor in descriptors
-            if isinstance(descriptor, dict)
-            and descriptor.get("digest") == f"sha256:{expected_hex}"
-        ]
-        if len(matches) != 1:
-            raise ValueError(
-                "index.json must contain exactly one descriptor for expected manifest "
-                f"sha256:{expected_hex}"
-            )
-
-        manifest_digest, manifest_bytes = _verify_blob(
-            archive, members, matches[0], "image manifest"
+        if not all(isinstance(descriptor, dict) for descriptor in descriptors):
+            raise ValueError("index.json manifests must contain only descriptors")
+        image_index_digest, manifest_digest, manifest_bytes = _resolve_manifest(
+            archive,
+            members,
+            descriptors,
+            expected_manifest_digest=f"sha256:{expected_hex}",
+            expected_index_digest=expected_index_digest,
         )
         manifest = _json_bytes(manifest_bytes, "image manifest")
         if not isinstance(manifest, dict) or manifest.get("schemaVersion") != 2:
@@ -175,6 +288,7 @@ def verify_runtime_image_archive(
     return {
         "archive_path": str(path),
         "archive_sha256": archive_sha,
+        "image_index_digest": image_index_digest,
         "image_manifest_digest": manifest_digest,
         "image_config_digest": config_digest,
         "verified_layer_count": len(verified_layers),
@@ -185,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--expected-manifest-digest", required=True)
+    parser.add_argument("--expected-index-digest")
     parser.add_argument("--expected-archive-sha256")
     args = parser.parse_args(argv)
     try:
@@ -192,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             args.archive,
             args.expected_manifest_digest,
             expected_archive_sha256=args.expected_archive_sha256,
+            expected_index_digest=args.expected_index_digest,
         )
     except (OSError, tarfile.TarError, ValueError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)

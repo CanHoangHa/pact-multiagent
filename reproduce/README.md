@@ -72,12 +72,33 @@ Use `-DryRun` first to inspect the exact commands.
 Required analysis roles are four each of `primary_episode_csv`,
 `core_ablation_episode_csv`, `log_linear_episode_csv`, and
 `log_linear_cell_plan_lock`; one `runtime_protocol`; and at least one
-`workload_archive`. It also requires the four expected summary/report roles so
+`frozen_inputs_archive`. It also requires the four expected summary/report roles so
 the run ends in a semantic PASS/FAIL instead of merely generating files.
-Established-baseline analysis is added when four
-`established_extension_metadata` entries and one
-`established_selection_lock` are present; their parent directories become the
-four batch roots and selector root.
+Established-baseline analysis requires four canonical
+`established_episode_csv` files and the established `release_archive`. If the
+operator closures contain only raw traces, create those CSVs with the canonical
+evaluator first:
+
+```bash
+uv run python artifact/scripts/rebuild_established_baseline_rows.py \
+  --closure 01=/intake/established-shard-01.7z \
+  --closure 02=/intake/established-shard-02.zip \
+  --closure 03=/intake/established-shard-03.zip \
+  --closure 04=/intake/established-shard-04.zip \
+  --package-lock /staging/PACKAGE_LOCK.proposed.json \
+  --release-package /staging/established-release.zip \
+  --frozen-inputs-archive /staging/confirmatory_v6_frozen.zip \
+  --parameters /staging/parameters.yaml \
+  --protocol /staging/runtime_protocol_v5.yaml \
+  --output-root /new/established-evaluated \
+  --analysis-output /new/established-evaluated/established_baselines.json
+```
+
+The replay validates every trace header against its shard contract and emits
+exactly 4,374 canonical episode rows per shard (17,496 total).
+Compressed 7z/TAR.GZ closures are expanded one shard at a time; reserve at
+least 10 GiB in `--scratch-root`. The temporary expansion is removed after
+each shard and the original closure is never modified.
 
 The normative tolerance rules are in `comparison-policy-v1.json`. Raw absence
 is reported independently from capabilities: CSV/journal may support analysis
@@ -92,6 +113,35 @@ python reproduce/compare_reproduction_output.py \
   --actual-root /replication/reproduced-rc1 \
   --report /replication/reports/comparison.json
 ```
+
+## Smoke and full-rerun contracts
+
+`rerun_smoke.py` and `rerun_full.py` never invent benchmark commands. The
+final package must include one checksum-bound `smoke_contract` and one
+`full_rerun_contract` using schema
+`pact.replication-rerun-contract/v1`. Both commands are dry-run by default;
+execution requires the explicit `--execute` flag:
+
+```bash
+uv run python reproduce/rerun_smoke.py \
+  --package-root /replication/package-rc1 \
+  --source-root /clean/pact-multiagent \
+  --output-root /replication/smoke-rc1 \
+  --report /replication/reports/smoke.json
+
+uv run python reproduce/rerun_smoke.py \
+  --package-root /replication/package-rc1 \
+  --source-root /clean/pact-multiagent \
+  --output-root /replication/smoke-rc1 \
+  --report /replication/reports/smoke.json \
+  --execute
+```
+
+The runner accepts only argument arrays (no shell strings), allowlists the
+executable, enforces timeouts, writes outside the immutable package, and checks
+the declared output postconditions. `rerun_full.py` has the same interface;
+running it is optional for submission, but its contract must document the full
+benchmark path.
 
 ## Closure archive intake
 

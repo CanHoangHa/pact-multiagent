@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import importlib.util
 import json
@@ -11,6 +12,8 @@ from pact_artifact.reproduction.package import (
     EXIT_INCOMPLETE,
     EXIT_INVALID,
     EXIT_OK,
+    PackageReport,
+    _scan_result_rows,
     floats_equal,
     verify_package,
 )
@@ -146,6 +149,53 @@ def test_final_package_rejects_unmanifested_payload(tmp_path: Path) -> None:
     report = verify_package(tmp_path, phase="final", scan_rows=False)
     assert report.exit_code == EXIT_INVALID
     assert any("unmanifested" in error for error in report.errors)
+
+
+def test_result_rows_bind_cell_plan_checksum_to_their_shard(tmp_path: Path) -> None:
+    family = _family("primary-r2")
+    lock = {"families": [family]}
+    result = tmp_path / "primary-shard-01.csv"
+    fields = [
+        "episode_id",
+        "method",
+        "gamma",
+        "seed_slot",
+        "repetition_index",
+        "cell_plan_family",
+        "cell_plan_checksum",
+    ]
+    with result.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerow(
+            {
+                "episode_id": "ep-a",
+                "method": "pact",
+                "gamma": "1",
+                "seed_slot": "0",
+                "repetition_index": "0",
+                "cell_plan_family": family["cell_plan_family"],
+                # Deliberately use shard 02's otherwise-valid checksum.
+                "cell_plan_checksum": family["shard_contracts"]["02"][
+                    "cell_plan_checksum"
+                ],
+            }
+        )
+    manifest = {
+        "files": [
+            {
+                "path": result.name,
+                "role": "primary_episode_csv",
+                "family_id": "primary-r2",
+                "shard": "01",
+            }
+        ]
+    }
+    report = PackageReport(phase="final", package_root=str(tmp_path))
+
+    _scan_result_rows(tmp_path, manifest, lock, report)
+
+    assert any("wrong cell_plan_checksum" in error for error in report.errors)
 
 
 def test_intake_reports_missing_without_calling_it_invalid(tmp_path: Path) -> None:
@@ -290,3 +340,67 @@ def test_standalone_reproduction_comparison_checks_expected_roles(tmp_path: Path
     _write_json(statistics / "summary.json", {"status": "FAIL", "metric": 1.0})
     report = module.compare_reproduction_output(package, actual, policy)
     assert report["status"] == "FAIL"
+
+
+def test_analysis_plan_uses_frozen_archive_and_established_csvs(tmp_path: Path) -> None:
+    package = tmp_path / "package"
+    package.mkdir()
+    entries: list[dict[str, str]] = [
+        {"path": "shared/runtime_protocol_v5.yaml", "role": "runtime_protocol"},
+        {"path": "shared/confirmatory_v6_frozen.zip", "role": "frozen_inputs_archive"},
+        {
+            "path": "families/established/release.zip",
+            "role": "release_archive",
+            "family_id": "established-baseline-r1",
+        },
+    ]
+    for shard in ("04", "02", "01", "03"):
+        entries.extend(
+            [
+                {
+                    "path": f"families/primary/shard-{shard}.csv",
+                    "role": "primary_episode_csv",
+                    "family_id": "primary-r2",
+                    "shard": shard,
+                },
+                {
+                    "path": f"families/core/shard-{shard}.csv",
+                    "role": "core_ablation_episode_csv",
+                    "family_id": "ablation-core-r2",
+                    "shard": shard,
+                },
+                {
+                    "path": f"families/log/shard-{shard}.csv",
+                    "role": "log_linear_episode_csv",
+                    "family_id": "log-linear-r2",
+                    "shard": shard,
+                },
+                {
+                    "path": f"families/log/shard-{shard}.lock.json",
+                    "role": "log_linear_cell_plan_lock",
+                    "family_id": "log-linear-r2",
+                    "shard": shard,
+                },
+                {
+                    "path": f"families/established/shard-{shard}.csv",
+                    "role": "established_episode_csv",
+                    "family_id": "established-baseline-r1",
+                    "shard": shard,
+                },
+            ]
+        )
+    _write_json(
+        package / "ARTIFACT_MANIFEST.json",
+        {"schema": "pact.replication-artifact-manifest/v1", "files": entries},
+    )
+    module = _load_script("reproduce_analysis.py")
+    commands = module.build_commands(package, tmp_path / "source", tmp_path / "output")
+    assert len(commands) == 2
+    assert "--workload-archive" in commands[0]
+    assert any("confirmatory_v6_frozen.zip" in value for value in commands[0])
+    established = commands[1]
+    positions = [
+        established.index(str(package / f"families/established/shard-{shard}.csv"))
+        for shard in ("01", "02", "03", "04")
+    ]
+    assert positions == sorted(positions)

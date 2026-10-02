@@ -90,11 +90,27 @@ uv run python reproduce/compare_reproduction_output.py \
 
 ## 5. Smoke rerun
 
-Use the smoke command and frozen inputs shipped in the final package/runbook.
-Load the referenced Docker TAR only after package verification, verify the
-loaded image ID against `PACKAGE_LOCK.json`, and write smoke output outside the
-package. The smoke gate checks execution viability and identity; it does not
-replace the released full benchmark.
+Inspect the checksum-bound smoke contract first (dry-run), then execute it:
+
+```bash
+uv run python reproduce/rerun_smoke.py \
+  --package-root <package-root> \
+  --source-root . \
+  --output-root <new-smoke-output-root> \
+  --report <report-directory>/smoke.json
+
+uv run python reproduce/rerun_smoke.py \
+  --package-root <package-root> \
+  --source-root . \
+  --output-root <new-smoke-output-root> \
+  --report <report-directory>/smoke.json \
+  --execute
+```
+
+The runner loads only commands declared in the verified package, enforces the
+locked submission commit and writes outside the package. The smoke gate checks
+execution viability and identity; it does not replace the released full
+benchmark.
 
 Required smoke evidence:
 
@@ -105,8 +121,12 @@ Required smoke evidence:
 - elapsed time and CPU/RAM/disk information;
 - validator report.
 
-If a smoke command is absent from the final package, classify clean-room
+If a `smoke_contract` is absent from the final package, classify clean-room
 testing as `BLOCKED_PACKAGE_MISSING_SMOKE_CONTRACT`; do not invent a command.
+
+The complete benchmark plan can be inspected with `rerun_full.py` using the
+same arguments. It is dry-run by default. Full execution is optional before
+submission and requires `--execute` plus the resources stated in its contract.
 
 ## Acceptance
 

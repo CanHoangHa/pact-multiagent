@@ -12,8 +12,9 @@ import argparse
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "artifact") not in sys.path:
@@ -39,6 +40,21 @@ def _role_paths(
     return [package_root / str(entry["path"]) for entry in entries if entry.get("role") == role]
 
 
+def _family_role_paths(
+    package_root: Path,
+    entries: list[Mapping[str, Any]],
+    role: str,
+    family_id: str,
+) -> list[Path]:
+    selected = [
+        entry
+        for entry in entries
+        if entry.get("role") == role and entry.get("family_id") == family_id
+    ]
+    selected.sort(key=lambda entry: (str(entry.get("shard", "")), str(entry["path"])))
+    return [package_root / str(entry["path"]) for entry in selected]
+
+
 def _one(package_root: Path, entries: list[Mapping[str, Any]], role: str) -> Path:
     paths = _role_paths(package_root, entries, role)
     if len(paths) != 1:
@@ -58,12 +74,12 @@ def build_commands(
     core = _role_paths(package_root, entries, "core_ablation_episode_csv")
     log_linear = _role_paths(package_root, entries, "log_linear_episode_csv")
     log_locks = _role_paths(package_root, entries, "log_linear_cell_plan_lock")
-    workload = _role_paths(package_root, entries, "workload_archive")
+    workload = _role_paths(package_root, entries, "frozen_inputs_archive")
     protocol = _one(package_root, entries, "runtime_protocol")
     if tuple(map(len, (primary, core, log_linear, log_locks))) != (4, 4, 4, 4):
         raise ValueError("analysis requires four primary/core/log-linear CSVs and four log-linear locks")
-    if not workload:
-        raise ValueError("analysis requires at least one workload_archive")
+    if len(workload) != 1:
+        raise ValueError("analysis requires exactly one frozen_inputs_archive")
 
     generated = output_root / "manuscript" / "generated"
     figures = output_root / "manuscript" / "figures" / "generated"
@@ -94,25 +110,25 @@ def build_commands(
         str(figures),
     ]
 
-    established_metadata = _role_paths(
-        package_root, entries, "established_extension_metadata"
+    established_csvs = _family_role_paths(
+        package_root, entries, "established_episode_csv", "established-baseline-r1"
     )
-    established_roots = [path.parent for path in established_metadata]
-    established_selection_locks = _role_paths(
-        package_root, entries, "established_selection_lock"
+    established_release = _family_role_paths(
+        package_root, entries, "release_archive", "established-baseline-r1"
     )
-    established_selection = [path.parent for path in established_selection_locks]
     commands = [main_command]
-    if established_roots or established_selection:
-        if len(established_roots) != 4 or len(established_selection) != 1:
-            raise ValueError("established analysis requires four batch roots and one selection root")
+    if established_csvs or established_release:
+        if len(established_csvs) != 4 or len(established_release) != 1:
+            raise ValueError(
+                "established analysis requires four evaluated CSVs and one release archive"
+            )
         commands.append(
             [
                 sys.executable,
                 str(source_root / "artifact" / "scripts" / "analyze_established_baseline_extension.py"),
-                *_repeat("--batch-root", established_roots),
-                "--selection-root",
-                str(established_selection[0]),
+                *_repeat("--episode-csv", established_csvs),
+                "--release-package",
+                str(established_release[0]),
                 "--protocol",
                 str(protocol),
                 "--output",

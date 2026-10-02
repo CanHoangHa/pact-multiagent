@@ -12,9 +12,10 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 EXIT_OK = 0
 EXIT_INVALID = 2
@@ -111,7 +112,7 @@ class PackageReport:
             return EXIT_INCOMPLETE
         return EXIT_OK
 
-    def finish(self) -> "PackageReport":
+    def finish(self) -> PackageReport:
         self.status = (
             "INVALID" if self.errors else "INCOMPLETE" if self.missing else "PASS"
         )
@@ -385,6 +386,15 @@ def _validate_lock(lock: Mapping[str, Any], phase: str, report: PackageReport) -
                 report,
                 digest=True,
             )
+        image_index_digest = image.get("image_index_digest")
+        if image_index_digest not in (None, "", "TBD"):
+            _sha_or_missing(
+                image_index_digest,
+                f"{family_id}.image.image_index_digest",
+                phase,
+                report,
+                digest=True,
+            )
         tar_sha = image.get("tar_sha256")
         _sha_or_missing(
             tar_sha, f"{family_id}.image.tar_sha256", phase, report
@@ -572,6 +582,7 @@ def _scan_result_rows(
         "primary_episode_csv": "primary-r2",
         "core_ablation_episode_csv": "ablation-core-r2",
         "log_linear_episode_csv": "log-linear-r2",
+        "established_episode_csv": "established-baseline-r1",
     }
     for entry in _manifest_entries(manifest, report):
         role = str(entry.get("role"))
@@ -715,8 +726,9 @@ def _verify_deep_roles_and_images(
         "core_ablation_episode_csv": 4,
         "log_linear_episode_csv": 4,
         "log_linear_cell_plan_lock": 4,
-        "established_extension_metadata": 4,
-        "established_selection_lock": 1,
+        "established_episode_csv": 4,
+        "operator_closure_archive": 16,
+        "frozen_inputs_archive": 1,
         "runtime_protocol": 1,
         "docker_image_tar": 4,
         "expected_primary_summary": 1,
@@ -724,6 +736,8 @@ def _verify_deep_roles_and_images(
         "expected_log_linear_summary": 1,
         "expected_pact_reference_report": 1,
         "expected_established_summary": 1,
+        "smoke_contract": 1,
+        "full_rerun_contract": 1,
     }
     for role, expected_count in required_counts.items():
         actual_count = roles.count(role)
@@ -731,6 +745,34 @@ def _verify_deep_roles_and_images(
             report.errors.append(
                 f"role {role} occurs {actual_count} times; expected {expected_count}"
             )
+
+    submission = lock.get("submission_source")
+    submission_commit = (
+        submission.get("commit") if isinstance(submission, Mapping) else None
+    )
+    for kind, role in (("smoke", "smoke_contract"), ("full", "full_rerun_contract")):
+        matches = [entry for entry in entries if entry.get("role") == role]
+        if len(matches) != 1:
+            continue
+        try:
+            relative = _safe_relative_path(matches[0].get("path"))
+            path = _resolve_payload(root, relative)
+            contract = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            report.errors.append(f"cannot read {role}: {exc}")
+            continue
+        if not isinstance(contract, Mapping):
+            report.errors.append(f"{role} must be a JSON object")
+            continue
+        if contract.get("schema") != "pact.replication-rerun-contract/v1":
+            report.errors.append(f"{role} has incompatible schema")
+        if contract.get("kind") != kind:
+            report.errors.append(f"{role} kind must be {kind}")
+        if contract.get("submission_commit") != submission_commit:
+            report.errors.append(f"{role} is not bound to submission commit")
+        steps = contract.get("steps")
+        if not isinstance(steps, list) or not steps:
+            report.errors.append(f"{role} must contain at least one step")
 
     family_locks = {
         str(item.get("family_id")): item for item in _family_items(lock, report)
@@ -758,12 +800,30 @@ def _verify_deep_roles_and_images(
                 archive,
                 str(image.get("image_manifest_digest")),
                 expected_archive_sha256=str(image.get("tar_sha256")),
+                expected_index_digest=(
+                    str(image.get("image_index_digest"))
+                    if image.get("image_index_digest") not in (None, "", "TBD")
+                    else None
+                ),
             )
         except (OSError, ValueError) as exc:
             report.errors.append(f"invalid image archive for {family_id}: {exc}")
             continue
         if verified["image_config_digest"] != image.get("image_config_digest"):
             report.errors.append(f"image config digest mismatch for {family_id}")
+        if verified["image_manifest_digest"] != image.get("image_manifest_digest"):
+            report.errors.append(
+                f"image manifest digest mismatch for {family_id}; an OCI index digest "
+                "must be recorded separately as image_index_digest"
+            )
+        locked_index = image.get("image_index_digest")
+        verified_index = verified["image_index_digest"]
+        if verified_index is not None and locked_index in (None, "", "TBD"):
+            report.errors.append(
+                f"nested image archive for {family_id} must record image_index_digest"
+            )
+        elif locked_index not in (None, "", "TBD") and verified_index != locked_index:
+            report.errors.append(f"image index digest mismatch for {family_id}")
         if image.get("image_id") != verified["image_config_digest"]:
             report.errors.append(f"Docker image ID does not match config digest for {family_id}")
 
