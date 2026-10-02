@@ -1,0 +1,17 @@
+{
+  "schema":"pact.replication-missing-inputs/v1",
+  "updated_at_utc":"2026-10-02T00:00:00Z",
+  "status":"OPEN",
+  "items":[
+    {"id":"P0-LOG-LINEAR-R2-PACKAGE","severity":"BLOCKS_RC1","missing":["release_set.json","four locks","four runlists","four release descriptors","canonical Docker TAR","TAR SHA-256 and size","image sidecar/manifest metadata"],"note":"Log-linear R1 is explicitly rejected as a substitute."},
+    {"id":"P0-CLOSURES","severity":"BLOCKS_COMPLETE_RAW_INVENTORY","missing":{"primary-r2":["02","04"],"ablation-core-r2":["02","03","04"],"log-linear-r2":["01","02","03","04"]},"note":"Released CSV/journals are staged where present, but no closure archive was received for these shards."},
+    {"id":"P0-ESTABLISHED-EVALUATOR","severity":"BLOCKS_ANALYSIS_REPRODUCTION_UNLESS_GENERATED","owner":"reproduction tooling lead","missing":["documented deterministic events.jsonl to evaluated-rows step"],"note":"All four raw archives are present and verified; this is tooling work, not evidence reconstruction by Person 1."},
+    {"id":"P0-FINAL-SOURCE","severity":"BLOCKS_FINAL","missing":["final submission commit","source archive","source archive SHA-256","final tag fse2027-submission-v1"]},
+    {"id":"P0-SMOKE-RUNNER","severity":"BLOCKS_SMOKE_GATE","owner":"reproduction tooling lead after Person 1 locks smoke contract","missing":["rerun_smoke.py","canonical smoke subset binding"]},
+    {"id":"P1-FULL-RUNNER","severity":"ENTRY_POINT_REQUIRED_FULL_EXECUTION_NOT_REQUIRED","owner":"reproduction tooling lead","missing":["rerun_full.py"],"note":"The entry point should exist, but the full benchmark need not run before submission."}
+  ],
+  "resolved":[
+    {"id":"VERIFIER-CELL-PLAN-CONTRACT","status":"RESOLVED_IN_E83B4BDE","evidence":"Verifier selects shard_contracts[shard].cell_plan_checksum; regression test rejects a shard-02 checksum in a shard-01 result."},
+    {"id":"HANDOFF-README","status":"RESOLVED_IN_THIS_SNAPSHOT","evidence":"README-HANDOFF.txt exists and SHA256SUMS.txt contains no absent path."}
+  ]
+}

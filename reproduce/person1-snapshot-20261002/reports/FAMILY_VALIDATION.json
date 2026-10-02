@@ -1,0 +1,12 @@
+{
+  "schema":"pact.replication-family-validation/v1",
+  "status":"PARTIAL_PASS",
+  "released_rows":{
+    "primary-r2":{"status":"PASS","shards":4,"rows_total":703728,"duplicates":0,"failures":0,"method_counts_per_shard":{"pact":34992,"independent_choice":34992,"fixed_order_greedy":34992,"conflict_aware_greedy":34992,"central_greedy":34992,"ilp":972},"ilp_solver_status":{"01":{"optimal":861,"timed_out":111},"02":{"optimal":858,"timed_out":114},"03":{"optimal":860,"timed_out":112},"04":{"optimal":865,"timed_out":107}},"note":"Timed-out ILP cells are retained original result statuses, not intake failures; reruns must apply RESOURCE_SENSITIVE policy."},
+    "ablation-core-r2":{"status":"PASS","shards":4,"rows_total":559872,"duplicates":0,"failures":0,"method_counts_per_shard":{"pact":34992,"pact_no_prices":34992,"pact_congestion_only":34992,"pact_conflict_only":34992}},
+    "log-linear-r2":{"status":"ROWS_PASS_IDENTITY_PACKAGE_MISSING","shards":4,"rows_total":11664,"duplicates":0,"failures":0,"method_counts_per_shard":{"pact":1458,"pact_log_linear":1458}},
+    "established-baseline-r1":{"status":"RAW_ONLY_EVALUATION_PENDING","raw_traces_total":17496,"raw_traces_per_shard":4374}
+  },
+  "closures":{"primary-r2":{"01":"PASS_JOURNAL_CSV_ONLY","03":"PASS_JOURNAL_CSV_ONLY"},"ablation-core-r2":{"01":"PASS_RAW_COMPLETE"},"established-baseline-r1":{"01":"PASS_RAW_COMPLETE","02":"PASS_RAW_COMPLETE_NO_SIDECARS","03":"PASS_RAW_COMPLETE","04":"PASS_RAW_COMPLETE"}},
+  "archive_integrity":{"zip_crc":"PASS","seven_zip_crc":"PASS","operator_hashes":"PASS"}
+}

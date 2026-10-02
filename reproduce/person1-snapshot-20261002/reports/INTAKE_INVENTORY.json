@@ -1,0 +1,22 @@
+{
+  "schema": "pact.replication-intake-inventory/v1",
+  "updated_at_utc": "2026-10-01T00:00:00Z",
+  "status": "PARTIAL_PASS_WITH_OPEN_INPUTS",
+  "transport": {"listed_payloads_present": 5, "listed_payloads_verified": 5, "missing_listed_metadata": ["README-HANDOFF.txt"]},
+  "families": {
+    "primary-r2": {"identity":"PASS","release_package":"PASS","docker_tar":"PASS","released_rows_shards":["01","02","03","04"],"verified_closure_shards":["01","03"],"missing_closure_shards":["02","04"],"raw_states":{"01":"JOURNAL_CSV_ONLY","02":"MISSING","03":"JOURNAL_CSV_ONLY","04":"MISSING"}},
+    "ablation-core-r2": {"identity":"PASS","release_package":"PASS","docker_tar":"PASS","released_rows_shards":["01","02","03","04"],"verified_closure_shards":["01"],"missing_closure_shards":["02","03","04"],"raw_states":{"01":"RAW_COMPLETE","02":"MISSING","03":"MISSING","04":"MISSING"}},
+    "log-linear-r2": {"identity":"PARTIAL_RELEASED_ROWS_ONLY","release_package":"MISSING","docker_tar":"MISSING","released_rows_shards":["01","02","03","04"],"verified_closure_shards":[],"missing_closure_shards":["01","02","03","04"],"raw_states":{"01":"MISSING","02":"MISSING","03":"MISSING","04":"MISSING"}},
+    "established-baseline-r1": {"identity":"PASS","release_package":"PASS","docker_tar":"PASS","released_rows_shards":[],"verified_closure_shards":["01","02","03","04"],"missing_closure_shards":[],"raw_states":{"01":"RAW_COMPLETE","02":"RAW_COMPLETE","03":"RAW_COMPLETE","04":"RAW_COMPLETE"},"note":"Shard 02 has 4,374 events.jsonl but no aggregate journal/metadata sidecar."}
+  },
+  "canonical_payload_sha256": {
+    "shared_frozen_archive":"2f6e295c65dec3bc97363de0ef31d30684cc034db9b15eb2a350dc978d723562",
+    "primary_release_archive":"6e6306892282b009f7f33f4c60f9231b9e464e5d4410020a98c96d804c30683f",
+    "primary_docker_tar":"0c77b261a1b266f216dcb16ef47b1b62bb0a1e345bacf6d9f82374fe68e76c65",
+    "ablation_release_archive":"b0dc88bb9814375369cbedca5a1b6193fa2cdea31f8eb9ceac704eca3580fccb",
+    "ablation_docker_tar":"bf148626326c6fe2ba8b8b18d4fd15070e6ce5fba2fc31ca127af7813630d3f2",
+    "established_release_archive":"e181acd55a9fd7593764ebac664c70f4c2668b5096899debd09f06bc33b3f788",
+    "established_docker_tar":"e161dd252da860f16303dc0296b206a40ae8c0d8a3969e6d049f8bd65879cf23"
+  },
+  "gates": {"identity_lock":"PROPOSED_PASS","immutable_intake":"PARTIAL_PASS","family_validation":"PARTIAL_PASS","allowlist_assembly":"PARTIAL_PASS","manifest_checksum":"DEFERRED_UNTIL_PAYLOAD_COMPLETE","rc1":"BLOCKED"}
+}

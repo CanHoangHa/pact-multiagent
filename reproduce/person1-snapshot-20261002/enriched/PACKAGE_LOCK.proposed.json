@@ -1,0 +1,380 @@
+{
+  "comparison_policy_version": "pact.replication-comparison-policy/v1",
+  "families": [
+    {
+      "cell_plan_family": "primary_gamma",
+      "cells_per_shard": 175932,
+      "evidence_class": "confirmatory",
+      "execution_revision": "3ca0b0877e90f49115758a18d5e829bc2a7ca60f",
+      "family_id": "primary-r2",
+      "image": {
+        "image_config_digest": "sha256:bea6037dd50db870a2d1ea2e5b1f05093112af38d1d39ba82a1bf5af6e13ea78",
+        "image_id": "sha256:bea6037dd50db870a2d1ea2e5b1f05093112af38d1d39ba82a1bf5af6e13ea78",
+        "image_manifest_digest": "sha256:f37aa8edab4925aed771264713b26a7f49bb35aeca19b907837c83ac7b55395e",
+        "release_execution_image": "sha256:f37aa8edab4925aed771264713b26a7f49bb35aeca19b907837c83ac7b55395e",
+        "tar_sha256": "0c77b261a1b266f216dcb16ef47b1b62bb0a1e345bacf6d9f82374fe68e76c65",
+        "tar_size_bytes": 365864448
+      },
+      "inference_class": "confirmatory",
+      "legacy_metadata": {
+        "release_package": {
+          "intake_source": "artifact/data/exports/confirmatory_v6_active_v5_runtime_r2.zip",
+          "release_checksums": {
+            "shard-01": "b435ec436fab5947ccac640025614c67b31274c20450c8a6e627d0354e5b1e62",
+            "shard-02": "2e58c6812a20ad94bef27279b469fc8e71dcf54a094edc917df3fe30ce86a769",
+            "shard-03": "de947758c43f0e6199764179ae0267a927387c80dcc876e650c9cdca18c49ad8",
+            "shard-04": "03309b60e05fd1c137a395c894b9f78ccf7a6ad70c80239fa45c07febc64031b"
+          },
+          "release_set_sha256": null,
+          "release_set_unresolved_reason": "This release is represented by four release descriptors rather than a release_set.json in the available package.",
+          "sha256": "6e6306892282b009f7f33f4c60f9231b9e464e5d4410020a98c96d804c30683f",
+          "size_bytes": 181284013
+        },
+        "selection_identity_sha256": null,
+        "selection_lock_sha256": null
+      },
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "manifests_per_shard": 972,
+      "methods": [
+        "pact",
+        "independent_choice",
+        "fixed_order_greedy",
+        "conflict_aware_greedy",
+        "central_greedy",
+        "ilp"
+      ],
+      "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+      "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "release_directory": "confirmatory_v6_active_v5_runtime_r2",
+      "repo_tree_sha256": "d0059e9bcc8445283cf52024e19578a0448757be2bc7c1935caece41bbd8f7b5",
+      "shard_contracts": {
+        "01": {
+          "cell_plan_checksum": "a153d897cad66a9a878507380b44ba8529a90495b547a555d932f17277eec3b7",
+          "manifest_list_checksum": "12045095ecfe8bcfd3bcc1bb54a00c328c8713377122e62226919fcb6c4c48ee",
+          "release_checksum": "b435ec436fab5947ccac640025614c67b31274c20450c8a6e627d0354e5b1e62",
+          "release_id": "confirmatory-active-v5-r2-shard-01",
+          "runlist_file_sha256": "c30bfa2e2021ac5a0b305f0cf9c38ab6bf4830bd8b186184875ed6146188bdd8"
+        },
+        "02": {
+          "cell_plan_checksum": "3443eaec033434ceba76d5b2ef8790c0650bb95eb6cbe1793ce9155bb07ffe9a",
+          "manifest_list_checksum": "d58d7a841658b7aa275b16592eef5f52992c41325a6945fa233c712a997b8295",
+          "release_checksum": "2e58c6812a20ad94bef27279b469fc8e71dcf54a094edc917df3fe30ce86a769",
+          "release_id": "confirmatory-active-v5-r2-shard-02",
+          "runlist_file_sha256": "9d84503a7d4e681f661d6877408cb730a9016d6c1d1cada03799733a26d6448d"
+        },
+        "03": {
+          "cell_plan_checksum": "d331cb9ba2abe8a11ac952da00218f3a8985241f374a8724f6affc47ca262b33",
+          "manifest_list_checksum": "f860b0342055347857895ee46df8921008dbd295888adb9803f6424f7ef49d85",
+          "release_checksum": "de947758c43f0e6199764179ae0267a927387c80dcc876e650c9cdca18c49ad8",
+          "release_id": "confirmatory-active-v5-r2-shard-03",
+          "runlist_file_sha256": "217e7ba35be6dadce2b8c1aa0546b87d50be6c6a69203c5eb9cbeed07dc19eb5"
+        },
+        "04": {
+          "cell_plan_checksum": "8a168bdd0d631f2297fa172325f21cbaf1eadc8c9bf301ce1fff1d03218e8c3f",
+          "manifest_list_checksum": "a87b0f93891d0076f6e363280f8a233e67b0db07ea310b700a68580abc4db093",
+          "release_checksum": "03309b60e05fd1c137a395c894b9f78ccf7a6ad70c80239fa45c07febc64031b",
+          "release_id": "confirmatory-active-v5-r2-shard-04",
+          "runlist_file_sha256": "2671a8a3cbf28ab335e1084a829f1621862bae45ab5dddb9ca8c731c9ca92c79"
+        }
+      },
+      "shards": 4,
+      "source_revision": "3ca0b0877e90f49115758a18d5e829bc2a7ca60f",
+      "total_cells": 703728
+    },
+    {
+      "cell_plan_family": "primary_ablation_core",
+      "cells_per_shard": 139968,
+      "evidence_class": "confirmatory",
+      "execution_revision": "ec2e82f3b715e91da1ba7c7ba7db9fbba19289d6",
+      "family_id": "ablation-core-r2",
+      "image": {
+        "image_config_digest": "sha256:962ec63c37573606932882b49a2f5e35a57a260134d5db14a8956c4e5289395b",
+        "image_id": "sha256:962ec63c37573606932882b49a2f5e35a57a260134d5db14a8956c4e5289395b",
+        "image_manifest_digest": "sha256:f06e40dd90bbe2f323dcd99ca471a549148aca58f222631c91f3c1c8bf8b1206",
+        "release_execution_image": "sha256:962ec63c37573606932882b49a2f5e35a57a260134d5db14a8956c4e5289395b",
+        "tar_sha256": "bf148626326c6fe2ba8b8b18d4fd15070e6ce5fba2fc31ca127af7813630d3f2",
+        "tar_size_bytes": 1078204416
+      },
+      "inference_class": "confirmatory",
+      "legacy_metadata": {
+        "release_package": {
+          "intake_source": "artifact/data/exports/pact-confirmatory-v6-rescoped-ec2e82f3-complete-kit.zip!confirmatory_v6_active_v5_ablation_core_r2.zip",
+          "release_checksums": {
+            "shard-01": "bfb0194f4045e04618a6d83fe3ca9b29e81d111d27422f81659c859fffc86244",
+            "shard-02": "f5657ba276cf1dfa59bff5e480d3db55565c5410cfd89154cfbe7e6b686f4246",
+            "shard-03": "88fcd2802107f7343683c1ab0af1990e82f50451cf22f3a64023de3169b83277",
+            "shard-04": "d445a30a469346ef6f3eea5290eab89db27ad58a2262553be559b54a9dc43d71"
+          },
+          "release_set_sha256": "36f6657bb44bd9c033deb6a955373c7fc65730969eb83a47e2aa7116aa72722f",
+          "sha256": "b0dc88bb9814375369cbedca5a1b6193fa2cdea31f8eb9ceac704eca3580fccb",
+          "size_bytes": 178690487
+        },
+        "selection_identity_sha256": null,
+        "selection_lock_sha256": null
+      },
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "manifests_per_shard": 972,
+      "methods": [
+        "pact",
+        "pact_no_prices",
+        "pact_congestion_only",
+        "pact_conflict_only"
+      ],
+      "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+      "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "release_directory": "confirmatory_v6_active_v5_ablation_core_r2",
+      "release_set_checksum": "36f6657bb44bd9c033deb6a955373c7fc65730969eb83a47e2aa7116aa72722f",
+      "repo_tree_sha256": "5f1115573c14a847e38d03d3ea82b91d08b2bc31044df0984a1ca192c89344f7",
+      "shard_contracts": {
+        "01": {
+          "cell_plan_checksum": "57ead2c53525dac1427f0b5f92ba1567e5cacd492238eb3454b15ed46467571a",
+          "manifest_list_checksum": "12045095ecfe8bcfd3bcc1bb54a00c328c8713377122e62226919fcb6c4c48ee",
+          "release_checksum": "bfb0194f4045e04618a6d83fe3ca9b29e81d111d27422f81659c859fffc86244",
+          "release_id": "confirmatory-active-v5-ablation-core-r2-shard-01",
+          "runlist_file_sha256": "3271cbdb98621107b0493f528f34a17a7871ed1e072d86e0cd3e2a9b1ab89720"
+        },
+        "02": {
+          "cell_plan_checksum": "f2d68cce4572a142190c5b633e9d2b3ac61b8994585c6db627136acf273946f8",
+          "manifest_list_checksum": "d58d7a841658b7aa275b16592eef5f52992c41325a6945fa233c712a997b8295",
+          "release_checksum": "f5657ba276cf1dfa59bff5e480d3db55565c5410cfd89154cfbe7e6b686f4246",
+          "release_id": "confirmatory-active-v5-ablation-core-r2-shard-02",
+          "runlist_file_sha256": "f1983893c8fb6034c0c40e497ecac1b2966555c259b8b3dfd15ffdd057e51eca"
+        },
+        "03": {
+          "cell_plan_checksum": "a154428c786f21f61da854cdca56baad52a34e0e6e4b9cb99c7a94583a85538d",
+          "manifest_list_checksum": "f860b0342055347857895ee46df8921008dbd295888adb9803f6424f7ef49d85",
+          "release_checksum": "88fcd2802107f7343683c1ab0af1990e82f50451cf22f3a64023de3169b83277",
+          "release_id": "confirmatory-active-v5-ablation-core-r2-shard-03",
+          "runlist_file_sha256": "849bc4a9d482edda658c894d221ac76768cce1e787dbdb1792d1738a4da28b28"
+        },
+        "04": {
+          "cell_plan_checksum": "c9d39f8bbc330c19c7881c0ea25cb19676501f737a86dfe35e6b3824275d6cf1",
+          "manifest_list_checksum": "a87b0f93891d0076f6e363280f8a233e67b0db07ea310b700a68580abc4db093",
+          "release_checksum": "d445a30a469346ef6f3eea5290eab89db27ad58a2262553be559b54a9dc43d71",
+          "release_id": "confirmatory-active-v5-ablation-core-r2-shard-04",
+          "runlist_file_sha256": "f38781d02fc7bb11b02c46efc794e35b7e2f592b1611a2fadde11dd94f946706"
+        }
+      },
+      "shards": 4,
+      "source_revision": "ec2e82f3b715e91da1ba7c7ba7db9fbba19289d6",
+      "total_cells": 559872
+    },
+    {
+      "cell_plan_family": "log_linear_exploratory",
+      "cells_per_shard": 2916,
+      "evidence_class": "confirmatory",
+      "execution_revision": "f2995524a6131f39991fb921530f2ccd86fcda53",
+      "family_id": "log-linear-r2",
+      "image": {
+        "image_config_digest": "sha256:51cdf31e37f83c02301b141d62100d0a8ef89eaefa29c24073c980f275235255",
+        "image_id": "sha256:51cdf31e37f83c02301b141d62100d0a8ef89eaefa29c24073c980f275235255",
+        "image_manifest_digest": "TBD",
+        "release_execution_image": "sha256:51cdf31e37f83c02301b141d62100d0a8ef89eaefa29c24073c980f275235255",
+        "tar_sha256": "TBD",
+        "tar_size_bytes": null
+      },
+      "inference_class": "exploratory_sensitivity",
+      "legacy_metadata": {
+        "release_package": {
+          "intake_source": null,
+          "release_checksums": null,
+          "release_set_sha256": null,
+          "sha256": null,
+          "size_bytes": null,
+          "unresolved_reason": "Canonical log-linear R2 release package has not been received; the older selection/release R1 package is not a substitute."
+        },
+        "selection_identity_sha256": "d26aa7bf25115382b845c0f007ff32388ea3a3a491773f60c62b8d5cbe83119b",
+        "selection_lock_sha256": "b75d75a85f6186b05ad801b7c60d659c913070a37f48e37ab8fc9b7ab785cb26"
+      },
+      "manifest_index_sha256": "d8964ca62606f2f9e52c276b4ba7c05ad57a646fd2ae7e48e8db787187a85d64",
+      "manifests_per_shard": 243,
+      "methods": [
+        "pact",
+        "pact_log_linear"
+      ],
+      "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+      "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "release_directory": "confirmatory_v6_active_v5_log_linear_sensitivity_r2",
+      "release_set_checksum": "TBD",
+      "repo_tree_sha256": "cccdb8f6696541c191003e9816c40a12407f7316fb43e41b9dd2e38bb11ba207",
+      "shard_contracts": {
+        "01": {
+          "cell_plan_checksum": "TBD",
+          "manifest_list_checksum": "TBD",
+          "release_checksum": "TBD",
+          "release_id": "TBD",
+          "runlist_file_sha256": "TBD"
+        },
+        "02": {
+          "cell_plan_checksum": "TBD",
+          "manifest_list_checksum": "TBD",
+          "release_checksum": "TBD",
+          "release_id": "TBD",
+          "runlist_file_sha256": "TBD"
+        },
+        "03": {
+          "cell_plan_checksum": "TBD",
+          "manifest_list_checksum": "TBD",
+          "release_checksum": "TBD",
+          "release_id": "TBD",
+          "runlist_file_sha256": "TBD"
+        },
+        "04": {
+          "cell_plan_checksum": "TBD",
+          "manifest_list_checksum": "TBD",
+          "release_checksum": "TBD",
+          "release_id": "TBD",
+          "runlist_file_sha256": "TBD"
+        }
+      },
+      "shards": 4,
+      "source_revision": "f2995524a6131f39991fb921530f2ccd86fcda53",
+      "total_cells": 11664
+    },
+    {
+      "cell_plan_family": "established_baseline_exploratory",
+      "cells_per_shard": 4374,
+      "evidence_class": "confirmatory",
+      "execution_revision": "32f3f7840b25c08e612a64ba2fad4ccf9326119c",
+      "family_id": "established-baseline-r1",
+      "image": {
+        "image_config_digest": "sha256:a2a1b66cb4357720b1217ea42157f378946429964c60882e24cc118a9dd4d807",
+        "image_id": "sha256:a2a1b66cb4357720b1217ea42157f378946429964c60882e24cc118a9dd4d807",
+        "image_manifest_digest": "sha256:b483b00dcf014d481e2be66360faade654a16607ad065e814fab6f6711dfd27c",
+        "release_execution_image": "sha256:a2a1b66cb4357720b1217ea42157f378946429964c60882e24cc118a9dd4d807",
+        "tar_sha256": "e161dd252da860f16303dc0296b206a40ae8c0d8a3969e6d049f8bd65879cf23",
+        "tar_size_bytes": 1242921472
+      },
+      "inference_class": "exploratory_sensitivity",
+      "legacy_metadata": {
+        "release_package": {
+          "intake_source": "artifact/data/exports/confirmatory-v6-established-baseline-exploratory-r1-32f3f784.zip",
+          "release_checksums": {
+            "shard-01": "e346328d9175cb6bcaacf70fe1b6d5dc767f91a8bd059fb98ec9d48bcc0b1101",
+            "shard-02": "7cc2f5c4fa1756a38fb89b92a13b2864d65f31981fab619d7047288e11d3b5a4",
+            "shard-03": "2a206ccf6e5d9e09ddcda50dda27694171711a3018242a9dc7d081cc213699e0",
+            "shard-04": "d7cec8c227cca2ff0f37f668bbfa604a3a92ee45b3fe1de9e64dbe9bfc9a4c98"
+          },
+          "release_set_sha256": "0ca396ddb391394ea9ce9a0b4cfcb5eaa2c44af716ba2b01c84b62f73519b109",
+          "sha256": "e181acd55a9fd7593764ebac664c70f4c2668b5096899debd09f06bc33b3f788",
+          "size_bytes": 721990
+        },
+        "selection_identity_sha256": "d26aa7bf25115382b845c0f007ff32388ea3a3a491773f60c62b8d5cbe83119b",
+        "selection_lock_sha256": "b75d75a85f6186b05ad801b7c60d659c913070a37f48e37ab8fc9b7ab785cb26"
+      },
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "manifests_per_shard": 243,
+      "methods": [
+        "pact",
+        "alns",
+        "dgls"
+      ],
+      "parameters_checksum": "ba6bda85724e6dfaac8e253faa3d6d6eea6acd936ff8610bf4220908153cfc74",
+      "protocol_checksum": "0ab188796023facd3c6065ecc2e9344051c8740ee0b4c34fe21f6e8eec177805",
+      "release_directory": "confirmatory_v6_established_baseline_exploratory_r1",
+      "release_set_checksum": "0ca396ddb391394ea9ce9a0b4cfcb5eaa2c44af716ba2b01c84b62f73519b109",
+      "repo_tree_sha256": "0806bc7b4102e744f89ca273fb1f721a3268105e91d953bcb1dfdb714517c890",
+      "shard_contracts": {
+        "01": {
+          "cell_plan_checksum": "cb467cbe3b80f0f414f445509d755b66e6e7caa6f96aac99495c019fb3d0c2da",
+          "manifest_list_checksum": "de80c23020c2212496ab7e825649e4405639f121b26a3646e8ebba39e4026fa5",
+          "release_checksum": "e346328d9175cb6bcaacf70fe1b6d5dc767f91a8bd059fb98ec9d48bcc0b1101",
+          "release_id": "exploratory-established-baseline-exploratory-r1-shard-01",
+          "runlist_file_sha256": "65997fe881610b17de5d1994a94ca2c5d03e42d0ed12085c5c97fff5906780af"
+        },
+        "02": {
+          "cell_plan_checksum": "adb93e03343a09d7c55902104d9d19ff287a4397cf6fb7bd2e7214af4703783a",
+          "manifest_list_checksum": "c1d9bc0d1a1b80902da7a14323361ecb9cc282c913714237c84726f4315a1381",
+          "release_checksum": "7cc2f5c4fa1756a38fb89b92a13b2864d65f31981fab619d7047288e11d3b5a4",
+          "release_id": "exploratory-established-baseline-exploratory-r1-shard-02",
+          "runlist_file_sha256": "0f0d2f31f5c39f631eef2bd25dc837f442a1a541022413349abd0ec6b6302ac1"
+        },
+        "03": {
+          "cell_plan_checksum": "c718b60bbd1528e676597fa436b6378514fdcb251ec805597c54db45bc52289c",
+          "manifest_list_checksum": "ed76e64648981a0e726bd4e74dd7b012dbca7e9cf50d035b81204141dffb808a",
+          "release_checksum": "2a206ccf6e5d9e09ddcda50dda27694171711a3018242a9dc7d081cc213699e0",
+          "release_id": "exploratory-established-baseline-exploratory-r1-shard-03",
+          "runlist_file_sha256": "db02e27b309ad90605cd7df0a3ff38a4ba22e939b1a6c733e4714a924fe546a2"
+        },
+        "04": {
+          "cell_plan_checksum": "b075d3fb361e7a246233a92b3261f5681bc1d3b0e5b12c25e5312987690fcb08",
+          "manifest_list_checksum": "1a9c7cf2ef255b44bcdf4a81487c1d55fab0b2e3e5fd645a527512b42fd4a8dc",
+          "release_checksum": "d7cec8c227cca2ff0f37f668bbfa604a3a92ee45b3fe1de9e64dbe9bfc9a4c98",
+          "release_id": "exploratory-established-baseline-exploratory-r1-shard-04",
+          "runlist_file_sha256": "2bd499b2471b02817e3c2af45a7d378cc340f4ca2a39bfc096007376b49fdd2e"
+        }
+      },
+      "shards": 4,
+      "source_revision": "32f3f7840b25c08e612a64ba2fad4ccf9326119c",
+      "total_cells": 17496
+    }
+  ],
+  "proposal_version": "reproducibility-freeze-v1-normalized-from-v0",
+  "raw_missing_policy": {
+    "analysis_reproduction_minimum": "JOURNAL_CSV_ONLY",
+    "missing_raw_is_analysis_pass": true,
+    "raw_replay_requires": "RAW_COMPLETE"
+  },
+  "schema": "pact.replication-package-lock/v1",
+  "source_handoff": {
+    "archive_sha256": "be6e024fe46fb4582988b18efd97f00a83e6a04f066ab65c8629ca97412178eb",
+    "schema": "pact.replication-package-lock/v1"
+  },
+  "status": "PROPOSED",
+  "submission_source": {
+    "commit": "acc1b05114d22fc68b371f9dc23d4ddf5745d835",
+    "planned_final_tag": "fse2027-submission-v1",
+    "status": "VERIFIED_CANDIDATE_NOT_FINAL",
+    "tree_sha256": "TBD"
+  },
+  "supersession_policy": {
+    "canonical_selection_rule": "Family allowlists and the exact canonical identities above are authoritative; this audit list is not a substitute for an allowlist.",
+    "known_audit_only_identities": [
+      {
+        "family": "ablation-r1",
+        "kind": "execution_revision",
+        "status": "SUPERSEDED",
+        "value": "8f3521129a294eec875dc6554bbef6f19996995b"
+      },
+      {
+        "family": "ablation-r1",
+        "kind": "image_id",
+        "status": "SUPERSEDED",
+        "value": "sha256:bedbd2a17a69c8a92705b5266fc4a7cbae1b2181edd327b4b053930b21575e39"
+      },
+      {
+        "family": "established-baseline-predecessor",
+        "kind": "image_id",
+        "source_revision": "7990e196a07cd236bad1d1ba35740f47801ac1a5",
+        "status": "SUPERSEDED",
+        "value": "sha256:38f34dd501bc2ad78e6ee1e7f20057eeec4954f1ae9495855bc1ecb18ea4a60c"
+      },
+      {
+        "family": "established-baseline-predecessor",
+        "kind": "image_id",
+        "source_revision": "f9edda7ccfd3866d96633efe2564e52fd5836a35",
+        "status": "SUPERSEDED",
+        "value": "sha256:7dc16322b66febdd86016b152a274512f522f3b0300772046becb7bc68f8cea9"
+      },
+      {
+        "kind": "historical_prefix",
+        "status": "SUPERSEDED_FULL_IDENTITY_TBD",
+        "value": "867293fd"
+      },
+      {
+        "kind": "historical_prefix",
+        "status": "UNRESOLVED_SOURCE_TBD",
+        "value": "bf45d311"
+      }
+    ]
+  },
+  "unresolved_blockers": [
+    "Final submission commit and source archive",
+    "Canonical log-linear R2 release package and release-set checksums",
+    "Canonical log-linear R2 image TAR, TAR SHA-256, size, and manifest digest",
+    "Immutable closure archive and separately transmitted receipt SHA-256 for every family and shard",
+    "Official raw-availability state and deletion seal for every family and shard",
+    "Reproduction lead approval of comparison-policy-v0",
+    "Full identity and provenance for historical prefixes 867293fd and bf45d311 if they remain in the audit inventory"
+  ]
+}
