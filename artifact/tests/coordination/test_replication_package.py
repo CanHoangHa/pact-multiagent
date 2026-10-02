@@ -11,6 +11,8 @@ from pact_artifact.reproduction.package import (
     EXIT_INCOMPLETE,
     EXIT_INVALID,
     EXIT_OK,
+    PackageReport,
+    _scan_result_rows,
     floats_equal,
     verify_package,
 )
@@ -188,6 +190,47 @@ def test_intake_reports_missing_without_calling_it_invalid(tmp_path: Path) -> No
     assert report.exit_code == EXIT_INCOMPLETE
     assert report.status == "INCOMPLETE"
     assert not report.errors
+
+
+def test_released_row_rejects_cell_plan_checksum_from_another_shard(
+    tmp_path: Path,
+) -> None:
+    family = _family("primary-r2")
+    shard_contracts = family["shard_contracts"]
+    assert isinstance(shard_contracts, dict)
+    shard_01 = shard_contracts["01"]
+    shard_02 = shard_contracts["02"]
+    assert isinstance(shard_01, dict) and isinstance(shard_02, dict)
+
+    rows = tmp_path / "primary-shard-01.csv"
+    rows.write_text(
+        "episode_id,method,gamma,seed_slot,repetition_index,cell_plan_family,"
+        "evidence_class,inference_class,execution_revision,execution_image,"
+        "protocol_checksum,cell_plan_checksum,parameters_checksum,release_id\n"
+        f"ep-1,pact,1,0,0,primary_gamma,confirmatory,confirmatory,"
+        f"{family['execution_revision']},{family['image']['release_execution_image']},"
+        f"{family['protocol_checksum']},{shard_02['cell_plan_checksum']},"
+        f"{family['parameters_checksum']},{shard_01['release_id']}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    manifest = {
+        "schema": "pact.replication-artifact-manifest/v1",
+        "files": [
+            {
+                "path": rows.name,
+                "role": "primary_episode_csv",
+                "family_id": "primary-r2",
+                "shard": "01",
+            }
+        ],
+    }
+    lock = {"families": [family]}
+    report = PackageReport(phase="final", package_root=str(tmp_path))
+
+    _scan_result_rows(tmp_path, manifest, lock, report)
+
+    assert any("wrong cell_plan_checksum" in error for error in report.errors)
 
 
 def test_float_policy_rejects_non_finite_and_uses_fixed_tolerance() -> None:

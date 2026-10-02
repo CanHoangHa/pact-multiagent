@@ -1,0 +1,192 @@
+{
+  "families": [
+    {
+      "family_id": "primary-r2",
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "release_root": "confirmatory_v6_active_v5_runtime_r2",
+      "releases": [
+        {
+          "lock_present": true,
+          "release_file_sha256": "35e700f4fe47bd0cb8e307ca60cdd6e8ac67284673df5938b114bfe1740d19c5",
+          "release_path": "releases/shard-01/release.json",
+          "runlist_path": "runlists/shard-01.txt",
+          "runlist_sha256": "c30bfa2e2021ac5a0b305f0cf9c38ab6bf4830bd8b186184875ed6146188bdd8",
+          "shard": "01"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "844913645f3aa57ca609b7d8d1f3cc1b29eb3edaee5eb30afd6c1a41f9f606d5",
+          "release_path": "releases/shard-02/release.json",
+          "runlist_path": "runlists/shard-02.txt",
+          "runlist_sha256": "9d84503a7d4e681f661d6877408cb730a9016d6c1d1cada03799733a26d6448d",
+          "shard": "02"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "704e543e151dcdfe38b2cc7ad000486c5d62dfa5ffe7a3eaed8d4e6176c893dc",
+          "release_path": "releases/shard-03/release.json",
+          "runlist_path": "runlists/shard-03.txt",
+          "runlist_sha256": "217e7ba35be6dadce2b8c1aa0546b87d50be6c6a69203c5eb9cbeed07dc19eb5",
+          "shard": "03"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "3c50103da82b99a753854bd49123e972bc65aee6daa170e41b980184b95754a7",
+          "release_path": "releases/shard-04/release.json",
+          "runlist_path": "runlists/shard-04.txt",
+          "runlist_sha256": "2671a8a3cbf28ab335e1084a829f1621862bae45ab5dddb9ca8c731c9ca92c79",
+          "shard": "04"
+        }
+      ],
+      "source": {
+        "archive_name": "confirmatory_v6_active_v5_runtime_r2.zip",
+        "nested_entry": null,
+        "outer_archive_sha256": "6e6306892282b009f7f33f4c60f9231b9e464e5d4410020a98c96d804c30683f",
+        "release_package_sha256": "6e6306892282b009f7f33f4c60f9231b9e464e5d4410020a98c96d804c30683f",
+        "selected_entries": [
+          "locks/shard-01/cell_plan_lock.json",
+          "locks/shard-02/cell_plan_lock.json",
+          "locks/shard-03/cell_plan_lock.json",
+          "locks/shard-04/cell_plan_lock.json",
+          "manifest_index.jsonl",
+          "releases/shard-01/release.json",
+          "releases/shard-02/release.json",
+          "releases/shard-03/release.json",
+          "releases/shard-04/release.json",
+          "runlists/shard-01.txt",
+          "runlists/shard-02.txt",
+          "runlists/shard-03.txt",
+          "runlists/shard-04.txt",
+          "source_metadata.json"
+        ]
+      }
+    },
+    {
+      "family_id": "ablation-core-r2",
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "release_root": "confirmatory_v6_active_v5_ablation_core_r2",
+      "releases": [
+        {
+          "lock_present": true,
+          "release_file_sha256": "4f5943a8e39f3625baade646a6e06c17749f93a78f71af0f9c414fc80510d0d5",
+          "release_path": "releases/shard-01/release.json",
+          "runlist_path": "runlists/shard-01.txt",
+          "runlist_sha256": "3271cbdb98621107b0493f528f34a17a7871ed1e072d86e0cd3e2a9b1ab89720",
+          "shard": "01"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "870670f48e26f9c27a6615f590e514b10cd28b02d3e4eeb0fd4e842503063b0b",
+          "release_path": "releases/shard-02/release.json",
+          "runlist_path": "runlists/shard-02.txt",
+          "runlist_sha256": "f1983893c8fb6034c0c40e497ecac1b2966555c259b8b3dfd15ffdd057e51eca",
+          "shard": "02"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "0c3ba2ed6fcfef59b0ac58c3b477aeb7a9568f7459c3512fcbb2bccf4d7c7e2d",
+          "release_path": "releases/shard-03/release.json",
+          "runlist_path": "runlists/shard-03.txt",
+          "runlist_sha256": "849bc4a9d482edda658c894d221ac76768cce1e787dbdb1792d1738a4da28b28",
+          "shard": "03"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "de3bcd3e7afc044065e15008a849e04ab6d1dabd12745ab6eb0cd47b1f7de5a8",
+          "release_path": "releases/shard-04/release.json",
+          "runlist_path": "runlists/shard-04.txt",
+          "runlist_sha256": "f38781d02fc7bb11b02c46efc794e35b7e2f592b1611a2fadde11dd94f946706",
+          "shard": "04"
+        }
+      ],
+      "source": {
+        "archive_name": "pact-confirmatory-v6-rescoped-ec2e82f3-complete-kit.zip",
+        "nested_entry": "confirmatory_v6_active_v5_ablation_core_r2.zip",
+        "outer_archive_sha256": "99a9f82f435cd955e7090875f04a95793c6fe2bfdf73f3683e8bba4ea526df81",
+        "release_package_sha256": "b0dc88bb9814375369cbedca5a1b6193fa2cdea31f8eb9ceac704eca3580fccb",
+        "selected_entries": [
+          "locks/shard-01/cell_plan_lock.json",
+          "locks/shard-02/cell_plan_lock.json",
+          "locks/shard-03/cell_plan_lock.json",
+          "locks/shard-04/cell_plan_lock.json",
+          "manifest_index.jsonl",
+          "release_set.json",
+          "releases/shard-01/release.json",
+          "releases/shard-02/release.json",
+          "releases/shard-03/release.json",
+          "releases/shard-04/release.json",
+          "runlists/shard-01.txt",
+          "runlists/shard-02.txt",
+          "runlists/shard-03.txt",
+          "runlists/shard-04.txt",
+          "source_metadata.json"
+        ]
+      }
+    },
+    {
+      "family_id": "established-baseline-r1",
+      "manifest_index_sha256": "c8651741df532c1aeba33366280bc9a01e91471a6dc75e9e727897f59d26e2ec",
+      "release_root": "confirmatory_v6_established_baseline_exploratory_r1",
+      "releases": [
+        {
+          "lock_present": true,
+          "release_file_sha256": "1e4567ef0661ac6015344054a2d67c5a5f2b2b1e82ca7081e02a23ace24ba52c",
+          "release_path": "releases/shard-01/release.json",
+          "runlist_path": "runlists/shard-01.txt",
+          "runlist_sha256": "65997fe881610b17de5d1994a94ca2c5d03e42d0ed12085c5c97fff5906780af",
+          "shard": "01"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "bb92fe8da4fe5dce44113a40dafd3c8897b6c07f789a8d6fca66e3e26354196d",
+          "release_path": "releases/shard-02/release.json",
+          "runlist_path": "runlists/shard-02.txt",
+          "runlist_sha256": "0f0d2f31f5c39f631eef2bd25dc837f442a1a541022413349abd0ec6b6302ac1",
+          "shard": "02"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "754a216b5cb58bad2b79c08095ef01f5f7f29a77d5a118864a9bc6cc0dd2e629",
+          "release_path": "releases/shard-03/release.json",
+          "runlist_path": "runlists/shard-03.txt",
+          "runlist_sha256": "db02e27b309ad90605cd7df0a3ff38a4ba22e939b1a6c733e4714a924fe546a2",
+          "shard": "03"
+        },
+        {
+          "lock_present": true,
+          "release_file_sha256": "238cc42f63bf760a7e8f5d7972f959516ec8c769cc312e2402218d486b272e07",
+          "release_path": "releases/shard-04/release.json",
+          "runlist_path": "runlists/shard-04.txt",
+          "runlist_sha256": "2bd499b2471b02817e3c2af45a7d378cc340f4ca2a39bfc096007376b49fdd2e",
+          "shard": "04"
+        }
+      ],
+      "source": {
+        "archive_name": "confirmatory-v6-established-baseline-exploratory-r1-32f3f784.zip",
+        "nested_entry": null,
+        "outer_archive_sha256": "e181acd55a9fd7593764ebac664c70f4c2668b5096899debd09f06bc33b3f788",
+        "release_package_sha256": "e181acd55a9fd7593764ebac664c70f4c2668b5096899debd09f06bc33b3f788",
+        "selected_entries": [
+          "locks/shard-01/cell_plan_lock.json",
+          "locks/shard-02/cell_plan_lock.json",
+          "locks/shard-03/cell_plan_lock.json",
+          "locks/shard-04/cell_plan_lock.json",
+          "manifest_index.jsonl",
+          "release_set.json",
+          "releases/shard-01/release.json",
+          "releases/shard-02/release.json",
+          "releases/shard-03/release.json",
+          "releases/shard-04/release.json",
+          "runlists/shard-01.txt",
+          "runlists/shard-02.txt",
+          "runlists/shard-03.txt",
+          "runlists/shard-04.txt",
+          "source_metadata.json"
+        ]
+      }
+    }
+  ],
+  "input_lock_sha256": "6b1203c479f81099d7334d0cb3c37edd41f15b79f8d57d427bc994fdf0d68e7a",
+  "input_raw_availability_sha256": "dc99152e3343a96f5821428885555587ffb4b8723f46790485e6ad8bddc54135",
+  "schema": "pact.replication-intake-enrichment/v1"
+}

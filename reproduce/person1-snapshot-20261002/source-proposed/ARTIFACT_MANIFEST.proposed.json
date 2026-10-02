@@ -1,0 +1,551 @@
+{
+  "files": [
+    {
+      "canonicality": "canonical",
+      "path": "PACKAGE_LOCK.proposed.json",
+      "role": "package_lock_proposal",
+      "sha256": "be6e024fe46fb4582988b18efd97f00a83e6a04f066ab65c8629ca97412178eb",
+      "size_bytes": 25136
+    },
+    {
+      "canonicality": "canonical",
+      "path": "RAW_AVAILABILITY.proposed.json",
+      "role": "raw_availability_proposal",
+      "sha256": "953830c567dd5c41febbb7c0335b6970d9f87254af825f7bf9dd45aaacc2efde",
+      "size_bytes": 5561
+    },
+    {
+      "canonicality": "canonical",
+      "path": "artifact/pact_artifact/reproduction/__init__.py",
+      "role": "reproduction_library_or_test",
+      "sha256": "9c1e5b685061e63ce676a3ed3e0c8081f4aa4ddc5de418900765890b2ac3606f",
+      "size_bytes": 329
+    },
+    {
+      "canonicality": "canonical",
+      "path": "artifact/pact_artifact/reproduction/comparison.py",
+      "role": "reproduction_library_or_test",
+      "sha256": "caf751a431804801a4a63ac7f85ac4571444f6f3c2149595de47c8e9dfd1a8da",
+      "size_bytes": 7221
+    },
+    {
+      "canonicality": "canonical",
+      "path": "artifact/pact_artifact/reproduction/package.py",
+      "role": "reproduction_library_or_test",
+      "sha256": "f0cb7ce172ca4b376d54d7666e0849fb1a9197a0ad4038b0e490b8398825c135",
+      "size_bytes": 30560
+    },
+    {
+      "canonicality": "canonical",
+      "path": "artifact/tests/coordination/test_replication_package.py",
+      "role": "reproduction_library_or_test",
+      "sha256": "19e38485f1a69f2d265440bfbac7f03addf41684fee67f4c2fa9e437967048ce",
+      "size_bytes": 8589
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/closures/ablation-core-r2-shard-01-raw-complete.zip",
+      "role": "operator_closure_archive",
+      "sha256": "22fe3db67c765e4e69a225e3fa04eea8194904bd3b241278beb8ebb71a1763ea",
+      "shard": "01",
+      "size_bytes": 1062199590
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/image/pact-multiagent-benchmark-highs-v2-962ec63c.tar",
+      "role": "docker_image_tar",
+      "sha256": "bf148626326c6fe2ba8b8b18d4fd15070e6ce5fba2fc31ca127af7813630d3f2",
+      "size_bytes": 1078204416
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/inputs/confirmatory_v6_active_v5_ablation_core_r2.zip",
+      "role": "release_archive",
+      "sha256": "b0dc88bb9814375369cbedca5a1b6193fa2cdea31f8eb9ceac704eca3580fccb",
+      "size_bytes": 178690487
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-01.csv",
+      "role": "core_ablation_episode_csv",
+      "sha256": "1edafa81683aa9eb0d7b2f4134e6ecb38bb71eebe6f9dac7d426cd5fc10b749b",
+      "shard": "01",
+      "size_bytes": 230977119
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-01.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "cdb8ff1236c5109d0f9f0b7dd64c163ac9b92bfcc09f9425d513fe428d9ba377",
+      "shard": "01",
+      "size_bytes": 951390411
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-02.csv",
+      "role": "core_ablation_episode_csv",
+      "sha256": "90bd81ad92d9abde8c399fba7914694f76530b318349e0cc1d1289b1ed330812",
+      "shard": "02",
+      "size_bytes": 230980676
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-02.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "9e9d5877b116c86bc5ff441dbd7bb469699ad35ccc1d31da7777b8a6d3fd06ba",
+      "shard": "02",
+      "size_bytes": 951393968
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-03.csv",
+      "role": "core_ablation_episode_csv",
+      "sha256": "b9bb7766e843683bb12a8e4101ea232b39127f5dc11a911c2b5bfe2bf215fe6c",
+      "shard": "03",
+      "size_bytes": 231135856
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-03.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "7e132fd4bcf656f49c56d594ba47a52e5c8d16c8a2a5c2c47b36cd59ed23b8a5",
+      "shard": "03",
+      "size_bytes": 951549148
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-04.csv",
+      "role": "core_ablation_episode_csv",
+      "sha256": "2a8c4a5f301bf7b2cc76db707776c78a803260ae3092603ec1b8d83ebdb5c3dd",
+      "shard": "04",
+      "size_bytes": 231139777
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "ablation-core-r2",
+      "path": "families/ablation-core-r2/results/confirmatory-v6-active-v5-ablation-core-r2-shard-04.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "a9f67b23387194287203e05e3dc957870d2ad2fdab4b01038fb4536a8330f33d",
+      "shard": "04",
+      "size_bytes": 951553069
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/closures/confirmatory-v6-established-baseline-exploratory-r1-shard-03-official-32f3f784-submission.zip",
+      "role": "operator_closure_archive",
+      "sha256": "4f946679100d2b7045125dfe2bdc00fb493d5650ef3126a36cab823dfb036e81",
+      "shard": "03",
+      "size_bytes": 142496869
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/closures/confirmatory_v6_established_baseline_exploratory_r1-official-shard-02.zip",
+      "role": "operator_closure_archive",
+      "sha256": "c748ab0c7fced11f493a3bd8b0f7c468ce45bbfac40c091243b3c7cb50795c2e",
+      "shard": "02",
+      "size_bytes": 135714949
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/closures/confirmatory_v6_established_baseline_exploratory_r1-official-shard-04.zip",
+      "role": "operator_closure_archive",
+      "sha256": "762d7d6376c2881f3db42d96d766d79d1786313a1f69513dbd43ccf12fac5aa1",
+      "shard": "04",
+      "size_bytes": 141218129
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/closures/established-baseline-exploratory-r1-shard-01-32f3f784.7z",
+      "role": "operator_closure_archive",
+      "sha256": "86ca9020d796be755808028b6b71691df11debc5515ca5ee3b25ba0885165bf7",
+      "shard": "01",
+      "size_bytes": 48548383
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/image/extension-baselines-32f3f784.image.json",
+      "role": "docker_image_sidecar",
+      "sha256": "dd4d736be3db0a353e7ca3dff332f33e9610d21898a69e597e52b6a6a04ebdfd",
+      "size_bytes": 3396
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/image/pact-multiagent-extension-baselines-32f3f784.tar",
+      "role": "docker_image_tar",
+      "sha256": "e161dd252da860f16303dc0296b206a40ae8c0d8a3969e6d049f8bd65879cf23",
+      "size_bytes": 1242921472
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "established-baseline-r1",
+      "path": "families/established-baseline-r1/inputs/confirmatory-v6-established-baseline-exploratory-r1-32f3f784.zip",
+      "role": "release_archive",
+      "sha256": "e181acd55a9fd7593764ebac664c70f4c2668b5096899debd09f06bc33b3f788",
+      "size_bytes": 721990
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-01.csv",
+      "role": "log_linear_episode_csv",
+      "sha256": "9db10cf7d0281bb8f6afe1e7420601e3f9039004d45824846632ebfa11bfb8df",
+      "shard": "01",
+      "size_bytes": 5277924
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-01.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "1232bb29358ed732a920fcb04dd930ee759d1f0367e3000d26cd8640cf7d15f7",
+      "shard": "01",
+      "size_bytes": 21050022
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-02.csv",
+      "role": "log_linear_episode_csv",
+      "sha256": "9c492463dedc1fbcc4acafc10a27cfe2a891368a04bea97aaf674525328ebb4a",
+      "shard": "02",
+      "size_bytes": 5276912
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-02.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "5bec3df5e87f867fd83bd6ef735da15fb7188cfb74015a13e97af314e44880a0",
+      "shard": "02",
+      "size_bytes": 21049010
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-03.csv",
+      "role": "log_linear_episode_csv",
+      "sha256": "473d9685e4256ac4350dddf106ef53f2b96a2540b7c34197fa926befa5481e8d",
+      "shard": "03",
+      "size_bytes": 5279925
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-03.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "50b939ea570a0d85a296cf1ea21d10d600b2718da4c933d6b51d13a53d6c19fc",
+      "shard": "03",
+      "size_bytes": 21052023
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-04.csv",
+      "role": "log_linear_episode_csv",
+      "sha256": "3f9d6dbbd03cbb076b55d40f610f86d75cbe3805ca53de8161c42329c49ae5cf",
+      "shard": "04",
+      "size_bytes": 5283853
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "log-linear-r2",
+      "path": "families/log-linear-r2/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-04.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "7b30d7b91cebb4adf81e4ab3641cafd69405607c3f7c384092944166057c268a",
+      "shard": "04",
+      "size_bytes": 21055951
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/closures/primary-r2-shard-01-journal-csv-deletion-seal.zip",
+      "role": "operator_closure_archive",
+      "sha256": "78b9e944e89afa041eba85803fd649d9b91616b8c45a0e038eabbc6d1bddd054",
+      "shard": "01",
+      "size_bytes": 22935254
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/closures/primary-r2-shard-03-journal-csv-deletion-seal.zip",
+      "role": "operator_closure_archive",
+      "sha256": "d25c0cba6aca1714a31cecfbd7ff86c7602a1834e6f7c57b8ceeb1b843a66b61",
+      "shard": "03",
+      "size_bytes": 22998990
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/image/pact-multiagent-benchmark-highs-v2-f37aa8ed.tar",
+      "role": "docker_image_tar",
+      "sha256": "0c77b261a1b266f216dcb16ef47b1b62bb0a1e345bacf6d9f82374fe68e76c65",
+      "size_bytes": 365864448
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/inputs/confirmatory_v6_active_v5_runtime_r2.zip",
+      "role": "release_archive",
+      "sha256": "6e6306892282b009f7f33f4c60f9231b9e464e5d4410020a98c96d804c30683f",
+      "size_bytes": 181284013
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv",
+      "role": "primary_episode_csv",
+      "sha256": "55ee0ea4e412edcd900f58a44556689642b827c3f33ca14af16d79b4733bb5c8",
+      "shard": "01",
+      "size_bytes": 286265431
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "9f9e12b2fe80313044f1ce282fa9bae244ae4fcb87e33cb9bed9fbde1feadd58",
+      "shard": "01",
+      "size_bytes": 1163595875
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv",
+      "role": "primary_episode_csv",
+      "sha256": "f8bc343eae9c2843d490799de317dad14b3a565aa33c8164faf1adc7ccaae770",
+      "shard": "02",
+      "size_bytes": 286275100
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "148d1eaa5a1b31c810e1f7e16698c422edc29f41fa27a730e16e0175f2a11319",
+      "shard": "02",
+      "size_bytes": 1163605528
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv",
+      "role": "primary_episode_csv",
+      "sha256": "2fd9ebfc95a606593ce8ef3789b54659dc643247c40eab0261b3bcdde430a138",
+      "shard": "03",
+      "size_bytes": 286503137
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "7a9a7c3d7bb2c4330916d56302d1ac0cbddb4dd2d09cc2a8ab2b4eded8acbf36",
+      "shard": "03",
+      "size_bytes": 1163833563
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv",
+      "role": "primary_episode_csv",
+      "sha256": "c49cb736ce9ed0ac59acbecb99eef780d00c417b0f20ddb05a3020d6bc86fd8c",
+      "shard": "04",
+      "size_bytes": 286496879
+    },
+    {
+      "canonicality": "canonical",
+      "family_id": "primary-r2",
+      "path": "families/primary-r2/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv.journal.jsonl",
+      "role": "execution_journal",
+      "sha256": "4fc700d5f23014838d1fbdbc7967180ceab4ce7f0a8644c13ce8c9515e71aa24",
+      "shard": "04",
+      "size_bytes": 1163827307
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/FAMILY_VALIDATION.json",
+      "role": "intake_report",
+      "sha256": "45e642417938c2ff209965c24f9779da29fe1ace15a0d7f4fd179c51950725d6",
+      "size_bytes": 1564
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/FRIEND_MACHINE_HANDOFF_REQUEST.md",
+      "role": "intake_report",
+      "sha256": "c31e93b1acc909a1b974750fa1bebb8237ceec16ac9bb489f6636595673c9981",
+      "size_bytes": 2129
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/INTAKE_INVENTORY.json",
+      "role": "intake_report",
+      "sha256": "5aae211b6b5dc244678f362b47aa12262b6464b9d6a1165042b1d910d95085d1",
+      "size_bytes": 2505
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/MISSING_INPUTS.json",
+      "role": "intake_report",
+      "sha256": "c635425da2dae1485866d73d0ae69864938c4bb495d2d54329fb109c444a4de1",
+      "size_bytes": 2083
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/MISSING_INPUTS.md",
+      "role": "intake_report",
+      "sha256": "085a22d61dbb81c9bf5fa0bf08c9372cac1e6d511480a9744ecef682dea02148",
+      "size_bytes": 1192
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reports/TOOL_TESTS.json",
+      "role": "intake_report",
+      "sha256": "e31dca7fd589a69fc3832372f7d5b667ace9e70f482a83d19804a0c7c61115e1",
+      "size_bytes": 386
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/PERSON1_HANDOFF.md",
+      "role": "reproduction_tooling",
+      "sha256": "480424e9a08b9e59932c6671bae4fee7756e0eb8b3af81209f653b1571a57e79",
+      "size_bytes": 3331
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/README.md",
+      "role": "reproduction_tooling",
+      "sha256": "3c57b5ee2749d5a32351abc20889be05ebc42a2f2f1c06049d49cc272d75b2aa",
+      "size_bytes": 2503
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/STATUS.md",
+      "role": "reproduction_tooling",
+      "sha256": "00188963ea5f23ecb9f79add547a3079f3d910f0377f95ad8ac9a2b576a5ec90",
+      "size_bytes": 1254
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/compare_artifacts.py",
+      "role": "reproduction_tooling",
+      "sha256": "699aebd58d9cb58fdfb546f1e483c200509d6e395a67f422ade55cda0dcf0b11",
+      "size_bytes": 1863
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/comparison-policy-v1.json",
+      "role": "reproduction_tooling",
+      "sha256": "04246659373cc38a31c6e9621b8ecbae7bae9506953b50df19469b205220f11e",
+      "size_bytes": 1150
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/reproduce_analysis.ps1",
+      "role": "reproduction_tooling",
+      "sha256": "f2a130bf7984c552ff916033ba7ce4b5c605e99d7a2daba4c680db68de0a6197",
+      "size_bytes": 496
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/reproduce_analysis.py",
+      "role": "reproduction_tooling",
+      "sha256": "d8469df69e361981ee22f598b0ef8ae2ae4b2872b1daf548a93e49852eceb958",
+      "size_bytes": 10238
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/reproduce_analysis.sh",
+      "role": "reproduction_tooling",
+      "sha256": "66e901d1750e819333c4a3788d425a54032769b629513394a019ddea996ff3be",
+      "size_bytes": 316
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/schemas/artifact-manifest-v1.schema.json",
+      "role": "reproduction_tooling",
+      "sha256": "fdafaf7d8bb268fe904a34ab1fc7b55922180b30e41af842f20ed29fb459702a",
+      "size_bytes": 804
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/schemas/intake-receipt-v1.schema.json",
+      "role": "reproduction_tooling",
+      "sha256": "63cdfd0394a0ddcfde94f130caff44a2fb2a7bb3b6e7be77c4a5918ac0fb62fe",
+      "size_bytes": 1022
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/schemas/package-lock-v1.schema.json",
+      "role": "reproduction_tooling",
+      "sha256": "bf41ddbd0df376f246163ce1648d4c844aca0475547edf7ee3e754f953527ab0",
+      "size_bytes": 668
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/schemas/raw-availability-v1.schema.json",
+      "role": "reproduction_tooling",
+      "sha256": "da6e1e4c8b65fb7619fca9920ea897abc6e39aef9498c16971028f70e55daf9b",
+      "size_bytes": 355
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/verify_package.ps1",
+      "role": "reproduction_tooling",
+      "sha256": "4b50bcc2618f23f8b8584edb898a8e935c92b3118934f7adca1a41dcba8245f8",
+      "size_bytes": 453
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/verify_package.py",
+      "role": "reproduction_tooling",
+      "sha256": "433d822494e7617f0d09f37917db8b4f8cbec51ec91ab91027339137aad20c9f",
+      "size_bytes": 1815
+    },
+    {
+      "canonicality": "canonical",
+      "path": "reproduce/verify_package.sh",
+      "role": "reproduction_tooling",
+      "sha256": "f540a76fee31803ecd2f65e6dd8a7ba1803d31df78cc00cdb2726e73ccbee6c8",
+      "size_bytes": 405
+    },
+    {
+      "canonicality": "canonical",
+      "path": "shared/config/parameters.yaml",
+      "role": "parameters",
+      "sha256": "30fba9f7dc37eebb7849609a863049b09e1a3b4b48cd68a99b80934889d8c4c6",
+      "size_bytes": 2655
+    },
+    {
+      "canonicality": "canonical",
+      "path": "shared/config/runtime_protocol_v5.yaml",
+      "role": "runtime_protocol",
+      "sha256": "21e0da15c35947018e46b625479ade46a07d69f925c20aa3b014a324e296f87e",
+      "size_bytes": 1857
+    },
+    {
+      "canonicality": "canonical",
+      "path": "shared/confirmatory-v6-frozen/confirmatory_v6_frozen.zip",
+      "role": "frozen_inputs_archive",
+      "sha256": "2f6e295c65dec3bc97363de0ef31d30684cc034db9b15eb2a350dc978d723562",
+      "size_bytes": 164406194
+    }
+  ],
+  "schema": "pact.replication-artifact-manifest/v1",
+  "status": "PROPOSED_INCOMPLETE"
+}
