@@ -1,0 +1,85 @@
+\begin{table}[!t]
+\caption{PACT effects relative to comparison methods.
+Negative total differences favor PACT.}
+\label{tab:rq1-effects}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular}{
+  @{}
+  L{.27\linewidth}
+  L{.33\linewidth}
+  L{.34\linewidth}
+  @{}
+}
+\toprule
+
+\multicolumn{3}{@{}l}{
+  \textit{Total modeled-cost effect}
+} \\
+
+Reference &
+\multicolumn{2}{l}{
+  Relative difference (95\% CI)
+} \\
+\midrule
+
+Independent Choice &
+\multicolumn{2}{l}{
+  $-20.9583\%$ [$-22.5112\%$, $-19.2829\%$]
+} \\
+
+Fixed-Order Greedy &
+\multicolumn{2}{l}{
+  $-1.4482\%$ [$-2.6972\%$, $-0.5402\%$]
+} \\
+
+Conflict-Aware Greedy &
+\multicolumn{2}{l}{
+  $-0.1009\%$ [$-0.1943\%$, $-0.0320\%$]
+} \\
+
+Centralized Greedy &
+\multicolumn{2}{l}{
+  $+0.0294\%$ [$+0.0026\%$, $+0.0617\%$]
+} \\
+
+\addlinespace[2pt]
+\midrule
+
+\multicolumn{3}{@{}l}{
+  \textit{Component differences (modeled-cost units)}
+} \\
+
+Reference &
+Congestion $\Delta$ (95\% CI) &
+Interaction $\Delta$ (95\% CI) \\
+\midrule
+
+Independent Choice &
+$-28.248$ [$-28.824$, $-27.702$] &
+$-6.195$ [$-6.732$, $-5.691$] \\
+
+Fixed-Order Greedy &
+$+0.009$ [$-0.014$, $+0.040$] &
+$-1.985$ [$-4.264$, $-0.562$] \\
+
+Conflict-Aware Greedy &
+$-0.042$ [$-0.090$, $-0.004$] &
+$-0.094$ [$-0.160$, $-0.040$] \\
+
+Centralized Greedy &
+$+0.032$ [$+0.008$, $+0.065$] &
+$-0.004$ [$-0.031$, $+0.020$] \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\linewidth}{\scriptsize
+All rows use 20 repositories and 139,968 paired observations.
+Component differences are PACT minus the listed reference.
+}
+\end{table}
