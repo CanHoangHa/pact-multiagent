@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import csv
 import importlib.util
 import json
 import sys
@@ -13,7 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "reproduce"))
 from build_rerun_contracts import build, write_contracts
-from execute_release_recipe import archive_members, docker_command, extract_inputs, safe_relative, select_smoke, verify_result
+from execute_release_recipe import LEGACY_RELEASE_TRACE_PROFILES, archive_members, docker_command, extract_inputs, safe_relative, select_smoke, verify_result
 from rerun_contract import _validate_contract
 
 
@@ -104,6 +105,100 @@ def test_incomplete_established_output_is_not_completion(tmp_path):
     (tmp_path / "extension-metadata.json").write_text(json.dumps(dict(status="completed", expected_cells=18, completed_cells=17)))
     step = dict(family_id="established-baseline-r1", expected_cells=18, selection=[["ep", "pact", 1, 0, 0]])
     with pytest.raises(ValueError, match="completion metadata"):
+        verify_result(step, tmp_path)
+
+
+def _legacy_smoke_output(root, family="primary-r2", *, release_column=False):
+    profile = next(item for item in LEGACY_RELEASE_TRACE_PROFILES if item[0] == family)
+    cell_family = {"primary-r2": "primary_gamma", "ablation-core-r2": "primary_ablation_core",
+                   "log-linear-r2": "log_linear_exploratory"}[family]
+    identity = dict(run_id="locked-run", execution_revision=profile[1], execution_image=profile[3],
+                    cell_plan_family=cell_family, repo_tree_checksum="a" * 64,
+                    cell_plan_checksum="b" * 64, manifest_list_checksum="c" * 64,
+                    parameters_checksum="d" * 64, protocol_checksum="e" * 64,
+                    release_checksum="f" * 64)
+    step = dict(family_id=family, image_config_digest=profile[2], identity=identity,
+                release_binding=dict(release_id="release-1", lock_checksum="1" * 64,
+                                     result_schema_version="pact.result/v5"),
+                selection=[["ep-1", "pact", 1.0, 0, 0]], expected_cells=1, output_csv="rows.csv")
+    row = dict(identity, episode_id="ep-1", method="pact", seed="11", seed_slot="0", repetition_index="0",
+               gamma="1.0", manifest_checksum="2" * 64, method_registry_checksum="3" * 64,
+               activation_order_checksum="4" * 64, status="completed", modeled_social_cost="24.0")
+    if not release_column:
+        row.pop("release_checksum")
+    with (root / "rows.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(row))
+        writer.writeheader(); writer.writerow(row)
+    (root / "smoke-report.json").write_text(json.dumps(dict(status="SMOKE_COMPLETED_NOT_SHARD_CLOSURE", completed_cells=1)))
+    event = dict(identity, schema_version="2.0.0", runtime_protocol_version="runtime-confirmatory-v5",
+                 episode_id="ep-1", method="pact", seed=11, seed_slot=0, repetition_index=0,
+                 manifest_checksum="2" * 64, method_registry_checksum="3" * 64,
+                 activation_order_checksum="4" * 64, seed_namespace="runtime-confirmatory-v5",
+                 construction_seed=11, construction_activation_order_checksum="5" * 64,
+                 cell_plan_id="plan-1", bundle_checksum="6" * 64, bundle_generation_revision="bundle-revision",
+                 analysis_revision="analysis-revision", package_lock_checksum="7" * 64,
+                 package_set_checksum="8" * 64, python_implementation="cpython", python_version="3.11",
+                 solver_identity_checksum="9" * 64, release_id="release-1", lock_checksum="1" * 64,
+                 lock_version=2, outcome="ok", failure_code=None, resources=[], task_id=None, action_id=None)
+    if family != "primary-r2":
+        event.update(inference_class="confirmatory" if family == "ablation-core-r2" else "exploratory_sensitivity")
+    if family == "log-linear-r2":
+        event.update(selection_identity_sha256="a" * 64, selection_lock_checksum="b" * 64)
+    events = [dict(event, sequence=0, timestamp=0.0, event_type="episode_started",
+                   metadata=dict(task_count=4, gamma=1.0, manifest_checksum="2" * 64, parameters_checksum="d" * 64)),
+              dict(event, sequence=1, timestamp=1.0, event_type="episode_finished",
+                   metadata=dict(status="completed", committed_tasks=4, system_cost_reference=24.0))]
+    trace = root / "raw/locked-run/ep-1/pact/gamma-1/slot-0/rep-0/events.jsonl"
+    trace.parent.mkdir(parents=True)
+    trace.write_text("".join(json.dumps(item) + "\n" for item in events))
+    return step, row, trace, events
+
+
+@pytest.mark.parametrize("family", ["primary-r2", "ablation-core-r2", "log-linear-r2"])
+def test_frozen_legacy_csv_release_is_proven_from_original_trace(tmp_path, family):
+    step, _, trace, _ = _legacy_smoke_output(tmp_path, family)
+    before = ((tmp_path / "rows.csv").read_bytes(), trace.read_bytes())
+    assert verify_result(step, tmp_path) == 1
+    assert before == ((tmp_path / "rows.csv").read_bytes(), trace.read_bytes())
+
+
+@pytest.mark.parametrize("problem", ["release", "lock", "control", "cost", "status", "sequence",
+                                     "identity_drift", "truncated", "after_finish", "missing_identity",
+                                     "nan", "duplicate_field", "unknown_event", "new_inference"])
+def test_legacy_release_trace_is_fail_closed(tmp_path, problem):
+    step, _, trace, events = _legacy_smoke_output(tmp_path)
+    if problem in {"release", "lock", "control", "missing_identity", "new_inference"}:
+        for event in events:
+            if problem == "release": event["release_checksum"] = "0" * 64
+            elif problem == "lock": event["lock_checksum"] = "0" * 64
+            elif problem == "control": event["seed_slot"] = 1
+            elif problem == "missing_identity": event.pop("package_lock_checksum")
+            else: event["inference_class"] = "exploratory_sensitivity"
+    elif problem == "cost": events[-1]["metadata"]["system_cost_reference"] = 25.0
+    elif problem == "status": events[-1]["metadata"]["status"] = "failed"
+    elif problem == "sequence": events[-1]["sequence"] = 2
+    elif problem == "identity_drift": events[-1]["release_checksum"] = "0" * 64
+    elif problem == "truncated": events.pop()
+    elif problem == "after_finish": events.append(dict(events[-1], sequence=2))
+    elif problem == "nan": events[-1]["metadata"]["system_cost_reference"] = float("nan")
+    elif problem == "unknown_event": events[-1]["event_type"] = "invented_event"
+    text = "".join(json.dumps(item) + "\n" for item in events)
+    if problem == "duplicate_field": text = text.replace('"sequence": 0', '"sequence": 0, "sequence": 0')
+    trace.write_text(text)
+    with pytest.raises(ValueError):
+        verify_result(step, tmp_path)
+
+
+@pytest.mark.parametrize("problem", ["unknown_producer", "missing_trace", "blank_column", "wrong_column", "unsafe_cell_path"])
+def test_legacy_csv_cannot_bypass_release_identity_gate(tmp_path, problem):
+    step, row, trace, _ = _legacy_smoke_output(tmp_path, release_column=problem.endswith("column"))
+    if problem == "unknown_producer": step["image_config_digest"] = "sha256:" + "0" * 64
+    elif problem == "missing_trace": trace.unlink()
+    elif problem == "unsafe_cell_path": row["episode_id"] = "../ep-1"
+    else: row["release_checksum"] = "" if problem == "blank_column" else "0" * 64
+    with (tmp_path / "rows.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(row)); writer.writeheader(); writer.writerow(row)
+    with pytest.raises((ValueError, FileNotFoundError)):
         verify_result(step, tmp_path)
 
 

@@ -12,6 +12,7 @@ import csv
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "artifact"))
 PILOT_SHA256 = "837f8f23a0d7294a71733dd0a572d738a8bf7dde99eb265d01244459737f733b"
 FAMILIES = {"primary-r2", "ablation-core-r2", "log-linear-r2", "established-baseline-r1"}
+# These frozen result/v5 CSV producers omit release_checksum. Their canonical
+# JSONL traces carry it; newer or unrecognised producers remain fail-closed.
+LEGACY_RELEASE_TRACE_PROFILES = {
+    ("primary-r2", "3ca0b0877e90f49115758a18d5e829bc2a7ca60f",
+     "sha256:bea6037dd50db870a2d1ea2e5b1f05093112af38d1d39ba82a1bf5af6e13ea78",
+     "sha256:f37aa8edab4925aed771264713b26a7f49bb35aeca19b907837c83ac7b55395e"),
+    ("ablation-core-r2", "ec2e82f3b715e91da1ba7c7ba7db9fbba19289d6",
+     "sha256:962ec63c37573606932882b49a2f5e35a57a260134d5db14a8956c4e5289395b",
+     "sha256:962ec63c37573606932882b49a2f5e35a57a260134d5db14a8956c4e5289395b"),
+    ("log-linear-r2", "f2995524a6131f39991fb921530f2ccd86fcda53",
+     "sha256:51cdf31e37f83c02301b141d62100d0a8ef89eaefa29c24073c980f275235255",
+     "sha256:51cdf31e37f83c02301b141d62100d0a8ef89eaefa29c24073c980f275235255"),
+}
 
 
 def safe_relative(value: str) -> PurePosixPath:
@@ -129,6 +143,7 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
     if {family["family_id"] for family in families} != FAMILIES or len(families) != 4:
         raise ValueError("expected exactly four canonical families")
     frozen = verified_payload(package, unique_entry(entries, "frozen_inputs_archive"))
+    protocol = verified_payload(package, unique_entry(entries, "runtime_protocol"))
     if pilot_gate is None:
         gate_entry = unique_entry(entries, "frozen_pilot_gate")
         pilot_gate = verified_payload(package, gate_entry)
@@ -152,11 +167,13 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
         images.append({"family_id": family_id, "tar": str(tar), "config_digest": image["image_config_digest"], "execution_identity": image["release_execution_image"]})
         shards = ["01"] if kind == "smoke" else ["01", "02", "03", "04"]
         for shard in shards:
-            cell_lock, _ = load_member(release, f"locks/shard-{shard}/cell_plan_lock.json")
+            cell_lock, lock_file_sha256 = load_member(release, f"locks/shard-{shard}/cell_plan_lock.json")
             descriptor, _ = load_member(release, f"releases/shard-{shard}/release.json")
             contract = family["shard_contracts"][shard]
             if cell_lock["cell_plan_checksum"] != contract["cell_plan_checksum"] or descriptor["release_checksum"] != contract["release_checksum"]:
                 raise ValueError("release/shard checksum differs from package lock")
+            from pact_artifact.coordination.release_contract import validate_release_lock_pair
+            validate_release_lock_pair(descriptor, cell_lock, protocol_source=protocol)
             selection = select_smoke(cell_lock, frozen, family["methods"], established=established) if kind == "smoke" else None
             prefix = f"artifact/data/{family['release_directory']}"
             args = ["--release", f"{prefix}/releases/shard-{shard}/release.json", "--manifest-list", f"{prefix}/runlists/shard-{shard}.txt", "--methods", ",".join(family["methods"]), "--parameters", "artifact/configs/parameters.yaml"]
@@ -179,10 +196,18 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
             steps.append({"family_id": family_id, "shard": shard, "script": script, "argv": args,
                           "expected_cells": len(selection) if selection else family["cells_per_shard"],
                           "selection": selection, "output_csv": output_csv, "archive_path": archive_path,
-                          "archive_sha256": cell_lock["archive_sha256"], "identity": {
+                          "archive_sha256": cell_lock["archive_sha256"],
+                          "image_config_digest": image["image_config_digest"],
+                          "release_binding": {"release_id": descriptor["release_id"],
+                                              "lock_checksum": cell_lock["lock_checksum"],
+                                              "lock_file_sha256": lock_file_sha256,
+                                              "result_schema_version": descriptor["result_schema_version"]},
+                          "identity": {
                               "execution_image": image["release_execution_image"], "cell_plan_checksum": contract["cell_plan_checksum"],
                               "manifest_list_checksum": contract["manifest_list_checksum"], "protocol_checksum": family["protocol_checksum"],
                               "parameters_checksum": family["parameters_checksum"], "release_checksum": contract["release_checksum"],
+                              "run_id": cell_lock["run_id"], "execution_revision": family["execution_revision"],
+                              "repo_tree_checksum": family["repo_tree_sha256"], "cell_plan_family": family["cell_plan_family"],
                           }})
     total = sum(step["expected_cells"] for step in steps)
     if total != (30 if kind == "smoke" else 1292760):
@@ -226,6 +251,131 @@ def docker_command(image: dict, step: dict, data: Path, gate: Path, output: Path
             image["config_digest"], step["script"], *step["argv"]]
 
 
+def _verify_legacy_trace_release(step: dict, row: dict, output: Path) -> None:
+    """Bind an unmodified legacy CSV row to the matching canonical raw trace."""
+    identity = step["identity"]
+    profile = (step["family_id"], identity.get("execution_revision"),
+               step.get("image_config_digest"), identity.get("execution_image"))
+    binding = step.get("release_binding", {})
+    if profile not in LEGACY_RELEASE_TRACE_PROFILES or binding.get("result_schema_version") != "pact.result/v5":
+        raise ValueError("missing release_checksum is not supported for this result producer")
+    # Each component is independently validated; CSV values may not introduce
+    # additional path segments or select a different run/control's trace.
+    components = (identity["run_id"], row["episode_id"], row["method"])
+    if any(len(safe_relative(value).parts) != 1 for value in components):
+        raise ValueError("unsafe legacy trace identity path component")
+    relative = Path("raw", *components, f"gamma-{float(row['gamma']):g}",
+                    f"slot-{int(row['seed_slot'])}", f"rep-{int(row['repetition_index'])}", "events.jsonl")
+    root = output.resolve()
+    trace = root / relative
+    if root not in trace.resolve().parents or any(path.is_symlink() for path in (trace, *trace.parents) if path != root):
+        raise ValueError("legacy trace escapes output or uses a symlink")
+    first = last = None
+    for event in _read_release_proof_trace(trace, allow_pre_inference=step["family_id"] == "primary-r2"):
+        first = event if first is None else first
+        last = event
+    if first is None or first["event_type"] != "episode_started" or last["event_type"] != "episode_finished":
+        raise ValueError("legacy release proof requires a complete canonical trace")
+    for field, expected in identity.items():
+        if first.get(field) != expected:
+            raise ValueError(f"legacy trace identity mismatch: {field}")
+    for field in ("episode_id", "method", "manifest_checksum", "method_registry_checksum", "activation_order_checksum"):
+        if not row.get(field) or first.get(field) != row[field]:
+            raise ValueError(f"legacy CSV/trace identity mismatch: {field}")
+    for field in ("seed", "seed_slot", "repetition_index"):
+        if first.get(field) != int(row[field]):
+            raise ValueError(f"legacy CSV/trace control mismatch: {field}")
+    if float(first["metadata"].get("gamma", math.nan)) != float(row["gamma"]):
+        raise ValueError("legacy CSV/trace control mismatch: gamma")
+    if first.get("release_id") != binding.get("release_id") or first.get("lock_checksum") != binding.get("lock_checksum"):
+        raise ValueError("legacy trace does not bind the verified release descriptor/lock")
+    terminal_cost = float(last["metadata"].get("system_cost_reference", math.nan))
+    if not math.isfinite(terminal_cost) or not math.isclose(terminal_cost, float(row["modeled_social_cost"]), rel_tol=1e-12, abs_tol=1e-12):
+        raise ValueError("legacy CSV/trace terminal cost mismatch")
+    if last["metadata"].get("status") != row.get("status") or row.get("status") != "completed":
+        raise ValueError("legacy CSV/trace completion status mismatch")
+
+
+def _read_release_proof_trace(path: Path, *, allow_pre_inference: bool):
+    """Read original trace bytes, not an invented/migrated inference identity.
+
+    Only the pinned Primary producer predates inference_class. All other
+    producers use the current canonical event validator. This reader validates
+    release evidence only; it does not replace the common metric evaluator.
+    """
+    from pact_artifact.coordination.trace.events import CanonicalEvent, FAILURE_CODES, OUTCOMES
+    from pact_artifact.coordination.trace.schema import ACTIVE_RUNTIME_ENVIRONMENT_FIELDS, validate_payload
+
+    def reject_constant(value):
+        raise ValueError(f"non-finite JSON constant in release proof: {value}")
+
+    def unique_object(pairs):
+        value = {}
+        for name, item in pairs:
+            if name in value:
+                raise ValueError(f"duplicate JSON field in release proof: {name}")
+            value[name] = item
+        return value
+
+    variable_fields = {"sequence", "timestamp", "event_type", "outcome", "task_id",
+                       "action_id", "resources", "failure_code", "metadata"}
+    stamp = None
+    finished = False
+    with path.open(encoding="utf-8") as stream:
+        sequence = 0
+        for line in stream:
+            if not line.strip():
+                continue
+            event = json.loads(line, parse_constant=reject_constant, object_pairs_hook=unique_object)
+            if not isinstance(event, dict):
+                raise ValueError("release proof event must be an object")
+            if type(event.get("sequence")) is not int or event["sequence"] != sequence:
+                raise ValueError("release proof sequence is not contiguous")
+            if finished or (sequence != 0 and event.get("event_type") == "episode_started"):
+                raise ValueError("release proof has events outside a single episode")
+            if not allow_pre_inference or "inference_class" in event:
+                CanonicalEvent.from_json(event)
+            else:
+                # Exact old schema-2 identity, except the field not yet defined
+                # by this frozen Primary build. Never fill that field in.
+                required = ("run_id", "episode_id", "method", "seed_namespace",
+                            "activation_order_checksum", "construction_activation_order_checksum",
+                            "method_registry_checksum", "release_id", "release_checksum", "lock_checksum",
+                            *(name for name in ACTIVE_RUNTIME_ENVIRONMENT_FIELDS if name != "inference_class"))
+                if event.get("schema_version") != "2.0.0" or event.get("runtime_protocol_version") != "runtime-confirmatory-v5":
+                    raise ValueError("unsupported historical release proof schema/protocol")
+                if any(not isinstance(event.get(name), str) or not event[name].strip() for name in required):
+                    raise ValueError("historical release proof lacks required identity")
+                for name in (*required, "manifest_checksum", "parameters_checksum", "protocol_checksum"):
+                    if (name.endswith("checksum") and not re.fullmatch(r"[0-9a-f]{64}", event.get(name, ""))):
+                        raise ValueError(f"invalid historical release proof checksum: {name}")
+                for name in ("seed", "construction_seed", "seed_slot", "repetition_index", "lock_version"):
+                    if type(event.get(name)) is not int:
+                        raise ValueError(f"invalid historical release proof integer: {name}")
+                if event["seed_slot"] not in range(6) or event["repetition_index"] not in range(6) or event["lock_version"] != 2:
+                    raise ValueError("invalid historical release proof control/lock version")
+                if event.get("selection_identity_sha256") or event.get("selection_lock_checksum") or event["cell_plan_family"] != "primary_gamma":
+                    raise ValueError("unexpected historical Primary selection/family")
+                timestamp = event.get("timestamp")
+                if type(timestamp) not in (float, int) or not math.isfinite(timestamp):
+                    raise ValueError("invalid historical release proof timestamp")
+                outcome, failure = event.get("outcome"), event.get("failure_code")
+                if outcome not in OUTCOMES or (failure is not None and failure not in FAILURE_CODES) or (outcome == "ok" and failure is not None) or (outcome == "failed" and failure is None):
+                    raise ValueError("invalid historical release proof outcome")
+                resources, metadata = event.get("resources"), event.get("metadata")
+                if not isinstance(resources, list) or any(not isinstance(item, str) or not item for item in resources) or not isinstance(metadata, dict):
+                    raise ValueError("invalid historical release proof payload")
+                validate_payload(event.get("event_type"), task_id=event.get("task_id"),
+                                 action_id=event.get("action_id"), resources=tuple(resources), metadata=metadata)
+            current = {name: value for name, value in event.items() if name not in variable_fields}
+            if stamp is not None and current != stamp:
+                raise ValueError("release proof identity changes mid-trace")
+            stamp = current
+            finished = event["event_type"] == "episode_finished"
+            sequence += 1
+            yield event
+
+
 def verify_result(step: dict, output: Path) -> int:
     if step["family_id"] == "established-baseline-r1":
         metadata = json.loads((output / "extension-metadata.json").read_text())
@@ -246,12 +396,17 @@ def verify_result(step: dict, output: Path) -> int:
     csv_path = output / step["output_csv"]
     seen = set()
     with csv_path.open(encoding="utf-8", newline="") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        release_in_csv = "release_checksum" in (reader.fieldnames or ())
+        for row in reader:
             cell = (row["episode_id"], row["method"], float(row["gamma"]), int(row["seed_slot"]), int(row["repetition_index"]))
             if cell in seen:
                 raise ValueError("duplicate evaluated CSV cell")
             seen.add(cell)
             for name, expected in step["identity"].items():
+                if name == "release_checksum" and not release_in_csv:
+                    _verify_legacy_trace_release(step, row, output)
+                    continue
                 if row.get(name) != expected:
                     raise ValueError(f"evaluated result identity mismatch: {name}")
             if not math.isfinite(float(row["modeled_social_cost"])):

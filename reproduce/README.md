@@ -116,6 +116,31 @@ python reproduce/compare_reproduction_output.py \
 
 ## Smoke and full-rerun contracts
 
+### Historical result/v5 CSV release proof
+
+Primary r2, Ablation-core r2 and Log-linear r2 were produced by frozen
+images whose CSV schemas omit `release_checksum`. The execution recipe
+accepts this omission only for the exact family/source/config/execution-image
+tuples listed in `LEGACY_RELEASE_TRACE_PROFILES`. A present but empty or wrong
+CSV checksum is still rejected; unknown producers receive no compatibility
+exception.
+
+For each legacy row the recipe requires its newly executed, complete
+`events.jsonl`, with a stable identity and contiguous sequence. It checks the
+release checksum, descriptor ID and canonical lock checksum against the
+verified release/lock pair, the full control key and CSV identity, and terminal
+completion/cost against the evaluated row. No result or trace is rewritten.
+The pinned historical Primary image predates `inference_class`; its original
+schema-2 payload is validated without inserting that field. Other producers
+retain current canonical event validation. This is release-provenance checking,
+not a replacement metric evaluator or an alternate-optimum comparison policy.
+
+Missing raw evidence fails this execution gate. Analysis-only reproduction of
+previously released CSVs has a separate policy and is not upgraded to raw replay.
+Tooling changes require a new clean source revision and newly bound package
+contracts before another formal clean-room run. Do not modify an immutable RC
+or describe a patched-source diagnostic against an old RC as clean-room PASS.
+
 `rerun_smoke.py` and `rerun_full.py` never invent benchmark commands. The
 final package must include one checksum-bound `smoke_contract` and one
 `full_rerun_contract` using schema
