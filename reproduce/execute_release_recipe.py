@@ -84,11 +84,14 @@ def load_member(archive: Path, suffix: str) -> tuple[dict, str]:
     return json.loads(data), hashlib.sha256(data).hexdigest()
 
 
-def load_text_member(archive: Path, suffix: str) -> str:
+def load_text_member(archive: Path, member: str) -> str:
+    """Load one exact canonical text member; similarly named decoys are ignored."""
+    member = safe_relative(member).as_posix()
     with zipfile.ZipFile(archive) as bundle:
-        names = [info.filename for info, _ in archive_members(bundle) if info.filename.endswith(suffix)]
+        names = [path.as_posix() for _, path in archive_members(bundle)
+                 if path.as_posix() == member]
         if len(names) != 1:
-            raise ValueError(f"archive needs exactly one {suffix}")
+            raise ValueError(f"archive needs exactly one canonical member {member}")
         return bundle.read(names[0]).decode("utf-8")
 
 
@@ -212,7 +215,12 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
                         "--output-root", "/outputs", "--resume"]
                 if selection:
                     readiness_manifest_path = established_readiness_path(
-                        load_text_member(release, f"runlists/shard-{shard}.txt"), selection[0][0])
+                        load_text_member(
+                            release,
+                            f"artifact/data/{family['release_directory']}/runlists/shard-{shard}.txt",
+                        ),
+                        selection[0][0],
+                    )
                     args += ["--readiness-manifest-list", "/replication_tools/readiness.txt"]
                 script = "../../../scripts/run_extension_baselines.py"
                 output_csv = None

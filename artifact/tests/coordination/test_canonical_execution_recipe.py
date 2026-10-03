@@ -16,7 +16,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "reproduce"))
 from build_rerun_contracts import build, write_contracts
-from execute_release_recipe import LEGACY_RELEASE_TRACE_PROFILES, archive_members, docker_command, established_readiness_path, extract_inputs, persisted_plan, redacted_error, report_command, safe_relative, select_smoke, verify_result
+from execute_release_recipe import LEGACY_RELEASE_TRACE_PROFILES, archive_members, docker_command, established_readiness_path, extract_inputs, load_text_member, persisted_plan, redacted_error, report_command, safe_relative, select_smoke, verify_result
 from rerun_contract import _validate_contract
 
 
@@ -147,6 +147,18 @@ def test_established_readiness_requires_exact_authorized_runlist_path():
         established_readiness_path("", manifest_id)
     with pytest.raises(ValueError, match="release-authorized"):
         established_readiness_path(f"../../other/manifests/{manifest_id}.json\n", manifest_id)
+
+
+def test_established_runlist_loader_uses_exact_canonical_member(tmp_path):
+    archive = tmp_path / "release.zip"
+    canonical = "artifact/data/release/runlists/shard-01.txt"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr(canonical, "../../confirmatory_v6_frozen/manifests/ep-a.json\n")
+        bundle.writestr("artifact/data/release/selection/runlists/shard-01.txt", "decoy\n")
+        bundle.writestr("artifact/data/readiness/runlists/shard-01.txt", "decoy\n")
+    assert load_text_member(archive, canonical).startswith("../../confirmatory_v6_frozen")
+    with pytest.raises(ValueError, match="canonical member"):
+        load_text_member(archive, "artifact/data/release/runlists/shard-02.txt")
 
 
 def test_incomplete_established_output_is_not_completion(tmp_path):
