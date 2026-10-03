@@ -84,6 +84,14 @@ def _expand(value: str, roots: Mapping[str, Path]) -> str:
     return TOKEN_RE.sub(lambda match: str(roots[match.group(1)]), value)
 
 
+def _redact_host_path(value: str, roots: Mapping[str, Path]) -> str:
+    """Replace clean-room host roots with portable contract tokens."""
+    redacted = value
+    for name, root in sorted(roots.items(), key=lambda item: len(str(item[1])), reverse=True):
+        redacted = redacted.replace(str(root), "${" + name + "}")
+    return redacted
+
+
 def _output_path(value: str, roots: Mapping[str, Path]) -> Path:
     path = Path(_expand(value, roots)).resolve()
     output_root = roots["OUTPUT_ROOT"]
@@ -224,18 +232,26 @@ def run_contract(
         }
         for step in steps
     ]
+    reported_plan = [
+        {
+            **item,
+            "argv": [_redact_host_path(value, roots) for value in item["argv"]],
+            "cwd": _redact_host_path(item["cwd"], roots),
+        }
+        for item in plan
+    ]
     report: dict[str, Any] = {
         "schema": "pact.replication-rerun-report/v1",
         "kind": kind,
         "status": "DRY_RUN_PASS" if not execute else "RUNNING",
-        "package_root": str(package_root),
+        "package_root": "${PACKAGE_ROOT}",
         "package_lock_sha256": sha256_file(package_root / "PACKAGE_LOCK.json"),
         "contract": str(contract_path.relative_to(package_root).as_posix()),
         "contract_sha256": sha256_file(contract_path),
         "submission_commit": actual_commit,
         "platform": platform.platform(),
         "cpu_count": os.cpu_count(),
-        "plan": plan,
+        "plan": reported_plan,
         "steps": [],
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -252,7 +268,7 @@ def run_contract(
     output_root.mkdir(parents=True)
     report["disk_free_before_bytes"] = shutil.disk_usage(output_root).free
     started = time.monotonic()
-    for step, expanded in zip(steps, plan, strict=True):
+    for step, expanded, reported in zip(steps, plan, reported_plan, strict=True):
         environment = os.environ.copy()
         environment.update(
             {key: _expand(value, roots) for key, value in step.get("environment", {}).items()}
@@ -272,7 +288,7 @@ def run_contract(
             exit_code = None
             timed_out = True
         step_report = {
-            **expanded,
+            **reported,
             "exit_code": exit_code,
             "timed_out": timed_out,
             "elapsed_seconds": round(time.monotonic() - step_started, 6),
@@ -312,4 +328,3 @@ def run_contract(
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report["status"] == "PASS" else 2
-

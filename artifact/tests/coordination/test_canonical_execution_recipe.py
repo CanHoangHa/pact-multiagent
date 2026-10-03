@@ -4,6 +4,8 @@ import hashlib
 import csv
 import importlib.util
 import json
+import posixpath
+import subprocess
 import sys
 from types import SimpleNamespace, ModuleType
 import zipfile
@@ -14,7 +16,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "reproduce"))
 from build_rerun_contracts import build, write_contracts
-from execute_release_recipe import LEGACY_RELEASE_TRACE_PROFILES, archive_members, docker_command, extract_inputs, safe_relative, select_smoke, verify_result
+from execute_release_recipe import LEGACY_RELEASE_TRACE_PROFILES, archive_members, docker_command, established_readiness_path, extract_inputs, persisted_plan, redacted_error, report_command, safe_relative, select_smoke, verify_result
 from rerun_contract import _validate_contract
 
 
@@ -99,6 +101,52 @@ def test_docker_dispatch_separates_config_digest_and_released_identity(tmp_path)
     assert "PACT_EXECUTION_IMAGE=sha256:manifest" in command
     assert command[-4:] == ["sha256:config", step["script"], "--release", "unchanged.json"]
     assert "--read-only" in command and "--platform" in command
+
+
+def test_established_dispatch_resolves_canonical_relative_runlist_from_its_directory(tmp_path):
+    image = dict(config_digest="sha256:config", execution_identity="sha256:manifest")
+    runlist_dir = "/workspace/artifact/data/confirmatory_v6_established_baseline_exploratory_r1/runlists"
+    step = dict(
+        script="../../../scripts/run_extension_baselines.py",
+        argv=["--manifest-list", "shard-01.txt",
+              "--parameters", "../../../configs/parameters.yaml"],
+        container_workdir=runlist_dir,
+    )
+    command = docker_command(image, step, tmp_path, tmp_path / "gate", tmp_path / "outputs", tmp_path / "helpers")
+    assert command[command.index("--workdir") + 1] == runlist_dir
+    assert command[-len(step["argv"]) - 1:] == [step["script"], *step["argv"]]
+    assert posixpath.normpath(posixpath.join(runlist_dir, "../../confirmatory_v6_frozen/manifests/ep-a.json")) == \
+        "/workspace/artifact/data/confirmatory_v6_frozen/manifests/ep-a.json"
+
+
+def test_persisted_execution_evidence_redacts_host_paths(tmp_path):
+    command = ["docker", "run", "--mount",
+               f"type=bind,source={tmp_path / 'private-user'},target=/outputs", "image"]
+    persisted = report_command(command)
+    assert str(tmp_path) not in " ".join(persisted)
+    assert persisted[-2] == "type=bind,source=<HOST_PATH>,target=/outputs"
+    error = subprocess.CalledProcessError(9, command)
+    assert str(tmp_path) not in redacted_error(error, {tmp_path: "<OUTPUT_ROOT>"})
+    assert redacted_error(error, {tmp_path: "<OUTPUT_ROOT>"}) == \
+        "CalledProcessError: command exited with status 9"
+    package = tmp_path / "private-user/package"
+    plan = {"pilot_gate": str(package / "shared/gate.json"),
+            "input_archives": [str(package / "shared/input.zip")],
+            "images": [{"tar": str(package / "families/image.tar")}],
+            "steps": []}
+    serialized = json.dumps(persisted_plan(plan, package))
+    assert str(tmp_path) not in serialized
+    assert "<PACKAGE_ROOT>/shared/input.zip" in serialized
+
+
+def test_established_readiness_requires_exact_authorized_runlist_path():
+    manifest_id = "ep-00a71df3644e8718dd93a1ee"
+    canonical = f"../../confirmatory_v6_frozen/manifests/{manifest_id}.json\n"
+    assert established_readiness_path(canonical, manifest_id) == canonical.strip()
+    with pytest.raises(ValueError, match="release-authorized"):
+        established_readiness_path("", manifest_id)
+    with pytest.raises(ValueError, match="release-authorized"):
+        established_readiness_path(f"../../other/manifests/{manifest_id}.json\n", manifest_id)
 
 
 def test_incomplete_established_output_is_not_completion(tmp_path):

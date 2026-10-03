@@ -21,8 +21,8 @@ before opening ablation outcomes.
 
 The active primary container uses image
 `sha256:bea6037dd50db870a2d1ea2e5b1f05093112af38d1d39ba82a1bf5af6e13ea78`, mounts
-`/mnt/f/Paper/pact-multiagent/artifact/data` read-only, and writes to
-`/mnt/f/pact-confirmatory/confirmatory_v6_active_v5_runtime_r2`.
+`<REPO_ROOT>/artifact/data` read-only, and writes to
+`<OUTPUT_ROOT>/confirmatory_v6_active_v5_runtime_r2`.
 
 Development occurs only in `/tmp/pact-primary-ablation-r1` on branch
 `feat/primary-ablation-r1`. Until the primary container exits and its closure is

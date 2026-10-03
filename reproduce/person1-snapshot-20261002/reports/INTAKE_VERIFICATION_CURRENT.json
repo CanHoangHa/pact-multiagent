@@ -38,7 +38,7 @@
     "raw availability not verified: ('log-linear-r2', '03')",
     "raw availability not verified: ('log-linear-r2', '04')"
   ],
-  "package_root": "/mnt/f/paper/pact-multiagent/reproduce/person1-snapshot-20261002/enriched",
+  "package_root": "<PACKAGE_ROOT>",
   "phase": "intake",
   "schema": "pact.replication-verification/v1",
   "status": "INCOMPLETE",

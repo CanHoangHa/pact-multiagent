@@ -33,19 +33,19 @@
   "gamma": 1.0,
   "input_files": [
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-01.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-01.csv",
       "sha256": "9db10cf7d0281bb8f6afe1e7420601e3f9039004d45824846632ebfa11bfb8df"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-02.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-02.csv",
       "sha256": "9c492463dedc1fbcc4acafc10a27cfe2a891368a04bea97aaf674525328ebb4a"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-03.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-03.csv",
       "sha256": "473d9685e4256ac4350dddf106ef53f2b96a2540b7c34197fa926befa5481e8d"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-04.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-log-linear-sensitivity-r2-shard-04.csv",
       "sha256": "3f9d6dbbd03cbb076b55d40f610f86d75cbe3805ca53de8161c42329c49ae5cf"
     }
   ],

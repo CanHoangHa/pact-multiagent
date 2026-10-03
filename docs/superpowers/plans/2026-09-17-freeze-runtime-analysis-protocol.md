@@ -251,7 +251,7 @@
 
   ```powershell
   python -m pytest artifact/tests/coordination/test_runtime_protocol_contract.py artifact/tests/coordination/test_runtime_protocol.py artifact/tests/coordination/test_method_registry_protocol.py artifact/tests/coordination/test_ilp_runtime_config.py artifact/tests/test_run_slice_protocol.py artifact/tests/test_analysis_protocol.py artifact/tests/test_protocol_freeze_audit.py -q --basetemp .pytest-temp-protocol
-  & 'C:\Users\votie\AppData\Local\Programs\GNU Make\bin\make.exe' test
+  & '<MAKE_EXECUTABLE>' test
   git diff --check
   git status --short
   ```

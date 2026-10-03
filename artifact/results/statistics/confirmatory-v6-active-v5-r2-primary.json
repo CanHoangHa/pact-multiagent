@@ -23,19 +23,19 @@
   "gamma": 1.0,
   "input_files": [
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-01-primary.csv",
       "sha256": "55ee0ea4e412edcd900f58a44556689642b827c3f33ca14af16d79b4733bb5c8"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-02-primary.csv",
       "sha256": "f8bc343eae9c2843d490799de317dad14b3a565aa33c8164faf1adc7ccaae770"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-03-primary.csv",
       "sha256": "2fd9ebfc95a606593ce8ef3789b54659dc643247c40eab0261b3bcdde430a138"
     },
     {
-      "path": "/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv",
+      "path": "artifact/artifact/results/confirmatory-v6-active-v5-runtime-r2-shard-04-primary.csv",
       "sha256": "c49cb736ce9ed0ac59acbecb99eef780d00c417b0f20ddb05a3020d6bc86fd8c"
     }
   ],

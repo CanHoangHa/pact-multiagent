@@ -39,6 +39,11 @@ def _streaming_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _portable_input_label(path: str | Path) -> str:
+    """Record an artifact-relative label, never a submitter's host location."""
+    return f"artifact/results/{Path(path).name}"
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, help="episode CSV")
@@ -154,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         summary["input_files"] = [
             {
-                "path": str(Path(path).resolve()),
+                "path": _portable_input_label(path),
                 "sha256": _streaming_sha256(Path(path)),
             }
             for path in args.input

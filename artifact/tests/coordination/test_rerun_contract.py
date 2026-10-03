@@ -66,3 +66,16 @@ def test_rerun_contract_rejects_host_environment_override() -> None:
         module._validate_contract(
             contract, kind="smoke", expected_commit="a" * 40
         )
+
+
+def test_reported_contract_paths_do_not_disclose_host_roots(tmp_path: Path) -> None:
+    module = _module()
+    roots = {
+        "PACKAGE_ROOT": tmp_path / "private-user/package",
+        "SOURCE_ROOT": tmp_path / "private-user/source",
+        "OUTPUT_ROOT": tmp_path / "private-user/output",
+    }
+    value = str(roots["SOURCE_ROOT"] / "reproduce/execute_release_recipe.py")
+    redacted = module._redact_host_path(value, roots)
+    assert str(tmp_path) not in redacted
+    assert redacted == "${SOURCE_ROOT}/reproduce/execute_release_recipe.py"

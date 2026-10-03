@@ -6,7 +6,14 @@ import zipfile
 import pytest
 
 import scripts.analyze as analyze_script
+import scripts.analyze_established_baseline_extension as established_analysis
 import scripts.render_manuscript as render_manuscript
+
+
+def test_analysis_provenance_uses_portable_anonymous_labels(tmp_path):
+    private = tmp_path / "submitter-name" / "rows.csv"
+    assert analyze_script._portable_input_label(private) == "artifact/results/rows.csv"
+    assert established_analysis._portable_input_label(private) == "artifact/results/rows.csv"
 
 
 def test_historical_log_linear_exact_lock_route_reaches_analyzer(monkeypatch, tmp_path):

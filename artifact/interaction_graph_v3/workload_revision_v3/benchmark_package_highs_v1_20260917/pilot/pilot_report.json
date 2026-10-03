@@ -77,7 +77,7 @@
       "solver_gap": 0.0,
       "solver_highs_library_version": "1.15.1",
       "solver_highspy_distribution_version": "1.15.1",
-      "solver_highspy_native_path": "C:\\Users\\votie\\AppData\\Roaming\\Python\\Python314\\site-packages\\highspy\\_core.cp314-win_amd64.pyd",
+      "solver_highspy_native_path": "<ANONYMIZED_SITE_PACKAGES>\\highspy\\_core.cp314-win_amd64.pyd",
       "solver_highspy_native_sha256": "41e5e77f56457b95000fa1b2073bda63e758f01ba87aa153a3a1fc65fc8091f7",
       "solver_identity_checksum": "3b18a56d1f69bd4aa442da433fe9dc880dc885a6b6ffba162d413e594db4307e",
       "solver_identity_error": "",
@@ -110,7 +110,7 @@
       "validation_capacity": 1.0
     },
     "path": "artifact/interaction_graph_v3/workload_revision_v3/runtime_ilp_pilot_highs_v3_20260917/traces/pilot_n4_sens_w1_ilp_s0_r0.jsonl",
-    "sha256": "f871ae360dc151ae2fbc532146570a3feea2a74b2b5f54a5889a75aea2ec9a4b",
+    "sha256": "42c2e9583da3775b435b8e0b1a527bf86607997556a2997b01b7a0aad86651fe",
     "termination": "completed"
   },
   "validation_status": "PASS"

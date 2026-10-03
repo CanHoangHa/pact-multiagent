@@ -35,6 +35,11 @@ from pact_artifact.established_baseline_analysis import (  # noqa: E402
 )
 
 
+def _portable_input_label(path: str | Path) -> str:
+    """Record an artifact-relative label, never a submitter's host location."""
+    return f"artifact/results/{Path(path).name}"
+
+
 def _load_object(path: Path, field: str) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -279,7 +284,7 @@ def analyze_episode_csvs(
             row["manifest_id"] = row.get("episode_id", "")
         rows.extend(shard_rows)
         csv_provenance.append(
-            {"path": str(path.resolve()), "sha256": sha256_file(path), "rows": len(shard_rows)}
+            {"path": _portable_input_label(path), "sha256": sha256_file(path), "rows": len(shard_rows)}
         )
     protocol = load_runtime_protocol(protocol_path)
     analysis = analyze_established_baseline_rows(

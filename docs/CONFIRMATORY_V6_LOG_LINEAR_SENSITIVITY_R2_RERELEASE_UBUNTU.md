@@ -64,7 +64,7 @@ These variables are safe to paste into every new terminal used for this run:
 ```bash
 set -euo pipefail
 
-export PACT_CONTROL_REPO='/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent'
+export PACT_CONTROL_REPO='<REPO_ROOT>'
 export PACT_DATA_ROOT="$PACT_CONTROL_REPO/artifact/data"
 export PACT_BUILD_ROOT="$HOME/pact-loglinear-r2-f2995524"
 

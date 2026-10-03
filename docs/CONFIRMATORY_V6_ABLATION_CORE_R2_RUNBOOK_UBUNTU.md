@@ -4,7 +4,7 @@ Runbook này dùng immutable handoff `ec2e82f3`, chạy đồng thời core-abla
 shard 03 và 04, và ghi kết quả vào checkout hiện tại:
 
 ```text
-/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent/artifact/results
+<REPO_ROOT>/artifact/results
 ```
 
 Core-r2 chỉ gồm `pact`, `pact_no_prices`, `pact_congestion_only` và
@@ -25,7 +25,7 @@ Chạy bằng Bash từ repository root:
 ```bash
 set -euo pipefail
 
-export REPO='/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent'
+export REPO='<REPO_ROOT>'
 cd "$REPO"
 
 export DATA_ROOT="$REPO/artifact/data"
@@ -274,7 +274,7 @@ execution image. Nó không thay đổi CSV, journal, release hoặc lock.
 Chạy self-test:
 
 ```bash
-export REPO='/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent'
+export REPO='<REPO_ROOT>'
 export RESULTS_ROOT="$REPO/artifact/results"
 
 : "${RESULTS_ROOT:?RESULTS_ROOT chưa được đặt}"
@@ -385,7 +385,7 @@ Block này chạy độc lập trong terminal khác; nó không dùng `RUNNER_PI
 `ARCHIVER_PID_*` của terminal launch.
 
 ```bash
-export REPO='/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent'
+export REPO='<REPO_ROOT>'
 export RESULTS_ROOT="$REPO/artifact/results"
 export TOTAL_CELLS=139968
 

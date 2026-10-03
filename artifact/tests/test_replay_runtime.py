@@ -225,7 +225,7 @@ class ReplayRuntimeTests(unittest.TestCase):
         }
         second = {
             **first,
-            "runtime_metadata": {"repository_path": "/home/tiennam/two"},
+            "runtime_metadata": {"repository_path": "<HOME>/two"},
             "run_identity": {"manifest_hash": "two"},
             "merges": [{"merge_duration_seconds": 99.0, "merge_commit": "abc"}],
         }

@@ -6,7 +6,7 @@ image, release, run ID hoặc output ablation để resume primary-r2.
 ## 0. Identity đã khóa
 
 ```text
-Repository: /home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent
+Repository: <REPO_ROOT>
 Branch: feat/pilot-data-manifests
 Release revision: 8f3521129a294eec875dc6554bbef6f19996995b
 Minimum branch revision: 87f37cd2962f11452d78618243f931b5fe03178b
@@ -23,7 +23,7 @@ retag image trong lúc primary đang chạy.
 ```bash
 set -euo pipefail
 
-export REPO='/home/khanhnguyen2712/Documents/Capstone Project - FSE Paper/pact-multiagent'
+export REPO='<REPO_ROOT>'
 cd "$REPO"
 
 test "$(git branch --show-current)" = 'feat/pilot-data-manifests'

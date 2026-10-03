@@ -96,9 +96,9 @@ While intake is incomplete:
 
 ```bash
 uv run python reproduce/verify_package.py \
-  --package-root /mnt/f/paper/pact-replication-work/package-staging \
+  --package-root <WORK_ROOT>/package-staging \
   --phase intake \
-  --report /mnt/f/paper/pact-replication-work/reports/intake-verification.json
+  --report <WORK_ROOT>/reports/intake-verification.json
 ```
 
 Expected result is exit `3 / INCOMPLETE` until missing inputs are resolved. An

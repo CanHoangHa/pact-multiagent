@@ -84,6 +84,26 @@ def load_member(archive: Path, suffix: str) -> tuple[dict, str]:
     return json.loads(data), hashlib.sha256(data).hexdigest()
 
 
+def load_text_member(archive: Path, suffix: str) -> str:
+    with zipfile.ZipFile(archive) as bundle:
+        names = [info.filename for info, _ in archive_members(bundle) if info.filename.endswith(suffix)]
+        if len(names) != 1:
+            raise ValueError(f"archive needs exactly one {suffix}")
+        return bundle.read(names[0]).decode("utf-8")
+
+
+def established_readiness_path(runlist_text: str, manifest_id: str) -> str:
+    """Return the exact release-authorized relative path for one smoke manifest."""
+    if not re.fullmatch(r"ep-[0-9a-f]+", manifest_id):
+        raise ValueError("invalid established readiness manifest id")
+    expected = f"../../confirmatory_v6_frozen/manifests/{manifest_id}.json"
+    entries = [line.strip() for line in runlist_text.splitlines()
+               if line.strip() and not line.lstrip().startswith("#")]
+    if entries.count(expected) != 1:
+        raise ValueError("selected readiness manifest is not uniquely release-authorized")
+    return expected
+
+
 def key(value: dict) -> tuple:
     return (value["manifest_id"], value["method_id"], float(value["gamma"]), int(value["seed_slot"]), int(value["repetition_index"]))
 
@@ -177,11 +197,24 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
             selection = select_smoke(cell_lock, frozen, family["methods"], established=established) if kind == "smoke" else None
             prefix = f"artifact/data/{family['release_directory']}"
             args = ["--release", f"{prefix}/releases/shard-{shard}/release.json", "--manifest-list", f"{prefix}/runlists/shard-{shard}.txt", "--methods", ",".join(family["methods"]), "--parameters", "artifact/configs/parameters.yaml"]
+            container_workdir = None
+            readiness_manifest_path = None
             if established:
-                args += ["--protocol", "artifact/configs/runtime_protocol_v5.yaml", "--output-root", "/outputs", "--resume"]
+                container_prefix = f"/workspace/{prefix}"
+                container_workdir = f"{container_prefix}/runlists"
+                args = ["--release", f"../releases/shard-{shard}/release.json",
+                        "--manifest-list", f"shard-{shard}.txt",
+                        "--methods", ",".join(family["methods"]),
+                        "--parameters", "../../../configs/parameters.yaml",
+                        "--protocol", "../../../configs/runtime_protocol_v5.yaml",
+                        "--alns-config", "../../../configs/methods/alns.yaml",
+                        "--dgls-config", "../../../configs/methods/dgls.yaml",
+                        "--output-root", "/outputs", "--resume"]
                 if selection:
+                    readiness_manifest_path = established_readiness_path(
+                        load_text_member(release, f"runlists/shard-{shard}.txt"), selection[0][0])
                     args += ["--readiness-manifest-list", "/replication_tools/readiness.txt"]
-                script = "artifact/scripts/run_extension_baselines.py"
+                script = "../../../scripts/run_extension_baselines.py"
                 output_csv = None
             else:
                 args += ["--pilot-gate-report", "/inputs/pilot-v9-gate-decision.json", "--resume", "--run-id", cell_lock["run_id"], "--runs-root", "/outputs/raw", "--output", cell_lock["output"]]
@@ -196,6 +229,8 @@ def build_plan(package: Path, kind: str, *, diagnostic: bool = False, pilot_gate
             steps.append({"family_id": family_id, "shard": shard, "script": script, "argv": args,
                           "expected_cells": len(selection) if selection else family["cells_per_shard"],
                           "selection": selection, "output_csv": output_csv, "archive_path": archive_path,
+                          "container_workdir": container_workdir,
+                          "readiness_manifest_path": readiness_manifest_path,
                           "archive_sha256": cell_lock["archive_sha256"],
                           "image_config_digest": image["image_config_digest"],
                           "release_binding": {"release_id": descriptor["release_id"],
@@ -242,13 +277,58 @@ def extract_inputs(archives: list[str], destination: Path) -> None:
 
 
 def docker_command(image: dict, step: dict, data: Path, gate: Path, output: Path, helpers: Path) -> list[str]:
-    return ["docker", "run", "--rm", "--init", "--platform", "linux/amd64", "--read-only",
-            "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "-e", f"PACT_EXECUTION_IMAGE={image['execution_identity']}",
+    command = ["docker", "run", "--rm", "--init", "--platform", "linux/amd64", "--read-only",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "-e", f"PACT_EXECUTION_IMAGE={image['execution_identity']}"]
+    if step.get("container_workdir"):
+        command += ["--workdir", step["container_workdir"]]
+    return [*command,
             "--mount", f"type=bind,source={data},target=/workspace/artifact/data,readonly",
             "--mount", f"type=bind,source={gate},target=/inputs/pilot-v9-gate-decision.json,readonly",
             "--mount", f"type=bind,source={helpers},target=/replication_tools,readonly",
             "--mount", f"type=bind,source={output},target=/outputs",
             image["config_digest"], step["script"], *step["argv"]]
+
+
+def report_command(command: list[str]) -> list[str]:
+    """Keep reproducible container arguments without disclosing host paths."""
+    redacted = []
+    for value in command:
+        if value.startswith("type=bind,source=") and ",target=" in value:
+            target = value.split(",target=", 1)[1]
+            redacted.append(f"type=bind,source=<HOST_PATH>,target={target}")
+        else:
+            redacted.append(value)
+    return redacted
+
+
+def redacted_error(error: Exception, roots: dict[Path, str]) -> str:
+    """Remove clean-room host locations from persisted failure metadata."""
+    if isinstance(error, subprocess.CalledProcessError):
+        return f"CalledProcessError: command exited with status {error.returncode}"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return f"TimeoutExpired: command exceeded {error.timeout} seconds"
+    message = str(error)
+    for root, replacement in roots.items():
+        message = message.replace(str(root), replacement)
+    return f"{type(error).__name__}: {message}"
+
+
+def persisted_plan(plan: dict, package: Path) -> dict:
+    """Serialize a useful plan without recording clean-room host locations."""
+    public = json.loads(json.dumps(plan))
+
+    def package_path(value: str) -> str:
+        try:
+            relative = Path(value).resolve().relative_to(package.resolve())
+        except ValueError:
+            return "<EXTERNAL_PATH>"
+        return f"<PACKAGE_ROOT>/{relative.as_posix()}"
+
+    public["pilot_gate"] = package_path(public["pilot_gate"])
+    public["input_archives"] = [package_path(value) for value in public["input_archives"]]
+    for image in public["images"]:
+        image["tar"] = package_path(image["tar"])
+    return public
 
 
 def _verify_legacy_trace_release(step: dict, row: dict, output: Path) -> None:
@@ -457,13 +537,15 @@ def execute(plan: dict, output: Path) -> dict:
         shutil.copyfile(ROOT / "reproduce/runtime_smoke_cells.py", helpers / "runtime_smoke_cells.py")
         if step["selection"]:
             (helpers / "selection.json").write_bytes(json_bytes({"cell_keys": step["selection"]}))
-            (helpers / "readiness.txt").write_text(f"artifact/data/confirmatory_v6_frozen/manifests/{step['selection'][0][0]}.json\n", encoding="utf-8")
+            readiness = step.get("readiness_manifest_path") or f"artifact/data/confirmatory_v6_frozen/manifests/{step['selection'][0][0]}.json"
+            (helpers / "readiness.txt").write_text(f"{readiness}\n", encoding="utf-8")
         command = docker_command(images[step["family_id"]], step, data, Path(plan["pilot_gate"]), step_output, helpers)
         with (step_output / "container.log").open("wb") as log:
             subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=3600 if plan["kind"] == "smoke" else 31 * 86400)
         count = verify_result(step, step_output)
         completed += count
-        reports.append({"family_id": step["family_id"], "shard": step["shard"], "completed_cells": count, "argv": command})
+        reports.append({"family_id": step["family_id"], "shard": step["shard"], "completed_cells": count,
+                        "argv": report_command(command)})
     return {"schema": "pact.canonical-execution-report/v1", "status": "EXECUTION_COMPLETED",
             "kind": plan["kind"], "verification_scope": "canonical execution identity/counts and finite evaluated objectives only",
             "semantic_comparison_performed": False, "clean_room_acceptance": False,
@@ -485,13 +567,15 @@ def main():
         raise ValueError("recipe output must be new and outside immutable package")
     plan = build_plan(package, args.kind, diagnostic=args.diagnostic_proposal, pilot_gate=args.pilot_gate_file)
     output.mkdir(parents=True)
-    (output / "plan.json").write_bytes(json_bytes(plan))
+    (output / "plan.json").write_bytes(json_bytes(persisted_plan(plan, package)))
     report = {"status": "DRY_RUN_PLAN_VERIFIED", "kind": args.kind, "expected_cells": plan["expected_cells"], "execution_performed": False}
     if args.execute:
         try:
             report = execute(plan, output)
         except Exception as error:
-            report = {"status": "EXECUTION_FAILED", "kind": args.kind, "error": f"{type(error).__name__}: {error}", "clean_room_acceptance": False}
+            report = {"status": "EXECUTION_FAILED", "kind": args.kind,
+                      "error": redacted_error(error, {output: "<OUTPUT_ROOT>", package: "<PACKAGE_ROOT>", ROOT: "<SOURCE_ROOT>"}),
+                      "clean_room_acceptance": False}
             (output / "report.json").write_bytes(json_bytes(report))
             raise
     (output / "report.json").write_bytes(json_bytes(report))
