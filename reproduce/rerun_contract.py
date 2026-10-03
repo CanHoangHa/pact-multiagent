@@ -89,7 +89,9 @@ def _redact_host_path(value: str, roots: Mapping[str, Path]) -> str:
     redacted = value
     for name, root in sorted(roots.items(), key=lambda item: len(str(item[1])), reverse=True):
         redacted = redacted.replace(str(root), "${" + name + "}")
-    return redacted
+    # Reports are portable package evidence, so paths that were successfully
+    # tokenized must not retain the host operating system's separator.
+    return redacted.replace("\\", "/") if redacted != value else redacted
 
 
 def _output_path(value: str, roots: Mapping[str, Path]) -> Path:
