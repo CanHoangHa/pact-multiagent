@@ -857,10 +857,12 @@ heterogeneity directly at the study's unit of generalization.
 
 \subsection{Reproducibility and AI-use boundary}
 
-The anonymous replication package records workload construction, fixed study inputs,
-method implementations, theory checks, raw allocation traces, the common evaluator, and
-scripts that regenerate statistics, tables, and figures. All manuscript numbers must be
-generated from eligible confirmatory traces rather than transcribed manually~\cite{anchundia2020}.
+The replication package records workload construction, fixed study inputs, method
+implementations, theory checks, retained raw allocation traces, released result rows,
+the common evaluator, and analysis-reproduction scripts. Manuscript numbers descend
+from the eligible frozen result rows for their stated confirmatory or exploratory
+cohort rather than being transcribed manually~\cite{anchundia2020}. Raw availability
+and analysis reproduction are separate capabilities, as detailed in Data Availability.
 
 \paragraph{Generative AI use.}
 OpenAI Codex was used to assist with manuscript drafting and to propose edits to repository-level aggregation and result-rendering scripts. All AI-proposed code changes were reviewed by the authors and validated through the study’s invariant checks and independent objective recomputation. Codex did not define the estimands, select confirmatory observations, execute confirmatory experiments, or generate/alter raw experimental data. The authors remain responsible for all code, analyses, and reported claims.
