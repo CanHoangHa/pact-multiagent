@@ -1,0 +1,64 @@
+\begin{table}[!t]
+\caption{Sensitivity relative to full PACT.
+Positive total differences indicate higher modeled cost than PACT;
+component differences are in modeled-cost units.}
+\label{tab:rq3-ablation}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular}{
+  @{}
+  L{.27\linewidth}
+  L{.30\linewidth}
+  L{.19\linewidth}
+  L{.18\linewidth}
+  @{}
+}
+\toprule
+Variant &
+Total relative $\Delta$ (95\% CI) &
+Congestion $\Delta$ &
+Interaction $\Delta$ \\
+\midrule
+
+\multicolumn{4}{@{}l}{
+  \textit{Deterministic price ablations:
+  common cohort, 20 repositories / 139,968 paired observations}
+} \\
+\addlinespace[2pt]
+
+No congestion toll
+(interaction-only) &
+$+0.0345\%$ [$+0.0063\%$, $+0.0717\%$] &
+$+0.056$ [$+0.010$, $+0.132$] &
+$-0.001$ [$-0.002$, $0.000$] \\
+
+No interaction toll
+(congestion-only) &
+$-0.0120\%$ [$-0.0276\%$, $-0.0012\%$] &
+$-0.019$ [$-0.043$, $-0.002$] &
+$+0.001$ [$-0.000$, $+0.004$] \\
+
+No prices &
+$+0.0003\%$ [$0.0000\%$, $+0.0009\%$] &
+$+0.002$ [$0.000$, $+0.005$] &
+$0.000$ [$0.000$, $0.000$] \\
+
+\midrule
+
+\multicolumn{4}{@{}l}{
+  \textit{Response-rule sensitivity:
+  separate cohort, 20 repositories / 5,832 paired observations}
+} \\
+\addlinespace[2pt]
+
+Log-linear response &
+$+1.8100\%$ [$+1.5744\%$, $+2.0501\%$] &
+$+2.051$ [$+1.906$, $+2.182$] &
+$+0.229$ [$+0.150$, $+0.317$] \\
+
+\bottomrule
+\end{tabular}
+\end{table}

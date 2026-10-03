@@ -1,0 +1,54 @@
+\begin{table}[!t]
+\caption{Solver-certified solution quality and native effort.
+Lower optimality gaps are closer to the exact objective.}
+\label{tab:rq2-exact}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular}{
+  @{}
+  L{.27\linewidth}
+  L{.43\linewidth}
+  L{.24\linewidth}
+  @{}
+}
+\toprule
+Method &
+Verified optimality gap (95\% CI) &
+Native effort \\
+\midrule
+
+PACT &
+$0.0519\%$ [$0.0183\%$, $0.0917\%$] &
+31.7 activations \\
+
+Centralized Greedy &
+$0.0208\%$ [$0.0065\%$, $0.0379\%$] &
+15.0 decisions \\
+
+Conflict-Aware Greedy &
+$0.1510\%$ [$0.0486\%$, $0.2912\%$] &
+15.0 decisions \\
+
+Fixed-Order Greedy &
+$1.8050\%$ [$0.5662\%$, $3.5704\%$] &
+15.0 decisions \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\linewidth}{\scriptsize
+Exact-reference cohort: 2,915 solver-certified manifests and
+104,940 paired observations per method. The registered size cutoff
+uses the post-filter effect-eligible count $N_{\mathrm{eff}}$, not
+nominal episode size. Of 3,888 manifests, 529 had
+$N_{\mathrm{eff}}>16$. Among the remaining 3,359 size-eligible
+manifests, 46 timed out with an incumbent and 398 timed out without
+a verified incumbent, leaving 2,915 solver-certified exact references.
+Native effort counts follow each method's natural execution semantics
+and are not runtime measurements.
+}
+\end{table}
