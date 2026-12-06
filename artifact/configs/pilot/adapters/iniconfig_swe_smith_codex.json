@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "artifacts_root": "../../../../results/swe_smith_p0_artifacts",
+  "dataset_path": "../../../../data/swe-smith-py/train-00000-of-00011.parquet",
+  "dataset_sha256": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+  "docker_command": [
+    "docker"
+  ],
+  "driver_command": [
+    "python",
+    "../../../src/pilot/drivers/codex.py",
+    "--reasoning-effort",
+    "medium",
+    "--max-prompt-bytes",
+    "100000"
+  ],
+  "docker_setup_timeout_seconds": 60,
+  "test_timeout_seconds": 120,
+  "max_repair_attempts": 1,
+  "max_snapshot_bytes": 33554432,
+  "max_driver_output_bytes": 16777216,
+  "allowed_image_prefixes": [
+    "swebench/swesmith.x86_64."
+  ],
+  "repositories": {
+    "swesmith/pytest-dev__iniconfig.16793ead": {
+      "test_command": [
+        "/opt/miniconda3/envs/testbed/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "--tb=short"
+      ],
+      "test_failure_exit_codes": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "context_paths": {
+    "pytest-dev__iniconfig.16793ead.combine_module__494jqa5j": [
+      "src/iniconfig/__init__.py",
+      "src/iniconfig/exceptions.py",
+      "src/iniconfig/_parse.py",
+      "testing/test_iniconfig.py"
+    ]
+  }
+}

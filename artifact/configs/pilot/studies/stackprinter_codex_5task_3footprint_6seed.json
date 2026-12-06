@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "study_id": "p0-swesmith-stackprinter-5task-3footprint-6seed-v1",
+  "data_kind": "real",
+  "agent": {
+    "name": "codex-cli-chatgpt",
+    "model": "gpt-5.6-luna",
+    "prompt_version": "p0-codex-cli-json-v1"
+  },
+  "budget": {
+    "timeout_seconds": 300,
+    "max_tokens": 60000
+  },
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66
+  ],
+  "tasks": [
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__em6pyfo8",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "**Issue Text**\n\nIncorrect frame reference when calling stackprinter.format() with no arguments\n\n**Describe the bug**\nWhen calling `stackprinter.format()` without any arguments, it's not correctly capturing the current frame. This causes incorrect output when trying to format the current stack frame.\n\n**To Reproduce**\n\nCreate a simple script that uses stackprinter to format the current frame:\n\n```python\nimport stackprinter\n\ndef my_function():\n    # This should show information about the current frame\n    result = stackprinter.format()\n    print(result)\n\nmy_function()\n```\n\n**Expected behavior**\nThe output should correctly show the current frame information, including the line where `stackprinter.format()` was called.\n\n**Actual behavior**\nThe output shows incorrect frame information, as if it's referencing a different frame than the one where the call was made.\n\n**Environment info**\n- Python version: 3.10\n- stackprinter version: latest\n\n**Additional context**\nThis only happens when calling `stackprinter.format()` with no arguments. When explicitly passing an exception or frame object, it works as expected.",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py",
+            "stackprinter/formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus the directly related formatting implementation."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/__init__.py",
+            "stackprinter/formatting.py",
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus the frame-formatting implementation."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__em6pyfo8",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/__init__.py"
+        ]
+      }
+    },
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__25ljeyka",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "[Bug]: format_summary() reverses frames incorrectly and shows too much information\n\n### Bug summary\n\nThe `format_summary()` function in stackprinter has two issues:\n1. It incorrectly reverses the order of frames (it reverses when `reverse=False` instead of when `reverse=True`)\n2. It always shows signatures and values in the summary, even when those options are set to `False`\n\n### Code for reproduction\n\n```python\nimport stackprinter\n\n# Create a simple exception\ntry:\n    1/0\nexcept:\n    # This should show a minimal summary with frames in the correct order\n    summary = stackprinter.format_summary(style='plaintext', source_lines=1, reverse=True)\n    print(summary)\n    \n    # Compare with the full format\n    full = stackprinter.format(style='plaintext')\n    print(\"\\nFull format:\")\n    print(full)\n```\n\n### Actual outcome\n\nThe summary shows all the variable values and signatures, making it very verbose (not minimal).\nAlso, when `reverse=True` is specified, the frames are shown in the original order instead of being reversed.\n\n### Expected outcome\n\nThe summary should:\n1. Be minimal (no variable values or function signatures) as specified in the documentation\n2. Correctly reverse the order of frames when `reverse=True` is specified\n\n### Additional information\n\nThis affects the behavior of other functions that rely on `format_summary()`, causing them to display more information than intended and in the wrong order.\n\n### Operating system\n\nLinux\n\n### Python version\n\nPython 3.10\n\n### Installation\n\npip",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/formatting.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/formatting.py",
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus one directly related implementation file."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/formatting.py",
+            "stackprinter/frame_formatting.py",
+            "stackprinter/__init__.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus one additional related implementation file."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__25ljeyka",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/formatting.py"
+        ]
+      }
+    },
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__3j9zhzsn",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "Dictionary formatting produces malformed output\n\n#### Description\n\nWhen formatting dictionaries in stack traces, the output appears to be malformed with incorrect bracket placement and ordering.\n\n#### Steps/Code to Reproduce\n\n```python\nimport stackprinter\n\n# Create a simple exception with a dictionary in the local scope\ndef test_dict_formatting():\n    my_dict = {'key1': 'value1', 'key2': 'value2'}\n    try:\n        raise Exception(\"test error\")\n    except:\n        formatted = stackprinter.format()\n        print(formatted)\n\ntest_dict_formatting()\n```\n\nThe dictionary formatting in the stack trace output shows brackets in the wrong order and potentially other formatting issues that make the output difficult to read or parse.\n\n#### Expected Behavior\n\nDictionary representations in stack traces should display with proper bracket placement and readable formatting, similar to standard Python dict repr output.\n\n#### Actual Behavior\n\nDictionary formatting appears malformed with incorrect bracket ordering and potentially missing or misplaced separators.",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/prettyprinting.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/prettyprinting.py",
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus one directly related implementation file."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/prettyprinting.py",
+            "stackprinter/frame_formatting.py",
+            "stackprinter/formatting.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus one additional related implementation file."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__3j9zhzsn",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/prettyprinting.py"
+        ]
+      }
+    },
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__9xmxb33w",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "Frame formatting produces incorrect output with swapped variables\n\n#### Description\n\nThe frame formatter is producing incorrect output where filename and basepath appear to be swapped in the formatted message, and source_map and assignments are being used incorrectly.\n\n#### Steps/Code to Reproduce\n\n```python\nimport stackprinter\n\nclass Hovercraft:\n    def __init__(self):\n        pass\n    \n    @property\n    def eels(self):\n        raise Exception(\"ahoi!\")\n\ntry:\n    Hovercraft().eels\nexcept:\n    msg = stackprinter.format()\n    print(msg)\n```\n\nWhen running this code, the frame formatting output shows incorrect information - the path components seem to be in the wrong order and the source code sections are not displaying as expected.\n\nThe issue appears to affect both plain and colored formatting styles.",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/frame_formatting.py",
+            "stackprinter/formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus one directly related implementation file."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/frame_formatting.py",
+            "stackprinter/formatting.py",
+            "stackprinter/source_inspection.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus one additional related implementation file."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__9xmxb33w",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/frame_formatting.py"
+        ]
+      }
+    },
+    {
+      "task_id": "cknd__stackprinter.219fcc52.func_basic__gved0icg",
+      "repo_id": "swesmith/cknd__stackprinter.219fcc52",
+      "prompt": "inspect_callable returns wrong parameter order\n\n#### Description\n\nThe `inspect_callable` function in `stackprinter/utils.py` returns parameters in the wrong order, causing issues with stack trace formatting.\n\n#### Steps/Code to Reproduce\n\n```python\nimport stackprinter\n\ndef test_function():\n    return stackprinter.format()\n\nresult = test_function()\nprint(result)\n```\n\nWhen running this code, the stack trace formatting fails because the function expects the return values from `inspect_callable` in a specific order, but they're being returned in the wrong sequence.\n\nThe function should return `(qname, filepath, owner, ln)` but currently returns `(qname, ln, owner, filepath)`.",
+      "reference_footprint_id": "F1-narrow",
+      "footprints": [
+        {
+          "footprint_id": "F1-narrow",
+          "allowed_write_paths": [
+            "stackprinter/utils.py"
+          ],
+          "rationale": "Pre-registered narrow scope: only the SWE-smith bug-patch file."
+        },
+        {
+          "footprint_id": "F2-medium",
+          "allowed_write_paths": [
+            "stackprinter/utils.py",
+            "stackprinter/frame_formatting.py"
+          ],
+          "rationale": "Pre-registered medium scope: F1 plus one directly related implementation file."
+        },
+        {
+          "footprint_id": "F3-wide",
+          "allowed_write_paths": [
+            "stackprinter/utils.py",
+            "stackprinter/frame_formatting.py",
+            "stackprinter/prettyprinting.py"
+          ],
+          "rationale": "Pre-registered wide scope: F2 plus one additional related implementation file."
+        }
+      ],
+      "source": {
+        "kind": "swe_smith",
+        "dataset": "SWE-bench/SWE-smith-py",
+        "dataset_revision": "302a383bb9229c42063ff2364b2ea637e9e7a20d82e0d566614d3aba9234833d",
+        "split": "train",
+        "instance_id": "cknd__stackprinter.219fcc52.func_basic__gved0icg",
+        "repo": "swesmith/cknd__stackprinter.219fcc52",
+        "image_name": "swebench/swesmith.x86_64.cknd_1776_stackprinter.219fcc52",
+        "fail_to_pass": [
+          "tests/test_formatting.py::test_frame_formatting",
+          "tests/test_formatting.py::test_exception_formatting"
+        ],
+        "pass_to_pass": [
+          "tests/test_formatting.py::test_none_tuple_formatting",
+          "tests/test_formatting.py::test_none_value_formatting",
+          "tests/test_frame_inspection.py::test_frameinfo",
+          "tests/test_source_inspection.py::test_source_annotation",
+          "tests/test_utils.py::test_match"
+        ],
+        "bug_patch_paths": [
+          "stackprinter/utils.py"
+        ]
+      }
+    }
+  ]
+}
